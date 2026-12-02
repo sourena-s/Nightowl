@@ -1,0 +1,97 @@
+
+PMID- 26017442
+OWN - NLM
+STAT- MEDLINE
+DCOM- 20150807
+LR  - 20220409
+IS  - 1476-4687 (Electronic)
+IS  - 0028-0836 (Linking)
+VI  - 521
+IP  - 7553
+DP  - 2015 May 28
+TI  - Deep learning.
+PG  - 436-44
+LID - 10.1038/nature14539 [doi]
+AB  - PLACEHOLDER ABSTRACT: this text stands in for the published abstract and only
+      exists to test that long values wrapped over several lines are joined back
+      into one paragraph by the importer.
+FAU - LeCun, Yann
+AU  - LeCun Y
+AD  - 1] Example affiliation one, New York, USA. [2] Example affiliation two.
+FAU - Bengio, Yoshua
+AU  - Bengio Y
+AD  - Example affiliation, Montreal, Canada.
+FAU - Hinton, Geoffrey
+AU  - Hinton G
+AD  - 1] Example affiliation, Toronto, Canada.
+LA  - eng
+PT  - Journal Article
+PT  - Research Support, Non-U.S. Gov't
+PT  - Review
+PL  - England
+TA  - Nature
+JT  - Nature
+JID - 0410462
+SB  - IM
+MH  - Algorithms
+MH  - *Artificial Intelligence/trends
+MH  - Computers
+MH  - Language
+MH  - *Neural Networks, Computer
+EDAT- 2015/05/29 06:00
+MHDA- 2015/08/08 06:00
+CRDT- 2015/05/29 06:00
+PHST- 2014/10/25 00:00 [received]
+PHST- 2015/05/01 00:00 [accepted]
+AID - nature14539 [pii]
+AID - 10.1038/nature14539 [doi]
+PST - ppublish
+SO  - Nature. 2015 May 28;521(7553):436-44. doi: 10.1038/nature14539.
+
+PMID- 39999999
+OWN - NLM
+STAT- PubMed-not-MEDLINE
+LR  - 20250110
+IS  - 2041-1723 (Electronic)
+IS  - 2041-1723 (Linking)
+VI  - 16
+IP  - 1
+DP  - 2025 Jan 3
+TI  - Does a made-up test record with a very long title that wraps onto a second line
+      still import as one title?
+PG  - e1234
+LID - e1234 [pii]
+LID - 10.1234/example.2025.001 [doi]
+AB  - BACKGROUND: A made-up abstract used only for testing. METHODS: None. RESULTS:
+      Values such as p < 0.05 and n > 3 must survive. CONCLUSIONS: It works.
+CI  - (c) 2025. The Author(s).
+FAU - van der Berg, Anna-Maria
+AU  - van der Berg AM
+AUID- ORCID: 0000-0000-0000-0000
+AD  - Department of Examples, Test University, Testville.
+FAU - O'Neil, Patrick J 3rd
+AU  - O'Neil PJ 3rd
+FAU - Müller, Jürgen
+AU  - Müller J
+CN  - Example Imaging Consortium
+LA  - eng
+PT  - Journal Article
+DEP - 20250103
+PL  - England
+TA  - Nat Commun
+JT  - Nature communications
+JID - 101528555
+SB  - IM
+PMC - PMC9999999
+OTO - NOTNLM
+OT  - test keyword one
+OT  - Test Keyword Two
+COIS- The authors declare no competing interests.
+EDAT- 2025/01/04 00:00
+MHDA- 2025/01/04 00:01
+PMCR- 2025/01/03
+CRDT- 2025/01/03 23:10
+AID - 10.1234/example.2025.001 [doi]
+AID - e1234 [pii]
+PST - epublish
+SO  - Nat Commun. 2025 Jan 3;16(1):e1234. doi: 10.1234/example.2025.001.

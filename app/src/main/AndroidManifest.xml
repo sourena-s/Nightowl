@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Used only to look up a DOI or PubMed ID (doi.org, Crossref, NCBI). The library itself never leaves the phone. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Lets the app see which PDF viewer and browser are installed, so it can hand files and links to them. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/pdf" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- "Open with": citation exports and PDFs from the browser's downloads or a file manager.
+                 Exports with extensions Android does not know (.nbib, .enw) arrive as application/octet-stream. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/x-bibtex" />
+                <data android:mimeType="text/x-bibtex" />
+                <data android:mimeType="application/x-research-info-systems" />
+                <data android:mimeType="application/x-endnote-refer" />
+                <data android:mimeType="application/nbib" />
+                <data android:mimeType="application/x-nbib" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+
+            <!-- "Share": a link (PubMed page, journal page, DOI), selected text, a citation file or a PDF. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/x-bibtex" />
+                <data android:mimeType="text/x-bibtex" />
+                <data android:mimeType="application/x-research-info-systems" />
+                <data android:mimeType="application/x-endnote-refer" />
+                <data android:mimeType="application/nbib" />
+                <data android:mimeType="application/x-nbib" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/x-bibtex" />
+                <data android:mimeType="text/x-bibtex" />
+                <data android:mimeType="application/x-research-info-systems" />
+                <data android:mimeType="application/x-endnote-refer" />
+                <data android:mimeType="application/nbib" />
+                <data android:mimeType="application/x-nbib" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
+
+        <!-- Lends a stored PDF to the viewer or share target the user picks. Never exported. -->
+        <provider
+            android:name=".PdfProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

@@ -1,0 +1,378 @@
+/*
+ * End-to-end tests of the app's screens in a phone-sized Chromium, with the native bridge replaced by mock-bridge.js.
+ * Needs Playwright (npm i -D playwright, or a global install). Run: node web-tests/ui.test.js
+ * Screenshots land in web-tests/out/.
+ */
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const { openApp, fixture, push } = require('./harness');
+
+const OUT = path.join(__dirname, 'out');
+fs.mkdirSync(OUT, { recursive: true });
+
+let passed = 0, failed = 0;
+function eq(actual, expected, label) {
+  const a = JSON.stringify(actual), e = JSON.stringify(expected);
+  if (a === e) { passed++; return; }
+  failed++;
+  console.log('FAIL  ' + label + '\n   expected ' + e + '\n   actual   ' + a);
+}
+function ok(cond, label) { eq(!!cond, true, label); }
+
+const CSL = JSON.stringify({
+  type: 'article-journal', title: 'A looked-up paper about owls', author: [{ family: 'Strix', given: 'Aluco' }, { family: 'Bubo', given: 'B.' }],
+  'container-title': 'Journal of Night Birds', issued: { 'date-parts': [[2024, 3, 1]] }, volume: '12', issue: '2', page: '1-9', DOI: '10.5555/owl.2024.1',
+  abstract: '<jats:p>Owls read at night.</jats:p>'
+});
+const HTTP = {
+  'doi.org/10.5555/owl.2024.1': { status: 200, body: CSL },
+  'doi.org/10.5555/pdf.only': { status: 200, body: JSON.stringify({ type: 'article-journal', title: 'A paper known only from its PDF', author: [{ family: 'Tyto', given: 'Alba' }], 'container-title': 'Barn Owl Letters', issued: { 'date-parts': [[2022]] }, DOI: '10.5555/pdf.only' }) },
+  'doi.org/10.5555/missing': { status: 404, body: 'not found' },
+  'api.crossref.org/works/10.5555/missing': { status: 404, body: 'Resource not found.' },
+  'esearch.fcgi': { status: 200, body: JSON.stringify({ esearchresult: { idlist: [] } }) },
+  'efetch.fcgi?db=pubmed&id=26017442': { status: 200, body: fixture('pubmed.nbib').split('\n\nPMID- 39999999')[0] }
+};
+
+async function main() {
+  const { browser, page, errors } = await openApp({ night: true, http: HTTP });
+  const $text = sel => page.evaluate(s => { const el = document.querySelector(s); return el ? el.textContent : null; }, sel);
+  const $count = sel => page.evaluate(s => document.querySelectorAll(s).length, sel);
+  const $visibleRows = () => page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .row .row-title')).map(e => e.textContent));
+  const calls = name => page.evaluate(n => window.Android.__calls.filter(c => c[0] === n), name);
+  const back = () => page.evaluate(() => window.__owlBack());
+  const settle = (ms) => page.waitForTimeout(ms || 260);
+  const shot = async name => { await settle(420); await page.screenshot({ path: path.join(OUT, name + '.png') }); };
+  const toast = () => $text('.toast-text');
+  const tapText = async (sel, text) => { await page.locator(sel, { hasText: text }).first().click(); await settle(); };
+  const topTitle = () => $text('.view:not(.is-hidden) .bar-title');
+
+  // ---------------------------------------------------------------- start-up
+  eq(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'night', 'night theme follows the phone');
+  ok((await calls('setChrome')).length >= 1, 'system bars are coloured');
+  eq(await $text('.empty-title'), 'Nothing to read yet', 'empty library state');
+  ok(await page.evaluate(() => document.fonts.ready.then(() => document.fonts.check('600 17px "STIX Two Text"'))), 'bundled serif loads from disk');
+  await shot('01-empty-night');
+
+  // ---------------------------------------------------------------- add sheet + paste
+  await page.click('.fab'); await settle();
+  eq(await $count('.sheet .action'), 4, 'add sheet has four ways in');
+  await shot('02-add-sheet');
+  await tapText('.action', 'Paste a citation');
+  await page.fill('.sheet textarea', fixture('scholar.ris'));
+  await tapText('.sheet .btn-primary', 'Add to library');
+  eq(await $text('.detail .d-title'), 'Deep learning', 'pasted RIS opens the new reference');
+  eq(await toast(), 'Added to your library', 'toast after single import');
+  eq(await $text('.detail .d-source'), 'Nature 521(7553):436\u2013444 (2015)', 'source line');
+  await back();
+  eq(await $visibleRows(), ['Deep learning'], 'library shows it');
+  eq(await $text('.list-count'), '1 reference', 'count');
+
+  // ---------------------------------------------------------------- a file opened from another app: several entries -> preview
+  await push(page, { type: 'text', name: 'scholar.bib', text: fixture('scholar.bib') });
+  await page.waitForSelector('.pick');
+  eq(await topTitle(), 'Import', 'preview opens for several references');
+  eq(await $count('.pick'), 5, 'five entries listed');
+  eq(await $count('.pick-state'), 1, 'one is flagged as already in the library');
+  ok((await $text('.lead')).indexOf('5 references found in scholar.bib (BibTeX). One is already in your library.') === 0, 'preview summary');
+  await shot('03-import-preview');
+  await tapText('.bar .btn-quiet', 'Select none');
+  eq(await $text('.footer-bar .btn'), 'Nothing selected', 'nothing selected disables the button');
+  ok(await page.evaluate(() => document.querySelector('.footer-bar .btn').disabled), 'button disabled');
+  await tapText('.bar .btn-quiet', 'Select all');
+  await page.locator('.pick').nth(3).click(); await settle();     // leave out the Goodfellow book
+  eq(await $text('.footer-bar .btn'), 'Add 4 references', 'button counts the selection');
+  await page.click('.footer-bar .btn'); await settle();
+  eq(await toast(), 'Added 3, updated 1', 'import result toast');
+  eq(await $text('.list-count'), '4 references', 'library count after import');
+  await shot('04-library-night');
+
+  // ---------------------------------------------------------------- PubMed file for a paper already present: merged, opened
+  await push(page, { type: 'text', name: 'pubmed-26017442.nbib', text: HTTP['efetch.fcgi?db=pubmed&id=26017442'].body });
+  await page.waitForSelector('.detail');
+  eq(await toast(), 'Already in your library. Missing details were filled in.', 'duplicate is merged');
+  eq(await $count('.id-row'), 2, 'DOI and PubMed rows appear after the merge');
+  ok((await $text('.d-keywords')).indexOf('Keywords: Algorithms; Artificial Intelligence') === 0, 'keywords line');
+  await shot('05-detail-night');
+
+  // ---------------------------------------------------------------- star, note, edit, tags
+  await page.click('.view:not(.is-hidden) .bar .icon-btn[aria-label="Star"]'); await settle();
+  eq(await page.evaluate(() => document.querySelector('.view:not(.is-hidden) .bar .icon-btn[aria-pressed]').getAttribute('aria-pressed')), 'true', 'star toggles');
+  await tapText('.d-note .btn-quiet', 'Add a note');
+  await page.fill('.sheet textarea', 'Read section 3 again.\nGood figure 2.');
+  await tapText('.sheet .btn-primary', 'Save note');
+  eq(await $text('.d-note-text'), 'Read section 3 again.\nGood figure 2.', 'note saved and shown');
+  await page.click('.view:not(.is-hidden) .bar .icon-btn[aria-label="Edit"]'); await settle();
+  eq(await topTitle(), 'Edit reference', 'edit opens');
+  const labels = await page.evaluate(() => Array.from(document.querySelectorAll('.form .field-label')).map(e => e.textContent));
+  ok(labels.indexOf('Journal') >= 0 && labels.indexOf('Your tags') >= 0, 'form fields present');
+  await shot('06-edit-night');
+  const fieldInput = label => page.locator('.form .field', { has: page.locator('.field-label', { hasText: new RegExp('^' + label + '$') }) }).locator('.input');
+  await fieldInput('Your tags').fill('to read, deep learning');
+  // entity-encoded markup survives cleaning as literal text; it must never become an element
+  await fieldInput('Title').fill('Deep learning &lt;img src=x onerror=&quot;window.__xss=1&quot;&gt; &amp; more');
+  eq(await back(), true, 'back with unsaved changes is intercepted');
+  eq(await $text('.dialog-title'), 'Discard your changes?', 'discard confirmation');
+  await tapText('.dialog .btn', 'Keep editing');
+  await tapText('.footer-bar .btn', 'Save changes');
+  eq(await toast(), 'Changes saved', 'saved');
+  eq(await $text('.detail .d-title'), 'Deep learning <img src=x onerror="window.__xss=1"> & more', 'markup in a title is shown as text');
+  eq(await page.evaluate(() => [window.__xss === undefined, document.querySelectorAll('.detail img').length]), [true, 0], 'no script or element injection from record text');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.d-tags .tag')).map(e => e.textContent)), ['to read', 'deep learning'], 'tags shown');
+
+  // ---------------------------------------------------------------- share, copy
+  await page.click('.view:not(.is-hidden) .bar .icon-btn[aria-label="Share"]'); await settle();
+  eq(await $count('.sheet .action'), 4, 'share sheet without PDF has four entries');
+  await tapText('.action', 'Copy citation');
+  ok((await calls('copyText'))[0][1].indexOf('LeCun Y, Bengio Y, Hinton G. Deep learning') === 0, 'citation copied through the bridge');
+  await page.click('.view:not(.is-hidden) .bar .icon-btn[aria-label="Share"]'); await settle();
+  await tapText('.action', 'Share as BibTeX');
+  ok(/^@article\{lecun2015deep,/.test((await calls('shareText'))[0][2]), 'BibTeX shared');
+
+  // ---------------------------------------------------------------- attach, open, replace, remove a PDF
+  await tapText('.pdf-box .btn', 'Attach PDF');
+  const token = (await calls('pickPdf'))[0][1];
+  ok(/^\d+$/.test(token), 'file picker asked for this reference');
+  await page.evaluate(() => window.Android.__addFile('aaa.pdf', 1234567));
+  await push(page, { type: 'pdf', token: token, file: 'aaa.pdf', name: 'nature14539.pdf', size: 1234567 });
+  await settle();
+  eq(await toast(), 'PDF attached', 'pdf attached toast');
+  ok((await $text('.pdf-open')).indexOf('Open PDF') === 0 && (await $text('.pdf-size')) === '1.2 MB', 'open button with size');
+  await shot('07-detail-with-pdf');
+  await page.click('.pdf-open'); await settle();
+  eq((await calls('openPdf'))[0].slice(1), ['aaa.pdf', 'LeCun 2015 - Deep learning img src=x onerror= window.__xss=1 & more.pdf'], 'opens with a readable file name');
+  await tapText('.pdf-actions .btn', 'Replace');
+  await page.evaluate(() => window.Android.__addFile('bbb.pdf', 2000));
+  await push(page, { type: 'pdf', token: token, file: 'bbb.pdf', name: 'better.pdf', size: 2000 });
+  await settle();
+  eq(await toast(), 'PDF replaced', 'replace toast');
+  eq((await calls('deleteFile')).map(c => c[1]), ['aaa.pdf'], 'old file deleted on replace');
+  await page.click('.view:not(.is-hidden) .bar .icon-btn[aria-label="Share"]'); await settle();
+  eq(await $count('.sheet .action'), 5, 'share sheet offers the PDF too');
+  await back();
+  await back();   // to library
+  eq(await page.evaluate(() => {
+    const r = Array.from(document.querySelectorAll('.view-library .row')).filter(x => x.textContent.indexOf('Deep learning <img') >= 0)[0];
+    return [!!r.querySelector('.badge-pdf'), !!r.querySelector('.row-flags .icon')];
+  }), [true, true], 'row shows PDF badge and star');
+
+  // ---------------------------------------------------------------- search, filters, sort, tags
+  await page.fill('.search-input', 'schrodinger'); await settle(400);
+  eq(await $visibleRows(), ['Die gegenw\u00e4rtige Situation in der Quantenmechanik'], 'search ignores accents');
+  eq(await $text('.list-count'), '1 match', 'match count');
+  await page.fill('.search-input', 'nothing-like-this'); await settle(400);
+  eq(await $text('.empty-title'), 'No matches', 'no-match state');
+  eq(await back(), true, 'back clears the search first');
+  await settle();
+  eq(await page.inputValue('.search-input'), '', 'search cleared');
+  await tapText('.chip', 'With PDF');
+  eq((await $visibleRows()).length, 1, 'With PDF filter');
+  await tapText('.chip', 'No PDF');
+  eq((await $visibleRows()).length, 3, 'No PDF filter');
+  await tapText('.chip', 'Starred');
+  eq((await $visibleRows()).length, 1, 'Starred filter');
+  await tapText('.chip', 'All');
+  await page.selectOption('.sort select', 'year_asc'); await settle();
+  eq((await $visibleRows())[0], 'Die gegenw\u00e4rtige Situation in der Quantenmechanik', 'sort by year');
+  await page.selectOption('.sort select', 'title'); await settle();
+  eq((await $visibleRows())[0], 'Adam: A method for stochastic optimization', 'sort by title');
+  await page.selectOption('.sort select', 'added'); await settle();
+  await tapText('.chip', 'Tags');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .action-label')).map(e => e.textContent)), ['deep learning', 'to read'], 'tags sheet lists tags');
+  await tapText('.sheet .action', 'to read');
+  eq(await page.inputValue('.search-input'), 'tag:"to read"', 'choosing a tag filters the library');
+  eq((await $visibleRows()).length, 1, 'tag filter result');
+  await back(); await settle();
+
+  // ---------------------------------------------------------------- DOI lookup (found / not found)
+  await page.click('.fab'); await settle();
+  await tapText('.action', 'Look up a DOI or PubMed ID');
+  await page.fill('.sheet input', 'hello');
+  await tapText('.sheet .btn-primary', 'Look up');
+  ok((await $text('.sheet .form-error')).indexOf('That is not a DOI') === 0, 'lookup rejects text without an identifier');
+  await page.fill('.sheet input', 'https://doi.org/10.5555/owl.2024.1');
+  await tapText('.sheet .btn-primary', 'Look up');
+  await page.waitForSelector('.detail');
+  eq(await $text('.detail .d-title'), 'A looked-up paper about owls', 'DOI lookup adds the record');
+  eq(await $text('.detail .d-authors'), 'Aluco Strix, B. Bubo', 'authors shown given-name first');
+  eq(await $text('.detail .d-abstract'), 'Owls read at night.', 'abstract markup removed');
+  ok((await $text('.d-foot')).indexOf('by DOI lookup') > 0, 'source noted');
+  await back();
+  await page.click('.fab'); await settle();
+  await tapText('.action', 'Look up a DOI or PubMed ID');
+  await page.fill('.sheet input', '10.5555/missing');
+  await tapText('.sheet .btn-primary', 'Look up');
+  await page.waitForSelector('.dialog-title');
+  eq(await $text('.dialog-title'), 'Not found', 'lookup failure dialog');
+  await shot('08-lookup-not-found');
+  await tapText('.dialog .btn', 'Close');
+
+  // ---------------------------------------------------------------- shared links
+  await push(page, { type: 'text', name: '', subject: 'Deep learning - PubMed', text: 'https://pubmed.ncbi.nlm.nih.gov/26017442/' });
+  await page.waitForSelector('.detail');
+  eq(await toast(), 'Already in your library', 'shared PubMed link resolves to the existing record');
+  await back();
+  await push(page, { type: 'text', name: '', subject: 'An interesting blog post', text: 'https://example.org/posts/owls-and-papers' });
+  await page.waitForSelector('.dialog-title');
+  eq(await $text('.dialog-title'), 'No DOI in this link', 'plain link offers a web page record');
+  await tapText('.dialog .btn', 'Keep as web page');
+  eq(await topTitle(), 'New reference', 'form opens');
+  eq(await fieldInput('Link').inputValue(), 'https://example.org/posts/owls-and-papers', 'link prefilled');
+  eq(await fieldInput('Title').inputValue(), 'An interesting blog post', 'title prefilled from the share subject');
+  await tapText('.footer-bar .btn', 'Add to library');
+  eq(await $text('.detail .d-type'), 'Web page', 'web page record created');
+  await back();
+  await push(page, { type: 'text', name: 'notes.txt', text: 'just some words without any identifier' });
+  await page.waitForSelector('.dialog-title');
+  eq(await $text('.dialog-title'), 'Nothing to import', 'unrecognised text is explained');
+  await tapText('.dialog .btn', 'Close');
+
+  // ---------------------------------------------------------------- a PDF shared from another app
+  await page.evaluate(() => window.Android.__addFile('incoming1.pdf', 800000));
+  await push(page, { type: 'pdf', file: 'incoming1.pdf', name: 'owl-paper.pdf', size: 800000, doi: '10.5555/owl.2024.1', title: '' });
+  await page.waitForSelector('.file-card');
+  eq(await $text('.section-title'), 'This PDF matches a reference you have', 'PDF with a known DOI suggests its reference');
+  await shot('09-attach-pdf');
+  await page.locator('.view:not(.is-hidden) .row').first().click(); await settle();
+  eq(await $text('.detail .d-title'), 'A looked-up paper about owls', 'attached and opened');
+  ok((await $text('.pdf-open')).indexOf('Open PDF') === 0, 'pdf is attached');
+  await back();
+
+  await page.evaluate(() => window.Android.__addFile('incoming2.pdf', 500));
+  await push(page, { type: 'pdf', file: 'incoming2.pdf', name: 'scan_0042.pdf', size: 500, doi: '', title: '' });
+  await page.waitForSelector('.file-card');
+  eq(await $text('.section-title'), 'Attach it to a reference', 'PDF without DOI: pick a reference');
+  ok((await $visibleRows()).length >= 2, 'references without a PDF are offered');
+  eq(await back(), true, 'back asks before discarding');
+  eq(await $text('.dialog-title'), 'Discard this PDF?', 'discard question');
+  await tapText('.dialog .btn', 'Discard');
+  ok((await calls('deleteFile')).some(c => c[1] === 'incoming2.pdf'), 'discarded file is deleted');
+  ok(await $count('.view-library:not(.is-hidden)') === 1, 'back at the library');
+
+  await page.evaluate(() => window.Android.__addFile('incoming3.pdf', 500));
+  await push(page, { type: 'pdf', file: 'incoming3.pdf', name: 'My_thesis_draft.pdf', size: 500, doi: '', title: '' });
+  await page.waitForSelector('.file-card');
+  await tapText('.stack .btn', 'Make a new reference for it');
+  eq(await topTitle(), 'Edit reference', 'new record opens for editing');
+  eq(await fieldInput('Title').inputValue(), 'My thesis draft', 'title guessed from the file name');
+  await back(); await settle();
+  ok((await $text('.pdf-open')).indexOf('Open PDF') === 0, 'new record carries the PDF');
+  await back();
+
+  // a PDF that names a DOI the library does not have: look it up, confirm, attach
+  await page.evaluate(() => window.Android.__addFile('incoming4.pdf', 4096));
+  await push(page, { type: 'pdf', file: 'incoming4.pdf', name: 'download.pdf', size: 4096, doi: '10.5555/pdf.only', title: '', sure: true });
+  await page.waitForSelector('.file-card');
+  eq(await $text('.section-title'), 'This PDF names DOI 10.5555/pdf.only', 'PDF with an unknown DOI offers a lookup');
+  await tapText('.stack .btn', 'Look it up and add it');
+  await page.waitForSelector('.dialog-title');
+  eq([await $text('.dialog-title'), await $text('.confirm-title')], ['Is this the article?', 'A paper known only from its PDF'], 'the match is shown for confirmation');
+  await shot('09b-confirm-lookup');
+  await tapText('.dialog .btn', 'Yes, add it');
+  eq(await $text('.detail .d-title'), 'A paper known only from its PDF', 'confirmed record is added and opened');
+  ok((await $text('.pdf-open')).indexOf('Open PDF') === 0, 'with the PDF attached');
+  await back();
+
+  // ---------------------------------------------------------------- delete
+  const before = await $text('.list-count');
+  await page.locator('.view-library .row', { hasText: 'My thesis draft' }).click(); await settle();
+  await page.click('.view:not(.is-hidden) .bar .icon-btn[aria-label="More"]'); await settle();
+  await tapText('.action', 'Delete reference');
+  eq(await $text('.dialog-title'), 'Delete this reference?', 'delete asks first');
+  await tapText('.dialog .btn-danger', 'Delete');
+  eq(await toast(), 'Reference deleted', 'deleted');
+  ok((await calls('deleteFile')).some(c => c[1] === 'incoming3.pdf'), 'its PDF file is deleted too');
+  ok((await $text('.list-count')) !== before, 'count went down');
+
+  // ---------------------------------------------------------------- tools: export, backup, restore, theme
+  await page.click('.brand-row .icon-btn'); await settle();
+  eq(await topTitle(), 'Library tools', 'tools open');
+  ok(/^\d+ references$/.test(await $text('.summary-big')), 'summary');
+  await shot('10-tools-night');
+  await tapText('.tool', 'Export as BibTeX');
+  const saved = (await calls('saveText'))[0];
+  ok(/^nightowl-library-\d{4}-\d\d-\d\d\.bib$/.test(saved[1]) && saved[2] === 'application/x-bibtex' && (saved[3].match(/^@/mg) || []).length >= 5, 'BibTeX export handed to the system file dialog');
+  ok((await toast()).indexOf('Saved nightowl-library-') === 0, 'export confirmation');
+  await tapText('.tool', 'Export as RIS');
+  ok(((await calls('saveText'))[1][3].match(/^TY {2}- /mg) || []).length >= 5, 'RIS export');
+  await tapText('.tool', 'Back up library and PDFs');
+  const backup = JSON.parse((await calls('backup'))[0][2]);
+  ok(backup.app === 'nightowl' && backup.refs.length >= 5 && backup.refs.some(r => r.pdf === 'bbb.pdf' && r.starred), 'backup carries records, stars and PDF names');
+  await tapText('.segment button', 'Day');
+  eq(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'day', 'day theme applies');
+  const chrome = await calls('setChrome');
+  eq(chrome[chrome.length - 1].slice(1), ['#F3F4F9', false], 'system bars follow the theme');
+  await shot('11-tools-day');
+  await tapText('.tool', 'How adding works');
+  eq(await topTitle(), 'How adding works', 'help opens');
+  await shot('12-help-day');
+  await back(); await back();
+  await shot('13-library-day');
+  await page.locator('.view-library .row', { hasText: 'Deep learning <img' }).click(); await settle();
+  await shot('14-detail-day');
+  await back();
+
+  // restore: a backup with one new record and one already present
+  const restoreJson = JSON.stringify({ app: 'nightowl', format: 1, refs: [
+    backup.refs[0],
+    { type: 'article', title: 'A record that only exists in the backup', authors: ['Backup, Betty'], year: 2020, journal: 'Journal of Tests', pdf: 'old.pdf', pdfName: 'x.pdf', pdfSize: 10, starred: true, added: 1500000000000 }
+  ] });
+  await page.evaluate(() => window.Android.__addFile('old-1.pdf', 10));
+  await push(page, { type: 'restore', ok: true, json: restoreJson, renamed: { 'old.pdf': 'old-1.pdf' }, files: ['old-1.pdf'] });
+  await settle();
+  eq(await toast(), 'Backup restored: added 1', 'restore merges');
+  await page.fill('.search-input', 'only exists in the backup'); await settle(400);
+  eq(await page.evaluate(() => { const r = document.querySelector('.view-library .row'); return [!!r.querySelector('.badge-pdf'), !!r.querySelector('.row-flags .icon')]; }), [true, true], 'restored record has its PDF and star');
+  await back(); await settle();
+  await push(page, { type: 'restore', ok: false, message: 'That file is not a Nightowl backup.' });
+  await settle();
+  eq(await toast(), 'That file is not a Nightowl backup.', 'bad backup is reported');
+  await push(page, { type: 'error', message: 'The file could not be read.' });
+  await settle();
+  eq(await toast(), 'The file could not be read.', 'native errors surface as a message');
+
+  // ---------------------------------------------------------------- back button at the root, a large library
+  eq(await back(), false, 'back at the library root lets the app close');
+  let ris = '';
+  for (let i = 0; i < 3000; i++) {
+    ris += 'TY  - JOUR\nTI  - Synthetic study number ' + i + ' of nocturnal reading habits\nAU  - Author' + (i % 97) + ', Test\nPY  - ' + (1990 + (i % 35)) +
+      '\nJO  - Journal of Bulk Imports\nVL  - ' + (i % 50) + '\nSP  - ' + i + '\nAB  - Abstract text for record ' + i + ' with some filler words to search through.\nER  - \n\n';
+  }
+  const t0 = Date.now();
+  await push(page, { type: 'text', name: 'big.ris', text: ris });
+  await page.waitForSelector('.pick');
+  eq(await $text('.footer-bar .btn'), 'Add 3000 references', 'large file previewed');
+  await page.click('.footer-bar .btn'); await settle(600);
+  const tImport = Date.now() - t0;
+  ok((await toast()).indexOf('Added 3000') === 0, 'large import done');
+  eq(await $count('.view-library .row'), 60, 'only the first page of rows is rendered');
+  await page.evaluate(() => { const b = document.querySelector('.view-library .view-body'); b.scrollTop = b.scrollHeight; });
+  await settle(500);
+  eq(await $count('.view-library .row'), 120, 'scrolling loads the next page');
+  const t1 = Date.now();
+  await page.fill('.search-input', 'number 2999 reading'); await settle(500);
+  eq(await $visibleRows(), ['Synthetic study number 2999 of nocturnal reading habits'], 'search in a 3000-record library');
+  console.log('   (3000-record import ' + tImport + ' ms, search round trip ' + (Date.now() - t1) + ' ms incl. waits)');
+  await shot('15-search-day');
+
+  eq(errors, [], 'no page errors or console errors during the whole run');
+  await browser.close();
+
+  // ---------------------------------------------------------------- narrow and small screen, day theme from the phone setting
+  const small = await openApp({ night: false, width: 320, height: 568, http: HTTP });
+  eq(await small.page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'day', 'day theme follows the phone');
+  await push(small.page, { type: 'text', name: 'mixed.ris', text: fixture('mixed.ris') });
+  await small.page.waitForSelector('.pick');
+  await small.page.click('.footer-bar .btn');
+  await small.page.waitForTimeout(500);
+  await small.page.screenshot({ path: path.join(OUT, '16-small-screen-day.png') });
+  const overflow = await small.page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  eq(overflow, false, 'no horizontal overflow at 320px');
+  eq(small.errors, [], 'no errors on the small screen');
+  await small.browser.close();
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch(e => { console.error(e); process.exit(1); });

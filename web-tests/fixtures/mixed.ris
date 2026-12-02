@@ -1,0 +1,80 @@
+TY  - JOUR
+TI  - Highly accurate protein structure prediction with AlphaFold
+AU  - Jumper, John
+AU  - Evans, Richard
+AU  - Pritzel, Alexander
+AU  - Hassabis, Demis
+T2  - Nature
+AB  - Placeholder abstract for testing. It continues on a wrapped line
+that has no tag of its own.
+DA  - 2021/08//
+PY  - 2021
+DO  - 10.1038/s41586-021-03819-2
+DP  - www.nature.com
+VL  - 596
+IS  - 7873
+SP  - 583
+EP  - 589
+J2  - Nature
+LA  - en
+SN  - 1476-4687
+UR  - https://www.nature.com/articles/s41586-021-03819-2
+Y2  - 2024/01/15/10:20:30
+KW  - Machine learning
+KW  - Protein structure predictions; Structural biology
+ER  - 
+
+TY  - JOUR
+AU  - Watson, J.D.
+AU  - Crick, F.H.C.
+TI  - Molecular structure of nucleic acids: A structure for deoxyribose nucleic acid
+PY  - 1953
+T2  - Nature
+VL  - 171
+IS  - 4356
+SP  - 737
+EP  - 738
+UR  - https://www.scopus.com/inward/record.uri?eid=2-s2.0-0000000000&doi=10.1038%2f171737a0&partnerID=40
+N1  - Cited By :12345
+N1  - Export Date: 1 December 2026
+N1  - My own note about this paper
+M3  - Article
+DB  - Scopus
+LA  - English
+ER  - 
+
+TY  - CHAP
+AU  - Example, Alice
+A2  - Editor, Bob
+A2  - Editor, Carol
+TI  - A chapter about testing
+T2  - Handbook of Imaginary Methods
+PY  - 2019
+SP  - 101
+EP  - 120
+PB  - Test Press
+CY  - Amsterdam
+SN  - 978-3-16-148410-0
+ER  - 
+
+TY  - THES
+AU  - Student, Dana
+TI  - A thesis that tests the importer
+PY  - 2020
+PB  - University of Examples
+M3  - PhD thesis
+UR  - https://example.org/thesis.pdf
+ER  - 
+
+TY  - JOUR
+AU  - Doe, Jane
+TI  - PubMed record exported through a reference manager
+JO  - J Test Med
+PY  - 2018/03/15/
+VL  - 7
+SP  - 12-9
+AN  - 29999999
+DB  - PubMed
+C2  - PMC5555555
+N1  - doi: 10.5555/jtm.2018.0001
+ER  - 

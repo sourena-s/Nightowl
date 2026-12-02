@@ -1,0 +1,1024 @@
+/* Nightowl - screens and flows. */
+(function (root) {
+  'use strict';
+  var OWL = root.OWL;
+  var U = OWL.util, M = OWL.model, P = OWL.parsers, X = OWL.exporters, S = OWL.store, L = OWL.lookup, D = OWL.dom;
+  var h = D.h, icon = D.icon;
+  var doc = root.document;
+  var bridge = null;
+
+  // =====================================================================
+  // Navigation: a stack of full-screen views. The library is always at the bottom.
+  // =====================================================================
+
+  var stack = [];
+
+  function top() { return stack[stack.length - 1]; }
+
+  function push(view) {
+    var cur = top();
+    if (cur) {
+      cur.scroll = cur.body ? cur.body.scrollTop : 0;
+      cur.el.classList.add('is-hidden');
+    }
+    stack.push(view);
+    doc.getElementById('views').appendChild(view.el);
+    if (view.onShow) view.onShow();
+  }
+
+  function pop() {
+    if (stack.length <= 1) return false;
+    var gone = stack.pop();
+    if (gone.el.parentNode) gone.el.parentNode.removeChild(gone.el);
+    if (gone.onClose) gone.onClose();
+    var cur = top();
+    cur.el.classList.remove('is-hidden');
+    if (cur.onShow) cur.onShow();
+    if (cur.body) cur.body.scrollTop = cur.scroll || 0;
+    return true;
+  }
+
+  /** Android back button. Returns false when there is nothing left to close (the app then exits). */
+  function back() {
+    if (D.closeTopOverlay()) return true;
+    var cur = top();
+    if (cur && cur.onBack && cur.onBack()) return true;
+    return pop();
+  }
+
+  function frame(title, actions, bodyContent, footer) {
+    var body = h('div.view-body', bodyContent);
+    var el = h('section.view',
+      h('header.bar', D.iconButton('back', 'Back', back), h('h1.bar-title', title), actions),
+      body, footer ? h('div.footer-bar', footer) : null);
+    return { el: el, body: body };
+  }
+
+  function guard(fn) {
+    return function () {
+      try { return fn.apply(this, arguments); } catch (e) { reportError(e); }
+    };
+  }
+
+  function reportError(e) {
+    var msg = (e && e.message) ? e.message : String(e);
+    D.toast('Something went wrong: ' + msg);
+    if (root.console) root.console.error(e);
+  }
+
+  // =====================================================================
+  // Shared pieces
+  // =====================================================================
+
+  function displayName(name) {
+    var p = M.nameParts(name);
+    if (p.literal) return p.family;
+    var suffix = /\s+((?:jr|sr|ii|iii|iv|2nd|3rd)\.?)$/i.exec(p.given);
+    var given = suffix ? p.given.slice(0, suffix.index) : p.given;
+    return given + ' ' + p.family + (suffix ? ' ' + suffix[1] : '');
+  }
+
+  function prettyPages(p) { return String(p || '').replace(/^(\w+)-(\w+)$/, '$1\u2013$2'); }
+
+  /** The source line with the typography journals use: title in italics, volume in bold. */
+  function sourceNode(r, cls, withYear) {
+    var el = h(cls);
+    var container = (r.journalAbbr && r.journal && r.journal.length > 44) ? r.journalAbbr : (r.journal || r.journalAbbr || '');
+    var loc = '';
+    if (r.issue) loc += '(' + r.issue + ')';
+    if (r.pages) loc += (r.volume || r.issue ? ':' : '') + prettyPages(r.pages);
+    if (r.type === 'book' || r.type === 'thesis' || r.type === 'report') {
+      var pub = [r.publisher, r.place].filter(function (x) { return x; }).join(', ');
+      el.appendChild(doc.createTextNode(pub || container));
+    } else {
+      if (r.type === 'chapter' && container) el.appendChild(doc.createTextNode('In '));
+      if (container) el.appendChild(h('em', container));
+      if (r.volume) { el.appendChild(doc.createTextNode(container ? ' ' : '')); el.appendChild(h('strong', r.volume)); }
+      if (loc) el.appendChild(doc.createTextNode((container && !r.volume ? ' ' : '') + loc));
+      if (!container && !r.volume && !loc && r.publisher) el.appendChild(doc.createTextNode(r.publisher));
+    }
+    if (withYear && r.year) el.appendChild(doc.createTextNode((el.firstChild ? ' ' : '') + '(' + r.year + ')'));
+    return el;
+  }
+
+  function rowNode(r, onclick) {
+    var names = r.authors.length ? r.authors : r.editors;
+    return h('button.row', { type: 'button', role: 'listitem', onclick: onclick },
+      h('span.row-year', r.year ? String(r.year) : 'n.d.'),
+      h('span.row-main',
+        h('span.row-title', r.title || 'Untitled'),
+        names.length ? h('span.row-authors', M.authorsLine(names, 3)) : null,
+        sourceNode(r, 'span.row-source', false)),
+      h('span.row-flags', r.starred ? icon('star-fill', 16) : null, r.pdf ? h('span.badge-pdf', 'PDF') : null));
+  }
+
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
+
+  // =====================================================================
+  // Library
+  // =====================================================================
+
+  var lib = { q: '', filter: '', sort: 'added', loaded: 0, total: 0, pageSize: 60, busy: false };
+  var FILTERS = [['', 'All'], ['pdf', 'With PDF'], ['nopdf', 'No PDF'], ['starred', 'Starred']];
+
+  function buildLibrary() {
+    var searchTimer = null;
+    lib.sort = S.getMeta('sort', 'added');
+    lib.input = h('input.search-input', {
+      type: 'search', placeholder: 'Search title, author, journal, year', 'aria-label': 'Search your library',
+      autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+      oninput: function () {
+        root.clearTimeout(searchTimer);
+        searchTimer = root.setTimeout(guard(function () {
+          lib.q = lib.input.value;
+          lib.clear.hidden = !lib.q;
+          refreshLibrary(true);
+        }), 140);
+      }
+    });
+    lib.clear = D.iconButton('close', 'Clear search', guard(function () { setQuery(''); lib.input.focus(); }), 'search-clear');
+    lib.clear.hidden = true;
+    lib.chips = h('div.filters');
+    FILTERS.forEach(function (f) {
+      lib.chips.appendChild(h('button.chip', { type: 'button', 'data-filter': f[0], 'class': f[0] === lib.filter ? 'is-on' : '',
+        onclick: guard(function () { lib.filter = f[0]; syncChips(); refreshLibrary(true); }) }, f[1]));
+    });
+    lib.chips.appendChild(h('button.chip', { type: 'button', onclick: guard(openTagsSheet) }, 'Tags'));
+    lib.select = h('select', { 'aria-label': 'Sort order', onchange: guard(function () {
+      lib.sort = lib.select.value;
+      S.setMeta('sort', lib.sort);
+      refreshLibrary(true);
+    }) });
+    S.SORT_LABELS.forEach(function (s) { lib.select.appendChild(h('option', { value: s[0] }, s[1])); });
+    lib.select.value = lib.sort;
+    lib.count = h('span.list-count');
+    lib.list = h('div.list', { role: 'list' });
+    lib.end = h('div.list-end');
+    lib.body = h('div.view-body', { onscroll: guard(function () {
+      if (lib.loaded < lib.total && lib.body.scrollTop + lib.body.clientHeight > lib.body.scrollHeight - 700) loadMore();
+    }) }, lib.list, lib.end);
+    lib.meta = h('div.list-meta', lib.count, h('label.sort', lib.select));
+    var el = h('section.view.view-library',
+      h('header.lib-head',
+        h('div.brand-row', h('div.brand', D.owlEyes(34), h('span.brand-name', 'Nightowl')), D.iconButton('more', 'Library tools', guard(openTools))),
+        h('div.search', icon('search', 20), lib.input, lib.clear),
+        lib.chips, lib.meta),
+      lib.body,
+      h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28)));
+    return {
+      el: el, body: lib.body,
+      onBack: function () {
+        if (lib.q) { setQuery(''); return true; }
+        if (lib.filter) { lib.filter = ''; syncChips(); refreshLibrary(true); return true; }
+        return false;
+      }
+    };
+  }
+
+  function openTagsSheet() {
+    var tags = S.tagCounts();
+    if (!tags.length) {
+      D.dialog({ title: 'No tags yet', body: 'Give a reference your own tags when you edit it. They then appear here, so you can browse your library by them.', cancel: 'Close' });
+      return;
+    }
+    var entry;
+    var list = h('div.actions');
+    tags.forEach(function (t) {
+      list.appendChild(h('button.action', { type: 'button', onclick: guard(function () { entry.close(); setQuery('tag:"' + t.tag + '"'); }) },
+        h('span.action-text', h('span.action-label', t.tag)), h('span.action-count', String(t.count))));
+    });
+    entry = D.sheet({ title: 'Your tags' }, list);
+  }
+
+  function syncChips() {
+    var chips = lib.chips.children;
+    for (var i = 0; i < chips.length; i++) {
+      if (chips[i].getAttribute('data-filter') === lib.filter) chips[i].classList.add('is-on');
+      else chips[i].classList.remove('is-on');
+    }
+  }
+
+  function setQuery(q) {
+    lib.q = q;
+    lib.input.value = q;
+    lib.clear.hidden = !q;
+    refreshLibrary(true);
+  }
+
+  function appendRows(rows) {
+    rows.forEach(function (r) {
+      if (lib.list.firstChild) lib.list.appendChild(h('div.list-divider'));
+      lib.list.appendChild(rowNode(r, guard(function () { openDetail(r.id); })));
+    });
+  }
+
+  /** Re-read the list. toTop: start again from the first page (new search); otherwise keep what is loaded and the scroll position. */
+  function refreshLibrary(toTop) {
+    var keep = toTop ? 0 : lib.body.scrollTop;
+    var want = toTop ? lib.pageSize : Math.max(lib.pageSize, lib.loaded);
+    var res = S.list({ q: lib.q, filter: lib.filter, sort: lib.sort, limit: want, offset: 0 });
+    D.clear(lib.list);
+    lib.total = res.total;
+    lib.loaded = res.rows.length;
+    appendRows(res.rows);
+    var searching = !!(lib.q.trim() || lib.filter);
+    lib.count.textContent = searching ? plural(res.total, 'match', 'matches') : plural(res.total, 'reference');
+    lib.meta.style.display = (res.total || searching) ? '' : 'none';
+    lib.chips.style.display = (res.total || searching) ? '' : 'none';
+    D.clear(lib.end);
+    if (!res.total) {
+      lib.end.appendChild(searching ? emptySearch() : emptyLibrary());
+    } else if (lib.loaded >= lib.total && lib.total > 12) {
+      lib.end.textContent = 'End of list';
+    }
+    lib.body.scrollTop = keep;
+  }
+
+  function loadMore() {
+    if (lib.busy) return;
+    lib.busy = true;
+    try {
+      var res = S.list({ q: lib.q, filter: lib.filter, sort: lib.sort, limit: lib.pageSize, offset: lib.loaded });
+      appendRows(res.rows);
+      lib.loaded += res.rows.length;
+      lib.total = res.total;
+      if (!res.rows.length) lib.total = lib.loaded;
+      if (lib.loaded >= lib.total) lib.end.textContent = 'End of list';
+    } finally {
+      lib.busy = false;
+    }
+  }
+
+  function emptyLibrary() {
+    return h('div.empty',
+      D.owlEyes(96),
+      h('h2.empty-title', 'Nothing to read yet'),
+      h('p.empty-text', 'Share a citation, an article page or a PDF to Nightowl from your browser, or add one here.'),
+      h('button.btn.btn-primary', { type: 'button', onclick: guard(openAddSheet) }, 'Add references'),
+      h('div', h('button.btn.btn-quiet', { type: 'button', onclick: guard(openHelp) }, 'How adding works')));
+  }
+
+  function emptySearch() {
+    return h('div.empty',
+      h('h2.empty-title', 'No matches'),
+      h('p.empty-text', lib.q.trim() ? 'Nothing in your library matches \u201c' + lib.q.trim() + '\u201d' + (lib.filter ? ' with this filter.' : '.') : 'No references fit this filter.'),
+      h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { lib.filter = ''; syncChips(); setQuery(''); }) }, 'Show everything'));
+  }
+
+  // =====================================================================
+  // Adding: sheet, paste, lookup
+  // =====================================================================
+
+  function openAddSheet() {
+    D.actionSheet('Add to your library', [
+      { icon: 'import', label: 'Import a file', hint: 'BibTeX, RIS, EndNote, PubMed .nbib, or a PDF', action: guard(function () { bridge.pickImport(); }) },
+      { icon: 'paste', label: 'Paste a citation', hint: 'Exported text, or any citation that has a DOI', action: guard(openPaste) },
+      { icon: 'hash', label: 'Look up a DOI or PubMed ID', hint: 'Fetches the details online', action: guard(openLookupPrompt) },
+      { icon: 'pencil', label: 'Enter by hand', action: guard(function () { openEdit(null, null); }) }
+    ]);
+  }
+
+  function openPaste() {
+    var area = h('textarea.input', { rows: '7', placeholder: '@article{\u2026}  or  TY  - JOUR \u2026  or a citation with a DOI', 'aria-label': 'Citation text', autocapitalize: 'off', spellcheck: 'false' });
+    var entry = D.sheet({ title: 'Paste a citation' }, h('div.sheet-pad',
+      area,
+      h('div.sheet-buttons',
+        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
+        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
+          var text = area.value;
+          if (!text.trim()) { area.focus(); return; }
+          entry.close();
+          receiveText([{ name: 'Pasted text', text: text }]);
+        }) }, 'Add to library'))));
+    root.setTimeout(function () { area.focus(); }, 250);
+  }
+
+  function openLookupPrompt() {
+    var input = h('input.input', { type: 'text', placeholder: '10.1038/nature14539  or  26017442', 'aria-label': 'DOI, PubMed ID or article link', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false' });
+    var error = h('p.form-error', { hidden: true });
+    function go() {
+      var ids = P.findIdentifiers(input.value);
+      if (!ids.dois.length && !ids.pmids.length) {
+        error.textContent = 'That is not a DOI, a PubMed ID or an article link Nightowl can read.';
+        error.hidden = false;
+        return;
+      }
+      entry.close();
+      lookupFlow(ids, input.value);
+    }
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); guard(go)(); } });
+    var entry = D.sheet({ title: 'Look up a DOI or PubMed ID' }, h('div.sheet-pad',
+      input, error,
+      h('div.sheet-buttons',
+        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
+        h('button.btn.btn-primary', { type: 'button', onclick: guard(go) }, 'Look up'))));
+    root.setTimeout(function () { input.focus(); }, 250);
+  }
+
+  /** Text arrived (shared, opened, picked or pasted): [{ name, text }] */
+  function receiveText(items) {
+    var refs = [], labels = [], names = [], rest = [];
+    items.forEach(function (it) {
+      var res = P.parseAny(it.text, it.name);
+      if (res.refs.length) {
+        refs = refs.concat(res.refs);
+        if (labels.indexOf(res.label) < 0) labels.push(res.label);
+        if (it.name) names.push(it.name);
+      } else {
+        rest.push(it);
+      }
+    });
+    if (refs.length) {
+      importFlow(refs, { label: labels.join(', '), name: names.length === 1 ? names[0] : '' });
+      return;
+    }
+    if (!rest.length) return;
+    var joined = rest.map(function (it) { return it.text; }).join('\n');
+    var ids = P.findIdentifiers(joined);
+    if (ids.dois.length || ids.pmids.length) { lookupFlow(ids, joined); return; }
+    if (ids.urls.length) { offerWebLink(ids.urls[0], rest[0]); return; }
+    D.dialog({
+      title: 'Nothing to import',
+      body: 'This is not a BibTeX, RIS, EndNote or PubMed export, and it has no DOI or PubMed ID in it.',
+      confirm: 'Enter by hand', cancel: 'Close',
+      onConfirm: guard(function () { openEdit(null, { notes: joined.trim().slice(0, 600) }); })
+    });
+  }
+
+  function offerWebLink(url, item) {
+    var title = (item && item.subject) || '';
+    if (!title) {
+      var before = String(item && item.text || '').split(url)[0].trim();
+      title = before.length > 3 && before.length < 300 ? before : '';
+    }
+    D.dialog({
+      title: 'No DOI in this link',
+      body: 'Nightowl could not find a DOI or PubMed ID in ' + url.replace(/^https?:\/\//, '').slice(0, 80) + '. You can keep it as a web page and fill in the details.',
+      confirm: 'Keep as web page', cancel: 'Cancel',
+      onConfirm: guard(function () { openEdit(null, { type: 'web', title: title, url: url, source: 'link' }); })
+    });
+  }
+
+  function lookupFlow(ids, originalText) {
+    var total = ids.dois.length + ids.pmids.length;
+    var b = D.busy('Looking up the reference\u2026');
+    L.resolve(ids, function (done, n) {
+      if (n > 1) b.set('Looking up ' + Math.min(done + 1, n) + ' of ' + n + '\u2026');
+    }, guard(function (results) {
+      b.close();
+      var good = results.filter(function (r) { return r.ref && !M.isEmptyRef(r.ref); });
+      var bad = results.filter(function (r) { return r.error; });
+      if (good.length) {
+        importFlow(good.map(function (r) { return r.ref; }), { label: 'online lookup', name: '' });
+        if (bad.length) D.toast(plural(bad.length, 'identifier') + ' could not be found.');
+        return;
+      }
+      var first = bad[0];
+      D.dialog({
+        title: first && first.error.kind === 'network' ? 'No connection' : 'Not found',
+        body: first ? first.error.message : 'Nothing was found.',
+        confirm: 'Enter by hand', cancel: 'Close',
+        onConfirm: guard(function () {
+          openEdit(null, { doi: ids.dois[0] || '', pmid: ids.pmids[0] || '', url: (P.findIdentifiers(originalText || '').urls[0]) || '' });
+        })
+      });
+    }));
+    return total;
+  }
+
+  /** One reference goes straight in; several get a preview first. */
+  function importFlow(refs, meta) {
+    if (refs.length > 1) { openImportPreview(refs, meta); return; }
+    var res = S.importRefs(refs);
+    refreshLibrary(false);
+    openDetail(res.ids[0]);
+    if (res.added.length) D.toast('Added to your library');
+    else if (res.merged.length) D.toast('Already in your library. Missing details were filled in.');
+    else D.toast('Already in your library');
+  }
+
+  function openImportPreview(refs, meta) {
+    var dups = S.checkDuplicates(refs);
+    var on = refs.map(function () { return true; });
+    var dupCount = dups.filter(function (d) { return d !== null; }).length;
+    var button = h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(confirm) });
+    var toggle = h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () {
+      var all = on.every(function (x) { return x; });
+      on = on.map(function () { return !all; });
+      sync();
+    }) });
+    var list = h('div');
+    var nodes = refs.map(function (r, i) {
+      var names = r.authors.length ? r.authors : r.editors;
+      var node = h('button.pick', { type: 'button', role: 'checkbox', onclick: function () { on[i] = !on[i]; sync(); } },
+        h('span.pick-box', h('span.check', icon('check', 16))),
+        h('span.pick-main',
+          h('span.pick-title', r.title || 'Untitled'),
+          h('span.pick-sub', (M.authorsLine(names, 2) + (r.year ? ' (' + r.year + ')' : '')).trim() || M.sourceLine(r)),
+          dups[i] !== null ? h('span.pick-state', 'Already in your library: missing details will be filled in') : null));
+      list.appendChild(node);
+      return node;
+    });
+    function sync() {
+      var n = 0;
+      nodes.forEach(function (node, i) {
+        if (on[i]) { node.classList.add('is-on'); n++; } else node.classList.remove('is-on');
+        node.setAttribute('aria-checked', on[i] ? 'true' : 'false');
+      });
+      button.textContent = n ? 'Add ' + plural(n, 'reference') : 'Nothing selected';
+      button.disabled = !n;
+      toggle.textContent = on.every(function (x) { return x; }) ? 'Select none' : 'Select all';
+    }
+    function confirm() {
+      var chosen = refs.filter(function (r, i) { return on[i]; });
+      var res = S.importRefs(chosen);
+      pop();
+      refreshLibrary(true);
+      var parts = [];
+      if (res.added.length) parts.push('Added ' + res.added.length);
+      if (res.merged.length) parts.push('updated ' + res.merged.length);
+      if (res.unchanged.length) parts.push(res.unchanged.length + ' already complete');
+      var msg = parts.join(', ');
+      D.toast(msg.charAt(0).toUpperCase() + msg.slice(1));
+    }
+    var from = meta.name ? ' in ' + meta.name : '';
+    var lead = h('p.lead', h('b', plural(refs.length, 'reference')), ' found' + from + (meta.label ? ' (' + meta.label + ').' : '.'),
+      dupCount ? ' ' + (dupCount === 1 ? 'One is' : dupCount + ' are') + ' already in your library.' : '');
+    var view = frame('Import', toggle, [lead, list], button);
+    sync();
+    push(view);
+  }
+
+  // =====================================================================
+  // PDFs arriving
+  // =====================================================================
+
+  var pdfQueue = [], pdfBusy = false;
+
+  function receivePdf(ev) {
+    if (ev.token) { attachPdf(Number(ev.token), ev, true); return; }
+    pdfQueue.push(ev);
+    nextPdf();
+  }
+
+  function nextPdf() {
+    if (pdfBusy || !pdfQueue.length) return;
+    pdfBusy = true;
+    openAttach(pdfQueue.shift());
+  }
+
+  function attachPdf(id, ev, quiet) {
+    var ref = S.get(id);
+    if (!ref) { bridge.deleteFile(ev.file); D.toast('That reference no longer exists.'); return false; }
+    var old = S.setPdf(id, ev.file, ev.name || '', ev.size || 0);
+    if (old) bridge.deleteFile(old);
+    refreshLibrary(false);
+    var cur = top();
+    if (cur && cur.refId === id && cur.onShow) cur.onShow();
+    if (!quiet) openDetail(id);
+    D.toast(old ? 'PDF replaced' : 'PDF attached');
+    return true;
+  }
+
+  function openAttach(ev) {
+    var settled = false;
+    var guess = (ev.title && ev.title.length > 8) ? ev.title : String(ev.name || 'PDF').replace(/\.pdf$/i, '').replace(/[_]+/g, ' ');
+    var doi = U.cleanDoi(ev.doi || '');
+    var matchId = doi ? S.checkDuplicates([M.normalizeRef({ doi: doi })])[0] : null;
+    var results = h('div');
+    var searchTimer = null;
+
+    function finish(id) {
+      settled = true;
+      pop();
+      attachPdf(id, ev, false);
+    }
+    function choose(r) {
+      if (!r.pdf) { finish(r.id); return; }
+      D.dialog({ title: 'Replace the PDF?', body: 'This reference already has a PDF. The old file will be deleted.', confirm: 'Replace', onConfirm: guard(function () { finish(r.id); }) });
+    }
+    function show(q) {
+      D.clear(results);
+      var res = S.list(q ? { q: q, limit: 25 } : { filter: 'nopdf', limit: 6 });
+      if (!res.rows.length) {
+        results.appendChild(h('p.note-line', q ? 'No reference matches that.' : 'Every reference already has a PDF. Search above to replace one.'));
+        return;
+      }
+      res.rows.forEach(function (r, i) {
+        if (i) results.appendChild(h('div.list-divider'));
+        results.appendChild(rowNode(r, guard(function () { choose(r); })));
+      });
+    }
+    function lookUp() {
+      var b = D.busy('Looking up ' + doi + '\u2026');
+      L.lookupDoi(doi, guard(function (err, ref) {
+        b.close();
+        if (err) { D.dialog({ title: err.kind === 'network' ? 'No connection' : 'Not found', body: err.message, cancel: 'Close' }); return; }
+        // A DOI printed in a PDF can belong to a cited paper, so the match is shown before anything is added.
+        var found = M.normalizeRef(ref);
+        var names = found.authors.length ? found.authors : found.editors;
+        D.dialog({
+          title: 'Is this the article?',
+          body: h('div', h('p.confirm-title', found.title || 'Untitled'),
+            h('p', (M.authorsLine(names, 3) + (found.year ? ' (' + found.year + ')' : '')).trim()),
+            h('p', M.sourceLine(found))),
+          confirm: 'Yes, add it', cancel: 'No',
+          onConfirm: guard(function () {
+            var res = S.importRefs([found]);
+            finish(res.ids[0]);
+          })
+        });
+      }));
+    }
+    function createNew() {
+      var id = S.insert(M.normalizeRef({ title: guess, doi: doi, type: 'article', source: 'pdf' }), {});
+      settled = true;
+      pop();
+      attachPdf(id, ev, false);
+      openEdit(id, null);
+    }
+    function discard() {
+      settled = true;
+      bridge.deleteFile(ev.file);
+      pop();
+    }
+
+    var suggestion = null;
+    if (matchId !== null) {
+      var m = S.get(matchId);
+      suggestion = [h('h2.section-title', 'This PDF matches a reference you have'),
+        rowNode(S.list({ q: m.doi, limit: 1 }).rows[0] || m, guard(function () { choose(m); }))];
+    } else if (doi) {
+      suggestion = [h('h2.section-title', 'This PDF names DOI ' + doi),
+        h('div.stack', h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(lookUp) }, 'Look it up and add it'))];
+    }
+    var input = h('input.search-input', { type: 'search', placeholder: 'Search your library', 'aria-label': 'Search your library', autocomplete: 'off',
+      oninput: function () {
+        root.clearTimeout(searchTimer);
+        searchTimer = root.setTimeout(guard(function () { show(input.value.trim()); }), 160);
+      } });
+    var view = frame('Attach PDF', null, [
+      h('div.file-card', icon('file', 26), h('div', h('div.file-name', ev.name || 'PDF file'), h('div.file-sub', U.formatBytes(ev.size || 0)))),
+      suggestion,
+      h('h2.section-title', 'Attach it to a reference'),
+      h('div.search', icon('search', 20), input),
+      results,
+      h('h2.section-title', 'Or'),
+      h('div.stack',
+        h('button.btn.btn-outline.btn-block', { type: 'button', onclick: guard(createNew) }, 'Make a new reference for it'),
+        h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: guard(discard) }, 'Discard this PDF'))
+    ]);
+    view.onBack = function () {
+      if (settled) return false;
+      D.dialog({ title: 'Discard this PDF?', body: 'It has not been attached to a reference yet.', confirm: 'Discard', cancel: 'Keep choosing', danger: true, onConfirm: guard(discard) });
+      return true;
+    };
+    view.onClose = function () {
+      if (!settled) bridge.deleteFile(ev.file);
+      pdfBusy = false;
+      root.setTimeout(guard(nextPdf), 0);
+    };
+    show('');
+    push(view);
+  }
+
+  // =====================================================================
+  // Reference page
+  // =====================================================================
+
+  var SOURCE_TEXT = { pubmed: 'from PubMed', bibtex: 'from a BibTeX file', ris: 'from an RIS file', endnote: 'from an EndNote file', csl: 'from a CSL-JSON file', doi: 'by DOI lookup', pdf: 'from a PDF', link: 'from a shared link', manual: 'by hand' };
+
+  function openDetail(id) {
+    var body = h('div.detail');
+    var star = D.iconButton('star', 'Star', guard(function () {
+      var r = S.get(id);
+      if (!r) return;
+      S.setStar(id, !r.starred);
+      render();
+      refreshLibrary(false);
+    }));
+    var actions = [star,
+      D.iconButton('edit', 'Edit', guard(function () { openEdit(id, null); })),
+      D.iconButton('share', 'Share', guard(function () { var r = S.get(id); if (r) openShare(r); })),
+      D.iconButton('more', 'More', guard(function () { var r = S.get(id); if (r) openMore(r); }))];
+    var view = frame('', actions, body);
+    view.refId = id;
+    view.onShow = guard(render);
+
+    function render() {
+      var r = S.get(id);
+      if (!r) { if (top() === view) pop(); return; }
+      D.clear(star);
+      star.appendChild(icon(r.starred ? 'star-fill' : 'star'));
+      star.classList[r.starred ? 'add' : 'remove']('is-on');
+      star.setAttribute('aria-label', r.starred ? 'Remove star' : 'Star');
+      star.setAttribute('aria-pressed', r.starred ? 'true' : 'false');
+      D.clear(body);
+      body.appendChild(h('p.d-type', M.TYPE_LABEL[r.type] || 'Reference'));
+      body.appendChild(h('h1.d-title.selectable', r.title || 'Untitled'));
+      var names = r.authors.length ? r.authors : r.editors;
+      if (names.length) body.appendChild(authorsNode(names, !r.authors.length));
+      var src = sourceNode(r, 'p.d-source.selectable', true);
+      if (src.firstChild) body.appendChild(src);
+      if (r.type === 'chapter' && r.authors.length && r.editors.length) {
+        body.appendChild(h('p.d-source', 'Edited by ' + r.editors.slice(0, 4).map(displayName).join(', ') + (r.editors.length > 4 ? ' and others' : '')));
+      }
+      body.appendChild(pdfNode(r));
+      var ids = idsNode(r);
+      if (ids) body.appendChild(ids);
+      if (r.abstract) {
+        body.appendChild(h('div.d-abstract.selectable', r.abstract.split(/\n+/).map(function (p) { return h('p', p); })));
+      }
+      if (r.keywords.length) body.appendChild(keywordsNode(r.keywords));
+      if (r.tags.length) {
+        body.appendChild(h('div.d-tags', r.tags.map(function (t) {
+          return h('button.tag', { type: 'button', onclick: guard(function () { while (stack.length > 1) pop(); setQuery('tag:"' + t + '"'); }) }, t);
+        })));
+      }
+      body.appendChild(noteNode(r));
+      var foot = 'Added ' + U.formatDay(r.added);
+      if (SOURCE_TEXT[r.source]) foot += ' ' + SOURCE_TEXT[r.source];
+      body.appendChild(h('p.d-foot', foot));
+    }
+
+    function authorsNode(names, editors) {
+      var p = h('p.d-authors.selectable');
+      var LIMIT = 12;
+      function fill(all) {
+        D.clear(p);
+        var shown = all ? names : names.slice(0, LIMIT);
+        p.appendChild(doc.createTextNode(shown.map(displayName).join(', ') + (editors ? (names.length > 1 ? ' (editors)' : ' (editor)') : '')));
+        if (!all && names.length > LIMIT) {
+          p.appendChild(doc.createTextNode(' '));
+          p.appendChild(h('button.d-more', { type: 'button', onclick: function () { fill(true); } }, 'and ' + (names.length - LIMIT) + ' more'));
+        }
+      }
+      fill(false);
+      return p;
+    }
+
+    function keywordsNode(words) {
+      var p = h('p.d-keywords.selectable');
+      var LIMIT = 10;
+      function fill(all) {
+        D.clear(p);
+        p.appendChild(h('b', 'Keywords: '));
+        p.appendChild(doc.createTextNode((all ? words : words.slice(0, LIMIT)).join('; ')));
+        if (!all && words.length > LIMIT) {
+          p.appendChild(doc.createTextNode(' '));
+          p.appendChild(h('button.d-more', { type: 'button', onclick: function () { fill(true); } }, 'and ' + (words.length - LIMIT) + ' more'));
+        }
+      }
+      fill(false);
+      return p;
+    }
+
+    function pdfNode(r) {
+      if (!r.pdf) {
+        return h('div.pdf-box', h('button.btn.btn-outline.btn-block', { type: 'button', onclick: guard(function () { bridge.pickPdf(String(id)); }) }, icon('file', 20), 'Attach PDF'));
+      }
+      return h('div.pdf-box',
+        h('button.btn.btn-primary.btn-block.pdf-open', { type: 'button', onclick: guard(function () {
+          var res = JSON.parse(bridge.openPdf(r.pdf, M.pdfDisplayName(r)));
+          if (res.error) D.toast(res.error);
+        }) }, icon('file', 20), 'Open PDF', h('span.pdf-size', U.formatBytes(r.pdfSize))),
+        h('div.pdf-actions',
+          h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.sharePdf(r.pdf, M.pdfDisplayName(r)); }) }, 'Share'),
+          h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.pickPdf(String(id)); }) }, 'Replace'),
+          h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () {
+            D.dialog({ title: 'Remove the PDF?', body: 'The file is deleted from Nightowl. The reference stays.', confirm: 'Remove', danger: true, onConfirm: guard(function () {
+              var old = S.setPdf(id, '', '', 0);
+              if (old) bridge.deleteFile(old);
+              render();
+              refreshLibrary(false);
+              D.toast('PDF removed');
+            }) });
+          }) }, 'Remove')));
+    }
+
+    function idsNode(r) {
+      var rows = [];
+      function add(key, value, url) {
+        rows.push(h('button.id-row', { type: 'button', onclick: guard(function () { bridge.openUrl(url); }) },
+          h('span.id-key', key), h('span.id-val', value), icon('open', 18)));
+      }
+      if (r.doi) add('DOI', r.doi, M.bestUrl({ doi: r.doi }));
+      if (r.pmid) add('PubMed', r.pmid, 'https://pubmed.ncbi.nlm.nih.gov/' + r.pmid + '/');
+      if (r.pmcid) add('PMC', r.pmcid, 'https://pmc.ncbi.nlm.nih.gov/articles/' + r.pmcid + '/');
+      if (r.url) add('Link', r.url.replace(/^https?:\/\/(www\.)?/, ''), r.url);
+      return rows.length ? h('div.ids', rows) : null;
+    }
+
+    function noteNode(r) {
+      function edit() {
+        var area = h('textarea.input.is-serif', { rows: '6', 'aria-label': 'Your note' });
+        area.value = r.notes;
+        var entry = D.sheet({ title: 'Your note' }, h('div.sheet-pad', area,
+          h('div.sheet-buttons',
+            h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
+            h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
+              var fresh = S.get(id);
+              if (fresh) { fresh.notes = U.clean(area.value); S.update(id, M.normalizeRef(fresh)); }
+              entry.close();
+              render();
+              D.toast('Note saved');
+            }) }, 'Save note'))));
+        root.setTimeout(function () { area.focus(); }, 250);
+      }
+      if (!r.notes) return h('div.d-note', h('button.btn.btn-quiet', { type: 'button', onclick: guard(edit) }, 'Add a note'));
+      return h('div.d-note.has-note', h('p.d-note-text.selectable', r.notes), h('button.btn.btn-quiet', { type: 'button', onclick: guard(edit) }, 'Edit note'));
+    }
+
+    push(view);
+  }
+
+  function openShare(r) {
+    var citation = M.formatCitation(r);
+    D.actionSheet('Share this reference', [
+      { icon: 'copy', label: 'Copy citation', action: guard(function () { bridge.copyText(citation); D.toast('Citation copied'); }) },
+      { icon: 'share', label: 'Share citation text', action: guard(function () { bridge.shareText(r.title, citation); }) },
+      { icon: 'export', label: 'Share as BibTeX', action: guard(function () { bridge.shareText(r.title, X.toBibtex(r)); }) },
+      { icon: 'export', label: 'Share as RIS', action: guard(function () { bridge.shareText(r.title, X.toRis(r)); }) },
+      r.pdf ? { icon: 'file', label: 'Share the PDF', action: guard(function () { bridge.sharePdf(r.pdf, M.pdfDisplayName(r)); }) } : null
+    ]);
+  }
+
+  function openMore(r) {
+    var url = M.bestUrl(r);
+    D.actionSheet('', [
+      url ? { icon: 'open', label: 'Open the article page', hint: url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48), action: guard(function () { bridge.openUrl(url); }) } : null,
+      { icon: 'trash', label: 'Delete reference', danger: true, action: guard(function () {
+        D.dialog({
+          title: 'Delete this reference?', danger: true, confirm: 'Delete',
+          body: r.pdf ? 'The reference and its PDF are removed from Nightowl. This cannot be undone.' : 'The reference is removed from Nightowl. This cannot be undone.',
+          onConfirm: guard(function () {
+            var file = S.remove(r.id);
+            if (file) bridge.deleteFile(file);
+            pop();
+            refreshLibrary(false);
+            D.toast('Reference deleted');
+          })
+        });
+      }) }
+    ]);
+  }
+
+  // =====================================================================
+  // Editing
+  // =====================================================================
+
+  var CONTAINER_LABEL = { article: 'Journal', preprint: 'Preprint server or journal', chapter: 'Book title', conference: 'Conference or proceedings', web: 'Website', misc: 'Published in' };
+  var PUBLISHER_LABEL = { thesis: 'University', report: 'Institution' };
+
+  function openEdit(id, preset) {
+    var existing = id !== null ? S.get(id) : null;
+    if (id !== null && !existing) { D.toast('That reference no longer exists.'); return; }
+    var r = existing || M.normalizeRef(preset || {});
+    if (!existing && preset && preset.type) r.type = preset.type;
+    var dirty = false, inputs = {};
+    function touch() { dirty = true; }
+
+    function text(key, label, opts) {
+      opts = opts || {};
+      var input = opts.rows
+        ? h('textarea.input', { rows: String(opts.rows), 'class': opts.serif ? 'is-serif' : '', oninput: touch, autocapitalize: opts.caps || 'sentences', spellcheck: opts.spell ? 'true' : 'false' })
+        : h('input.input', { type: 'text', inputmode: opts.mode || 'text', oninput: touch, autocapitalize: opts.caps || 'sentences', autocomplete: 'off', spellcheck: 'false' });
+      var v = r[key];
+      input.value = Array.isArray(v) ? v.join(opts.join || '\n') : (v === null || v === undefined ? '' : String(v));
+      inputs[key] = input;
+      var labelEl = h('span.field-label', label);
+      input.labelEl = labelEl;
+      return h('label.field', labelEl, input, opts.hint ? h('span.field-hint', opts.hint) : null);
+    }
+
+    var typeSelect = h('select.input', { onchange: function () { touch(); relabel(); } });
+    M.TYPES.forEach(function (t) { typeSelect.appendChild(h('option', { value: t.id }, t.label)); });
+    typeSelect.value = r.type;
+    var error = h('p.form-error', { hidden: true });
+
+    var form = h('div.form',
+      h('label.field', h('span.field-label', 'Kind'), typeSelect),
+      text('title', 'Title', { rows: 3, serif: true }),
+      text('authors', 'Authors', { rows: 3, caps: 'words', hint: 'One per line, family name first: Curie, Marie' }),
+      h('div.field-row', text('year', 'Year', { mode: 'numeric' }), text('volume', 'Volume'), text('issue', 'Issue')),
+      text('journal', 'Journal'),
+      h('div.field-row', text('pages', 'Pages'), text('journalAbbr', 'Journal abbreviation')),
+      h('h2.form-section', 'Identifiers'),
+      text('doi', 'DOI', { caps: 'none' }),
+      h('div.field-row', text('pmid', 'PubMed ID', { mode: 'numeric' }), text('pmcid', 'PMC ID', { caps: 'characters' })),
+      text('url', 'Link', { caps: 'none' }),
+      h('h2.form-section', 'Publication'),
+      h('div.field-row', text('publisher', 'Publisher'), text('place', 'Place')),
+      text('editors', 'Editors', { rows: 2, caps: 'words', hint: 'One per line, family name first' }),
+      h('div.field-row', text('isbn', 'ISBN', { caps: 'none' }), text('issn', 'ISSN', { caps: 'none' })),
+      h('h2.form-section', 'Content'),
+      text('abstract', 'Abstract', { rows: 6, serif: true, spell: true }),
+      text('keywords', 'Keywords', { rows: 2, join: '; ', hint: 'Separate with semicolons' }),
+      text('tags', 'Your tags', { join: ', ', caps: 'none', hint: 'Separate with commas' }),
+      text('notes', 'Your note', { rows: 3, serif: true, spell: true }),
+      error);
+
+    function relabel() {
+      var t = typeSelect.value;
+      inputs.journal.labelEl.textContent = CONTAINER_LABEL[t] || 'Series or collection';
+      inputs.publisher.labelEl.textContent = PUBLISHER_LABEL[t] || 'Publisher';
+    }
+    relabel();
+
+    function collect() {
+      var raw = { type: typeSelect.value, source: r.source || 'manual', citekey: r.citekey, language: r.language, date: r.date };
+      Object.keys(inputs).forEach(function (k) { raw[k] = inputs[k].value; });
+      raw.keywords = inputs.keywords.value.split(/;|\n/);
+      raw.tags = inputs.tags.value.split(/,|;|\n/);
+      raw.authors = inputs.authors.value.split(/\n|;/);
+      raw.editors = inputs.editors.value.split(/\n|;/);
+      if (existing && String(existing.year || '') === raw.year.trim()) raw.date = existing.date; else raw.date = '';
+      var ref = M.normalizeRef(raw);
+      ref.type = typeSelect.value;
+      return ref;
+    }
+
+    function save() {
+      var ref = collect();
+      if (M.isEmptyRef(ref)) {
+        error.textContent = 'Give the reference a title, a DOI or a link.';
+        error.hidden = false;
+        view.body.scrollTop = view.body.scrollHeight;
+        return;
+      }
+      var savedId = id;
+      if (existing) S.update(id, ref);
+      else savedId = S.insert(ref, {});
+      dirty = false;
+      pop();
+      refreshLibrary(false);
+      if (!existing) openDetail(savedId);
+      D.toast(existing ? 'Changes saved' : 'Added to your library');
+    }
+
+    var view = frame(existing ? 'Edit reference' : 'New reference', null, form,
+      h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(save) }, existing ? 'Save changes' : 'Add to library'));
+    view.onBack = function () {
+      if (!dirty) return false;
+      D.dialog({ title: 'Discard your changes?', confirm: 'Discard', cancel: 'Keep editing', danger: true, body: 'What you typed will be lost.',
+        onConfirm: function () { dirty = false; pop(); } });
+      return true;
+    };
+    push(view);
+  }
+
+  // =====================================================================
+  // Library tools, help
+  // =====================================================================
+
+  function exportLibrary(kind) {
+    var refs = S.all({});
+    if (!refs.length) { D.toast('Your library is empty.'); return; }
+    var day = U.isoDay(Date.now());
+    if (kind === 'bib') bridge.saveText('nightowl-library-' + day + '.bib', 'application/x-bibtex', X.libraryToBibtex(refs));
+    else bridge.saveText('nightowl-library-' + day + '.ris', 'application/x-research-info-systems', X.libraryToRis(refs));
+  }
+
+  function openTools() {
+    var body = h('div.tools');
+    var view = frame('Library tools', null, body);
+    function tool(ic, label, hint, action, danger) {
+      return h('button.tool', { type: 'button', onclick: guard(action), 'class': danger ? 'is-danger' : '' },
+        icon(ic), h('span.tool-text', h('span.tool-label', label), hint ? h('span.tool-hint', hint) : null));
+    }
+    function render() {
+      D.clear(body);
+      var st = S.stats();
+      var info = JSON.parse(bridge.info());
+      var theme = S.getMeta('theme', 'system');
+      body.appendChild(h('div.summary',
+        h('p.summary-big', plural(st.count, 'reference')),
+        h('p.summary-sub', st.withPdf ? plural(st.withPdf, 'PDF') + ' attached, ' + U.formatBytes(st.pdfBytes) + ' on this phone' : 'No PDFs attached yet')));
+      body.appendChild(tool('export', 'Export as BibTeX', 'All references in one .bib file', function () { exportLibrary('bib'); }));
+      body.appendChild(tool('export', 'Export as RIS', 'For Zotero, EndNote, Mendeley and others', function () { exportLibrary('ris'); }));
+      body.appendChild(tool('shelf', 'Back up library and PDFs', 'One .zip file you can keep anywhere', function () {
+        bridge.backup('nightowl-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup());
+      }));
+      body.appendChild(tool('import', 'Restore from a backup', 'Adds what is missing; nothing is overwritten', function () { bridge.pickRestore(); }));
+      var stray = [];
+      try {
+        var cutoff = Date.now() - 24 * 3600 * 1000;
+        stray = S.unreferencedFiles(JSON.parse(bridge.listFiles()).files || []).filter(function (f) { return f.modified < cutoff; });
+      } catch (e) { stray = []; }
+      if (stray.length) {
+        var bytes = stray.reduce(function (a, f) { return a + (f.size || 0); }, 0);
+        body.appendChild(tool('trash', 'Clear ' + plural(stray.length, 'unattached PDF'), U.formatBytes(bytes) + ' left over from cancelled imports', function () {
+          stray.forEach(function (f) { bridge.deleteFile(f.name); });
+          render();
+          D.toast('Cleared');
+        }));
+      }
+      body.appendChild(h('h2.section-title', 'Appearance'));
+      var seg = h('div.segment');
+      [['system', 'Follow phone'], ['night', 'Night'], ['day', 'Day']].forEach(function (t) {
+        seg.appendChild(h('button', { type: 'button', 'class': theme === t[0] ? 'is-on' : '', 'aria-pressed': theme === t[0] ? 'true' : 'false',
+          onclick: guard(function () { S.setMeta('theme', t[0]); applyTheme(); render(); }) }, t[1]));
+      });
+      body.appendChild(seg);
+      body.appendChild(h('h2.section-title', 'Help'));
+      body.appendChild(tool('help', 'How adding works', 'Google Scholar, PubMed, journal pages, PDFs', openHelp));
+      body.appendChild(h('p.about', 'Nightowl ' + (info.version || '') + '. Everything stays on this phone; the internet is used only to look up a DOI or PubMed ID. Text is set in STIX Two (SIL Open Font License).'));
+    }
+    view.onShow = guard(render);
+    push(view);
+  }
+
+  function openHelp() {
+    function sec(title) {
+      var out = [h('h2', title)];
+      for (var i = 1; i < arguments.length; i++) out.push(arguments[i]);
+      return out;
+    }
+    function p() {
+      var el = h('p');
+      for (var i = 0; i < arguments.length; i++) {
+        var a = arguments[i];
+        el.appendChild(Array.isArray(a) ? h(a[0], a[1]) : doc.createTextNode(a));
+      }
+      return el;
+    }
+    var body = h('div.help',
+      sec('From Google Scholar',
+        p('Under a result, tap ', ['b', 'Cite'], ', then ', ['b', 'RefMan'], ' or ', ['b', 'EndNote'], '. Open the downloaded file and choose Nightowl.'),
+        p(['b', 'BibTeX'], ' opens as a page of text instead: select it all, tap Share, and choose Nightowl. Or copy it and use Paste a citation.')),
+      sec('From PubMed',
+        p('On an article page, use your browser\u2019s ', ['b', 'Share'], ' and choose Nightowl. It reads the PubMed ID from the link and fetches the full record, abstract included.'),
+        p('Or tap ', ['b', 'Cite'], ', download the ', ['code', '.nbib'], ' file and open it with Nightowl. A saved search exported in PubMed format works the same way.')),
+      sec('From a journal page or preprint',
+        p('Share the page to Nightowl. When the link carries a DOI or an arXiv number, the details are fetched for you. Otherwise you can keep it as a web page.')),
+      sec('PDFs',
+        p('Share or open a PDF with Nightowl. If the file names its DOI, Nightowl offers to look it up; you can also attach it to a reference you already have.'),
+        p('On a reference page, ', ['b', 'Attach PDF'], ' picks a file from your phone. PDFs open in the PDF app you already use.')),
+      sec('From another reference manager',
+        p('Export a ', ['code', '.bib'], ', ', ['code', '.ris'], ' or ', ['code', '.enw'], ' file from Zotero, EndNote, Mendeley or Scopus and open it here. You choose which entries to add; ones you already have are completed, never doubled.')),
+      sec('Searching',
+        p('Every word must match somewhere in the reference: title, authors, journal, year, abstract, keywords, tags or your note. Accents and capitals do not matter.'),
+        p(['code', '"single cell"'], ' finds the exact phrase. ', ['code', '-review'], ' leaves a word out. ', ['code', 'year:2019-2023'], ' limits the years. ', ['code', 'title:atlas'], ' looks in titles only. ', ['code', 'tag:methods'], ' shows one of your tags.')));
+    push(frame('How adding works', null, body));
+  }
+
+  // =====================================================================
+  // Theme
+  // =====================================================================
+
+  function applyTheme() {
+    var pref = S.getMeta('theme', 'system');
+    var night = pref === 'night';
+    if (pref === 'system') {
+      try { night = !!JSON.parse(bridge.info()).night; } catch (e) { night = true; }
+    }
+    doc.documentElement.setAttribute('data-theme', night ? 'night' : 'day');
+    try { bridge.setChrome(night ? '#12162B' : '#F3F4F9', night); } catch (e) { /* older shell */ }
+  }
+
+  // =====================================================================
+  // Events from the native side
+  // =====================================================================
+
+  function handleEvents(events) {
+    var texts = [];
+    events.forEach(function (ev) {
+      try {
+        if (ev.type === 'text') texts.push({ name: ev.name || '', text: ev.text || '', subject: ev.subject || '' });
+        else if (ev.type === 'pdf') receivePdf(ev);
+        else if (ev.type === 'http') L.onHttpEvent(ev);
+        else if (ev.type === 'error') D.toast(ev.message || 'Something went wrong.');
+        else if (ev.type === 'saved') {
+          if (!ev.ok) D.toast(ev.message || 'The file could not be saved.');
+          else if (ev.what === 'backup') D.toast('Backup saved' + (ev.pdfs ? ' with ' + plural(ev.pdfs, 'PDF') : ''));
+          else D.toast('Saved ' + (ev.name || 'the file'));
+        } else if (ev.type === 'restore') restore(ev);
+        else if (ev.type === 'config') applyTheme();
+      } catch (e) { reportError(e); }
+    });
+    if (texts.length) {
+      try { receiveText(texts); } catch (e) { reportError(e); }
+    }
+  }
+
+  function restore(ev) {
+    if (!ev.ok) { D.toast(ev.message || 'That file could not be read as a backup.'); return; }
+    var res = S.restoreBackup(ev.json, ev.renamed || {}, ev.files || null);
+    refreshLibrary(true);
+    var cur = top();
+    if (cur && cur.onShow && cur !== stack[0]) cur.onShow();
+    var parts = [];
+    if (res.added.length) parts.push('added ' + res.added.length);
+    if (res.merged.length) parts.push('updated ' + res.merged.length);
+    D.toast(parts.length ? 'Backup restored: ' + parts.join(', ') : 'Backup restored: everything was already here');
+  }
+
+  function init(b) {
+    bridge = b;
+    push(buildLibrary());
+    refreshLibrary(true);
+    applyTheme();
+  }
+
+  OWL.views = { init: init, back: back, handleEvents: handleEvents, applyTheme: applyTheme, reportError: reportError };
+})(window);

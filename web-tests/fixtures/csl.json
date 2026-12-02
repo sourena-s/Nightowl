@@ -1,0 +1,34 @@
+[
+  {
+    "id": "jumper2021",
+    "type": "article-journal",
+    "title": "Highly accurate protein structure prediction with AlphaFold",
+    "container-title": "Nature",
+    "container-title-short": "Nature",
+    "author": [
+      { "family": "Jumper", "given": "John" },
+      { "family": "Evans", "given": "Richard" },
+      { "family": "Waals", "given": "Johannes", "non-dropping-particle": "van der" },
+      { "literal": "Example Consortium" }
+    ],
+    "issued": { "date-parts": [[2021, 8, 26]] },
+    "volume": "596",
+    "issue": "7873",
+    "page": "583-589",
+    "DOI": "10.1038/s41586-021-03819-2",
+    "ISSN": "1476-4687",
+    "URL": "https://www.nature.com/articles/s41586-021-03819-2",
+    "abstract": "<jats:title>Abstract</jats:title><jats:p>Placeholder abstract with <jats:italic>markup</jats:italic> and H<jats:sub>2</jats:sub>O.</jats:p>",
+    "language": "en",
+    "PMID": "34265844"
+  },
+  {
+    "type": "posted-content",
+    "title": ["A preprint from the Crossref API"],
+    "author": [{ "given": "Alice", "family": "Example", "sequence": "first" }],
+    "issued": { "date-parts": [[2023]] },
+    "DOI": "10.1101/2023.01.01.522000",
+    "publisher": "Cold Spring Harbor Laboratory",
+    "institution": [{ "name": "bioRxiv" }]
+  }
+]

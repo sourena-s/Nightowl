@@ -1,0 +1,56 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Every build on GitHub gets the next number, so a newer APK always installs over an older one.
+def buildNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer
+
+android {
+    namespace 'io.github.sourena_s.nightowl'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.sourena_s.nightowl'
+        minSdk 24
+        // 34 on purpose: targeting 35 would force edge-to-edge layout, which the page does not handle yet.
+        targetSdk 34
+        versionCode buildNumber
+        versionName "1.0.${buildNumber}"
+    }
+
+    signingConfigs {
+        // One fixed key, kept in the repository, so that every build can update the one already installed.
+        // It is not a secret: see README, "The signing key".
+        shared {
+            storeFile file('nightowl.keystore')
+            storePassword 'nightowl'
+            keyAlias 'nightowl'
+            keyPassword 'nightowl'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.shared
+        }
+        release {
+            signingConfig signingConfigs.shared
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    // The app itself has no dependencies. These are for the JVM unit tests only.
+    testImplementation 'junit:junit:4.13.2'
+}

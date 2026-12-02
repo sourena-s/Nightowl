@@ -1,0 +1,47 @@
+%0 Book Section
+%A Example, Alice
+%E Editor, Bob
+%T A chapter about testing
+%B Handbook of Imaginary Methods
+%I Test Press
+%C Amsterdam
+%D 2019
+%P 101-120
+%@ 9783161484100
+
+%0 Journal Article
+%T A record with an abstract and keywords
+%A Doe, Jane
+%A Roe, Richard
+%J Journal of Test Results
+%V 12
+%N 3
+%P 45-67
+%D 2022
+%8 Mar 4
+%R doi:10.5555/jtr.2022.0042
+%U https://pubmed.ncbi.nlm.nih.gov/31111111/
+%X An abstract that is
+wrapped over two lines.
+%K first keyword
+second keyword
+third keyword; fourth keyword
+%M 31111111
+%W PubMed
+%2 PMC7654321
+%G eng
+
+%0 Thesis
+%T A thesis title
+%A Student, Dana
+%I University of Examples
+%D 2020
+%9 PhD thesis
+
+%0 Conference Proceedings
+%T Deep residual learning for image recognition
+%A He, Kaiming
+%A Zhang, Xiangyu
+%B Proceedings of the IEEE conference on computer vision and pattern recognition
+%P 770-778
+%D 2016

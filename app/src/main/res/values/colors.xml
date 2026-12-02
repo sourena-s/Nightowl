@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Keep in step with assets/www/app.css -->
+    <color name="night">#12162B</color>
+    <color name="day">#F3F4F9</color>
+    <color name="amber">#F3B63F</color>
+    <color name="black">#000000</color>
+</resources>

@@ -1,0 +1,61 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test the importers and the database layer
+        run: |
+          npm ci
+          npm test
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Unit tests and release build
+        run: ./gradlew --no-daemon --stacktrace testReleaseUnitTest assembleRelease
+
+      - name: Name the APK
+        id: apk
+        run: |
+          VERSION="1.0.${GITHUB_RUN_NUMBER}"
+          cp app/build/outputs/apk/release/app-release.apk "Nightowl-${VERSION}.apk"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "file=Nightowl-${VERSION}.apk" >> "$GITHUB_OUTPUT"
+          ls -l "Nightowl-${VERSION}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nightowl-apk
+          path: Nightowl-*.apk
+
+      - name: Publish as a release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.apk.outputs.version }}" "${{ steps.apk.outputs.file }}" \
+            --target "$GITHUB_SHA" \
+            --title "Nightowl ${{ steps.apk.outputs.version }}" \
+            --notes "Download the .apk below on your Android phone and open it to install. A newer version installs over an older one and keeps your library."

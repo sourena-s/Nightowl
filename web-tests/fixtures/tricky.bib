@@ -1,0 +1,68 @@
+% A hand-written file with the awkward corners of BibTeX
+This line is free text and mentions someone@example.org, which is not an entry.
+
+@comment{jabref-meta: databaseType:bibtex;}
+@preamble{ "\newcommand{\noop}[1]{}" }
+@string{nat = "Nature"}
+@String{ pnas = {Proceedings of the National Academy of Sciences} }
+
+@ARTICLE{Smith2020,
+  author = "John A. Smith and Maria {de la} Cruz and Ludwig van Beethoven and {World Health Organization} and others",
+  title = "The {DNA} of \emph{Escherichia coli}: $\alpha$-helices, CO$_2$ \& 50\% more",
+  journal = nat # " Communications",
+  year = 2020,
+  month = jun,
+  volume = "11",
+  pages = "1234",
+  doi = {10.1038/s41467-020-00001-x},
+  url = {https://example.org/~smith/paper_v2.pdf},
+  keywords = {genomics, bacteria, test},
+  note = {A note with a nested {brace {group}} inside},
+}
+
+@article(Mueller1999,
+  author = {M{\"u}ller, J{\"u}rgen and Garc{\'\i}a-L{\'o}pez, Jos{\'e} and {\O}stergaard, S{\o}ren and \v{C}apek, Karel and Erd\H{o}s, P\'al},
+  title = {Na{\"\i}ve approaches --- a r\'esum\'e of the Stra{\ss}e problem},
+  journal = pnas,
+  year = {1999},
+  volume = {96},
+  number = {7},
+  pages = {100--110}
+)
+
+@misc{arxiv2101,
+  title = {An example preprint},
+  author = {Wei Zhang and Li, Na},
+  eprint = {2101.00001},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.LG},
+  year = {2021}
+}
+
+@phdthesis{doe2018,
+  author = {Doe, Jane},
+  title = {Things I learned},
+  school = {University of Examples},
+  address = {Utrecht},
+  year = {2018}
+}
+
+@incollection{chapter1,
+  author = {Example, Alice},
+  editor = {Editor, Bob and Editor, Carol},
+  title = {A chapter},
+  booktitle = {A Book of Chapters},
+  publisher = {Test Press},
+  year = {2019},
+  pages = {1--20}
+}
+
+@article{broken,
+  title = {An entry that is never closed
+  author = {Nobody, N.}
+
+@article{after_broken,
+  title = {The entry after a broken one is still read},
+  author = {Recovered, R.},
+  year = {2022}
+}

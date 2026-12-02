@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A pair of owl eyes, inside the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#F3B63F" android:pathData="M24,54a14.5,14.5 0 1,0 29,0a14.5,14.5 0 1,0 -29,0z" />
+    <path android:fillColor="#F3B63F" android:pathData="M55,54a14.5,14.5 0 1,0 29,0a14.5,14.5 0 1,0 -29,0z" />
+    <path android:fillColor="#12162B" android:pathData="M32,54a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0z" />
+    <path android:fillColor="#12162B" android:pathData="M63,54a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0z" />
+</vector>

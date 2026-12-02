@@ -1,0 +1,227 @@
+/* Nightowl - DOM building blocks: element helper, icons, sheets, dialogs, toasts. Record text only ever enters as text nodes. */
+(function (root) {
+  'use strict';
+  var OWL = root.OWL = root.OWL || {};
+  var doc = root.document;
+  var SVG = 'http://www.w3.org/2000/svg';
+
+  function append(parent, child) {
+    if (child === null || child === undefined || child === false) return;
+    if (Array.isArray(child)) { for (var i = 0; i < child.length; i++) append(parent, child[i]); return; }
+    parent.appendChild(typeof child === 'object' ? child : doc.createTextNode(String(child)));
+  }
+
+  /** h('button.primary#save', { type: 'button', onclick: fn }, 'Save') */
+  function h(spec, props) {
+    var parts = spec.split(/(?=[.#])/);
+    var el = doc.createElement(parts[0]);
+    for (var i = 1; i < parts.length; i++) {
+      if (parts[i].charAt(0) === '.') el.classList.add(parts[i].slice(1));
+      else el.id = parts[i].slice(1);
+    }
+    var start = 1;
+    if (props && typeof props === 'object' && !Array.isArray(props) && !props.nodeType) {
+      start = 2;
+      for (var k in props) {
+        if (!Object.prototype.hasOwnProperty.call(props, k)) continue;
+        var v = props[k];
+        if (v === null || v === undefined || v === false) continue;
+        if (k.slice(0, 2) === 'on' && typeof v === 'function') el.addEventListener(k.slice(2), v);
+        else if (k === 'class') String(v).split(/\s+/).forEach(function (c) { if (c) el.classList.add(c); });
+        else if (k === 'value') el.value = v;
+        else if (k === 'checked') el.checked = !!v;
+        else if (k === 'disabled') el.disabled = !!v;
+        else el.setAttribute(k, v === true ? '' : String(v));
+      }
+    }
+    for (var j = start; j < arguments.length; j++) append(el, arguments[j]);
+    return el;
+  }
+
+  function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+
+  // ---------------------------------------------------------------- icons (24px grid, drawn as strokes)
+
+  var ICONS = {
+    search: [['circle', { cx: 11, cy: 11, r: 6.5 }], ['path', { d: 'M20 20l-4.2-4.2' }]],
+    plus: [['path', { d: 'M12 5v14M5 12h14' }]],
+    back: [['path', { d: 'M19 12H5M11 6l-6 6 6 6' }]],
+    close: [['path', { d: 'M6 6l12 12M18 6L6 18' }]],
+    more: [['circle', { cx: 12, cy: 5, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 12, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 19, r: 1.4, fill: 'currentColor' }]],
+    star: [['path', { d: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z' }]],
+    'star-fill': [['path', { d: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z', fill: 'currentColor' }]],
+    edit: [['path', { d: 'M4 20h4L19.5 8.5l-4-4L4 16v4zM13.5 6.5l4 4' }]],
+    share: [['circle', { cx: 18, cy: 5.5, r: 2.5 }], ['circle', { cx: 6, cy: 12, r: 2.5 }], ['circle', { cx: 18, cy: 18.5, r: 2.5 }], ['path', { d: 'M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1' }]],
+    trash: [['path', { d: 'M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7M10 11v5M14 11v5' }]],
+    file: [['path', { d: 'M7 3.5h7l4 4v13H7zM14 3.5v4h4' }]],
+    open: [['path', { d: 'M10 6H6v12h12v-4M14 5h5v5M19 5l-8 8' }]],
+    check: [['path', { d: 'M5 12.5l4.5 4.5L19 7.5' }]],
+    paste: [['path', { d: 'M9 4.5h6v3H9zM9 6H5.5v14h13V6H15' }]],
+    hash: [['path', { d: 'M9.5 4l-2 16M16.5 4l-2 16M4.5 9h16M3.5 15h16' }]],
+    'import': [['path', { d: 'M12 4v11M7 10.5l5 5 5-5M5 19.5h14' }]],
+    'export': [['path', { d: 'M12 15.5v-11M7 9l5-5 5 5M5 19.5h14' }]],
+    pencil: [['path', { d: 'M5 19h3.5L18 9.5 14.5 6 5 15.5V19z' }]],
+    link: [['path', { d: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1' }]],
+    help: [['circle', { cx: 12, cy: 12, r: 8.5 }], ['path', { d: 'M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.6' }], ['circle', { cx: 12, cy: 16.6, r: 0.6, fill: 'currentColor' }]],
+    shelf: [['path', { d: 'M5 4.5v15M9 4.5v15M13 5l4.5 14.5M4 19.5h16' }]],
+    moon: [['path', { d: 'M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z' }]],
+    copy: [['path', { d: 'M9 9h10v11H9zM6 15H5V4h10v2' }]]
+  };
+
+  function icon(name, size) {
+    var svg = doc.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', size || 22);
+    svg.setAttribute('height', size || 22);
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.7');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'icon');
+    (ICONS[name] || []).forEach(function (shape) {
+      var el = doc.createElementNS(SVG, shape[0]);
+      for (var k in shape[1]) if (Object.prototype.hasOwnProperty.call(shape[1], k)) el.setAttribute(k, shape[1][k]);
+      svg.appendChild(el);
+    });
+    return svg;
+  }
+
+  /** The mark: a pair of owl eyes. */
+  function owlEyes(size) {
+    var svg = doc.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 48 26');
+    svg.setAttribute('width', size || 48);
+    svg.setAttribute('height', Math.round((size || 48) * 26 / 48));
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'owl-eyes');
+    [[13, 13], [35, 13]].forEach(function (c) {
+      var eye = doc.createElementNS(SVG, 'circle');
+      eye.setAttribute('cx', c[0]); eye.setAttribute('cy', c[1]); eye.setAttribute('r', 11);
+      eye.setAttribute('class', 'owl-eye');
+      var pupil = doc.createElementNS(SVG, 'circle');
+      pupil.setAttribute('cx', c[0]); pupil.setAttribute('cy', c[1]); pupil.setAttribute('r', 5);
+      pupil.setAttribute('class', 'owl-pupil');
+      svg.appendChild(eye); svg.appendChild(pupil);
+    });
+    return svg;
+  }
+
+  function iconButton(name, label, onclick, extraClass) {
+    return h('button.icon-btn', { type: 'button', 'aria-label': label, title: label, onclick: onclick, 'class': extraClass || '' }, icon(name));
+  }
+
+  // ---------------------------------------------------------------- overlays
+
+  var overlays = [];   // stack of { el, close }
+
+  function layer() { return doc.getElementById('overlays'); }
+
+  function openOverlay(el, onClose) {
+    var entry = {
+      el: el,
+      close: function () {
+        var i = overlays.indexOf(entry);
+        if (i < 0) return;
+        overlays.splice(i, 1);
+        if (el.parentNode) el.parentNode.removeChild(el);
+        if (onClose) onClose();
+      }
+    };
+    overlays.push(entry);
+    layer().appendChild(el);
+    // next frame: let the entry transition run
+    root.requestAnimationFrame(function () { el.classList.add('is-open'); });
+    return entry;
+  }
+
+  /** Close the top-most sheet or dialog. Returns true if there was one (used by the Android back button). */
+  function closeTopOverlay() {
+    for (var i = overlays.length - 1; i >= 0; i--) {
+      if (overlays[i].locked) return true;
+      overlays[i].close();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Bottom sheet. content: nodes. Returns { close }.
+   * opts.title optional heading; opts.onClose runs when dismissed by any route.
+   */
+  function sheet(opts, content) {
+    var entry;
+    var box = h('div.sheet', { role: 'dialog', 'aria-modal': 'true' },
+      h('div.sheet-grip', { 'aria-hidden': 'true' }),
+      opts.title ? h('h2.sheet-title', opts.title) : null,
+      content);
+    var wrap = h('div.overlay.overlay-sheet', { onclick: function (e) { if (e.target === wrap) entry.close(); } }, box);
+    entry = openOverlay(wrap, opts.onClose);
+    return entry;
+  }
+
+  /** A sheet listing actions: items = [{ icon, label, hint, danger, action }] */
+  function actionSheet(title, items) {
+    var entry;
+    var list = h('div.actions');
+    items.forEach(function (it) {
+      if (!it) return;
+      list.appendChild(h('button.action', { type: 'button', 'class': it.danger ? 'is-danger' : '', onclick: function () { entry.close(); it.action(); } },
+        it.icon ? icon(it.icon) : null,
+        h('span.action-text', h('span.action-label', it.label), it.hint ? h('span.action-hint', it.hint) : null)));
+    });
+    entry = sheet({ title: title }, list);
+    return entry;
+  }
+
+  /** Centered dialog with up to two buttons. opts: { title, body (string|node), confirm, cancel, danger, onConfirm } */
+  function dialog(opts) {
+    var entry;
+    var buttons = h('div.dialog-buttons');
+    if (opts.cancel !== false) {
+      buttons.appendChild(h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); if (opts.onCancel) opts.onCancel(); } }, opts.cancel || 'Cancel'));
+    }
+    if (opts.confirm) {
+      buttons.appendChild(h('button.btn', { type: 'button', 'class': opts.danger ? 'btn-danger' : 'btn-primary', onclick: function () { entry.close(); if (opts.onConfirm) opts.onConfirm(); } }, opts.confirm));
+    }
+    var box = h('div.dialog', { role: 'alertdialog', 'aria-modal': 'true' },
+      opts.title ? h('h2.dialog-title', opts.title) : null,
+      typeof opts.body === 'string' ? h('p.dialog-body', opts.body) : h('div.dialog-body', opts.body),
+      buttons);
+    var wrap = h('div.overlay.overlay-dialog', { onclick: function (e) { if (e.target === wrap && opts.cancel !== false) entry.close(); } }, box);
+    entry = openOverlay(wrap);
+    return entry;
+  }
+
+  /** Blocking progress note for work that takes a moment. Returns { set(text), close() }. */
+  function busy(text) {
+    var label = h('p.busy-text', text);
+    var wrap = h('div.overlay.overlay-dialog', h('div.dialog.dialog-busy', { role: 'status' }, h('div.spinner', { 'aria-hidden': 'true' }), label));
+    var entry = openOverlay(wrap);
+    entry.locked = true;
+    return {
+      set: function (t) { label.textContent = t; },
+      close: function () { entry.locked = false; entry.close(); }
+    };
+  }
+
+  var toastTimer = null;
+
+  /** Short message at the bottom; optional single action button. */
+  function toast(text, actionLabel, action) {
+    var host = doc.getElementById('toasts');
+    clear(host);
+    if (toastTimer) root.clearTimeout(toastTimer);
+    var el = h('div.toast', { role: 'status' }, h('span.toast-text', text),
+      actionLabel ? h('button.toast-action', { type: 'button', onclick: function () { clear(host); action(); } }, actionLabel) : null);
+    host.appendChild(el);
+    toastTimer = root.setTimeout(function () { if (el.parentNode === host) host.removeChild(el); }, actionLabel ? 7000 : 3800);
+  }
+
+  OWL.dom = {
+    h: h, clear: clear, icon: icon, owlEyes: owlEyes, iconButton: iconButton,
+    sheet: sheet, actionSheet: actionSheet, dialog: dialog, busy: busy, toast: toast,
+    closeTopOverlay: closeTopOverlay, hasOverlay: function () { return overlays.length > 0; }
+  };
+})(window);
