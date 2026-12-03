@@ -1932,15 +1932,17 @@
         var on = [];
         items.forEach(function (x, i) { if (k && x.text.indexOf(k) >= 0) { on.push(x); used[i] = true; } });
         var shelf = bookShelf(t, on.length, null);
-        if (on.length) pileUp(shelf.books, on, function (x) { return spine(x.ref, guard(x.open), x.fresh); });
+        if (on.length) pileUp(shelf.books, on, function (x) { return spine(x.ref, guard(x.open), x.fresh, agoText(x.at)); });
         else shelf.books.appendChild(h('p.shelf-empty', 'Nothing on ' + t + ' yet'));
         body.appendChild(shelf.node);
+        fitSpines(shelf.books);
       });
       var rest = items.filter(function (x, i) { return !used[i]; });
       if (rest.length) {
         var shelf = bookShelf(topics.length ? 'Everything else you follow and read' : 'From authors you follow and read', rest.length, null);
-        pileUp(shelf.books, rest, function (x) { return spine(x.ref, guard(x.open), x.fresh); });
+        pileUp(shelf.books, rest, function (x) { return spine(x.ref, guard(x.open), x.fresh, agoText(x.at)); });
         body.appendChild(shelf.node);
+        fitSpines(shelf.books);
       }
       if (!topics.length) body.appendChild(h('div.case-hint', h('p', 'Sort this library by topic: each topic gets its own shelf.'),
         h('button.btn.btn-outline.case-btn', { type: 'button', onclick: guard(editTopics) }, 'Choose topics')));
@@ -2132,7 +2134,21 @@
    * A book lying flat, spine out: the title across the spine (one or two lines, using all its width), then the first
    * author and the year. All books are the same size, so the piles stand straight. fresh: not seen yet.
    */
-  function spine(r, onclick, fresh) {
+  /** "today", "yesterday", "3 days ago", "2 weeks ago", "5 months ago" for an ISO date or time. */
+  function agoText(iso) {
+    var t = Date.parse(iso);
+    if (!t) return '';
+    var days = Math.floor((Date.now() - t) / 86400000);
+    if (days <= 0) return 'today';
+    if (days === 1) return 'yesterday';
+    if (days < 14) return days + ' days ago';
+    if (days < 60) return Math.round(days / 7) + ' weeks ago';
+    if (days < 730) return Math.round(days / 30.4) + ' months ago';
+    return Math.round(days / 365) + ' years ago';
+  }
+
+  /** ago: shown instead of the year (the public library says how long ago a paper came). */
+  function spine(r, onclick, fresh, ago) {
     var title = r.title || 'Untitled';
     var author = firstSurname(r);
     var bind = LEATHER[hashOf(U.fold(r.journal || r.publisher || r.type || '')) % LEATHER.length];
@@ -2141,8 +2157,10 @@
       style: '--leather:' + bind },
       bookStart(),
       bookEnd(),
-      h('span.book-title', title),
-      h('span.book-meta', [author, r.year ? String(r.year) : ''].filter(function (x) { return x; }).join(', ')),
+      // the author and year follow the title on its line when they fit, else go below
+      h('span.book-text',
+        h('span.book-title', title), ' \u2002',
+        h('span.book-meta', [author, ago || (r.year ? String(r.year) : '')].filter(function (x) { return x; }).join(', '))),
       r.starred ? h('span.book-ribbon', { 'aria-hidden': 'true' }) : null);
   }
 
@@ -2154,6 +2172,23 @@
     return { node: h('div.shelf', books, h('div.plank', plate)), books: books };
   }
 
+  /**
+   * Once spines are on the shelf: if a title leaves no room for its author and year (three lines at most), shorten
+   * the title word by word, so the author and year always show. The full title stays in the book's label.
+   */
+  function fitSpines(host) {
+    var texts = host.querySelectorAll('.book-text');
+    for (var i = 0; i < texts.length; i++) {
+      var box = texts[i], title = box.querySelector('.book-title'), meta = box.querySelector('.book-meta');
+      if (!meta || !meta.textContent) continue;
+      var words = title.textContent.split(/\s+/), n = 0;
+      while (meta.offsetTop + meta.offsetHeight > box.clientHeight + 1 && words.length > 1 && n++ < 40) {
+        words.pop();
+        title.textContent = words.join(' ').replace(/[\s,;:.\-]+$/, '') + '\u2026';
+      }
+    }
+  }
+
   /** Puts spines into piles of PILE, first item on top of the first pile. */
   function pileUp(host, items, make) {
     var pile = null;
@@ -2161,6 +2196,7 @@
       if (i % PILE === 0) { pile = h('div.pile'); host.appendChild(pile); }
       pile.appendChild(make(it));
     });
+    if (host.isConnected) fitSpines(host);
   }
 
   function buildFolders() {

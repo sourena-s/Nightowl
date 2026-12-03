@@ -445,7 +445,7 @@ async function main() {
   ok(await page.evaluate(() => document.querySelectorAll('.view-folders .shelf:first-child .pile').length >= 1), 'books lie flat in piles');
   eq(await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .book-title')).writingMode), 'horizontal-tb', 'spines read across');
   eq(await $count('.view-folders .shelf:first-child .book'), 3, 'the three papers tagged to read');
-  ok(await page.evaluate(() => { const b = document.querySelector('.view-folders .book'); const t = b.querySelector('.book-title'); return !b.querySelector('.book-label') && t.nextSibling.className === 'book-meta' && !!b.querySelector('svg.book-end'); }), 'spine: title without a box, then author and year; the book end in perspective');
+  ok(await page.evaluate(() => { const b = document.querySelector('.view-folders .book'); const t = b.querySelector('.book-title'); return !b.querySelector('.book-label') && t.parentNode.querySelector('.book-meta') && t.parentNode.className === 'book-text' && !!b.querySelector('svg.book-end'); }), 'spine: title without a box, then author and year; the book end in perspective');
   await shot('22-bookcase');
   await page.locator('.plate', { hasText: 'to read' }).click(); await settle();
   eq(await page.evaluate(() => document.querySelector('.view-folders .crumbs').textContent), 'All shelves/to read', 'breadcrumb path');
@@ -604,6 +604,7 @@ async function main() {
   await page.click('.tab[data-root=feed]'); await settle();
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .book')).map(e => e.getAttribute('title'))), ['Owls at dusk', 'Owl vision preprint'], 'public library: new papers newest first, skipping ones already in the library');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .plate-name')).map(e => e.textContent)), ['From authors you follow and read'], 'without topics: one pooled shelf');
+  ok(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .book-meta')).every(e => /(today|yesterday|ago)$/.test(e.textContent) && !/\b20\d\d$/.test(e.textContent))), 'public library: how long ago instead of the year');
   ok(await page.evaluate(() => !!document.querySelector('.view-feed .case-hint .btn')), 'offers to choose topics');
   await page.click('.view-feed .case-hint .btn'); await settle(200);
   eq(await $text('.sheet-title'), 'Your topics', 'topics sheet');
