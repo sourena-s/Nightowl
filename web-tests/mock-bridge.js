@@ -15,6 +15,10 @@
     var http = options.http || {};   // url -> { status, body }
     var secrets = {};
     var folder = { label: 'Download/Nightowl', custom: false, needsPermission: false };
+    var local = { supported: true, have: {}, downloading: null, answer: null, models: [
+      { id: 'gemma3-270m', name: 'Gemma 3 270M', size: 'about 300 MB', bytes: 304 * 1048576, ramGb: 3 },
+      { id: 'gemma3-1b', name: 'Gemma 3 1B', size: 'about 550 MB', bytes: 555 * 1048576, ramGb: 4 },
+      { id: 'gemma3n-e2b', name: 'Gemma 3n E2B', size: 'about 3 GB', bytes: 3136 * 1048576, ramGb: 8 }] };
     var net = options.cloud || null;   // the fake members' network, or null when not set up
     if (net) {
       net.members = net.members || {}; net.follows = net.follows || []; net.blocks = net.blocks || [];
@@ -186,6 +190,30 @@
       cloudSchedule: function (on) { calls.push(['cloudSchedule', on]); },
       cloudSeen: function (t) { calls.push(['cloudSeen', t]); },
       cloudConfig: function (url, key) { calls.push(['cloudConfig', url, key]); },
+      // ---- language models on the phone: a fake download and a fake model
+      localAiStatus: function () {
+        return ok({ supported: local.supported, ramGb: 8, freeBytes: 20e9, token: !!(secrets.hf_token), downloading: local.downloading,
+          models: local.models.map(function (m) { return { id: m.id, name: m.name, size: m.size, bytes: m.bytes, ramGb: m.ramGb, note: 'note', page: 'https://huggingface.co/x/' + m.id,
+            downloaded: !!local.have[m.id], partial: 0, downloading: local.downloading === m.id }; }) });
+      },
+      localAiDownload: function (id) {
+        calls.push(['localAiDownload', id, secrets.hf_token || '']);
+        local.downloading = id;
+        var m = local.models.filter(function (x) { return x.id === id; })[0];
+        setTimeout(function () { push({ type: 'localai', kind: 'progress', model: id, done: m.bytes / 2, total: m.bytes }); }, 30);
+        setTimeout(function () {
+          local.downloading = null;
+          if (!secrets.hf_token) { push({ type: 'localai', kind: 'failed', model: id, message: 'Hugging Face needs your access token for Gemma.' }); return; }
+          local.have[id] = true;
+          push({ type: 'localai', kind: 'done', model: id });
+        }, local.delay || 300);
+      },
+      localAiCancel: function () { calls.push(['localAiCancel']); },
+      localAiDelete: function (id) { calls.push(['localAiDelete', id]); delete local.have[id]; return true; },
+      localAiRun: function (reqId, model, prompt) {
+        calls.push(['localAiRun', model, prompt]);
+        setTimeout(function () { push({ type: 'localai', kind: 'result', id: reqId, ok: true, text: local.answer || 'ready' }); }, 40);
+      },
       pickPhoto: function () {
         calls.push(['pickPhoto']);
         var data = api.__photo;
@@ -322,6 +350,7 @@
     api.__files = files;
     api.__db = db;
     api.__net = net;
+    api.__local = local;
     api.__addFile = function (name, size, modified) { files[name] = { size: size || 1000, modified: modified || Date.now() }; };
     return api;
   }

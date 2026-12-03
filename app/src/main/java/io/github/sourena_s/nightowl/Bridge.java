@@ -507,6 +507,61 @@ final class Bridge {
         });
     }
 
+    // ------------------------------------------------------------------ language models on the phone (see LocalAi)
+
+    @JavascriptInterface
+    public String localAiStatus() {
+        try {
+            return LocalAi.status(activity.getApplicationContext()).toString();
+        } catch (Throwable t) {
+            return fail(t);
+        }
+    }
+
+    /** Progress, then "done" or "failed", arrive as "localai" events. */
+    @JavascriptInterface
+    public void localAiDownload(final String id) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                LocalAi.download(activity.getApplicationContext(), id);
+            }
+        }, "model-download").start();
+    }
+
+    @JavascriptInterface
+    public void localAiCancel() {
+        LocalAi.cancel();
+    }
+
+    @JavascriptInterface
+    public boolean localAiDelete(String id) {
+        return LocalAi.delete(activity.getApplicationContext(), id);
+    }
+
+    /** The answer arrives as a "localai" event of kind "result" with the same id. */
+    @JavascriptInterface
+    public void localAiRun(final String reqId, final String model, final String prompt) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject ev = Library.event("localai");
+                try {
+                    ev.put("kind", "result").put("id", reqId);
+                    String text = LocalAi.run(activity.getApplicationContext(), model, prompt);
+                    ev.put("ok", true).put("text", text == null ? "" : text);
+                } catch (Throwable t) {
+                    try {
+                        ev.put("ok", false).put("message", t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage());
+                    } catch (JSONException ignored) {
+                        // constant keys
+                    }
+                }
+                lib.post(ev);
+            }
+        }, "model-run").start();
+    }
+
     // ------------------------------------------------------------------ the Nightowl network (see Cloud)
 
     @JavascriptInterface

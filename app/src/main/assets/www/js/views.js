@@ -1813,7 +1813,80 @@
         h('span.ai-name', def.name), h('span.ai-state', p.key ? (def.pdf ? 'Ready; reads PDFs' : 'Ready') : 'Not set up'));
       return h('div.ai-card', head, inner);
     }
+    // ---- Gemma on the phone: models to download, the one in use, the Hugging Face token, and the order
+    var stopListening = null;
+    var hfToken = h('input.input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'hf_\u2026', 'aria-label': 'Hugging Face access token' });
+    hfToken.value = (function () { try { return JSON.parse(bridge.secretGet('hf_token')).value || ''; } catch (e) { return ''; } })();
+    function localCard() {
+      var box = h('div.ai-card.local-card');
+      var progress = {};
+      function mb(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : Math.round(n / 1048576) + ' MB'; }
+      function draw() {
+        D.clear(box);
+        var st = T.localStatus();
+        var using = S.getMeta('local_model', '');
+        var ready = st.models.filter(function (m) { return m.downloaded && m.id === using; })[0];
+        box.appendChild(h('div.ai-head.is-static', h('span.ai-name', 'Gemma'), h('span.ai-state', ready ? 'Ready: ' + ready.name : 'Not set up')));
+        if (!st.supported) {
+          box.appendChild(h('p.local-note', 'This phone cannot run the on-phone models (they need a 64-bit phone). Use an online service below.'));
+          return;
+        }
+        box.appendChild(h('p.local-note', 'Download a model once; it then works offline and nothing leaves the phone. This phone has ' + st.ramGb + ' GB of memory and ' + mb(st.freeBytes) + ' free.'));
+        st.models.forEach(function (m) {
+          var p = progress[m.id];
+          var tooBig = st.ramGb && st.ramGb < m.ramGb;
+          var actions = h('div.local-actions');
+          if (m.downloaded) {
+            actions.appendChild(h('button.btn.btn-small', { type: 'button', 'class': using === m.id ? 'btn-primary' : 'btn-outline',
+              onclick: guard(function () { S.setMeta('local_model', using === m.id ? '' : m.id); draw(); }) }, using === m.id ? 'In use' : 'Use'));
+            actions.appendChild(h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () {
+              D.dialog({ title: 'Delete ' + m.name + '?', body: 'This frees ' + m.size + '. You can download it again later.', confirm: 'Delete', danger: true,
+                onConfirm: guard(function () { bridge.localAiDelete(m.id); if (using === m.id) S.setMeta('local_model', ''); draw(); }) });
+            }) }, 'Delete'));
+          } else if (m.downloading || p) {
+            var pct = p && p.total ? Math.floor(p.done / p.total * 100) : 0;
+            actions.appendChild(h('div.local-bar', { role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { style: 'width:' + pct + '%' })));
+            actions.appendChild(h('span.local-pct', p && p.total ? mb(p.done) + ' of ' + mb(p.total) : 'Starting\u2026'));
+            actions.appendChild(h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () { bridge.localAiCancel(); }) }, 'Stop'));
+          } else {
+            actions.appendChild(h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () {
+              bridge.secretSet('hf_token', hfToken.value.trim());
+              if (!hfToken.value.trim()) { D.toast('Add your Hugging Face token first (see below).'); hfToken.focus(); return; }
+              progress[m.id] = { done: m.partial || 0, total: m.bytes };
+              bridge.localAiDownload(m.id);
+              draw();
+            }) }, m.partial ? 'Resume download' : 'Download ' + m.size));
+            actions.appendChild(h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () { bridge.openUrl(m.page); }) }, 'Licence page'));
+          }
+          box.appendChild(h('div.local-model',
+            h('span.local-name', m.name, h('span.local-size', m.size)),
+            h('span.local-desc', m.note + (tooBig ? ' This phone may not have enough memory for it.' : '')),
+            actions));
+        });
+        box.appendChild(h('label.field', h('span.field-label', 'Hugging Face access token (for downloading)'), hfToken));
+        box.appendChild(h('p.local-note', 'Gemma is free, but Google asks you to accept its licence first: sign in at huggingface.co, open the model\u2019s licence page and accept, then create a read token and paste it here. The token is only used for downloads and stays on this phone.'));
+        box.appendChild(h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.openUrl('https://huggingface.co/settings/tokens'); }) }, icon('open', 16), 'Create a token'));
+        var order = S.getMeta('local_order', 'first');
+        var seg2 = h('div.segment.segment-inline');
+        [['first', 'First'], ['last', 'Only if online fails']].forEach(function (o) {
+          seg2.appendChild(h('button', { type: 'button', 'class': order === o[0] ? 'is-on' : '', 'aria-pressed': order === o[0] ? 'true' : 'false',
+            onclick: function () { S.setMeta('local_order', o[0]); draw(); } }, o[1]));
+        });
+        box.appendChild(h('div.field', h('span.field-label', 'Use the phone\u2019s model'), seg2));
+      }
+      if (stopListening) stopListening();
+      stopListening = T.onLocal(function (ev) {
+        if (ev.kind === 'progress') progress[ev.model] = { done: ev.done, total: ev.total };
+        if (ev.kind === 'done') { delete progress[ev.model]; if (!S.getMeta('local_model', '')) S.setMeta('local_model', ev.model); D.toast('Downloaded. The model is ready.'); }
+        if (ev.kind === 'failed') { delete progress[ev.model]; D.dialog({ title: 'Download stopped', body: ev.message, cancel: 'Close' }); }
+        if (box.isConnected) draw();
+      });
+      draw();
+      return box;
+    }
+
     function persist() {
+      bridge.secretSet('hf_token', hfToken.value.trim());
       T.PROVIDERS.forEach(function (def) {
         var f = fields[def.id];
         T.save({ provider: def.id, key: f.key.value, model: f.model.value, base: f.base ? f.base.value : undefined });
@@ -1844,7 +1917,10 @@
         else D.dialog({ title: 'It works', body: info.name + ' answered: \u201c' + text.slice(0, 80) + '\u201d', cancel: 'Close' });
       }));
     }
-    form.appendChild(h('p.form-lead', 'AI proposes tags for your references and writes summaries on request. Each service below has a free allowance with your own key. Set up one or several: they are tried top to bottom, and when one fails or runs out for the day, the next takes over.'));
+    form.appendChild(h('p.form-lead', 'AI proposes tags for your references and writes summaries on request. It can run on this phone (Gemma, private and offline once downloaded) or through an online service with a free allowance and your own key. Set up one or several: when one fails or runs out for the day, the next takes over.'));
+    form.appendChild(h('h2.form-section', 'On this phone'));
+    form.appendChild(localCard());
+    form.appendChild(h('h2.form-section', 'Online services'));
     T.PROVIDERS.forEach(function (def) { form.appendChild(card(def)); });
     drawSeg();
     form.appendChild(h('div.field', h('span.field-label', 'When a reference is added'), seg));
@@ -1854,6 +1930,7 @@
     var view = frame('AI', null, form,
       h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
         persist();
+        if (stopListening) stopListening();
         pop();
         D.toast(T.configured() ? 'AI is on: ' + T.chain().map(function (p) { return p.name; }).join(', then ') : 'AI is off');
       }) }, 'Save'));
@@ -2345,6 +2422,7 @@
         else if (ev.type === 'pdf') receivePdf(ev);
         else if (ev.type === 'http') { if (!T.onHttpEvent(ev)) L.onHttpEvent(ev); }
         else if (ev.type === 'cloud') OWL.cloud.onEvent(ev);
+        else if (ev.type === 'localai') T.onLocalEvent(ev);
         else if (ev.type === 'photo') { if (OWL.people) OWL.people.onPhoto(ev); }
         else if (ev.type === 'error') D.toast(ev.message || 'Something went wrong.');
         else if (ev.type === 'saved') {

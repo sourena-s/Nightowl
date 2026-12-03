@@ -22,6 +22,8 @@
     { id: 'github', name: 'GitHub Models', base: 'https://models.github.ai/inference/', models: 'https://models.github.ai/catalog/models', keyUrl: 'https://github.com/settings/personal-access-tokens/new', prefer: [/gpt-4\.1-mini/, /gpt-4o-mini/, /gpt-4\.1/] },
     { id: 'custom', name: 'Another OpenAI-compatible service', base: '', keyUrl: '' }
   ];
+  // Gemma on the phone itself (LocalAi.java): no key, a downloaded model; tried first or last (meta local_order)
+  var LOCAL = { id: 'local', name: 'On this phone (Gemma)', kind: 'local' };
   var BY_ID = {};
   PROVIDERS.forEach(function (p) { BY_ID[p.id] = p; });
 
@@ -66,7 +68,27 @@
     return b && !/\/$/.test(b) ? b + '/' : b;
   }
 
+  /** The phone's models: [{ id, name, size, bytes, ramGb, note, page, downloaded, partial, downloading }] plus totals. */
+  function localStatus() {
+    try {
+      var st = JSON.parse(bridge.localAiStatus());
+      return st && st.models ? st : { models: [], supported: false };
+    } catch (e) {
+      return { models: [], supported: false };
+    }
+  }
+
+  function localModel() {
+    var id = S.getMeta('local_model', '');
+    var m = localStatus().models.filter(function (x) { return x.id === id && x.downloaded; })[0];
+    return m || null;
+  }
+
   function provider(id) {
+    if (id === 'local') {
+      var m = localModel();
+      return { id: 'local', name: m ? m.name + ' on this phone' : LOCAL.name, key: m ? m.id : '', model: m ? m.id : '', base: '', pdf: false, def: LOCAL, local: true };
+    }
     var p = BY_ID[id];
     return { id: id, name: p.name, key: keyOf(id), model: S.getMeta(modelName(id), '') || (id === 'gemini' ? DEFAULT_MODEL : (p.fixed || '')),
       base: baseOf(p), keyUrl: p.keyUrl, pdf: !!p.pdf, def: p };
@@ -74,7 +96,10 @@
 
   /** Services ready to use, in the order they are tried. */
   function chain() {
-    return PROVIDERS.map(function (p) { return provider(p.id); }).filter(function (p) { return p.key && (p.id === 'gemini' || p.base); });
+    var online = PROVIDERS.map(function (p) { return provider(p.id); }).filter(function (p) { return p.key && (p.id === 'gemini' || p.base); });
+    var local = provider('local');
+    if (!local.key) return online;
+    return S.getMeta('local_order', 'first') === 'last' ? online.concat([local]) : [local].concat(online);
   }
 
   function settings() {
@@ -284,16 +309,52 @@
    * job: { prompt (plain text, may be ''), pdfFile, pdfPrompt }. Tries each ready service in turn.
    * cb(err, text, info) with info = { name, fromPdf }.
    */
+  var localWaiting = {}, localSeq = 0, localListeners = [];
+
+  /** "localai" events: answers to runs, and download progress for whoever listens (the settings screen). */
+  function onLocalEvent(ev) {
+    if (ev.kind === 'result') {
+      var w = localWaiting[ev.id];
+      if (!w) return;
+      delete localWaiting[ev.id];
+      clearTimeout(w.timer);
+      w.done(ev);
+      return;
+    }
+    localListeners.slice().forEach(function (f) { try { f(ev); } catch (e) { /* a closed screen */ } });
+  }
+
+  function onLocal(f) {
+    localListeners.push(f);
+    return function () { localListeners = localListeners.filter(function (g) { return g !== f; }); };
+  }
+
+  /** Small models have a short memory: keep the prompt to about 1,500 tokens. */
+  function localRun(p, job, done) {
+    if (!job.prompt) { done({ status: -1 }); return; }
+    var id = 'l' + (++localSeq);
+    localWaiting[id] = {
+      done: function (ev) { done({ status: ev.ok ? 200 : 500, body: ev.message || '' }, ev.ok ? String(ev.text || '').trim() : ''); },
+      timer: setTimeout(function () {
+        if (!localWaiting[id]) return;
+        delete localWaiting[id];
+        done({ status: 0, body: 'The phone took too long.' });
+      }, 240000)
+    };
+    bridge.localAiRun(id, p.model, clip(job.prompt, 6000));
+  }
+
   function generate(job, cb) {
     var list = chain(), i = 0, last = null;
     if (!list.length) { cb({ message: 'No AI service is set up. Add a key in Library tools, AI.' }); return; }
     (function next() {
       if (i >= list.length) { cb(last || { message: 'No AI service could do this.' }); return; }
       var p = list[i++];
-      var run = p.id === 'gemini' ? geminiRun : openaiRun;
+      var run = p.local ? localRun : p.id === 'gemini' ? geminiRun : openaiRun;
       run(p, p.pdf ? job : { prompt: job.prompt }, function (ev, text) {
         if (ev.status === 200 && text) { cb(null, text, { name: p.name, fromPdf: !!ev.fromPdf }); return; }
         if (ev.status === -1) last = last || { message: 'There is nothing this service can read: it does not take PDFs and the reference has no abstract.' };
+        else if (p.local) last = { message: ev.status === 200 ? p.name + ' gave an empty answer.' : p.name + ': ' + (ev.body || 'it did not answer.') };
         else last = { message: ev.status === 200 ? p.name + ' gave an empty answer.' : explain(ev, p.name) };
         next();
       });
@@ -341,6 +402,7 @@
 
   OWL.tagger = { summarize: summarize, generate: generate, PROVIDERS: PROVIDERS, provider: provider, chain: chain, listModels: listModels, choose: choose,
     init: init, onHttpEvent: onHttpEvent, settings: settings, configured: configured, save: save, suggest: suggest,
-    buildPrompt: buildPrompt, parseTags: parseTags, extractText: extractText, explain: explain, DEFAULT_MODEL: DEFAULT_MODEL
+    buildPrompt: buildPrompt, parseTags: parseTags, extractText: extractText, explain: explain, DEFAULT_MODEL: DEFAULT_MODEL,
+    localStatus: localStatus, onLocalEvent: onLocalEvent, onLocal: onLocal
   };
 })(typeof window !== 'undefined' ? window : global);

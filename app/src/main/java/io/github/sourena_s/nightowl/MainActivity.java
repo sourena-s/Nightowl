@@ -225,6 +225,7 @@ public class MainActivity extends Activity {
         if (lib.getPoke() == poke) lib.setPoke(null);
         dropWebView();
         if (bridge != null) bridge.shutdown();
+        if (isFinishing()) LocalAi.close();
         io.shutdown();
         super.onDestroy();
     }

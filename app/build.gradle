@@ -54,5 +54,7 @@ dependencies {
     // Reads text in photos and screenshots on the phone. The model comes through Google Play services
     // (downloaded once, see AndroidManifest), which keeps the APK small; recognition itself runs offline.
     implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
+    // Language models on the phone (Gemma), downloaded on request; see LocalAi.
+    implementation 'com.google.mediapipe:tasks-genai:0.10.27'
     testImplementation 'junit:junit:4.13.2'
 }

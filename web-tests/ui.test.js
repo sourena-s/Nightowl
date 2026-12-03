@@ -344,7 +344,7 @@ async function main() {
   await page.click('.tag-add'); await settle();
   eq(await topTitle(), 'AI', 'without a key the button opens the AI set-up screen');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.ai-name')).map(e => e.textContent)),
-    ['Google Gemini', 'Groq', 'OpenRouter (free models)', 'Mistral', 'Cerebras', 'GitHub Models', 'Another OpenAI-compatible service'], 'several free services offered');
+    ['Gemma', 'Google Gemini', 'Groq', 'OpenRouter (free models)', 'Mistral', 'Cerebras', 'GitHub Models', 'Another OpenAI-compatible service'], 'several free services offered');
   await page.locator('.ai-head', { hasText: 'Google Gemini' }).click();
   await shot('17-ai-setup');
   await page.fill('input[aria-label="Google Gemini API key"]', 'TEST-KEY');
@@ -365,7 +365,7 @@ async function main() {
     ['to read+', 'deep learning+', 'Quantum mechanics+', 'measurement problem+', 'thought experiment+', 'entanglement+', 'history of physics-', 'superposition-', 'wave function-'],
     'tags already in use come first, spelled as in the library, and start on; the top new ones start on too');
   eq(await $count('.toast'), 0, 'no toast covers the picker');
-  eq(await page.evaluate(() => getComputedStyle(document.querySelector('.sheet .chip.is-on')).color), 'rgb(29, 22, 4)', 'selected chips use dark text on amber');
+  eq(await page.evaluate(() => getComputedStyle(document.querySelector('.sheet .chip.is-on')).color), 'rgb(236, 236, 240)', 'selected chips use full-strength text');
   await shot('18-tag-picker');
   const sent = (await calls('aiPost')).pop();
   ok(sent[2] === 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent' && sent[3] === 'TEST-KEY', 'request goes to the Gemini endpoint with the key');

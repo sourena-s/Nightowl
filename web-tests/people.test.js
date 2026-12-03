@@ -214,7 +214,7 @@ async function makePhoto(page) {
   await settle(page, 400);
   const photo = await page.evaluate(() => window.Android.__net.members['u-me'].photo);
   ok(/^data:image\/jpeg;base64,/.test(photo || '') && photo.length < 60000, 'cropped JPEG saved, under the size limit');
-  eq(await page.evaluate((p) => new Promise((res) => { const i = new Image(); i.onload = () => res([i.width, i.height]); i.src = p; }), photo), [256, 256], 'photo is 256 x 256');
+  eq(await page.evaluate((p) => new Promise((res) => { const i = new Image(); i.onload = () => res([i.width, i.height]); i.src = p; }), photo), [512, 512], 'photo is 512 x 512');
   ok(await page.isVisible(visible('.profile .avatar img')), 'photo shown on the profile');
   await shot(page, 'own-profile');
   await back(page);
