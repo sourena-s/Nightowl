@@ -381,9 +381,10 @@
   // ---------------------------------------------------------------- following
 
   function follows() {
-    return query('SELECT f.id, f.kind, f.label, f.created, f.checked, f.keywords, (SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state = 0) AS fresh FROM follows f ORDER BY f.label')
+    return query('SELECT f.id, f.kind, f.label, f.created, f.checked, f.keywords, f.q_openalex, (SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state = 0) AS fresh FROM follows f ORDER BY f.label')
       .map(function (r) {
         return { id: Number(r.id), kind: r.kind, label: r.label, created: Number(r.created), checked: Number(r.checked), fresh: Number(r.fresh),
+          oa: r.q_openalex || '', senior: /;senior$/.test(r.q_openalex || ''),
           keywords: r.keywords ? String(r.keywords).split('\n') : [] };
       });
   }
@@ -408,6 +409,14 @@
   function setFollowKeywords(id, list) {
     batch([
       { sql: 'UPDATE follows SET keywords = ?, checked = 0 WHERE id = ?', args: [cleanKeywords(list).join('\n'), Number(id)] },
+      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state <> 2', args: [Number(id)] }
+    ]);
+  }
+
+  /** Changes what a follow asks for (an author's papers: all, or only as senior/corresponding author) and its keywords. */
+  function setFollow(id, oa, list) {
+    batch([
+      { sql: 'UPDATE follows SET q_openalex = ?, keywords = ?, checked = 0 WHERE id = ?', args: [oa, cleanKeywords(list).join('\n'), Number(id)] },
       { sql: 'DELETE FROM feed WHERE follow_id = ? AND state <> 2', args: [Number(id)] }
     ]);
   }
@@ -613,7 +622,7 @@
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
-    follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords,
+    follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, setFollow: setFollow,
     feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
     checkDuplicates: checkDuplicates, importRefs: importRefs,
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,

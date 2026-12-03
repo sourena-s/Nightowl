@@ -12,6 +12,53 @@
   }
 
   /** h('button.primary#save', { type: 'button', onclick: fn }, 'Save') */
+  /** The placeholder portrait: a small owl holding a quill. */
+  function owlQuill(size) {
+    var svg = doc.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 64 64');
+    svg.setAttribute('width', size);
+    svg.setAttribute('height', size);
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'owl-quill');
+    [
+      ['path', { d: 'M32 13c-9.4 0-15.5 7.4-15.5 17.6C16.5 42.4 23.4 51 32 51s15.5-8.6 15.5-20.4C47.5 20.4 41.4 13 32 13z', 'class': 'oq-line' }],
+      ['path', { d: 'M20.5 18l-3.2-8.2 8 4.8M43.5 18l3.2-8.2-8 4.8', 'class': 'oq-line' }],
+      ['circle', { cx: 26, cy: 27.5, r: 5.4, 'class': 'oq-line' }],
+      ['circle', { cx: 38, cy: 27.5, r: 5.4, 'class': 'oq-line' }],
+      ['circle', { cx: 26.6, cy: 28, r: 2, 'class': 'oq-fill' }],
+      ['circle', { cx: 38.6, cy: 28, r: 2, 'class': 'oq-fill' }],
+      ['path', { d: 'M30.6 33l1.4 3.4 1.4-3.4z', 'class': 'oq-fill' }],
+      ['path', { d: 'M26 42.5l2.4 1.8 2.4-1.8 2.4 1.8 2.4-1.8', 'class': 'oq-thin' }],
+      ['path', { d: 'M28.5 51v3.2M35.5 51v3.2', 'class': 'oq-line' }],
+      ['path', { d: 'M42.6 47.5c2.6-10.5 7.6-21.5 15-31.5-.6 9.6-4.6 20.6-11.6 30z', 'class': 'oq-vane' }],
+      ['path', { d: 'M39.6 53.5L57.2 16.4', 'class': 'oq-shaft' }],
+      ['path', { d: 'M40.8 40.6c3.2.8 5.4 3.8 4.6 7.2', 'class': 'oq-line' }]
+    ].forEach(function (shape) {
+      var el = doc.createElementNS(SVG, shape[0]);
+      for (var k in shape[1]) if (Object.prototype.hasOwnProperty.call(shape[1], k)) el.setAttribute(k, shape[1][k]);
+      svg.appendChild(el);
+    });
+    return svg;
+  }
+
+  /** A round portrait: the photo when there is one (a data: URL made by the app), else the owl. */
+  function avatar(photo, size) {
+    size = size || 40;
+    var box = doc.createElement('span');
+    box.className = 'avatar';
+    box.style.width = box.style.height = size + 'px';
+    if (photo && /^data:image\/jpeg;base64,/.test(photo)) {
+      var img = doc.createElement('img');
+      img.src = photo;
+      img.alt = '';
+      img.width = img.height = size;
+      box.appendChild(img);
+    } else {
+      box.appendChild(owlQuill(Math.round(size * 0.92)));
+    }
+    return box;
+  }
+
   function h(spec, props) {
     var parts = spec.split(/(?=[.#])/);
     var el = doc.createElement(parts[0]);
@@ -235,7 +282,7 @@
   }
 
   OWL.dom = {
-    h: h, clear: clear, icon: icon, owlEyes: owlEyes, iconButton: iconButton,
+    h: h, clear: clear, icon: icon, owlEyes: owlEyes, owlQuill: owlQuill, avatar: avatar, iconButton: iconButton,
     sheet: sheet, actionSheet: actionSheet, dialog: dialog, busy: busy, toast: toast,
     closeTopOverlay: closeTopOverlay, hasOverlay: function () { return overlays.length > 0; }
   };

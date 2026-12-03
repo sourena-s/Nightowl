@@ -53,7 +53,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15, REQ_FOLDER = 16, REQ_STORAGE = 17,
-            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20;
+            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21;
     static final String EXTRA_OPEN = "nightowl.open";
 
     private static final String TAG = "Nightowl";
@@ -345,7 +345,7 @@ public class MainActivity extends Activity {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("*/*");
-                if (request == REQ_IMAGE) {
+                if (request == REQ_IMAGE || request == REQ_PHOTO) {
                     i.setType("image/*");
                 } else if (request == REQ_PDF) {
                     pdfToken = token;
@@ -454,6 +454,17 @@ public class MainActivity extends Activity {
                     public void run() {
                         Ocr.read(app, Uri.fromFile(photo));
                         photo.delete();
+                    }
+                });
+                return;
+            }
+            case REQ_PHOTO: {
+                if (!ok || data.getData() == null) return;
+                final Uri picked = data.getData();
+                io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        Photo.load(app, picked);
                     }
                 });
                 return;

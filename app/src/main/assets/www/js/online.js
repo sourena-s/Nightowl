@@ -146,8 +146,9 @@
         if (list.length === 1) cb({ author: list[0] }); else cb({ candidates: list });
       });
     }
-    if (!ref || !ref.doi) { byName(); return; }
-    L.get(OA + 'works/doi:' + encodeURIComponent(ref.doi).replace(/%2F/gi, '/') + '?select=authorships' + oaKey(), 'application/json', function (ev) {
+    if (!ref || (!ref.doi && !ref.pmid)) { byName(); return; }
+    var work = ref.doi ? 'works/doi:' + encodeURIComponent(ref.doi).replace(/%2F/gi, '/') : 'works/pmid:' + encodeURIComponent(ref.pmid);
+    L.get(OA + work + '?select=authorships' + oaKey(), 'application/json', function (ev) {
       var hit = null;
       try {
         (JSON.parse(ev.body).authorships || []).forEach(function (as) {
@@ -227,8 +228,9 @@
   }
 
   /** What the feed runs for a followed person (by OpenAlex id) or search. keywords: optional list, any one must appear. */
-  function authorFollow(author, keywords) {
-    return { kind: 'author', label: author.name, oa: 'filter=author.id:' + author.id, keywords: keywords || [] };
+  /** senior: only papers where they are the last or a corresponding author (checked by Feed.java). */
+  function authorFollow(author, keywords, senior) {
+    return { kind: 'author', label: author.name, oa: 'filter=author.id:' + author.id + (senior ? ';senior' : ''), keywords: keywords || [] };
   }
 
   function searchFollow(q, keywords) {

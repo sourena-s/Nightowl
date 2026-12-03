@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   var OWL = root.OWL;
-  var C = OWL.cloud, D = OWL.dom, S = OWL.store, L = OWL.lookup;
+  var C = OWL.cloud, D = OWL.dom, S = OWL.store, O = OWL.online;
   var h = D.h, icon = D.icon;
   var ui = null;            // navigation helpers from views.js
   var view = null;          // the People tab
@@ -57,9 +57,8 @@
   }
 
   function verifiedLine(p) {
-    if (p.route === 'endorsed') return 'Coauthor, endorsed by ' + (p.endorsed_by || 'their corresponding author');
-    var n = (p.pmids || []).length;
-    return 'Corresponding author on ' + plural(n, 'PubMed paper');
+    var at = p.domain ? 'Verified address at ' + p.domain : 'Verified author';
+    return p.route === 'endorsed' ? at + ', endorsed by ' + (p.endorsed_by || 'their corresponding author') : at;
   }
 
   function relation(p) {
@@ -71,11 +70,13 @@
 
   function personRow(p, extra) {
     var rel = extra ? '' : relation(p);
-    return h('button.person-row', { type: 'button', role: 'listitem', onclick: ui.guard(function () { openMember(p); }) },
-      h('span.person-name', p.name),
-      p.affiliation ? h('span.person-sub', p.affiliation) : null,
-      rel ? h('span.person-rel', rel) : null,
-      extra || null);
+    return h('button.person-row.has-avatar', { type: 'button', role: 'listitem', onclick: ui.guard(function () { openMember(p); }) },
+      D.avatar(p.photo, 44),
+      h('span.person-text',
+        h('span.person-name', p.name),
+        p.affiliation ? h('span.person-sub', p.affiliation) : null,
+        rel ? h('span.person-rel', rel) : null,
+        extra || null));
   }
 
   // =====================================================================
@@ -84,23 +85,101 @@
 
   function build(api) {
     ui = api;
-    var body = h('div.view-body');
+    var main = h('div.people-main');
+    var body = h('div.view-body', buildSearch(), main);
     var el = h('section.view.view-people',
       h('header.bar.root-bar', h('h1.bar-title.root-title', 'Authors'), D.iconButton('more', 'Account', ui.guard(openAccount))),
       body);
-    view = { el: el, body: body, onShow: function () { render(); }, onReselect: function () { render(); }, onHide: function () { shownFollowers = []; } };
+    view = { el: el, body: body, main: main, onShow: function () { render(); }, onReselect: function () { render(); },
+      onHide: function () { shownFollowers = []; },
+      onBack: function () { if (finder.input.value) { setSearch(''); return true; } return false; } };
     if (C.state().signedIn && member()) C.schedule(true);
     pollTimer = root.setInterval(ui.guard(poll), POLL_MS);
     root.setTimeout(ui.guard(poll), 2500);
     return view;
   }
 
+  // ---------------------------------------------------------------- finding authors (network and published)
+
+  var finder = { input: null, kw: null, kwRow: null, clear: null, results: null, timer: null, seq: 0 };
+
+  function buildSearch() {
+    finder.input = h('input.search-input', { type: 'search', placeholder: 'Search authors by name', 'aria-label': 'Search authors by name',
+      autocomplete: 'off', autocapitalize: 'words', spellcheck: 'false', oninput: function () { searchSoon(500); } });
+    finder.clear = D.iconButton('close', 'Clear search', ui.guard(function () { setSearch(''); finder.input.focus(); }), 'search-clear');
+    finder.clear.hidden = true;
+    finder.kw = h('input.input.kw-input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
+      placeholder: 'With papers about (optional), e.g. Alzheimer\u2019s, tau', 'aria-label': 'With papers about',
+      oninput: function () { searchSoon(700); } });
+    finder.kwRow = h('div.kw-row', { hidden: true }, finder.kw);
+    finder.results = h('div.author-results');
+    return [h('div.search.people-search', icon('search', 20), finder.input, finder.clear), finder.kwRow, finder.results];
+  }
+
+  function setSearch(text) {
+    finder.input.value = text;
+    if (!text) finder.kw.value = '';
+    searchSoon(0);
+  }
+
+  function keywords() {
+    return finder.kw.value.split(/[,;]/).map(function (k) { return k.trim(); }).filter(function (k) { return k.length > 1; });
+  }
+
+  function searchSoon(ms) {
+    var text = finder.input.value.trim();
+    finder.clear.hidden = !text;
+    finder.kwRow.hidden = !text;
+    if (view && view.main) view.main.hidden = !!text;
+    if (finder.timer) root.clearTimeout(finder.timer);
+    if (!text) { finder.seq++; D.clear(finder.results); return; }
+    finder.timer = root.setTimeout(ui.guard(runSearch), ms);
+  }
+
+  /** Authors on the network (when signed in) and published authors from OpenAlex, optionally with papers on given topics. */
+  function runSearch() {
+    var text = finder.input.value.trim(), kw = keywords(), seq = ++finder.seq;
+    D.clear(finder.results);
+    if (text.length < 2) return;
+    var onNet = member() && C.state().signedIn;
+    var netSec = h('div', { role: 'list' });
+    var pubList = h('div', { role: 'list' });
+    var pubStatus = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding published authors\u2026'));
+    finder.results.appendChild(netSec);
+    finder.results.appendChild(h('h2.section-title', 'Published authors'));
+    finder.results.appendChild(pubStatus);
+    finder.results.appendChild(pubList);
+    if (onNet) {
+      C.rpc('search_members', { q: C.fold(text) }, ui.guard(function (err, list) {
+        if (seq !== finder.seq || err || !list || !list.length) return;
+        netSec.appendChild(h('h2.section-title', 'On Nightowl'));
+        list.forEach(function (p) { netSec.appendChild(personRow(p)); });
+      }));
+    }
+    O.findAuthors(text, kw, ui.guard(function (res) {
+      if (seq !== finder.seq) return;
+      D.clear(pubStatus);
+      if (!res.authors.length) {
+        pubStatus.appendChild(h('p', res.note || ('Nobody called \u201c' + text + '\u201d' + (kw.length ? ' has papers mentioning ' + kw.join(' or ') : ' was found') + '.')));
+        return;
+      }
+      pubStatus.appendChild(h('p', plural(res.authors.length, 'person', 'people') + (kw.length ? ' with papers mentioning ' + kw.join(' or ') : '') + '. Open one to see their papers and read them.'));
+      res.authors.forEach(function (a, i) {
+        if (i) pubList.appendChild(h('div.list-divider.flush'));
+        pubList.appendChild(h('button.person-row', { type: 'button', onclick: ui.guard(function () { ui.openPerson(a, null, kw); }) },
+          h('span.person-name', a.name),
+          a.institution ? h('span.person-sub', a.institution) : null,
+          h('span.person-sub', [a.matching ? plural(a.matching, 'matching paper') + ' of ' + a.works : plural(a.works, 'paper'), a.topics.slice(0, 2).join(', ')].filter(function (x) { return x; }).join(' \u2013 '))));
+      });
+    }));
+  }
+
   function render() {
     if (!view) return;
     var st = C.state();
-    D.clear(view.body);
+    D.clear(view.main);
     if (!st.configured) {
-      view.body.appendChild(h('div.empty', D.owlEyes(56), h('h2.empty-title', 'The network is not set up'),
+      view.main.appendChild(h('div.empty.empty-compact', D.owlQuill(72), h('h2.empty-title', 'The network is not set up'),
         h('p.empty-text', 'This version of Nightowl is not connected to the authors\u2019 network yet. Your library works as before.'),
         h('button.btn.btn-outline', { type: 'button', onclick: ui.guard(startDemo) }, 'Explore with sample data')));
       return;
@@ -132,7 +211,7 @@
   // ---------------------------------------------------------------- joining
 
   function renderJoin() {
-    var body = view.body;
+    var body = view.main;
     var email = h('input.input', { type: 'email', inputmode: 'email', autocomplete: 'email', autocapitalize: 'none', spellcheck: 'false',
       placeholder: 'you@university.edu', 'aria-label': 'Email address' });
     email.value = join.email;
@@ -154,7 +233,7 @@
         join.email = addr;
         join.sent = true;
         render();
-        var c = view.body.querySelector('.code-input');
+        var c = view.main.querySelector('.code-input');
         if (c) c.focus();
       }));
     }));
@@ -186,8 +265,8 @@
   // ---------------------------------------------------------------- verification
 
   function waiting(text) {
-    D.clear(view.body);
-    view.body.appendChild(h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', text)));
+    D.clear(view.main);
+    view.main.appendChild(h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', text)));
   }
 
   function welcome(m) {
@@ -198,7 +277,7 @@
     render();
     D.dialog({ title: 'Welcome, ' + m.name, cancel: 'Start',
       body: 'You are verified as ' + (m.route === 'endorsed' ? 'a coauthor.' : 'a corresponding author.') +
-        ' Find colleagues by name, read them, and message anyone who reads you back.' });
+        ' Find colleagues by name and read them. Messages are off until you turn them on in your profile.' });
   }
 
   function renderVerify(st) {
@@ -219,13 +298,13 @@
   }
 
   function problem(text) {
-    D.clear(view.body);
-    view.body.appendChild(h('div.empty', h('h2.empty-title', 'Could not check your membership'), h('p.empty-text', text),
+    D.clear(view.main);
+    view.main.appendChild(h('div.empty', h('h2.empty-title', 'Could not check your membership'), h('p.empty-text', text),
       h('button.btn.btn-outline', { type: 'button', onclick: ui.guard(render) }, 'Try again')));
   }
 
   function renderNotFound(s) {
-    var body = view.body;
+    var body = view.main;
     D.clear(body);
     var e = s.endorsement;
     var box = h('div.join',
@@ -315,53 +394,36 @@
 
   function renderPending(s) {
     var e = s.endorsement;
-    D.clear(view.body);
-    view.body.appendChild(h('div.join',
+    D.clear(view.main);
+    view.main.appendChild(h('div.join',
       h('h2.join-title', 'Waiting for ' + e.endorser),
       h('p.join-text', 'We emailed ' + e.endorser_email + ' asking them to confirm that you coauthored \u201c' + e.title + '\u201d (PMID ' + e.pmid + '). ' +
         'The link works for 14 days. You can use the network as soon as they approve.'),
       h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(render) }, 'Check again'),
       h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () {
         s.endorsement = null;
-        D.clear(view.body);
-        view.body.appendChild(h('div.join', coauthorForm(s)));
+        D.clear(view.main);
+        view.main.appendChild(h('div.join', coauthorForm(s)));
       }) }, 'Ask someone else')));
   }
 
   // ---------------------------------------------------------------- members' home
 
   function renderMember() {
-    var body = view.body;
-    var q = h('input.search-input', { type: 'search', placeholder: 'Find authors by name', 'aria-label': 'Find authors by name', autocomplete: 'off', spellcheck: 'false' });
-    var results = h('div.people-results', { role: 'list' });
+    var body = view.main;
     var home = h('div.people-home');
-    var timer = null;
     if (C.demo()) {
       body.appendChild(h('div.demo-banner', h('span', 'Sample data. Everyone here is made up and nothing leaves this phone.'),
         h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: ui.guard(stopDemo) }, 'Leave')));
     }
-    q.addEventListener('input', function () {
-      if (timer) root.clearTimeout(timer);
-      timer = root.setTimeout(ui.guard(function () { search(q.value, results, home); }), 350);
-    });
-    body.appendChild(h('div.search.people-search', icon('search', 20), q));
-    body.appendChild(results);
     body.appendChild(home);
     renderHome(home);
-  }
-
-  function search(text, results, home) {
-    var words = C.fold(text);
-    D.clear(results);
-    home.hidden = !!words;
-    if (!words) return;
-    if (words.replace(/\s/g, '').length < 2) return;
-    results.appendChild(h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Searching\u2026')));
-    C.rpc('search_members', { q: words }, ui.guard(function (err, list) {
-      D.clear(results);
-      if (err) { fail(err); return; }
-      if (!list || !list.length) { results.appendChild(h('p.note-line', 'No author is called \u201c' + text.trim() + '\u201d.')); return; }
-      list.forEach(function (p) { results.appendChild(personRow(p)); });
+    // keep the cached profile (and its messages switch) current
+    C.rpc('me', {}, ui.guard(function (err, fresh) {
+      if (err || !fresh) return;
+      var was = member();
+      setMember(fresh);
+      if (!was || !!was.messages_on !== !!fresh.messages_on) renderHome(home);
     }));
   }
 
@@ -376,7 +438,7 @@
       fresh.slice().reverse().forEach(function (p) {
         var back = p.i_follow ? null : h('button.btn.btn-outline.btn-small', { type: 'button', onclick: ui.guard(function (ev) {
           ev.stopPropagation();
-          followToggle(p, function () { renderHome(home); });
+          readBack(p, function () { renderHome(home); });
         }) }, 'Read back');
         home.appendChild(h('div.new-follower', personRow(p, h('span.person-sub', p.i_follow ? 'Reads you back' : 'Started reading you')), back));
       });
@@ -387,6 +449,11 @@
     var convHost = h('div', { role: 'list' });
     var netLine = h('div');
     home.appendChild(h('h2.section-title', 'Messages'));
+    var self = member();
+    if (self && !self.messages_on) {
+      home.appendChild(h('div.msg-off', h('p', 'Your messages are off: nobody can message you and you cannot send. Turn them on in your profile.'),
+        h('button.btn.btn-outline.btn-small', { type: 'button', onclick: ui.guard(openOwnProfile) }, 'Open your profile')));
+    }
     home.appendChild(convHost);
     home.appendChild(netLine);
     convHost.appendChild(h('p.note-line', 'Loading\u2026'));
@@ -399,8 +466,10 @@
       }
       list.forEach(function (c) {
         convHost.appendChild(h('button.conv-row', { type: 'button', role: 'listitem', 'class': c.unread ? 'is-unread' : '', onclick: ui.guard(function () { openThread(c); }) },
-          h('span.conv-top', h('span.conv-name', c.name), h('span.conv-time', when(c.last_at))),
-          h('span.conv-last', (c.last_mine ? 'You: ' : '') + c.last),
+          D.avatar(c.photo, 44),
+          h('span.conv-text',
+            h('span.conv-top', h('span.conv-name', c.name), h('span.conv-time', when(c.last_at))),
+            h('span.conv-last', (c.last_mine ? 'You: ' : '') + c.last)),
           c.unread ? h('span.conv-unread', { 'aria-label': plural(c.unread, 'unread message') }, String(c.unread)) : null));
       });
     }));
@@ -411,7 +480,7 @@
         h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { openList('Reading', net.following); }) }, 'Reading ' + net.following.length),
         h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { openList('Readers', net.followers); }) }, plural(net.followers.length, 'reader'))));
       if (!net.following.length && !net.followers.length && !fresh.length) {
-        netLine.appendChild(h('p.note-line', 'Find colleagues by name above, or open an author\u2019s page in your library: those on the network appear there as \u201cOn Nightowl\u201d.'));
+        netLine.appendChild(h('p.note-line', 'Search for colleagues above, or open an author\u2019s page in your library: those on the network appear there as \u201cOn Nightowl\u201d.'));
       }
     }));
   }
@@ -433,64 +502,393 @@
       if (!since && res.now) { S.setMeta('people_seen', res.now); C.seen(res.now); res.followers = []; }
       inbox = { unread: res.unread || 0, followers: res.followers || [], now: res.now };
       ui.syncTabs();
+      C.rpc('timeline', { lim: 30 }, ui.guard(function (e2, list) {
+        if (e2 || !list) return;
+        var seen = S.getMeta('shares_seen', '');
+        sharedUnseen = list.filter(function (x) { return x.at > seen; }).length;
+        ui.syncTabs();
+      }));
       if (isRoot() && (inbox.followers.length)) render();
     }));
   }
 
   // ---------------------------------------------------------------- a member's page
 
-  function followToggle(p, after) {
-    if (p.i_follow) {
-      C.unfollow(p.id, ui.guard(function (err) {
+  /** "Read back" from the list of new readers: their shares, no papers. */
+  function readBack(p, after) {
+    C.follow(p.id, true, ui.guard(function (err) {
+      if (err) { fail(err); return; }
+      p.i_follow = true;
+      p.reading_shares = true;
+      D.toast('You read each other now');
+      after();
+    }));
+  }
+
+  function paperFollowOf(p) {
+    var id = S.findFollow('author', p.name);
+    return id === null ? null : S.follows().filter(function (x) { return x.id === id; })[0] || null;
+  }
+
+  /**
+   * Read a member: what they share (from the network) and, optionally, their new papers (all, or only as senior or
+   * corresponding author), found through OpenAlex from a paper that verified them.
+   */
+  function readMember(p, after) {
+    var cur = paperFollowOf(p);
+    ui.readSheet({
+      title: (p.i_follow ? 'Reading ' : 'Read ') + p.name, allowOff: true,
+      papers: cur ? (cur.senior ? 'senior' : 'all') : (p.i_follow ? 'off' : 'all'),
+      shares: p.i_follow ? p.reading_shares !== false : true,
+      keywords: cur ? cur.keywords : [], reading: !!p.i_follow, confirm: p.i_follow ? 'Save' : 'Read',
+      onSave: function (choice) {
+        function papers() {
+          var senior = choice.papers === 'senior';
+          if (choice.papers === 'off') { if (cur) S.removeFollow(cur.id); after(); return; }
+          if (cur) {
+            S.setFollow(cur.id, cur.oa.replace(/;senior$/, '') + (senior ? ';senior' : ''), choice.keywords);
+            ui.bridge().checkFeed(true);
+            after();
+            return;
+          }
+          if (C.demo()) { D.toast('Sample authors have no real papers to fetch'); after(); return; }
+          var pmid = (p.pmids || [])[0];
+          O.resolveAuthor(pmid ? { pmid: String(pmid) } : null, p.name, ui.guard(function (res) {
+            if (!res.author) { D.toast('Their papers could not be found in OpenAlex; you will see what they share.'); after(); return; }
+            S.addFollow(O.authorFollow({ id: res.author.id, name: p.name }, choice.keywords, senior));
+            ui.bridge().scheduleFeed(true);
+            ui.bridge().checkFeed(true);
+            ui.syncTabs();
+            after();
+          }));
+        }
+        if (!p.i_follow) {
+          C.follow(p.id, choice.shares !== false, ui.guard(function (err) {
+            if (err) { fail(err); return; }
+            p.i_follow = true;
+            p.reading_shares = choice.shares !== false;
+            D.toast(p.follows_me ? 'You read each other now' : 'Reading ' + p.name);
+            papers();
+          }));
+        } else if ((choice.shares !== false) !== (p.reading_shares !== false)) {
+          C.rpc('set_reading_shares', { who: p.id, wanted: choice.shares !== false }, ui.guard(function (err) {
+            if (err) { fail(err); return; }
+            p.reading_shares = choice.shares !== false;
+            papers();
+          }));
+        } else {
+          papers();
+        }
+      },
+      onStop: function () {
+        C.unfollow(p.id, ui.guard(function (err) {
+          if (err) { fail(err); return; }
+          if (cur) S.removeFollow(cur.id);
+          p.i_follow = false;
+          D.toast('No longer reading ' + p.name);
+          after();
+        }));
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- sharing papers
+
+  function canShare() { return !!(member() && C.state().signedIn); }
+
+  /** One tap: the paper goes to the timeline of readers who chose what you share. No text is attached. */
+  function sharePaper(r) {
+    if (!r.doi && !r.pmid) { D.toast('Only papers with a DOI or PubMed ID can be shared'); return; }
+    var paper = { doi: r.doi || null, pmid: r.pmid || null, title: r.title, journal: r.journal || null, year: r.year || null };
+    C.rpc('share_paper', { paper: paper }, ui.guard(function (err, res) {
+      if (err) { fail(err); return; }
+      D.toast(res && res.again ? 'You have already shared this paper' : 'Shared with your readers');
+    }));
+  }
+
+  function shareRef(sh) {
+    return OWL.model.normalizeRef({ type: 'article', title: sh.title, doi: sh.doi || '', pmid: sh.pmid ? String(sh.pmid) : '', journal: sh.journal || '', year: sh.year || '' });
+  }
+
+  var sharedUnseen = 0;
+
+  /** Papers shared by the authors you read, for the top of the New tab. choose(ref, share) handles a tap. */
+  function sharedSection(choose) {
+    var box = h('div.shared', { hidden: true });
+    if (!canShare()) return box;
+    C.rpc('timeline', { lim: 30 }, ui.guard(function (err, list) {
+      if (err || !list || !list.length) return;
+      var seen = S.getMeta('shares_seen', '');
+      var refs = list.map(shareRef);
+      var have = S.checkDuplicates(refs);
+      box.hidden = false;
+      box.appendChild(h('h2.section-title', 'Shared by authors you read'));
+      list.forEach(function (sh, i) {
+        box.appendChild(h('button.share-row', { type: 'button', 'class': sh.at > seen ? 'is-fresh' : '', onclick: ui.guard(function () { choose(refs[i], sh, have[i]); }) },
+          D.avatar(sh.by.photo, 32),
+          h('span.share-text',
+            h('span.share-title', sh.title),
+            h('span.share-sub', [sh.journal, sh.year].filter(function (x) { return x; }).join(', ')),
+            h('span.share-by', 'Shared by ' + sh.by.name + ', ' + when(sh.at) + (have[i] !== null ? ' \u2013 in your library' : '')))));
+      });
+      S.setMeta('shares_seen', list[0].at);
+      sharedUnseen = 0;
+      ui.syncTabs();
+    }));
+    return box;
+  }
+
+  function openMyShares() {
+    var list = h('div', { role: 'list' });
+    var v = ui.frame('Papers you shared', null, list);
+    function load() {
+      C.rpc('my_shares', {}, ui.guard(function (err, items) {
+        D.clear(list);
         if (err) { fail(err); return; }
-        p.i_follow = false;
-        after();
-      }));
-    } else {
-      C.follow(p.id, ui.guard(function (err) {
-        if (err) { fail(err); return; }
-        p.i_follow = true;
-        D.toast(p.follows_me ? 'You read each other now' : 'Reading ' + p.name);
-        after();
+        if (!items || !items.length) { list.appendChild(h('p.note-line', 'Nothing yet. On a reference, tap Share, then Share with your readers.')); return; }
+        items.forEach(function (sh) {
+          list.appendChild(h('div.share-row.is-static',
+            h('span.share-text', h('span.share-title', sh.title), h('span.share-sub', [sh.journal, sh.year, when(sh.at)].filter(function (x) { return x; }).join(', '))),
+            D.iconButton('trash', 'Stop sharing', ui.guard(function () {
+              C.rpc('unshare', { share_id: sh.id }, ui.guard(function (e) { if (e) { fail(e); return; } D.toast('No longer shared'); load(); }));
+            }))));
+        });
       }));
     }
+    v.onShow = load;
+    ui.push(v);
+  }
+
+  function myMessagesOn() { var m = member(); return !!(m && m.messages_on); }
+
+  function openUrl(url) {
+    if (C.demo()) { D.toast('Sample authors have no real profiles'); return; }
+    ui.bridge().openUrl(url);
+  }
+
+  function openOwnProfile() {
+    var m = member();
+    if (m) openMember(m.id ? m : { id: C.state().user, name: m.name });
+  }
+
+  /** "0000-0002-1825-0097", from a bare id or an orcid.org link; '' when it is not one. */
+  function cleanOrcid(v) {
+    var m = /(\d{4}-\d{4}-\d{4}-\d{3}[\dXx])/.exec(String(v || ''));
+    return m ? m[1].toUpperCase() : '';
+  }
+
+  /** The user id of a Google Scholar profile, from a link (\u2026citations?user=XXXX) or the id itself. */
+  function cleanScholar(v) {
+    v = String(v || '').trim();
+    var m = /[?&]user=([A-Za-z0-9_-]{6,20})/.exec(v);
+    if (m) return m[1];
+    return /^[A-Za-z0-9_-]{6,20}$/.test(v) ? v : '';
+  }
+
+  function saveProfile(changes, done) {
+    C.rpc('set_profile', { changes: changes }, ui.guard(function (err, fresh) {
+      if (err) { fail(err); return; }
+      if (fresh) setMember(fresh);
+      if (done) done(fresh);
+    }));
   }
 
   function openMember(p) {
-    var self = member();
-    var mine = self && C.state().user === p.id;
+    var mine = C.state().user === p.id;
     var head = h('div.profile');
-    var v = ui.frame(p.name, mine ? null : D.iconButton('more', 'More', ui.guard(function () { memberMenu(p); })), head);
-    v.onShow = function () {
-      if (mine) return;
-      C.rpc('member', { who: p.id }, ui.guard(function (err, fresh) {
+    var v = ui.frame(mine ? 'Your profile' : p.name, mine ? null : D.iconButton('more', 'More', ui.guard(function () { memberMenu(p); })), head);
+    v.refresh = function () {
+      C.rpc(mine ? 'me' : 'member', mine ? {} : { who: p.id }, ui.guard(function (err, fresh) {
         if (err || !fresh) return;
         for (var k in fresh) if (Object.prototype.hasOwnProperty.call(fresh, k)) p[k] = fresh[k];
+        if (mine) setMember(fresh);
         paint();
       }));
     };
+    v.onShow = v.refresh;
+
+    function link(label, value, url) {
+      return h('button.profile-link', { type: 'button', onclick: ui.guard(function () { openUrl(url); }) },
+        h('span.profile-link-label', label), h('span.profile-link-value', value), icon('open', 18));
+    }
+
+    function editField(title, hint, current, clean, key, example) {
+      var input = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: example, 'aria-label': title });
+      input.value = current || '';
+      D.dialog({ title: title, body: [h('p', hint), input], confirm: 'Save', onConfirm: ui.guard(function () {
+        var raw = input.value.trim(), val = raw ? clean(raw) : '';
+        if (raw && !val) { D.toast(key === 'orcid' ? 'An ORCID looks like 0000-0002-1825-0097' : 'Paste the link to your Google Scholar profile'); return; }
+        var ch = {};
+        ch[key] = val;
+        saveProfile(ch, function () { v.refresh(); });
+      }) });
+      root.setTimeout(function () { input.focus(); }, 50);
+    }
+
     function paint() {
       D.clear(head);
+      var face = D.avatar(p.photo, 104);
+      head.appendChild(mine ? h('button.profile-photo', { type: 'button', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, face, h('span.profile-photo-edit', icon('camera', 16))) : h('div.profile-photo', face));
       head.appendChild(h('h2.profile-name', p.name));
       if (p.affiliation) head.appendChild(h('p.profile-sub', p.affiliation));
       head.appendChild(h('p.profile-sub', verifiedLine(p)));
-      if (!mine) {
-        var rel = relation(p);
-        if (rel) head.appendChild(h('p.profile-rel', rel));
-        var followBtn = h('button.btn', { type: 'button', 'class': p.i_follow ? 'btn-outline' : 'btn-primary', onclick: ui.guard(function () { followToggle(p, paint); }) },
-          p.i_follow ? 'Stop reading' : (p.follows_me ? 'Read back' : 'Read'));
-        var mutual = p.i_follow && p.follows_me;
-        var msgBtn = h('button.btn.btn-outline', { type: 'button', disabled: !mutual, onclick: ui.guard(function () { openThread(p); }) }, 'Message');
-        head.appendChild(h('div.profile-actions', followBtn, msgBtn));
-        if (!mutual) head.appendChild(h('p.note-line.flush', 'You can send messages once you read each other.'));
+      var links = h('div.profile-links');
+      if (p.orcid) links.appendChild(link('ORCID', p.orcid, 'https://orcid.org/' + p.orcid));
+      else if (mine) links.appendChild(h('button.profile-link.is-empty', { type: 'button', onclick: ui.guard(function () { editField('ORCID', 'Your ORCID iD or the link to your ORCID page.', '', cleanOrcid, 'orcid', '0000-0002-1825-0097'); }) }, h('span.profile-link-label', 'Add your ORCID'), icon('plus', 18)));
+      if (p.scholar) links.appendChild(link('Google Scholar', 'Profile', 'https://scholar.google.com/citations?user=' + encodeURIComponent(p.scholar)));
+      else if (mine) links.appendChild(h('button.profile-link.is-empty', { type: 'button', onclick: ui.guard(function () { editField('Google Scholar', 'Paste the link to your Google Scholar profile.', '', cleanScholar, 'scholar', 'https://scholar.google.com/citations?user=\u2026'); }) }, h('span.profile-link-label', 'Add your Google Scholar profile'), icon('plus', 18)));
+      if (links.firstChild) head.appendChild(links);
+
+      if (mine) {
+        var on = !!p.messages_on;
+        var sw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': 'Messages', 'class': on ? 'is-on' : '',
+          onclick: ui.guard(function () {
+            sw.disabled = true;
+            saveProfile({ messages_on: !on }, function (fresh) {
+              p.messages_on = fresh ? !!fresh.messages_on : !on;
+              D.toast(p.messages_on ? 'Messages are on' : 'Messages are off');
+              paint();
+            });
+          }) }, h('span.switch-knob'));
+        head.appendChild(h('div.setting',
+          h('span.setting-text', h('span.setting-title', 'Messages'),
+            h('span.setting-sub', on ? 'On: authors you read who read you back can message you.' : 'Off: nobody can message you, and you cannot send messages.')),
+          sw));
+        var edits = [];
+        if (p.orcid) edits.push({ icon: 'edit', label: 'Change ORCID', action: ui.guard(function () { editField('ORCID', 'Leave empty to remove it.', p.orcid, cleanOrcid, 'orcid', '0000-0002-1825-0097'); }) });
+        if (p.scholar) edits.push({ icon: 'edit', label: 'Change Google Scholar profile', action: ui.guard(function () { editField('Google Scholar', 'Leave empty to remove it.', 'https://scholar.google.com/citations?user=' + p.scholar, cleanScholar, 'scholar', ''); }) });
+        head.appendChild(h('button.btn.btn-quiet.profile-edit', { type: 'button', onclick: ui.guard(openMyShares) }, 'Papers you shared'));
+        if (edits.length) head.appendChild(h('button.btn.btn-quiet.profile-edit', { type: 'button', onclick: ui.guard(function () { D.actionSheet('Your links', edits); }) }, 'Edit links'));
+        return;
       }
-      if ((p.pmids || []).length) {
-        head.appendChild(h('button.btn.btn-quiet.profile-papers', { type: 'button', onclick: ui.guard(function () { openPapers(p); }) },
-          (p.route === 'endorsed' ? 'The paper that verified them' : 'Papers that verified them (' + p.pmids.length + ')')));
-      }
+      var rel = relation(p);
+      if (rel) head.appendChild(h('p.profile-rel', rel));
+      var followBtn = h('button.btn', { type: 'button', 'class': p.i_follow ? 'btn-outline' : 'btn-primary', onclick: ui.guard(function () { readMember(p, paint); }) },
+        p.i_follow ? 'Reading' : (p.follows_me ? 'Read back' : 'Read'));
+      var mutual = p.i_follow && p.follows_me;
+      var canMessage = mutual && myMessagesOn() && p.messages_on;
+      var msgBtn = h('button.btn.btn-outline', { type: 'button', disabled: !canMessage, onclick: ui.guard(function () { openThread(p); }) }, 'Message');
+      head.appendChild(h('div.profile-actions', followBtn, msgBtn));
+      if (!mutual) head.appendChild(h('p.note-line.flush', 'You can send messages once you read each other.'));
+      else if (!myMessagesOn()) head.appendChild(h('p.note-line.flush', 'Your messages are off. ', h('button.inline-link', { type: 'button', onclick: ui.guard(openOwnProfile) }, 'Turn them on in your profile.')));
+      else if (!p.messages_on) head.appendChild(h('p.note-line.flush', p.name + ' does not take messages.'));
     }
+
+    function photoMenu() {
+      var items = [{ icon: 'image', label: p.photo ? 'Choose a new photo' : 'Choose a photo', action: ui.guard(function () { pickPhoto(function (data) {
+        saveProfile({ photo: data }, function () { v.refresh(); D.toast('Photo saved'); });
+      }); }) }];
+      if (p.photo) items.push({ icon: 'trash', label: 'Remove photo', danger: true, action: ui.guard(function () { saveProfile({ photo: '' }, function () { v.refresh(); }); }) });
+      D.actionSheet('Profile photo', items);
+    }
+
     paint();
     ui.push(v);
+  }
+
+  // ---------------------------------------------------------------- profile photo: pick, crop, save
+
+  var photoWanted = null;
+
+  function pickPhoto(done) {
+    photoWanted = done;
+    ui.bridge().pickPhoto();
+  }
+
+  /** The native side delivers the picked picture (upright, at most 1280 px) as a JPEG data URL. */
+  function onPhoto(ev) {
+    var done = photoWanted;
+    photoWanted = null;
+    if (!done) return;
+    if (!ev.ok || !ev.data) { D.toast(ev.message || 'That picture could not be opened.'); return; }
+    openCropper(ev.data, done);
+  }
+
+  /** Square crop shown through a round window: drag to move, pinch or slide to zoom. Saves a 256 px JPEG. */
+  function openCropper(src, done) {
+    var size = Math.min(root.innerWidth - 48, 320);
+    var img = h('img.crop-img', { alt: '', draggable: 'false' });
+    var stage = h('div.crop-stage', { style: 'width:' + size + 'px;height:' + size + 'px' }, img, h('div.crop-ring'));
+    var zoom = h('input.crop-zoom', { type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': 'Zoom' });
+    var save = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Use this photo');
+    var v = ui.frame('Crop photo', null, h('div.crop', stage, h('div.crop-zoom-row', icon('image', 16), zoom, icon('image', 22)),
+      h('p.note-line.crop-hint', 'Drag to move, pinch or slide to zoom.')), save);
+    var st = { base: 1, z: 1, x: 0, y: 0, w: 0, hgt: 0 };
+
+    function clamp() {
+      var s = st.base * st.z, w = st.w * s, ht = st.hgt * s;
+      st.x = Math.min(0, Math.max(size - w, st.x));
+      st.y = Math.min(0, Math.max(size - ht, st.y));
+    }
+    function draw() {
+      clamp();
+      var s = st.base * st.z;
+      img.style.width = (st.w * s) + 'px';
+      img.style.height = (st.hgt * s) + 'px';
+      img.style.transform = 'translate(' + st.x + 'px,' + st.y + 'px)';
+    }
+    function setZoom(z, cx, cy) {
+      z = Math.max(1, Math.min(4, z));
+      var old = st.base * st.z, next = st.base * z;
+      cx = cx === undefined ? size / 2 : cx;
+      cy = cy === undefined ? size / 2 : cy;
+      st.x = cx - (cx - st.x) * next / old;
+      st.y = cy - (cy - st.y) * next / old;
+      st.z = z;
+      zoom.value = String(z);
+      draw();
+    }
+    img.addEventListener('load', function () {
+      st.w = img.naturalWidth;
+      st.hgt = img.naturalHeight;
+      st.base = Math.max(size / st.w, size / st.hgt);
+      st.x = (size - st.w * st.base) / 2;
+      st.y = (size - st.hgt * st.base) / 2;
+      save.disabled = false;
+      draw();
+    });
+    img.src = src;
+    zoom.addEventListener('input', function () { setZoom(parseFloat(zoom.value)); });
+
+    var pointers = {}, last = null;
+    function points() { return Object.keys(pointers).map(function (k) { return pointers[k]; }); }
+    stage.addEventListener('pointerdown', function (e) {
+      stage.setPointerCapture(e.pointerId);
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      last = null;
+    });
+    stage.addEventListener('pointermove', function (e) {
+      if (!pointers[e.pointerId]) return;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var pts = points(), r = stage.getBoundingClientRect();
+      if (pts.length === 1) {
+        if (last && last.n === 1) { st.x += pts[0].x - last.x; st.y += pts[0].y - last.y; draw(); }
+        last = { n: 1, x: pts[0].x, y: pts[0].y };
+      } else if (pts.length >= 2) {
+        var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        var cx = (pts[0].x + pts[1].x) / 2 - r.left, cy = (pts[0].y + pts[1].y) / 2 - r.top;
+        if (last && last.n === 2 && last.d) setZoom(st.z * d / last.d, cx, cy);
+        last = { n: 2, d: d };
+      }
+      e.preventDefault();
+    });
+    function up(e) { delete pointers[e.pointerId]; last = null; }
+    stage.addEventListener('pointerup', up);
+    stage.addEventListener('pointercancel', up);
+
+    save.addEventListener('click', ui.guard(function () {
+      var s = st.base * st.z, out = 256;
+      var canvas = root.document.createElement('canvas');
+      canvas.width = canvas.height = out;
+      var ctx = canvas.getContext('2d');
+      ctx.drawImage(img, -st.x / s, -st.y / s, size / s, size / s, 0, 0, out, out);
+      var q = 0.86, data = canvas.toDataURL('image/jpeg', q);
+      while (data.length > 58000 && q > 0.4) { q -= 0.08; data = canvas.toDataURL('image/jpeg', q); }
+      ui.pop();
+      done(data);
+    }));
+    ui.push(v);
+    v.testState = st;
   }
 
   function memberMenu(p) {
@@ -535,25 +933,6 @@
       }) });
   }
 
-  function openPapers(p) {
-    if (C.demo()) { D.toast('Sample authors have no real papers'); return; }
-    var pmids = (p.pmids || []).slice(0, 25);
-    ui.openPickList(p.name, null, 'Finding ' + plural(pmids.length, 'paper') + '\u2026', function (cb) {
-      var refs = [], i = 0;
-      (function next() {
-        if (i >= pmids.length) {
-          var dups = S.checkDuplicates(refs);
-          refs.forEach(function (r, j) { r._inLibrary = dups[j]; });
-          cb({ results: refs, failed: refs.length ? 0 : 3 });
-          return;
-        }
-        L.lookupPmid(String(pmids[i++]), function (err, ref) { if (!err && ref) refs.push(ref); next(); });
-      })();
-    }, function (res) {
-      return plural(res.results.length, 'paper') + ' from PubMed. Tick the ones to add to your library.';
-    });
-  }
-
   // ---------------------------------------------------------------- messages
 
   function openThread(p) {
@@ -561,8 +940,18 @@
     var input = h('textarea.msg-input', { rows: '1', maxlength: String(C.MAX_MESSAGE), placeholder: 'Message', 'aria-label': 'Message to ' + p.name });
     var count = h('span.msg-count', { 'aria-live': 'polite' });
     var send = D.iconButton('send', 'Send', null, 'msg-send');
-    var v = ui.frame(p.name, D.iconButton('person', 'Profile', ui.guard(function () { openMember(p); })), list,
-      h('div.composer', input, count, send));
+    var composer = h('div.composer', input, count, send);
+    var blocked = !myMessagesOn() ? 'mine' : (p.messages_on === false ? 'theirs' : '');
+    var footer = composer;
+    if (blocked === 'mine') {
+      footer = h('div.composer-off', h('span', 'Your messages are off.'),
+        h('button.btn.btn-primary.btn-small', { type: 'button', onclick: ui.guard(function () {
+          saveProfile({ messages_on: true }, function () { footer.parentNode.replaceChild(composer, footer); D.toast('Messages are on'); });
+        }) }, 'Turn on'));
+    } else if (blocked === 'theirs') {
+      footer = h('div.composer-off', h('span', p.name + ' does not take messages.'));
+    }
+    var v = ui.frame(p.name, D.iconButton('person', 'Profile', ui.guard(function () { openMember(p); })), list, footer);
     var shown = null, timer = null, sending = false;
 
     function syncCount() {
@@ -652,7 +1041,7 @@
     var items = [];
     if (C.demo()) {
       D.actionSheet('Sample data', [
-        { icon: 'person', label: 'Your profile', hint: m ? m.name : '', action: ui.guard(function () { if (m) openMember(m); }) },
+        { icon: 'person', label: 'Your profile', hint: m ? m.name : '', action: ui.guard(openOwnProfile) },
         { icon: 'close', label: 'Leave the sample data', hint: 'Back to the sign-in screen', action: ui.guard(stopDemo) }
       ]);
       return;
@@ -731,5 +1120,6 @@
     }));
   }
 
-  OWL.people = { build: build, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll };
+  OWL.people = { build: build, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
+    canShare: canShare, sharePaper: sharePaper, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
 })(window);

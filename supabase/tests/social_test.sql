@@ -60,8 +60,20 @@ select public.t_err('select * from auth.users', 'permission denied', 'members ca
 select public.t_err($$select public.person_row(m) from public.members m$$, 'permission denied', 'internal helpers are not callable');
 select public.t_err($$select public.blocked_between('bbbbbbbb-0000-0000-0000-000000000002','cccccccc-0000-0000-0000-000000000003')$$, 'permission denied', 'members cannot probe blocks between others');
 select public.t_eq((select count(*) from public.members), 3::bigint, 'member sees members');
-select public.t_err('select email_domain from public.members', 'permission denied', 'members cannot see email domains');
+select public.t_eq((select count(email_domain) from public.members), 3::bigint, 'members see verified domains (not addresses)');
 select public.t_eq(public.me() ->> 'name', 'Ann Müller', 'me() returns own profile');
+select public.t_eq(public.me() ->> 'domain', 'uni.nl', 'profile shows the verified domain');
+select public.t_eq((public.me() ->> 'messages_on')::boolean, false, 'messages start switched off');
+select public.t_eq(public.set_profile('{"orcid": "0000-0002-1825-009X", "scholar": "AbC_12-xyZ09"}') ->> 'orcid', '0000-0002-1825-009X', 'set ORCID and Scholar');
+select public.t_eq(public.me() ->> 'scholar', 'AbC_12-xyZ09', 'Scholar stored');
+select public.t_err($$select public.set_profile('{"orcid": "12345"}')$$, 'ORCID looks like', 'bad ORCID refused');
+select public.t_err($$select public.set_profile('{"scholar": "https://evil/"}')$$, 'not a Google Scholar', 'bad Scholar id refused');
+select public.t_err($$select public.set_profile('{"photo": "data:image/png;base64,AAAA"}')$$, 'photo could not', 'only app-made JPEG photos');
+select public.t_err($$select public.set_profile(jsonb_build_object('photo', 'data:image/jpeg;base64,' || repeat('A', 60000)))$$, 'photo could not', 'photo size limited');
+select public.t_eq(public.set_profile('{"photo": "data:image/jpeg;base64,/9j/AA=="}') ->> 'photo', 'data:image/jpeg;base64,/9j/AA==', 'photo stored');
+select public.t_eq(public.set_profile('{"orcid": ""}') ->> 'orcid', null, 'empty clears a field');
+select public.t_eq(public.me() ->> 'scholar', 'AbC_12-xyZ09', 'other fields untouched');
+select public.t_err($$update public.members set messages_on = true$$, 'permission denied', 'profile only changes through set_profile');
 
 -- search by folded words
 select public.t_eq(jsonb_array_length(public.search_members('ann')), 1, 'search excludes self, finds Cat Annan');
@@ -72,7 +84,7 @@ select public.t_eq(jsonb_array_length(public.members_for_pmids('{111,999}')), 1,
 -- follow, follow back
 insert into public.follows (follower, followee) values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002');
 select public.t_err($$insert into public.follows values ('bbbbbbbb-0000-0000-0000-000000000002','cccccccc-0000-0000-0000-000000000003')$$, 'row-level', 'cannot follow on behalf of someone else');
-select public.t_err($$select public.send_message('bbbbbbbb-0000-0000-0000-000000000002','hello')$$, 'follow each other', 'one-way follow cannot message');
+select public.t_err($$select public.send_message('bbbbbbbb-0000-0000-0000-000000000002','hello')$$, 'read each other', 'one-way follow cannot message');
 
 select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
 select public.t_eq(jsonb_array_length(public.inbox(null) -> 'followers'), 1, 'B sees new follower');
@@ -82,7 +94,13 @@ insert into public.follows (follower, followee) values ('bbbbbbbb-0000-0000-0000
 select public.t_eq((public.member('aaaaaaaa-0000-0000-0000-000000000001') ->> 'follows_me')::boolean, true, 'mutual: A follows B');
 select public.t_eq((public.member('aaaaaaaa-0000-0000-0000-000000000001') ->> 'i_follow')::boolean, true, 'mutual: B follows A');
 
--- messages
+-- messages: off by default for everyone
+select public.t_err($$select public.send_message('aaaaaaaa-0000-0000-0000-000000000001', 'hi')$$, 'Turn on messages', 'messages are off when you join');
+select public.t_eq((public.set_profile('{"messages_on": true}') ->> 'messages_on')::boolean, true, 'switch messages on');
+select public.t_err($$select public.send_message('aaaaaaaa-0000-0000-0000-000000000001', 'hi')$$, 'does not take messages', 'recipient with messages off');
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.set_profile('{"messages_on": true}');
+select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
 select public.t_eq(public.send_message('aaaaaaaa-0000-0000-0000-000000000001', '  Have you seen PMID 333?  ') ->> 'body', 'Have you seen PMID 333?', 'mutual followers can message (trimmed)');
 select public.t_err($$select public.send_message('aaaaaaaa-0000-0000-0000-000000000001', repeat('x', 501))$$, '500 characters', 'messages limited to 500 characters');
 select public.t_err($$select public.send_message('aaaaaaaa-0000-0000-0000-000000000001', '   ')$$, 'Empty', 'empty message refused');
@@ -98,6 +116,28 @@ select public.t_eq(public.mark_read('bbbbbbbb-0000-0000-0000-000000000002'), 1, 
 select public.t_eq((public.inbox(null) ->> 'unread')::int, 0, 'nothing unread after reading');
 select public.send_message('bbbbbbbb-0000-0000-0000-000000000002', 'Yes, thanks!');
 select public.t_eq((public.thread('bbbbbbbb-0000-0000-0000-000000000002') -> 1 ->> 'mine')::boolean, true, 'reply is mine, in order');
+
+-- sharing: one tap, seen by readers who want shares
+select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
+select public.t_eq(public.share_paper('{"doi": "10.1000/ABC", "title": "Microglia and ageing", "journal": "Brain Research", "year": 2024}') ->> 'again', 'false', 'share a paper');
+select public.t_eq(public.share_paper('{"doi": "10.1000/abc", "title": "Microglia and ageing"}') ->> 'again', 'true', 'sharing again does nothing');
+select public.t_eq(public.share_paper('{"pmid": "333", "title": "A PubMed-only paper"}') ->> 'shared', 'true', 'share by PubMed ID');
+select public.t_err($$select public.share_paper('{"title": "No identifiers"}')$$, 'DOI or PubMed', 'needs a DOI or PMID');
+select public.t_err($$select public.share_paper('{"doi": "not-a-doi", "title": "x"}')$$, 'DOI does not look right', 'bad DOI refused');
+select public.t_err('select * from public.shares', 'permission denied', 'shares only through the functions');
+select public.t_eq(jsonb_array_length(public.my_shares()), 2, 'my shares');
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.t_eq(jsonb_array_length(public.timeline()), 2, 'reader sees the shares');
+select public.t_eq(public.timeline() -> 0 -> 'by' ->> 'name', 'Bob de Vries', 'timeline names the sharer');
+select public.t_eq(public.timeline() -> 1 ->> 'doi', '10.1000/abc', 'DOI stored lower case');
+select public.t_eq((public.inbox(now() - interval '1 minute') ->> 'shared')::int, 2, 'inbox counts new shares');
+select public.t_eq((public.member('bbbbbbbb-0000-0000-0000-000000000002') ->> 'reading_shares')::boolean, true, 'reading their shares by default');
+select public.t_eq(public.set_reading_shares('bbbbbbbb-0000-0000-0000-000000000002', false), true, 'switch their shares off');
+select public.t_eq(public.timeline(), '[]'::jsonb, 'no shares when switched off');
+select public.set_reading_shares('bbbbbbbb-0000-0000-0000-000000000002', true);
+select public.t_as('cccccccc-0000-0000-0000-000000000003');
+select public.t_eq(public.timeline(), '[]'::jsonb, 'non-readers do not see shares');
+select public.t_eq(public.unshare(1), false, 'cannot unshare someone else''s');
 
 -- third parties see nothing of it
 select public.t_as('cccccccc-0000-0000-0000-000000000003');

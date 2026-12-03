@@ -13,8 +13,12 @@ set up, the app works as before and the Authors tab says the network is not set 
   as Gmail is refused), names a paper they coauthored. Among that paper's authors they pick themselves and a
   corresponding author whose PubMed address shares their institution's domain. That person gets an email with an
   approve/decline link, valid for 14 days. On approval they become a member, shown as "endorsed by" that author.
-* **Members** can search each other by name, follow, see who followed them or followed back, and message anyone they
-  follow *and* who follows them back. Messages are capped at 500 characters and 60 an hour. Follows are capped at
+* **Members** can search each other by name and *read* each other (follow), choosing whether to get what the other
+  shares. They see who started reading them or read them back. Sharing a paper is one tap with no text; it appears
+  in the New tab of readers who want those shares. Messages need both people to read each other and both to have
+  switched messages on in their profile (off when joining). Profiles show the domain of the verified address,
+  ORCID, Google Scholar and a photo.
+* Members can message anyone they read *and* who reads them back. Messages are capped at 500 characters and 60 an hour. Follows are capped at
   200 a day. Members can block, report, remove followers and delete their account. Deleting removes their
   membership, follows and messages.
 * Email addresses are never visible to other members. The only person who sees one is the corresponding author

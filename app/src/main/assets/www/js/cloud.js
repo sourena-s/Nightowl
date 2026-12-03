@@ -97,7 +97,8 @@
 
   function me() { return state().user || ''; }
 
-  function follow(id, cb) { call('POST', 'rest/v1/follows', { follower: me(), followee: id }, true, cb); }
+  /** Read someone; shares: whether their shared papers come to my timeline. */
+  function follow(id, shares, cb) { call('POST', 'rest/v1/follows', { follower: me(), followee: id, shares: shares !== false }, true, cb); }
   function unfollow(id, cb) { call('DELETE', 'rest/v1/follows?follower=eq.' + me() + '&followee=eq.' + encodeURIComponent(id), null, true, cb); }
   function removeFollower(id, cb) { call('DELETE', 'rest/v1/follows?followee=eq.' + me() + '&follower=eq.' + encodeURIComponent(id), null, true, cb); }
   function block(id, cb) { call('POST', 'rest/v1/blocks', { blocker: me(), blocked: id }, true, cb); }

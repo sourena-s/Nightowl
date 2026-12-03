@@ -18,7 +18,7 @@
     var net = options.cloud || null;   // the fake members' network, or null when not set up
     if (net) {
       net.members = net.members || {}; net.follows = net.follows || []; net.blocks = net.blocks || [];
-      net.messages = net.messages || []; net.reports = net.reports || []; net.fn = net.fn || {};
+      net.messages = net.messages || []; net.reports = net.reports || []; net.fn = net.fn || {}; net.shares = net.shares || [];
     }
 
     function ok(o) { return JSON.stringify(o); }
@@ -185,7 +185,12 @@
       cloudSignOut: function (id) { calls.push(['cloudSignOut']); if (net) net.session = null; setTimeout(function () { push({ type: 'cloud', id: id, status: 200, body: '{}' }); }, 20); },
       cloudSchedule: function (on) { calls.push(['cloudSchedule', on]); },
       cloudSeen: function (t) { calls.push(['cloudSeen', t]); },
-      cloudConfig: function (url, key) { calls.push(['cloudConfig', url, key]); }
+      cloudConfig: function (url, key) { calls.push(['cloudConfig', url, key]); },
+      pickPhoto: function () {
+        calls.push(['pickPhoto']);
+        var data = api.__photo;
+        setTimeout(function () { push(data ? { type: 'photo', ok: true, data: data } : { type: 'photo', ok: false, message: 'That picture could not be opened.' }); }, 20);
+      }
     };
 
     function netMe() { return net && net.session ? net.session.user : null; }
@@ -195,7 +200,9 @@
     function personRow(id) {
       var m = net.members[id], me = netMe();
       return { id: id, name: m.name, affiliation: m.affiliation || null, route: m.route, pmids: m.pmids || [], endorsed_by: m.endorsed_by || null,
-        i_follow: follows(me, id), follows_me: follows(id, me) };
+        domain: m.domain || null, orcid: m.orcid || null, scholar: m.scholar || null, photo: m.photo || null, messages_on: !!m.messages_on,
+        i_follow: follows(me, id), follows_me: follows(id, me),
+        reading_shares: net.follows.some(function (x) { return x[0] === me && x[1] === id && x[3] !== false; }) };
     }
     function fold(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
     var msgSeq = 100;
@@ -215,7 +222,7 @@
       if (path.indexOf('rest/v1/follows') === 0) {
         if (method === 'POST') {
           if (!mem || body.follower !== me || blockedBetween(me, body.followee)) return [403, { message: 'new row violates row-level security policy' }];
-          if (!follows(me, body.followee)) net.follows.push([me, body.followee, new Date().toISOString()]);
+          if (!follows(me, body.followee)) net.follows.push([me, body.followee, new Date().toISOString(), body.shares !== false]);
           return [201, null];
         }
         net.follows = net.follows.filter(function (x) { return !(x[0] === param('follower') && x[1] === param('followee') && (x[0] === me || x[1] === me)); });
@@ -234,8 +241,33 @@
       var a = body || {};
       var others = Object.keys(net.members).filter(function (id) { return id !== me && !blockedBetween(me, id); });
       function msgsWith(o) { return net.messages.filter(function (x) { return (x.sender === me && x.recipient === o) || (x.sender === o && x.recipient === me); }); }
+      function timeline() {
+        return net.shares.filter(function (x) { return net.follows.some(function (f) { return f[0] === me && f[1] === x.sharer && f[3] !== false; }) && !blockedBetween(me, x.sharer); })
+          .map(function (x) { return { id: x.id, doi: x.doi, pmid: x.pmid || null, title: x.title, journal: x.journal || null, year: x.year || null, at: x.at, by: { id: x.sharer, name: net.members[x.sharer].name, photo: net.members[x.sharer].photo || null } }; })
+          .sort(function (x, y) { return x.at < y.at ? 1 : -1; });
+      }
       if (!mem && name !== 'me') return [200, name === 'inbox' || name === 'my_network' || name === 'member' ? null : []];
       switch (name) {
+        case 'me': return [200, mem ? personRow(me) : null];
+        case 'set_profile': {
+          var ch = a.changes || {}, mine = net.members[me];
+          if (ch.orcid && !/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(ch.orcid)) return [400, { code: 'P0001', message: 'An ORCID looks like 0000-0002-1825-0097' }];
+          ['messages_on', 'orcid', 'scholar', 'photo'].forEach(function (k) { if (k in ch) mine[k] = k === 'messages_on' ? !!ch[k] : (ch[k] || null); });
+          net.profileChanges = (net.profileChanges || []).concat([ch]);
+          return [200, personRow(me)];
+        }
+        case 'set_reading_shares':
+          net.follows.forEach(function (f) { if (f[0] === me && f[1] === a.who) f[3] = a.wanted !== false; });
+          return [200, true];
+        case 'timeline': return [200, timeline().slice(0, a.lim || 50)];
+        case 'share_paper': {
+          var pp = a.paper || {};
+          var again = net.shares.some(function (x) { return x.sharer === me && x.doi === pp.doi; });
+          if (!again) net.shares.push({ id: ++msgSeq, sharer: me, doi: pp.doi, pmid: pp.pmid, title: pp.title, journal: pp.journal, year: pp.year, at: new Date().toISOString() });
+          return [200, { shared: true, again: again }];
+        }
+        case 'my_shares': return [200, net.shares.filter(function (x) { return x.sharer === me; })];
+        case 'unshare': net.shares = net.shares.filter(function (x) { return !(x.sharer === me && x.id === a.share_id); }); return [200, true];
         case 'search_members': {
           var words = String(a.q || '').split(/\s+/).filter(function (w) { return w; });
           return [200, others.filter(function (id) { return words.every(function (w) { return fold(net.members[id].name).indexOf(w) >= 0; }); }).map(personRow)];
@@ -272,7 +304,9 @@
         case 'send_message': {
           var text = String(a.body || '').trim();
           if (text.length > 500) return [400, { code: 'P0001', message: 'Messages are limited to 500 characters' }];
-          if (!(follows(me, a.recipient) && follows(a.recipient, me))) return [400, { code: 'P0001', message: 'You can message someone once you follow each other' }];
+          if (!(follows(me, a.recipient) && follows(a.recipient, me))) return [400, { code: 'P0001', message: 'You can message someone once you read each other' }];
+          if (!net.members[me].messages_on) return [400, { code: 'P0001', message: 'Turn on messages in your profile first' }];
+          if (!net.members[a.recipient].messages_on) return [400, { code: 'P0001', message: 'This author does not take messages' }];
           var row = { id: ++msgSeq, sender: me, recipient: a.recipient, body: text, at: new Date().toISOString(), read: false };
           net.messages.push(row);
           return [200, { id: row.id, mine: true, body: text, at: row.at, read: false }];

@@ -228,7 +228,7 @@ async function main() {
   eq(await back(), true, 'back clears the search first');
   await settle();
   eq(await page.inputValue('.search-input'), '', 'search cleared');
-  eq(await $count('.view-library .chip'), 2, 'only the two search-mode chips under the search box');
+  eq(await $count('.view-library .chip'), 0, 'no chips under the search box');
   await page.selectOption('.sort select', 'year_asc'); await settle();
   eq((await $visibleRows())[0], 'Die gegenw\u00e4rtige Situation in der Quantenmechanik', 'sort by year');
   await page.selectOption('.sort select', 'title'); await settle();
@@ -516,30 +516,27 @@ async function main() {
   await back(); await settle();
 
   // ---------------------------------------------------------------- searching by author
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.modes .chip')).map(c => c.textContent + (c.classList.contains('is-on') ? '+' : ''))), ['Content+', 'Author'], 'two search modes, Content first');
-  await tapText('.modes .chip', 'Author');
-  ok(await page.evaluate(() => !document.querySelector('.kw-row').hidden), 'keyword field appears in Author mode');
-  await page.fill('.search-input', 'noctua'); await settle(400);
-  ok((await $visibleRows()).length >= 1 && (await $visibleRows()).every(t => t !== 'Deep learning'), 'library matches authors only');
-  await page.fill('.kw-input', "Alzheimer's, tau"); await settle(500);
-  eq(await $text('.online-btn'), "Find authors named \u201cnoctua\u201d with papers on Alzheimer's or tau", 'online button names the keywords');
-  await page.click('.online-btn');
-  await page.waitForSelector('.online-status p');
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.person-row .person-name')).map(e => e.textContent)), ['Athene Noctua'], 'only the namesake with matching papers remains');
-  eq(await $text('.online-status p'), "1 person with papers mentioning Alzheimer's or tau. Tap one to see their papers.", 'summary');
-  ok((await $text('.person-row')).indexOf('2 matching papers of 40') > 0, 'how many papers match');
+  ok(!(await page.$('.view-library .modes')), 'the library search has no author mode any more');
+  await page.click('.tab[data-root=people]'); await settle();
+  await page.fill('.people-search input', 'noctua');
+  await page.fill('.view-people .kw-input', "Alzheimer's, tau");
+  await page.waitForSelector('.author-results .online-status p');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.author-results .person-row .person-name')).map(e => e.textContent)), ['Athene Noctua'], 'only the namesake with matching papers remains');
+  eq(await $text('.author-results .online-status p'), "1 person with papers mentioning Alzheimer's or tau. Open one to see their papers and read them.", 'summary');
+  ok((await $text('.author-results .person-row')).indexOf('2 matching papers of 40') > 0, 'how many papers match');
   ok((await calls('httpGet')).some(c => c[2].indexOf(encodeURIComponent('"Alzheimer\'s" OR "tau"')) > 0), 'keywords sent as one OR search');
   await shot('28-author-search');
-  await page.click('.person-row'); await settle();
+  await page.click('.author-results .person-row'); await settle();
   await page.waitForSelector('.view:not(.is-hidden) .pick-title');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)), ['Tau in owl brains'], 'their papers that mention the keywords');
   ok((await $text('.person-all')) === 'Show all 40 papers', 'way to see everything');
-  await tapText('.follow-btn', 'Follow');
-  eq(await page.inputValue('.sheet input'), "Alzheimer's, tau", 'following starts from the same keywords');
+  await tapText('.follow-btn', 'Read');
+  eq(await page.inputValue('.sheet input'), "Alzheimer's, tau", 'reading starts from the same keywords');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .choice-title')).map(e => e.textContent)), ['All their new papers', 'Only as senior or corresponding author'], 'all papers or only as senior/corresponding author');
   await tapText('.sheet .btn', 'Cancel');
-  await back(); await settle(); await back(); await settle();
-  await page.fill('.kw-input', ''); await page.fill('.search-input', ''); await settle(300);
-  await tapText('.modes .chip', 'Content');
+  await back(); await settle();
+  await page.fill('.people-search input', ''); await settle(300);
+  await page.click('.tab[data-root=library]'); await settle();
 
   // ---------------------------------------------------------------- an author's papers
   await page.fill('.search-input', 'owls at night'); await settle(400);
@@ -573,13 +570,14 @@ async function main() {
       authorList: { author: [{ lastName: 'Noctua', firstName: 'Athene' }] }, journalInfo: { journal: { title: 'Journal of Owl Studies' } } }) },
     { key: 'doi:10.7777/owls.night', kind: 'epmc', date: '2025-01-01', raw: JSON.stringify(EPMC_HIT) },
     { key: 'doi:10.48550/arxiv.2601.00002', kind: 'arxiv', date: '2026-11-29', raw: '<entry><id>http://arxiv.org/abs/2601.00002v1</id><published>2026-11-29T00:00:00Z</published><title>Owl vision preprint</title><summary>S</summary><author><name>Athene Noctua</name></author></entry>' }]; }, EPMC_HIT);
-  await tapText('.follow-btn', 'Follow');
-  eq(await $text('.sheet-title'), 'Follow Athene Noctua', 'asks for optional keywords');
+  await tapText('.follow-btn', 'Read');
+  eq(await $text('.sheet-title'), 'Read Athene Noctua', 'asks what to read, with optional keywords');
+  await page.click('.sheet .choice:nth-child(2)');
   await page.fill('.sheet input', 'owl, glia');
-  await tapText('.sheet .btn-primary', 'Follow');
-  eq(await $text('.follow-btn'), 'Following', 'author followed');
-  eq(await page.evaluate(() => OWL.store.follows().map(f => [f.kind, f.label, f.keywords])), [['author', 'Athene Noctua', ['owl', 'glia']]], 'follow stored with its keywords');
-  eq(await page.evaluate(() => window.Android.__db.exec('SELECT q_openalex FROM follows')[0].values[0][0]), 'filter=author.id:A1', 'followed by OpenAlex id, not by name');
+  await tapText('.sheet .btn-primary', 'Read');
+  eq(await $text('.follow-btn'), 'Reading', 'author read');
+  eq(await page.evaluate(() => OWL.store.follows().map(f => [f.kind, f.label, f.keywords, f.senior])), [['author', 'Athene Noctua', ['owl', 'glia'], true]], 'stored with its keywords, senior/corresponding only');
+  eq(await page.evaluate(() => window.Android.__db.exec('SELECT q_openalex FROM follows')[0].values[0][0]), 'filter=author.id:A1;senior', 'read by OpenAlex id, not by name');
   ok((await calls('scheduleFeed')).pop()[1] === true, 'daily check scheduled');
   await settle(300);
   eq(await page.evaluate(() => document.body.classList.contains('has-tabs')), false, 'tab bar hidden behind the author page');

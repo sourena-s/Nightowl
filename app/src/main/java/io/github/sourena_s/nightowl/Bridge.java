@@ -418,6 +418,12 @@ final class Bridge {
         activity.takePhoto();
     }
 
+    /** A profile photo; arrives as a "photo" event with a JPEG data URL for the page to crop. */
+    @JavascriptInterface
+    public void pickPhoto() {
+        activity.pick(MainActivity.REQ_PHOTO, null);
+    }
+
     @JavascriptInterface
     public void pickImage() {
         activity.pick(MainActivity.REQ_IMAGE, null);

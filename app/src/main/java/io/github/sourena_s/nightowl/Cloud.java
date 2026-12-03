@@ -268,6 +268,8 @@ final class Cloud {
             if (messages.length() == 1) notify(c, 3, m.optString("name"), m.optString("body"), 1);
             else notify(c, 3, messages.length() + " new messages", "Latest from " + m.optString("name") + ": " + m.optString("body"), messages.length());
         }
+        int shared = inbox.optInt("shared", 0);
+        if (shared > 0) notify(c, 4, shared == 1 ? "A paper was shared with you" : shared + " papers were shared with you", "From authors you read", shared);
         seen(c, inbox.optString("now", ""));
     }
 
@@ -278,7 +280,7 @@ final class Cloud {
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Readers and messages", NotificationManager.IMPORTANCE_DEFAULT));
         }
-        Intent open = new Intent(c, MainActivity.class).putExtra(MainActivity.EXTRA_OPEN, "people").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent open = new Intent(c, MainActivity.class).putExtra(MainActivity.EXTRA_OPEN, id == 4 ? "feed" : "people").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent pi = PendingIntent.getActivity(c, 10 + id, open, flags);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : legacy(c);

@@ -263,9 +263,15 @@ final class Feed {
     static final String OA_FIELDS = "id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,biblio,ids,"
             + "abstract_inverted_index,best_oa_location,open_access";
 
-    /** query is "filter=author.id:A123" (a person) or "search=words" (a search), as stored by the page. */
+    /**
+     * query is "filter=author.id:A123" (a person) or "search=words" (a search), as stored by the page. A person's query
+     * ending in ";senior" keeps only papers where they are the last or a corresponding author.
+     */
     private static int openalex(SQLiteDatabase db, long follow, String query, String[] kw, boolean first, long checked, long now, String agent,
                                 String key) throws Exception {
+        boolean senior = query.endsWith(";senior");
+        if (senior) query = query.substring(0, query.length() - ";senior".length());
+        String author = query.startsWith("filter=author.id:") ? query.substring("filter=author.id:".length()) : "";
         long since = first ? now - 2 * BASELINE : checked - 7L * 24 * 3600 * 1000;
         String from = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date(since));
         String filter = "from_publication_date:" + from;
@@ -287,9 +293,24 @@ final class Feed {
                 java.util.Iterator<String> words = inv.keys();
                 while (words.hasNext()) text.append(' ').append(words.next());
             }
-            added += store(db, follow, k, "openalex", o.toString(), o.optString("publication_date", ""), first, now, matches(text.toString(), kw));
+            boolean wanted = matches(text.toString(), kw) && (!senior || seniorOrCorresponding(o.optJSONArray("authorships"), author));
+            added += store(db, follow, k, "openalex", o.toString(), o.optString("publication_date", ""), first, now, wanted);
         }
         return added;
+    }
+
+    /** True when this author (an OpenAlex id such as A123) is the last author or marked corresponding on the paper. */
+    static boolean seniorOrCorresponding(JSONArray authorships, String author) {
+        if (authorships == null || author.isEmpty()) return false;
+        for (int i = 0; i < authorships.length(); i++) {
+            JSONObject a = authorships.optJSONObject(i);
+            if (a == null) continue;
+            JSONObject who = a.optJSONObject("author");
+            String id = who == null ? "" : who.optString("id", "").replaceFirst("^.*/", "");
+            if (!author.equalsIgnoreCase(id)) continue;
+            if ("last".equals(a.optString("author_position", "")) || a.optBoolean("is_corresponding", false)) return true;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ notification
