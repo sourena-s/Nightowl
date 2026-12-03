@@ -639,23 +639,32 @@
   /** keywords: show only the papers mentioning any of them (with a way to see everything). */
   function openPerson(author, ref, keywords) {
     keywords = keywords || [];
-    var view = openPickList(author.name, followButton(function (kw, senior) { return O.authorFollow(author, kw, senior); }, tagSuggestions(ref), keywords),
+    var card = null;
+    var view = openPickList(author.name, null,
       'Finding papers by ' + author.name + '\u2026',
       function (cb) {
         O.authorWorks(author.id, function (res) {
           cb(res);
-          if (OWL.people && res && res.results) OWL.people.annotateAuthor(head, author.name, res.results);
+          if (card && res && res.results) card.works(res.results);
         }, keywords);
       },
       function (res) {
         return plural(res.results.length, 'paper') + (keywords.length ? ' mentioning ' + keywords.join(' or ') : '') + ', newest first. ' + (res.note || '');
       });
+    // profile first: portrait, who they are, Read and Follow; then their papers
+    var readBtn = followButton(function (kw, senior) { return O.authorFollow(author, kw, senior); }, tagSuggestions(ref), keywords);
+    readBtn.classList.remove('btn-quiet');
+    readBtn.classList.add('btn-outline');
     var about = [author.institution, author.orcid ? 'ORCID ' + author.orcid : '', author.topics.join(', ')].filter(function (x) { return x; });
-    var head = h('div.person-head', about.length ? h('p.person', about.join(' \u2013 ')) : null,
+    card = OWL.people ? OWL.people.authorCard(author, readBtn, about.join(' \u2013 ')) : null;
+    var head = h('div.person-head',
+      card ? card.node : [about.length ? h('p.person', about.join(' \u2013 ')) : null, readBtn],
       keywords.length ? h('button.btn.btn-quiet.person-all', { type: 'button', onclick: guard(function () { pop(); openPerson(author, ref, []); }) },
-        'Show all ' + (author.works ? author.works + ' ' : '') + 'papers') : null);
+        'Show all ' + (author.works ? author.works + ' ' : '') + 'papers') : null,
+      h('h2.section-title.papers-title', 'Papers'));
     view.body.insertBefore(head, view.body.firstChild);
   }
+
 
   /** What a paper cites, or what cites it. */
   function openCitations(ref, which) {
@@ -1975,27 +1984,44 @@
     return p.literal ? names[0] : p.family;
   }
 
-  /** A book spine: author at the head, title down the spine, journal at the foot (years are the brass markers between books). */
+  /**
+   * A book spine: the title in one or two lines down most of the spine's width on a lettering panel, then the first
+   * author and the year at the foot. Height and thickness vary a little, as on a real shelf.
+   */
   function spine(r, onclick) {
     var title = r.title || 'Untitled';
     var author = firstSurname(r);
-    var journal = r.journalAbbr || r.journal || r.publisher || '';
     var bind = LEATHER[hashOf(U.fold(r.journal || r.publisher || r.type || '')) % LEATHER.length];
     var h1 = hashOf(title + r.id);
-    var height = 170 + (h1 % 26);
-    // as many lines down the spine as the title needs (up to three); the book is as thick as its lines
-    var perLine = Math.max(10, Math.floor((height - 92) / 6.6));
-    var lines = Math.min(3, Math.max(1, Math.ceil(title.length / perLine)));
-    var width = 16 + lines * 14 + (h1 % 5);
+    var height = 204 + (h1 % 24);
+    // room for the title: the spine minus bands, author, year and the panel's padding
+    var room = height - 70 - (author ? Math.min(54, author.length * 6.5) + 8 : 0);
+    var lines = title.length <= Math.floor(room / 7) ? 1 : 2;
+    var shown = title;   // shortened to what fits once the spine is on the shelf (fitSpines)
+    var width = (lines === 2 ? 50 : 34) + (h1 % 6);
     return h('button.book', { type: 'button', onclick: onclick, title: title,
       'aria-label': title + (author ? ', ' + author : '') + (r.year ? ', ' + r.year : ''),
       style: 'height:' + height + 'px;width:' + width + 'px;--leather:' + bind },
       h('span.book-band'),
+      h('span.book-label', h('span.book-title', { 'class': lines === 2 ? 'is-two' : '' }, shown)),
       author ? h('span.book-author', author) : null,
-      h('span.book-title', { style: 'width:' + lines * 14 + 'px' }, title),
-      journal ? h('span.book-journal', journal) : null,
       h('span.book-band'),
+      h('span.book-year', r.year ? String(r.year) : ''),
       r.starred ? h('span.book-ribbon', { 'aria-hidden': 'true' }) : null);
+  }
+
+  /** Shortens each title, word by word, to what fits on its spine; the full title stays in the book's label. */
+  function fitSpines(host) {
+    var titles = host.querySelectorAll('.book-title');
+    for (var i = 0; i < titles.length; i++) {
+      var t = titles[i];
+      var words = t.textContent.split(/\s+/);
+      var guard2 = 0;
+      while ((t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1) && words.length > 1 && guard2++ < 40) {
+        words.pop();
+        t.textContent = words.join(' ').replace(/[\s,;:.\-]+$/, '') + '\u2026';
+      }
+    }
   }
 
   function buildFolders() {
@@ -2008,19 +2034,15 @@
 
     function go(newPath) { path = newPath; render(); body.scrollTop = 0; }
 
-    /** Fills a shelf with its books, newest first, with a brass marker wherever the year changes. */
+    /** Fills a shelf with its books, newest first. */
     function fill(sh) {
       if (sh.filled) return;
       sh.filled = true;
       var res = S.shelf(sh.path, sh.tag, sh.limit);
-      var lastYear;
       res.rows.forEach(function (r) {
-        if (r.year !== lastYear) {
-          sh.books.appendChild(h('span.year-tab', { 'aria-hidden': 'true' }, r.year ? String(r.year) : 'n.d.'));
-          lastYear = r.year;
-        }
         sh.books.appendChild(spine(r, guard(function () { openDetail(r.id); })));
       });
+      fitSpines(sh.books);
       if (res.total > res.rows.length) {
         sh.books.appendChild(h('button.book-more', { type: 'button', onclick: guard(sh.more) }, h('span', '+' + (res.total - res.rows.length)), h('span.book-more-sub', 'more')));
       }
@@ -2177,7 +2199,7 @@
     if (OWL.people) {
       roots.people = OWL.people.build({
         push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
-        readSheet: readSheet, openDetail: openDetail, refreshLibrary: refreshLibrary,
+        readSheet: readSheet, openDetail: openDetail, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; }
       });
     }

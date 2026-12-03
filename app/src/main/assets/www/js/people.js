@@ -682,7 +682,9 @@
   function openMember(p) {
     var mine = C.state().user === p.id;
     var head = h('div.profile');
-    var v = ui.frame(mine ? 'Your profile' : p.name, mine ? null : D.iconButton('more', 'More', ui.guard(function () { memberMenu(p); })), head);
+    var papersBox = mine ? null : h('div.member-papers');
+    var v = ui.frame(mine ? 'Your profile' : p.name, mine ? null : D.iconButton('more', 'More', ui.guard(function () { memberMenu(p); })), [head, papersBox]);
+    if (papersBox) loadPapers(p, papersBox);
     v.refresh = function () {
       C.rpc(mine ? 'me' : 'member', mine ? {} : { who: p.id }, ui.guard(function (err, fresh) {
         if (err || !fresh) return;
@@ -879,6 +881,30 @@
     }));
     ui.push(v);
     v.testState = st;
+  }
+
+  /** Below a member's profile: their papers, newest first (OpenAlex, found through a paper that verified them). */
+  function loadPapers(p, box) {
+    box.appendChild(h('h2.section-title.papers-title', 'Papers'));
+    var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding their papers\u2026'));
+    box.appendChild(status);
+    var pmid = (p.pmids || [])[0];
+    if (C.demo() || !pmid) { D.clear(status); status.appendChild(h('p', C.demo() ? 'Sample authors have no real papers.' : 'Their papers could not be found.')); return; }
+    O.resolveAuthor({ pmid: String(pmid) }, p.name, ui.guard(function (res) {
+      if (!res.author) { D.clear(status); status.appendChild(h('p', 'Their papers could not be found in OpenAlex.')); return; }
+      O.authorWorks(res.author.id, ui.guard(function (w) {
+        D.clear(status);
+        var refs = (w && w.results) || [];
+        if (!refs.length) { status.appendChild(h('p', w && w.note ? w.note : 'No papers found.')); return; }
+        status.appendChild(h('p', plural(refs.length, 'paper') + ', newest first. Tap one to add it.'));
+        refs.forEach(function (r, i) {
+          if (i) box.appendChild(h('div.list-divider.flush'));
+          box.appendChild(h('button.paper-row', { type: 'button', onclick: ui.guard(function () { ui.chooseOnline(r); }) },
+            h('span.paper-row-title', r.title), ui.sourceNode(r, 'span.paper-row-sub', true),
+            r._inLibrary !== null && r._inLibrary !== undefined ? h('span.paper-row-have', 'In your library') : null));
+        });
+      }));
+    }));
   }
 
   function memberMenu(p) {
@@ -1090,26 +1116,66 @@
   }
 
   // =====================================================================
-  // "On Nightowl" beside an author found online
+  // The top of a published author's page: portrait, Read (private) and Follow (on the network)
   // =====================================================================
 
-  /** Adds a link to the member whose verified papers include these and whose surname matches the author's. */
-  function annotateAuthor(host, authorName, refs) {
-    if (!member() || !C.state().signedIn || !host) return;
+  /** Finds the network member behind a published author: same surname, verified by one of these papers. */
+  function memberFor(authorName, refs, cb) {
+    if (!member() || !C.state().signedIn) { cb(null); return; }
     var pmids = [];
     (refs || []).forEach(function (r) { if (r.pmid && /^\d+$/.test(r.pmid) && pmids.length < 200) pmids.push(Number(r.pmid)); });
-    if (!pmids.length) return;
+    if (!pmids.length) { cb(null); return; }
     var parts = C.fold(authorName).split(' ');
     var surname = parts[parts.length - 1];
     C.rpc('members_for_pmids', { p: pmids }, ui.guard(function (err, list) {
-      if (err || !list) return;
-      list.filter(function (p) { return C.fold(p.name).split(' ').indexOf(surname) >= 0; }).forEach(function (p) {
-        host.appendChild(h('button.on-network', { type: 'button', onclick: ui.guard(function () { openMember(p); }) },
-          icon('person', 18), h('span', 'On Nightowl: ', h('b', p.name)), h('span.on-network-go', relation(p) || 'View')));
-      });
+      if (err || !list) { cb(null); return; }
+      cb(list.filter(function (p) { return C.fold(p.name).split(' ').indexOf(surname) >= 0; })[0] || null);
     }));
   }
 
+  /** Profile card for an author found online. readBtn: the Read button made by views.js. works(refs) is called with their papers. */
+  function authorCard(author, readBtn, about) {
+    var face = h('div.author-face', D.avatar(null, 96));
+    var followBtn = h('button.btn.btn-primary', { type: 'button', disabled: true }, 'Follow');
+    var note = h('p.author-note');
+    var st = C.state();
+    if (!st.configured) note.textContent = 'Following is for authors on the Nightowl network. Reading is private and works for everyone.';
+    else if (!st.signedIn || !member()) note.textContent = 'Join the network on the Authors tab to follow authors. Reading is private and works for everyone.';
+    else note.textContent = 'Looking for them on Nightowl\u2026';
+    var node = h('div.author-card', face, h('h2.profile-name', author.name), about ? h('p.person.profile-sub', about) : null,
+      h('div.profile-actions.author-actions', readBtn, followBtn), note);
+    function show(p) {
+      D.clear(face);
+      face.appendChild(D.avatar(p.photo, 96));
+      followBtn.disabled = false;
+      followBtn.textContent = p.i_follow ? 'Following' : (p.follows_me ? 'Follow back' : 'Follow');
+      followBtn.className = 'btn ' + (p.i_follow ? 'btn-outline is-on' : 'btn-primary');
+      followBtn.onclick = ui.guard(function () { if (p.i_follow) unfollow(p, function () { show(p); }); else follow(p, function () { show(p); }); });
+      D.clear(note);
+      note.appendChild(h('span', 'On Nightowl. '));
+      note.appendChild(h('button.inline-link', { type: 'button', onclick: ui.guard(function () { openMember(p); }) }, 'Open their profile'));
+    }
+    return {
+      node: node,
+      works: function (refs) {
+        if (!member() || !C.state().signedIn) return;
+        memberFor(author.name, refs, function (p) {
+          if (p) show(p);
+          else note.textContent = 'Not on Nightowl yet, so they cannot be followed. Reading works for everyone.';
+        });
+      }
+    };
+  }
+
+  /** Kept for callers that only want a link to the member (older pages). */
+  function annotateAuthor(host, authorName, refs) {
+    memberFor(authorName, refs, function (p) {
+      if (!p || !host) return;
+      host.appendChild(h('button.on-network', { type: 'button', onclick: ui.guard(function () { openMember(p); }) },
+        icon('person', 18), h('span', 'On Nightowl: ', h('b', p.name)), h('span.on-network-go', relation(p) || 'View')));
+    });
+  }
+
   OWL.people = { build: build, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
-    canShare: canShare, sharePaper: sharePaper, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
+    canShare: canShare, sharePaper: sharePaper, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
 })(window);

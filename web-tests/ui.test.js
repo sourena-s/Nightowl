@@ -437,12 +437,14 @@ async function main() {
   const shelves = () => page.evaluate(() => Array.from(document.querySelectorAll('.view-folders:not(.is-hidden) .plate')).map(e => e.querySelector('.plate-name').textContent + ':' + e.querySelector('.plate-count').textContent));
   eq((await shelves()).slice(0, 2), ['to read:3', 'deep learning:1'], 'tags are shelves with counts');
   ok((await shelves()).some(f => /^Untagged:/.test(f)), 'untagged papers have their own shelf');
-  const firstShelf = await page.evaluate(() => Array.from(document.querySelector('.view-folders .shelf .shelf-books').children).map(e => e.classList.contains('year-tab') ? 'year ' + e.textContent : e.getAttribute('aria-label')));
-  ok(firstShelf[0].indexOf('year ') === 0 && firstShelf.length >= 4, 'a shelf starts with a year marker');
-  const years = firstShelf.filter(x => x.indexOf('year ') === 0).map(x => x.slice(5)).filter(y => y !== 'n.d.').map(Number);
+  const years = await page.evaluate(() => Array.from(document.querySelectorAll('.view-folders .shelf:first-child .book-year')).map(e => Number(e.textContent)).filter(y => y));
+  ok(years.length >= 2, 'each spine shows its year');
   eq(years.slice().sort((a, b) => b - a), years, 'years run newest first');
+  eq(await $count('.view-folders .year-tab'), 0, 'no separate year markers');
+  eq(await $count('.view-folders .book-journal'), 0, 'no journal on the spine');
   eq(await $count('.view-folders .shelf:first-child .book'), 3, 'the three papers tagged to read');
-  ok(await page.evaluate(() => { const b = document.querySelector('.view-folders .book'); return !!b.querySelector('.book-title') && !!b.querySelector('.book-band'); }), 'books have a title down the spine and gilt bands');
+  ok(await page.evaluate(() => { const b = document.querySelector('.view-folders .book'); return !!b.querySelector('.book-label .book-title') && !!b.querySelector('.book-author') && !!b.querySelector('.book-band'); }), 'spine: title panel, then author, then year');
+  ok(await page.evaluate(() => Array.from(document.querySelectorAll('.view-folders .book-title')).every(t => t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1)), 'every title fits its spine');
   await shot('22-bookcase');
   await page.locator('.plate', { hasText: 'to read' }).click(); await settle();
   eq(await page.evaluate(() => document.querySelector('.view-folders .crumbs').textContent), 'All shelves/to read', 'breadcrumb path');
@@ -556,6 +558,10 @@ async function main() {
   await page.waitForSelector('.online-status p');
   eq(await topTitle(), 'Athene Noctua', 'author page opens');
   eq(await $text('.person'), 'University of Owls \u2013 ORCID 0000-0001-2345-6789 \u2013 Ornithology', 'which person it is');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .author-actions .btn')).map(b => b.textContent)), ['Read', 'Follow'], 'profile first, with Read and Follow');
+  ok(await page.evaluate(() => { const c = document.querySelector('.view:not(.is-hidden) .author-card'), p = document.querySelector('.view:not(.is-hidden) .pick'); return c && p && (c.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'papers come after the profile');
+  ok(await page.evaluate(() => !!document.querySelector('.view:not(.is-hidden) .author-card .owl-quill')), 'placeholder portrait');
+  ok(await page.evaluate(() => document.querySelector('.view:not(.is-hidden) .author-actions .btn-primary').disabled), 'Follow needs the network');
   ok((await calls('httpGet')).some(c => /works\/doi:10\.7777\/owls\.night\?select=authorships/.test(c[2])), 'identified through the paper, not by name');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)),
     ['Owls at dawn', 'Owls at night: a reading study', 'Owl calls in cities'], "that person's papers, newest first");
