@@ -37,6 +37,7 @@ Needs Android 7.0 or newer.
 - **Scanning**: photograph a poster, slide or printed reference, or share a screenshot; the text is read on the phone (ML Kit) and the paper is looked up.
 - **AI** (optional, your own free keys): Google Gemini, Groq, OpenRouter, Mistral, Cerebras, GitHub Models or any OpenAI-compatible service, tried in order with automatic fallback. Used for tag suggestions and for *Summarize*, which is saved to the note only if you tap *Save to note*. Only Gemini reads the PDF itself; the others get its first pages' text or the abstract.
 - **Folders**: your tags work as directories; inside one, the other tags its papers carry appear as sub-folders.
+- **People** (optional network): verified researchers follow each other, are told when someone follows or follows back, and send short private messages (500 characters) to people who follow them back. There is no posting. Corresponding authors are verified from PubMed by their email address; coauthors are confirmed by their corresponding author through an emailed link. Runs on a free Supabase project; see [docs/SOCIAL_SETUP.md](docs/SOCIAL_SETUP.md).
 - **Tags, notes, stars** and sorting.
 - **Tag suggestions** (optional): the AI proposes up to 20 tags per reference, offering the tags you already use first; you switch on the ones to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your tag list are sent; never notes. Keys are stored outside the database and never backed up.
 - **Export** the library as BibTeX or RIS. **Back up** everything, PDFs included, to one zip file and restore it
@@ -88,6 +89,10 @@ npm ci
 npm test            # importers and database layer, against real SQLite (sql.js)
 npm run test:ui     # the screens in a phone-sized Chromium; needs Playwright (npm i -D playwright)
 ./gradlew test      # PDF scanner and text decoding
+supabase/tests/run.sh                    # the network's database rules (needs a local Postgres)
+node supabase/tests/functions.test.mjs   # the network's server functions
+node web-tests/people.test.js            # the People screens (Playwright)
+node web-tests/endorse.test.js           # the coauthor approval page (Playwright)
 ```
 
 The UI tests replace the Java layer with `web-tests/mock-bridge.js`, which implements the same contract.

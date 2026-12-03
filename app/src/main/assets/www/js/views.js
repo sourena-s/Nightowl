@@ -16,7 +16,7 @@
 
   function top() { return stack[stack.length - 1]; }
 
-  /** The three top-level places. Only shown while no other screen is open. */
+  /** The top-level places. Only shown while no other screen is open. */
   function syncTabs() {
     if (!tabbar) return;
     var show = stack.length === 1;
@@ -27,10 +27,13 @@
       btns[i].classList[on ? 'add' : 'remove']('is-on');
       btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
     }
-    var n = S.feedUnseen();
-    var badge = tabbar.querySelector('.tab-badge');
-    badge.textContent = n > 99 ? '99+' : String(n);
-    badge.hidden = !n;
+    var counts = { feed: S.feedUnseen(), people: OWL.people ? OWL.people.badge() : 0 };
+    var badges = tabbar.querySelectorAll('.tab-badge');
+    for (var j = 0; j < badges.length; j++) {
+      var n = counts[badges[j].getAttribute('data-for')] || 0;
+      badges[j].textContent = n > 99 ? '99+' : String(n);
+      badges[j].hidden = !n;
+    }
   }
 
   function showRoot(name) {
@@ -57,9 +60,10 @@
   function buildTabbar() {
     function tab(name, ic, label) {
       return h('button.tab', { type: 'button', role: 'tab', 'data-root': name, onclick: guard(function () { showRoot(name); }) },
-        h('span.tab-icon', icon(ic, 22), name === 'feed' ? h('span.tab-badge', { hidden: true }) : null), h('span.tab-label', label));
+        h('span.tab-icon', icon(ic, 22), name === 'feed' || name === 'people' ? h('span.tab-badge', { hidden: true, 'data-for': name }) : null), h('span.tab-label', label));
     }
-    tabbar = h('nav.tabbar', { role: 'tablist' }, tab('library', 'shelf', 'Library'), tab('folders', 'folder', 'Folders'), tab('feed', 'bell', 'New'));
+    tabbar = h('nav.tabbar', { role: 'tablist' }, tab('library', 'shelf', 'Library'), tab('folders', 'folder', 'Folders'), tab('feed', 'bell', 'New'),
+      roots.people ? tab('people', 'person', 'People') : null);
     doc.getElementById('app').appendChild(tabbar);
   }
 
@@ -599,7 +603,12 @@
     keywords = keywords || [];
     var view = openPickList(author.name, followButton(function (kw) { return O.authorFollow(author, kw); }, tagSuggestions(ref), keywords),
       'Finding papers by ' + author.name + '\u2026',
-      function (cb) { O.authorWorks(author.id, cb, keywords); },
+      function (cb) {
+        O.authorWorks(author.id, function (res) {
+          cb(res);
+          if (OWL.people && res && res.results) OWL.people.annotateAuthor(head, author.name, res.results);
+        }, keywords);
+      },
       function (res) {
         return plural(res.results.length, 'paper') + (keywords.length ? ' mentioning ' + keywords.join(' or ') : '') + ', newest first. ' + (res.note || '');
       });
@@ -1514,6 +1523,9 @@
         p('Export a ', ['code', '.bib'], ', ', ['code', '.ris'], ' or ', ['code', '.enw'], ' file from Zotero, EndNote, Mendeley or Scopus and open it here. You choose which entries to add; ones you already have are completed, never doubled.')),
       sec('New papers',
         p('On an author page or an online search, tap ', ['b', 'Follow'], '. You can give keywords: then only papers mentioning at least one of them come through. Nightowl checks twice a day and lists new papers under ', ['b', 'New'], '.')),
+      sec('People',
+        p('The ', ['b', 'People'], ' tab is a network of verified researchers: no posting, just follows and short private messages. Sign in with the email address you gave as corresponding author on a PubMed paper. Coauthors sign in with their institutional address and ask their corresponding author to confirm them.'),
+        p('You are told when someone follows you or follows you back. You can message anyone you follow who follows you back, up to 500 characters a message. Members also show up as ', ['b', 'On Nightowl'], ' on author pages.')),
       sec('Warnings',
         p('Nightowl checks Crossref (which includes the Retraction Watch database) for retractions, corrections and expressions of concern, and whether a preprint has come out in a journal. A label appears on the reference.')),
       sec('Folders',
@@ -1994,6 +2006,7 @@
         if (ev.type === 'text') texts.push({ name: ev.name || '', text: ev.text || '', subject: ev.subject || '' });
         else if (ev.type === 'pdf') receivePdf(ev);
         else if (ev.type === 'http') { if (!T.onHttpEvent(ev)) L.onHttpEvent(ev); }
+        else if (ev.type === 'cloud') OWL.cloud.onEvent(ev);
         else if (ev.type === 'error') D.toast(ev.message || 'Something went wrong.');
         else if (ev.type === 'saved') {
           if (!ev.ok) D.toast(ev.message || 'The file could not be saved.');
@@ -2007,7 +2020,7 @@
           if (roots.feed) roots.feed.doneRefreshing();
           syncTabs();
           if (rootName === 'feed' && stack.length === 1 && ev.added) D.toast(plural(ev.added, 'new paper'));
-        } else if (ev.type === 'open' && ev.what === 'feed') showRoot('feed');
+        } else if (ev.type === 'open' && (ev.what === 'feed' || (ev.what === 'people' && roots.people))) showRoot(ev.what);
         else if (ev.type === 'folder') {
           var cur = top();
           if (cur && cur.refreshFolder) { pop(); openDownloadSettings(); }
@@ -2039,6 +2052,12 @@
     roots.library = buildLibrary();
     roots.folders = buildFolders();
     roots.feed = buildFeed();
+    if (OWL.people) {
+      roots.people = OWL.people.build({
+        push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList,
+        depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; }
+      });
+    }
     buildTabbar();
     push(roots.library);
     refreshLibrary(true);

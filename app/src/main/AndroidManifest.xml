@@ -110,6 +110,10 @@
             android:name=".FeedJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".CloudJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Lends a stored PDF to the viewer or share target the user picks. Never exported. -->
         <provider

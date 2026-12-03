@@ -15,6 +15,11 @@
     var http = options.http || {};   // url -> { status, body }
     var secrets = {};
     var folder = { label: 'Download/Nightowl', custom: false, needsPermission: false };
+    var net = options.cloud || null;   // the fake members' network, or null when not set up
+    if (net) {
+      net.members = net.members || {}; net.follows = net.follows || []; net.blocks = net.blocks || [];
+      net.messages = net.messages || []; net.reports = net.reports || []; net.fn = net.fn || {};
+    }
 
     function ok(o) { return JSON.stringify(o); }
     function fail(e) { return JSON.stringify({ error: String((e && e.message) || e) }); }
@@ -159,14 +164,131 @@
         calls.push(['backup', name, json]);
         push({ type: 'saved', what: 'backup', ok: true, name: name, pdfs: Object.keys(files).length });
       },
-      toast: function (msg) { calls.push(['toast', msg]); }
+      toast: function (msg) { calls.push(['toast', msg]); },
+
+      // ---- the members' network: a small in-memory stand-in for the Supabase project and its rules
+      cloudState: function () {
+        if (!net) return ok({ configured: false, signedIn: false });
+        return ok({ configured: true, signedIn: !!net.session, email: net.session ? net.session.email : '', user: net.session ? net.session.user : '' });
+      },
+      cloudCall: function (id, method, path, body, auth) {
+        calls.push(['cloudCall', method, path, body ? JSON.parse(body) : null]);
+        var reply = netCall(method, path, body ? JSON.parse(body) : null, auth);
+        setTimeout(function () { push({ type: 'cloud', id: id, status: reply[0], body: JSON.stringify(reply[1]) }); }, 20);
+      },
+      cloudVerify: function (id, email, code) {
+        calls.push(['cloudVerify', email, code]);
+        var good = net && code === net.code;
+        if (good) net.session = { email: email, user: (net.users && net.users[email]) || 'u-me' };
+        setTimeout(function () { push({ type: 'cloud', id: id, status: good ? 200 : 403, body: good ? api.cloudState() : JSON.stringify({ msg: 'Token has expired or is invalid' }) }); }, 20);
+      },
+      cloudSignOut: function (id) { calls.push(['cloudSignOut']); if (net) net.session = null; setTimeout(function () { push({ type: 'cloud', id: id, status: 200, body: '{}' }); }, 20); },
+      cloudSchedule: function (on) { calls.push(['cloudSchedule', on]); },
+      cloudSeen: function (t) { calls.push(['cloudSeen', t]); },
+      cloudConfig: function (url, key) { calls.push(['cloudConfig', url, key]); }
     };
+
+    function netMe() { return net && net.session ? net.session.user : null; }
+    function isMember(id) { return !!(net.members[id]); }
+    function blockedBetween(a, b) { return net.blocks.some(function (x) { return (x[0] === a && x[1] === b) || (x[0] === b && x[1] === a); }); }
+    function follows(a, b) { return net.follows.some(function (x) { return x[0] === a && x[1] === b; }); }
+    function personRow(id) {
+      var m = net.members[id], me = netMe();
+      return { id: id, name: m.name, affiliation: m.affiliation || null, route: m.route, pmids: m.pmids || [], endorsed_by: m.endorsed_by || null,
+        i_follow: follows(me, id), follows_me: follows(id, me) };
+    }
+    function fold(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+    var msgSeq = 100;
+    function netCall(method, path, body, auth) {
+      if (!net) return [0, { error: 'setup' }];
+      var me = netMe();
+      if (path === 'auth/v1/otp') { net.codeSentTo = body.email; return [200, {}]; }
+      if (auth && !me) return [401, { error: 'signin', message: 'Sign in again.' }];
+      if (path === 'functions/v1/nightowl') {
+        var f = (root.__netFn && root.__netFn[body.action]) || (net.fn && net.fn[body.action]);
+        var r = typeof f === 'function' ? f(body, net) : f;
+        return r || [400, { error: 'action' }];
+      }
+      var mem = isMember(me);
+      var q = path.split('?')[1] || '';
+      function param(k) { var m = new RegExp('(?:^|&)' + k + '=eq\\.([^&]+)').exec(q); return m ? decodeURIComponent(m[1]) : null; }
+      if (path.indexOf('rest/v1/follows') === 0) {
+        if (method === 'POST') {
+          if (!mem || body.follower !== me || blockedBetween(me, body.followee)) return [403, { message: 'new row violates row-level security policy' }];
+          if (!follows(me, body.followee)) net.follows.push([me, body.followee, new Date().toISOString()]);
+          return [201, null];
+        }
+        net.follows = net.follows.filter(function (x) { return !(x[0] === param('follower') && x[1] === param('followee') && (x[0] === me || x[1] === me)); });
+        return [204, null];
+      }
+      if (path.indexOf('rest/v1/blocks') === 0) {
+        if (method === 'POST') {
+          net.blocks.push([me, body.blocked]);
+          net.follows = net.follows.filter(function (x) { return !((x[0] === me && x[1] === body.blocked) || (x[1] === me && x[0] === body.blocked)); });
+          return [201, null];
+        }
+        net.blocks = net.blocks.filter(function (x) { return !(x[0] === me && x[1] === param('blocked')); });
+        return [204, null];
+      }
+      var name = path.replace('rest/v1/rpc/', '');
+      var a = body || {};
+      var others = Object.keys(net.members).filter(function (id) { return id !== me && !blockedBetween(me, id); });
+      function msgsWith(o) { return net.messages.filter(function (x) { return (x.sender === me && x.recipient === o) || (x.sender === o && x.recipient === me); }); }
+      if (!mem && name !== 'me') return [200, name === 'inbox' || name === 'my_network' || name === 'member' ? null : []];
+      switch (name) {
+        case 'search_members': {
+          var words = String(a.q || '').split(/\s+/).filter(function (w) { return w; });
+          return [200, others.filter(function (id) { return words.every(function (w) { return fold(net.members[id].name).indexOf(w) >= 0; }); }).map(personRow)];
+        }
+        case 'members_for_pmids':
+          return [200, others.filter(function (id) { return (net.members[id].pmids || []).some(function (p) { return a.p.indexOf(p) >= 0; }); }).map(personRow)];
+        case 'member': return [200, others.indexOf(a.who) >= 0 ? personRow(a.who) : null];
+        case 'my_network':
+          return [200, { following: others.filter(function (id) { return follows(me, id); }).map(personRow), followers: others.filter(function (id) { return follows(id, me); }).map(personRow) }];
+        case 'inbox':
+          return [200, { now: net.now || '2026-12-03T10:00:00Z',
+            followers: net.follows.filter(function (x) { return x[1] === me && (!a.since || x[2] > a.since); }).map(function (x) { var p = personRow(x[0]); p.at = x[2]; return p; }),
+            unread: net.messages.filter(function (x) { return x.recipient === me && !x.read; }).length,
+            messages: net.messages.filter(function (x) { return x.recipient === me && !x.read; }).map(function (x) { return { id: x.id, from: x.sender, name: net.members[x.sender].name, body: x.body, at: x.at }; }) }];
+        case 'conversations': {
+          var seen = {};
+          net.messages.slice().reverse().forEach(function (x) {
+            var o = x.sender === me ? x.recipient : x.recipient === me ? x.sender : null;
+            if (!o || seen[o] || blockedBetween(me, o)) return;
+            var p = personRow(o);
+            p.last = x.body; p.last_at = x.at; p.last_mine = x.sender === me;
+            p.unread = msgsWith(o).filter(function (y) { return y.recipient === me && !y.read; }).length;
+            seen[o] = p;
+          });
+          return [200, Object.keys(seen).map(function (k) { return seen[k]; })];
+        }
+        case 'thread':
+          return [200, msgsWith(a.other).map(function (x) { return { id: x.id, mine: x.sender === me, body: x.body, at: x.at, read: !!x.read }; })];
+        case 'mark_read': {
+          var n = 0;
+          net.messages.forEach(function (x) { if (x.recipient === me && x.sender === a.other && !x.read) { x.read = true; n++; } });
+          return [200, n];
+        }
+        case 'send_message': {
+          var text = String(a.body || '').trim();
+          if (text.length > 500) return [400, { code: 'P0001', message: 'Messages are limited to 500 characters' }];
+          if (!(follows(me, a.recipient) && follows(a.recipient, me))) return [400, { code: 'P0001', message: 'You can message someone once you follow each other' }];
+          var row = { id: ++msgSeq, sender: me, recipient: a.recipient, body: text, at: new Date().toISOString(), read: false };
+          net.messages.push(row);
+          return [200, { id: row.id, mine: true, body: text, at: row.at, read: false }];
+        }
+        case 'report': net.reports.push(a); return [200, true];
+      }
+      return [404, { message: 'no rpc ' + name }];
+    }
+
 
     // test-only handles
     api.__push = push;
     api.__calls = calls;
     api.__files = files;
     api.__db = db;
+    api.__net = net;
     api.__addFile = function (name, size, modified) { files[name] = { size: size || 1000, modified: modified || Date.now() }; };
     return api;
   }

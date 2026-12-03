@@ -1,0 +1,348 @@
+// Tests the membership server logic with fake PubMed, Europe PMC, Supabase and Brevo services.
+// Run: node supabase/tests/functions.test.mjs
+import assert from 'node:assert/strict';
+import { app, endorse, sha256, endorseLink, ENDORSE_DAYS } from '../functions/_shared/core.mjs';
+import {
+  parsePubmedXml, emailsIn, cleanAffiliation, sameInstitution, freeMail, identityFrom, maskEmail, fold,
+} from '../functions/_shared/pubmed.mjs';
+
+let passed = 0;
+async function test(name, fn) {
+  try {
+    await fn();
+    passed++;
+  } catch (e) {
+    console.error('FAIL ' + name);
+    throw e;
+  }
+}
+
+// ------------------------------------------------------------------ fixtures
+
+const author = (last, fore, affs) => `<Author ValidYN="Y"><LastName>${last}</LastName><ForeName>${fore}</ForeName>` +
+  affs.map((a) => `<AffiliationInfo><Affiliation>${a}</Affiliation></AffiliationInfo>`).join('') + '</Author>';
+const article = (pmid, title, year, types, authors) => `<PubmedArticle><MedlineCitation Status="MEDLINE" Owner="NLM"><PMID Version="1">${pmid}</PMID>
+<Article PubModel="Print"><Journal><JournalIssue><PubDate><Year>${year}</Year></PubDate></JournalIssue><Title>Brain Research</Title></Journal>
+<ArticleTitle>${title}</ArticleTitle><AuthorList CompleteYN="Y">${authors.join('')}</AuthorList>
+<PublicationTypeList>${types.map((t) => `<PublicationType UI="D0">${t}</PublicationType>`).join('')}</PublicationTypeList></Article></MedlineCitation></PubmedArticle>`;
+
+const PAPERS = {
+  111: article(111, 'Microglia in M&#xfc;ller cells &amp; ageing.', 2024, ['Journal Article'], [
+    author('de Vries', 'Bob', ['Department of Neurology, Erasmus MC, Rotterdam, the Netherlands.']),
+    author('M&#xfc;ller', 'Ann', ['Department of Neurology, Erasmus MC, Rotterdam, the Netherlands. Electronic address: a.muller@erasmusmc.nl.']),
+    '<Author><CollectiveName>Brain Consortium</CollectiveName></Author>',
+  ]),
+  222: article(222, 'Older work', 2019, ['Journal Article', 'Review'], [
+    author('Muller', 'A', ['Erasmus MC, Rotterdam. a.muller@erasmusmc.nl']),
+  ]),
+  333: article(333, 'A preprint', 2025, ['Preprint'], [
+    author('M&#xfc;ller', 'Ann', ['Erasmus MC. a.muller@erasmusmc.nl']),
+  ]),
+  444: article(444, 'Gmail paper', 2023, ['Journal Article'], [
+    author('Smith', 'Sam', ['Somewhere']),
+    author('Jones', 'Jo', ['Somewhere. Electronic address: jo.jones@gmail.com.']),
+  ]),
+};
+const pubmedXml = (ids) => '<?xml version="1.0"?><PubmedArticleSet>' + ids.map((i) => PAPERS[i] || '').join('') + '</PubmedArticleSet>';
+
+// ------------------------------------------------------------------ fake services
+
+function services(opts = {}) {
+  const tables = { members: [], endorsements: [] };
+  const users = { 'tok-ann': { id: 'u-ann', email: 'A.Muller@erasmusmc.nl', email_confirmed_at: 'x' },
+    'tok-bob': { id: 'u-bob', email: 'bob@erasmusmc.nl', email_confirmed_at: 'x' },
+    'tok-gm': { id: 'u-gm', email: 'sam@gmail.com', email_confirmed_at: 'x' },
+    'tok-new': { id: 'u-new', email: 'new@erasmusmc.nl' } };
+  const mails = [];
+  const calls = [];
+  const deleted = [];
+
+  function filters(q) {
+    const out = [];
+    for (const [k, v] of q) {
+      if (['select', 'order', 'limit', 'on_conflict'].includes(k)) continue;
+      const m = /^(eq|gt)\.(.*)$/.exec(v);
+      out.push([k, m[1], m[2]]);
+    }
+    return (row) => out.every(([k, op, v]) => (op === 'eq' ? String(row[k]) === v : String(row[k]) > v));
+  }
+
+  async function fetch(url, init = {}) {
+    calls.push(url);
+    const u = new URL(url);
+    const method = init.method || 'GET';
+    const res = (status, body, type = 'application/json') => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': type } });
+    if (u.host === 'eutils.ncbi.nlm.nih.gov') {
+      if (opts.pubmedDown) return res(503, 'down');
+      if (u.pathname.endsWith('esearch.fcgi')) {
+        const term = u.searchParams.get('term');
+        let ids = [];
+        if (term.includes('a.muller@erasmusmc.nl')) ids = ['111', '222'];
+        if (term.includes('[aid]') && term.includes('10.1000/abc')) ids = ['111'];
+        return res(200, { esearchresult: { idlist: ids } });
+      }
+      return res(200, pubmedXml(u.searchParams.get('id').split(',')), 'text/xml');
+    }
+    if (u.host === 'www.ebi.ac.uk') {
+      const q = u.searchParams.get('query');
+      const result = q.includes('bob@erasmusmc.nl') ? [] : q.includes('late@erasmusmc.nl') ? [{
+        pmid: '555', title: 'Found by Europe PMC', pubYear: '2022', pubTypeList: { pubType: ['research-article', 'Journal Article'] },
+        journalInfo: { journal: { title: 'Glia' } },
+        authorList: { author: [{ firstName: 'Lee', lastName: 'Late', authorAffiliationDetailsList: { authorAffiliation: [{ affiliation: 'Erasmus MC. late@erasmusmc.nl' }] } }] },
+      }] : [];
+      return res(200, { resultList: { result } });
+    }
+    if (u.pathname === '/auth/v1/user') {
+      const tok = (init.headers.Authorization || '').replace('Bearer ', '');
+      return users[tok] ? res(200, users[tok]) : res(401, { msg: 'bad' });
+    }
+    if (u.pathname.startsWith('/auth/v1/admin/users/')) {
+      deleted.push(u.pathname.split('/').pop());
+      return res(200, {});
+    }
+    if (u.host === 'api.brevo.com') {
+      if (opts.mailDown) return res(500, {});
+      mails.push(JSON.parse(init.body));
+      return res(201, { messageId: 'm1' });
+    }
+    if (u.pathname.startsWith('/rest/v1/')) {
+      assert.equal(init.headers.Authorization, 'Bearer service-key');
+      const table = tables[u.pathname.slice(9)];
+      const match = filters(u.searchParams);
+      if (method === 'GET') {
+        let rows = table.filter(match);
+        if (u.searchParams.get('order') === 'created.desc') rows = rows.slice().sort((a, b) => (a.created < b.created ? 1 : -1));
+        if (u.searchParams.get('limit')) rows = rows.slice(0, Number(u.searchParams.get('limit')));
+        return res(200, rows);
+      }
+      if (method === 'POST') {
+        const row = JSON.parse(init.body);
+        const i = row.id ? table.findIndex((r) => r.id === row.id) : -1;
+        if (i >= 0) table[i] = { ...table[i], ...row };
+        else table.push({ status: 'pending', id: row.id || 'e' + table.length, ...row });
+        return res(201, '');
+      }
+      if (method === 'PATCH') {
+        const patch = JSON.parse(init.body);
+        table.filter(match).forEach((r) => Object.assign(r, patch));
+        return new Response(null, { status: 204 });
+      }
+    }
+    return res(404, 'unexpected ' + url);
+  }
+  let clock = new Date('2026-12-03T10:00:00Z');
+  const env = { SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'service-key', SUPABASE_ANON_KEY: 'anon',
+    BREVO_API_KEY: 'brevo', MAIL_FROM: 'nightowl@example.org' };
+  return { deps: { fetch, env, now: () => clock }, tables, mails, calls, deleted, setClock: (d) => { clock = d; } };
+}
+
+const call = (s, token, body) => app(new Request('https://x/functions/v1/nightowl', {
+  method: 'POST', headers: token ? { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } : {}, body: JSON.stringify(body),
+}), s.deps).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+const page = (s, init, query) => endorse(new Request('https://x/functions/v1/endorse' + (query || ''), init), s.deps)
+  .then(async (r) => ({ status: r.status, body: await r.json(), cors: r.headers.get('Access-Control-Allow-Origin') }));
+
+// ------------------------------------------------------------------ parsing helpers
+
+await test('parse PubMed XML', () => {
+  const p = parsePubmedXml(pubmedXml([111]))[0];
+  assert.equal(p.pmid, 111);
+  assert.equal(p.title, 'Microglia in Müller cells & ageing');
+  assert.equal(p.year, 2024);
+  assert.equal(p.journal, 'Brain Research');
+  assert.deepEqual(p.types, ['Journal Article']);
+  assert.equal(p.authors.length, 3);
+  assert.equal(p.authors[1].name, 'Ann Müller');
+  assert.deepEqual(p.authors[1].emails, ['a.muller@erasmusmc.nl']);
+  assert.equal(p.authors[2].collective, true);
+  assert.equal(p.authors[2].name, 'Brain Consortium');
+});
+
+await test('email and domain helpers', () => {
+  assert.deepEqual(emailsIn('x. Electronic address: J.Smith@Uni.NL.'), ['j.smith@uni.nl']);
+  assert.equal(cleanAffiliation('Dept X, Erasmus MC, Rotterdam. Electronic address: a@b.nl.'), 'Dept X, Erasmus MC, Rotterdam');
+  assert.ok(sameInstitution('erasmusmc.nl', 'erasmusmc.nl'));
+  assert.ok(sameInstitution('mail.erasmusmc.nl', 'erasmusmc.nl'));
+  assert.ok(!sameInstitution('uva.nl', 'vu.nl'));
+  assert.ok(!sameInstitution('notuva.nl', 'uva.nl'));
+  assert.ok(!sameInstitution('gmail.com', 'gmail.com'), 'free mail never counts as an institution');
+  assert.ok(freeMail('outlook.com') && freeMail('yahoo.co.uk') && freeMail('web.de') && !freeMail('erasmusmc.nl'));
+  assert.equal(maskEmail('a.muller@erasmusmc.nl'), 'a***@erasmusmc.nl');
+  assert.equal(fold('Ann  Müller'), 'ann muller');
+});
+
+await test('identity: most common name, newest affiliation', () => {
+  const m = (pmid, name, year, aff) => ({ paper: { pmid, year }, author: { name, affiliations: [aff] } });
+  const id = identityFrom([m(3, 'Ann Müller', 2025, 'New place. a@b.nl'), m(2, 'A Muller', 2020, 'Old'), m(1, 'Ann Müller', 2019, 'Old')]);
+  assert.equal(id.name, 'Ann Müller');
+  assert.equal(id.affiliation, 'New place');
+  assert.deepEqual(id.pmids, [3, 2, 1]);
+});
+
+// ------------------------------------------------------------------ the app's function
+
+await test('requires sign-in with a confirmed email', async () => {
+  const s = services();
+  assert.equal((await call(s, null, { action: 'status' })).status, 401);
+  assert.equal((await call(s, 'tok-new', { action: 'status' })).status, 401, 'unconfirmed email');
+});
+
+await test('corresponding author is verified from PubMed', async () => {
+  const s = services();
+  const r = await call(s, 'tok-ann', { action: 'check_author' });
+  assert.equal(r.body.found, true);
+  assert.equal(r.body.member.name, 'Ann Müller');
+  assert.equal(r.body.member.affiliation, 'Department of Neurology, Erasmus MC, Rotterdam, the Netherlands');
+  assert.deepEqual(r.body.member.pmids, [111, 222]);
+  const row = s.tables.members[0];
+  assert.equal(row.id, 'u-ann');
+  assert.equal(row.route, 'author');
+  assert.equal(row.name_key, 'ann muller');
+  assert.equal(row.email_domain, 'erasmusmc.nl');
+  assert.ok(!JSON.stringify(row).includes('@'), 'no email address stored in members');
+  const st = await call(s, 'tok-ann', { action: 'status' });
+  assert.equal(st.body.member.route, 'author');
+  assert.equal(st.body.email, 'a.muller@erasmusmc.nl');
+});
+
+await test('preprints do not verify; Europe PMC is the fallback', async () => {
+  const s = services();
+  s.deps.fetch = ((f) => async (url, init) => f(url, init))(s.deps.fetch);
+  const r = await call(s, 'tok-bob', { action: 'check_author' });
+  assert.equal(r.body.found, false);
+  assert.equal(r.body.domain, 'erasmusmc.nl');
+  assert.equal(s.tables.members.length, 0);
+  assert.ok(s.calls.some((c) => c.includes('europepmc')), 'asked Europe PMC after PubMed found nothing');
+});
+
+await test('Europe PMC alone can verify when PubMed is down', async () => {
+  const s = services({ pubmedDown: true });
+  const users = { id: 'u-late', email: 'late@erasmusmc.nl', email_confirmed_at: 'x' };
+  const inner = s.deps.fetch;
+  s.deps.fetch = (url, init) => (url.endsWith('/auth/v1/user') ? Promise.resolve(new Response(JSON.stringify(users))) : inner(url, init));
+  const r = await call(s, 'tok-late', { action: 'check_author' });
+  assert.equal(r.body.found, true);
+  assert.equal(r.body.member.name, 'Lee Late');
+  assert.deepEqual(r.body.member.pmids, [555]);
+});
+
+await test('paper lookup lists authors and institutional contacts only', async () => {
+  const s = services();
+  const r = await call(s, 'tok-bob', { action: 'paper', ref: 'https://doi.org/10.1000/abc' });
+  assert.equal(r.body.paper.pmid, 111);
+  assert.equal(r.body.authors.length, 3);
+  assert.deepEqual(r.body.contacts, [{ index: 1, name: 'Ann Müller', email: 'a***@erasmusmc.nl' }]);
+  assert.equal((await call(s, 'tok-bob', { action: 'paper', ref: '333' })).body.error, 'not_journal');
+  assert.equal((await call(s, 'tok-bob', { action: 'paper', ref: '999' })).body.error, 'not_found');
+  assert.equal((await call(s, 'tok-gm', { action: 'paper', ref: '444' })).body.error, 'free_mail');
+});
+
+await test('endorsement request emails the corresponding author', async () => {
+  const s = services();
+  assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 2, contact: 1 })).body.error, 'author', 'collective name refused');
+  assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 1, contact: 1 })).body.error, 'contact');
+  assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 1, contact: 0 })).body.error, 'domain', 'author without an institutional email');
+  const r = await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
+  assert.equal(r.body.sent, true);
+  assert.equal(r.body.endorser_email, 'a***@erasmusmc.nl');
+  assert.equal(s.mails.length, 1);
+  const mail = s.mails[0];
+  assert.deepEqual(mail.to, [{ email: 'a.muller@erasmusmc.nl', name: 'Ann Müller' }]);
+  assert.match(mail.subject, /Bob de Vries asks you to confirm/);
+  assert.match(mail.textContent, /bob@erasmusmc\.nl/);
+  assert.match(mail.textContent, /PMID 111/);
+  const token = /[?&]t=([A-Za-z0-9_-]+)/.exec(mail.textContent)[1];
+  assert.match(mail.textContent, /https:\/\/sourena-s\.github\.io\/Nightowl\/endorse\.html\?p=abcdefghijklmnopqrst&t=/);
+  const e = s.tables.endorsements[0];
+  assert.equal(e.token_hash, await sha256(token), 'only the hash is stored');
+  assert.ok(!JSON.stringify(e).includes(token));
+  assert.equal(e.claimed_name, 'Bob de Vries');
+  const st = await call(s, 'tok-bob', { action: 'status' });
+  assert.equal(st.body.endorsement.status, 'pending');
+  assert.equal(st.body.endorsement.endorser_email, 'a***@erasmusmc.nl');
+  assert.equal(st.body.member, null);
+});
+
+await test('new request replaces the open one; daily limit', async () => {
+  const s = services();
+  await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
+  await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
+  assert.deepEqual(s.tables.endorsements.map((e) => e.status), ['expired', 'pending']);
+  await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
+  const r = await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
+  assert.equal(r.body.error, 'limit');
+  assert.equal(s.mails.length, 3);
+});
+
+await test('no email sent when mail is not configured or fails', async () => {
+  const s = services({ mailDown: true });
+  const r = await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
+  assert.equal(r.status, 502);
+  assert.match(r.body.message, /could not be sent/);
+});
+
+await test('members cannot request endorsement; free mail cannot', async () => {
+  const s = services();
+  await call(s, 'tok-ann', { action: 'check_author' });
+  assert.equal((await call(s, 'tok-ann', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 })).body.error, 'member');
+  assert.equal((await call(s, 'tok-gm', { action: 'request_endorsement', pmid: 444, me: 0, contact: 1 })).body.error, 'free_mail');
+});
+
+await test('delete account', async () => {
+  const s = services();
+  const r = await call(s, 'tok-bob', { action: 'delete_account' });
+  assert.equal(r.body.deleted, true);
+  assert.deepEqual(s.deleted, ['u-bob']);
+});
+
+// ------------------------------------------------------------------ the endorsement page's function
+
+async function requested(s) {
+  await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
+  return /[?&]t=([A-Za-z0-9_-]+)/.exec(s.mails[s.mails.length - 1].textContent)[1];
+}
+
+await test('endorser sees the request and approves', async () => {
+  const s = services();
+  const t = await requested(s);
+  const v = await page(s, { method: 'GET' }, '?t=' + t);
+  assert.equal(v.cors, '*');
+  assert.deepEqual(v.body, { status: 'pending', name: 'Bob de Vries', email: 'bob@erasmusmc.nl', endorser: 'Ann Müller', paper: { pmid: 111, title: 'Microglia in Müller cells & ageing' } });
+  const a = await page(s, { method: 'POST', body: JSON.stringify({ t, decision: 'approve' }) });
+  assert.equal(a.body.status, 'approved');
+  const m = s.tables.members[0];
+  assert.equal(m.id, 'u-bob');
+  assert.equal(m.route, 'endorsed');
+  assert.equal(m.name, 'Bob de Vries');
+  assert.equal(m.endorsed_by, 'Ann Müller');
+  assert.deepEqual(m.pmids, [111]);
+  const again = await page(s, { method: 'POST', body: JSON.stringify({ t, decision: 'decline' }) });
+  assert.equal(again.status, 409, 'cannot answer twice');
+  assert.equal((await call(s, 'tok-bob', { action: 'status' })).body.member.route, 'endorsed');
+});
+
+await test('decline creates no member; links expire; bad tokens refused', async () => {
+  const s = services();
+  const t = await requested(s);
+  assert.equal((await page(s, { method: 'POST', body: JSON.stringify({ t, decision: 'maybe' }) })).body.error, 'decision');
+  assert.equal((await page(s, { method: 'POST', body: JSON.stringify({ t, decision: 'decline' }) })).body.status, 'declined');
+  assert.equal(s.tables.members.length, 0);
+
+  const t2 = await requested(s);
+  s.setClock(new Date(Date.now() + (ENDORSE_DAYS + 1) * 86400000 + 86400000 * 400));
+  const late = await page(s, { method: 'POST', body: JSON.stringify({ t: t2, decision: 'approve' }) });
+  assert.equal(late.status, 409);
+  assert.match(late.body.message, /expired/);
+  assert.equal(s.tables.members.length, 0);
+
+  assert.equal((await page(s, { method: 'GET' }, '?t=short')).status, 404);
+  assert.equal((await page(s, { method: 'GET' }, '?t=' + 'x'.repeat(43))).status, 404);
+});
+
+await test('endorse link uses the project reference', () => {
+  assert.equal(endorseLink({ SUPABASE_URL: 'https://qwertyuiopasdfghjklz.supabase.co', ENDORSE_PAGE: 'https://example.org/e.html' }, 'TOK'),
+    'https://example.org/e.html?p=qwertyuiopasdfghjklz&t=TOK');
+});
+
+console.log('functions: ' + passed + ' tests passed');

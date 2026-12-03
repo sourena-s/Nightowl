@@ -501,6 +501,76 @@ final class Bridge {
         });
     }
 
+    // ------------------------------------------------------------------ the Nightowl network (see Cloud)
+
+    @JavascriptInterface
+    public String cloudState() {
+        try {
+            return Cloud.state(activity.getApplicationContext()).toString();
+        } catch (Throwable t) {
+            return fail(t);
+        }
+    }
+
+    /** A call to the network; the answer arrives as a "cloud" event with the same id, status and body. */
+    @JavascriptInterface
+    public void cloudCall(final String id, final String method, final String path, final String body, final boolean auth) {
+        network.execute(new Runnable() {
+            @Override
+            public void run() {
+                postCloud(id, Cloud.call(activity.getApplicationContext(), method, path, body == null || body.isEmpty() ? null : body, auth));
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void cloudVerify(final String id, final String email, final String code) {
+        network.execute(new Runnable() {
+            @Override
+            public void run() {
+                postCloud(id, Cloud.verify(activity.getApplicationContext(), email, code));
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void cloudSignOut(final String id) {
+        CloudJob.schedule(activity.getApplicationContext(), false);
+        network.execute(new Runnable() {
+            @Override
+            public void run() {
+                Cloud.signOut(activity.getApplicationContext());
+                postCloud(id, new Cloud.Reply(200, "{}"));
+            }
+        });
+    }
+
+    /** Background checks for followers and messages, while signed in as a member. */
+    @JavascriptInterface
+    public void cloudSchedule(boolean on) {
+        CloudJob.schedule(activity.getApplicationContext(), on);
+        if (on) activity.requestNotifications();
+    }
+
+    @JavascriptInterface
+    public void cloudSeen(String serverTime) {
+        Cloud.seen(activity.getApplicationContext(), serverTime);
+    }
+
+    @JavascriptInterface
+    public void cloudConfig(String url, String key) {
+        CloudJob.schedule(activity.getApplicationContext(), false);
+        Cloud.setConfig(activity.getApplicationContext(), url, key);
+    }
+
+    private void postCloud(String id, Cloud.Reply r) {
+        try {
+            lib.post(Library.event("cloud").put("id", id).put("status", r.status).put("body", r.body));
+        } catch (JSONException ignored) {
+            // constant keys
+        }
+    }
+
     // ------------------------------------------------------------------ downloading PDFs
 
     /** Tries the addresses in order; the result arrives as a "download" event carrying the token. */

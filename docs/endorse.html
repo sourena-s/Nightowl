@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Nightowl - confirm a coauthor</title>
+<style>
+  :root { color-scheme: dark; --bg:#000; --surface:#121214; --line:#2A2A30; --text:#ECECF0; --text-2:#A9A9B4; --amber:#F3B63F; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 Georgia, "STIX Two Text", "Times New Roman", serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+  .owl { color: var(--amber); font: 600 15px/1 system-ui, sans-serif; letter-spacing: .02em; margin: 0 0 2.5rem; }
+  h1 { font-size: 1.6rem; line-height: 1.25; font-weight: 500; margin: 0 0 1.25rem; }
+  p { margin: 0 0 1rem; }
+  .paper { border-left: 3px solid var(--amber); padding: .25rem 0 .25rem 1rem; margin: 1.5rem 0; color: var(--text); font-style: italic; }
+  .paper a { color: var(--text-2); font-style: normal; font-size: .9rem; }
+  .muted { color: var(--text-2); font-size: .95rem; }
+  .actions { display: flex; gap: .75rem; margin: 2rem 0 1rem; flex-wrap: wrap; }
+  button { font: 600 16px/1 system-ui, sans-serif; border-radius: 999px; padding: .9rem 1.5rem; cursor: pointer; border: 1px solid var(--line); }
+  button.yes { background: var(--amber); color: #000; border-color: var(--amber); }
+  button.no { background: transparent; color: var(--text); }
+  button:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  button[disabled] { opacity: .5; cursor: default; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <p class="owl">Nightowl</p>
+  <div id="loading"><p class="muted">Loading the request…</p></div>
+
+  <div id="ask" hidden>
+    <h1>Is <span id="name"></span> your coauthor?</h1>
+    <p><span id="name2"></span> (<span id="email"></span>) says they are a coauthor of this paper, on which you, <span id="endorser"></span>, are the corresponding author:</p>
+    <div class="paper"><span id="title"></span><br><a id="pubmed" target="_blank" rel="noopener"></a></div>
+    <p>Approving lets them join Nightowl, a network where researchers follow each other and exchange short private messages. They will be listed as endorsed by you.</p>
+    <div class="actions">
+      <button class="yes" id="approve" type="button">Yes, approve</button>
+      <button class="no" id="decline" type="button">No, decline</button>
+    </div>
+    <p class="muted">If you do not know this person, decline. Nothing happens unless you approve.</p>
+  </div>
+
+  <div id="done" hidden><h1 id="doneTitle"></h1><p id="doneText" class="muted"></p></div>
+</main>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var project = q.get('p') || '', token = q.get('t') || '';
+  var api = 'https://' + project + '.supabase.co/functions/v1/endorse';
+  function $(id) { return document.getElementById(id); }
+  function show(id) { ['loading', 'ask', 'done'].forEach(function (x) { $(x).hidden = x !== id; }); }
+  function finish(title, text) { $('doneTitle').textContent = title; $('doneText').textContent = text || ''; show('done'); }
+  function closed(r) {
+    if (r.status === 'approved') return finish('Approved', r.name + ' can now use Nightowl. Thank you.');
+    if (r.status === 'declined') return finish('Declined', 'The request was declined. ' + r.name + ' has not been added.');
+    if (r.status === 'expired') return finish('This request has expired', 'They can send a new one from the app if needed.');
+    return false;
+  }
+  function problem(r) { finish('Something went wrong', (r && r.message) || 'The request could not be loaded. Please try again later.'); }
+
+  if (!/^[a-z0-9]{20}$/.test(project) || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) return finish('This link is not valid', 'Open the link exactly as it appears in the email.');
+
+  fetch(api + '?t=' + encodeURIComponent(token)).then(function (res) { return res.json(); }).then(function (r) {
+    if (r.error) return problem(r);
+    if (closed(r) !== false) return;
+    $('name').textContent = $('name2').textContent = r.name;
+    $('email').textContent = r.email;
+    $('endorser').textContent = r.endorser;
+    $('title').textContent = r.paper.title;
+    $('pubmed').textContent = 'PubMed ' + r.paper.pmid;
+    $('pubmed').href = 'https://pubmed.ncbi.nlm.nih.gov/' + r.paper.pmid + '/';
+    show('ask');
+  }).catch(problem);
+
+  function answer(decision) {
+    $('approve').disabled = $('decline').disabled = true;
+    fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: token, decision: decision }) })
+      .then(function (res) { return res.json(); })
+      .then(function (r) { if (r.error) return problem(r); closed(r); })
+      .catch(problem);
+  }
+  $('approve').addEventListener('click', function () { answer('approve'); });
+  $('decline').addEventListener('click', function () { answer('decline'); });
+})();
+</script>
+</body>
+</html>

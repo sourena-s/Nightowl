@@ -1,0 +1,9 @@
+# Supabase CLI settings for deploying Nightowl's server side (see docs/SOCIAL_SETUP.md).
+project_id = "nightowl"
+
+[functions.nightowl]
+verify_jwt = true
+
+[functions.endorse]
+# opened from an email link by people who are not signed in
+verify_jwt = false

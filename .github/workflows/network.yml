@@ -1,0 +1,73 @@
+name: Deploy the network
+
+# Sets up or updates the Supabase project behind the People tab: database tables and rules, the two server
+# functions, and their settings. Run it from the Actions tab (Run workflow) once the secrets below are added;
+# it also runs by itself when anything under supabase/ changes on main. See docs/SOCIAL_SETUP.md.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['supabase/**']
+
+concurrency:
+  group: network
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the settings
+        id: ready
+        run: |
+          missing=""
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || missing="$missing SUPABASE_ACCESS_TOKEN(secret)"
+          [ -n "$SUPABASE_DB_PASSWORD" ] || missing="$missing SUPABASE_DB_PASSWORD(secret)"
+          [ -n "$PROJECT_REF" ] || missing="$missing SUPABASE_PROJECT_REF(variable)"
+          if [ -n "$missing" ]; then
+            echo "::notice::Not deploying: missing$missing. See docs/SOCIAL_SETUP.md."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: supabase/setup-cli@v1
+        if: steps.ready.outputs.go == 'true'
+        with:
+          version: latest
+
+      - name: Database tables and rules
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --password "$SUPABASE_DB_PASSWORD" --include-all
+
+      - name: Server functions
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          supabase functions deploy nightowl --project-ref "$PROJECT_REF"
+          supabase functions deploy endorse --no-verify-jwt --project-ref "$PROJECT_REF"
+
+      - name: Function settings
+        if: steps.ready.outputs.go == 'true'
+        env:
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          ENDORSE_PAGE: ${{ vars.ENDORSE_PAGE }}
+        run: |
+          args=""
+          [ -n "$BREVO_API_KEY" ] && args="$args BREVO_API_KEY=$BREVO_API_KEY"
+          [ -n "$MAIL_FROM" ] && args="$args MAIL_FROM=$MAIL_FROM"
+          [ -n "$NCBI_API_KEY" ] && args="$args NCBI_API_KEY=$NCBI_API_KEY"
+          [ -n "$ENDORSE_PAGE" ] && args="$args ENDORSE_PAGE=$ENDORSE_PAGE"
+          if [ -n "$args" ]; then supabase secrets set --project-ref "$PROJECT_REF" $args; fi
+          [ -n "$BREVO_API_KEY" ] || echo "::warning::BREVO_API_KEY is not set: coauthor endorsement emails cannot be sent."

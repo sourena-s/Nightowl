@@ -28,6 +28,26 @@ jobs:
           npm ci
           npm test
 
+      - name: Test the network's database rules and server functions
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -q -c "ALTER USER postgres PASSWORD 'postgres';"
+          PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres supabase/tests/run.sh
+          node supabase/tests/functions.test.mjs
+
+      - name: Connect the app to the network
+        # Repository variables (Settings > Secrets and variables > Actions > Variables). The publishable key is public by design.
+        env:
+          URL: ${{ vars.NIGHTOWL_SUPABASE_URL }}
+          KEY: ${{ vars.NIGHTOWL_SUPABASE_KEY }}
+        run: |
+          if [ -n "$URL" ] && [ -n "$KEY" ]; then
+            node -e 'require("fs").writeFileSync("app/src/main/assets/www/cloud.json", JSON.stringify({ url: process.env.URL, key: process.env.KEY }, null, 2) + "\n")'
+            echo "Network: $URL"
+          else
+            echo "No network configured; the People tab will say so."
+          fi
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

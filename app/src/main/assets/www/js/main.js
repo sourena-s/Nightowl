@@ -22,6 +22,7 @@
     OWL.store.init(bridge);
     OWL.lookup.init(bridge);
     OWL.tagger.init(bridge);
+    OWL.cloud.init(bridge);
     OWL.views.init(bridge);
 
     function poll() {

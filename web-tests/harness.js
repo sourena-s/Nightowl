@@ -23,7 +23,8 @@ async function openApp(options) {
   await page.addInitScript({ path: path.join(__dirname, 'mock-bridge.js') });
   await page.addInitScript(opts => {
     window.__owlBridgePromise = initSqlJs().then(SQL => { window.Android = createMockBridge(SQL, opts); });
-  }, { night: options.night !== false, http: options.http || {} });
+  }, { night: options.night !== false, http: options.http || {}, cloud: options.cloud || null });
+  if (options.cloudScript) await page.addInitScript({ content: options.cloudScript });
   await page.goto(INDEX);
   await page.waitForSelector('.view-library', { timeout: 15000 });
   return { browser, context, page, errors };
