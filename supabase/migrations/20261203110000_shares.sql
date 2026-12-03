@@ -1,5 +1,5 @@
--- Sharing: a member shares a paper with one tap (no text). Their readers who chose "what they share" see it in their
--- timeline. Reading someone (a row in follows) now records whether the reader wants their shares.
+-- Sharing: a member shares a paper with one tap (no text); their followers see it in their timeline (the New tab).
+-- follows.shares is kept for a possible per-follow opt-out; the app always sets it on.
 
 alter table public.follows add column if not exists shares boolean not null default true;
 

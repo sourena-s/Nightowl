@@ -62,9 +62,9 @@
   }
 
   function relation(p) {
-    if (p.i_follow && p.follows_me) return 'You read each other';
-    if (p.follows_me) return 'Reads you';
-    if (p.i_follow) return 'Reading';
+    if (p.i_follow && p.follows_me) return 'You follow each other';
+    if (p.follows_me) return 'Follows you';
+    if (p.i_follow) return 'Following';
     return '';
   }
 
@@ -253,7 +253,7 @@
 
     body.appendChild(h('div.join',
       h('h2.join-title', 'Join the Nightowl network'),
-      h('p.join-text', 'Read other researchers and send them short private messages. There is no posting: you choose whom to read, and they see who reads them.'),
+      h('p.join-text', 'Follow other researchers, see the papers they share, and send them short private messages. There is no posting.'),
       h('p.join-text', 'Authors are verified. Sign in with the email address you gave as corresponding author on a PubMed journal paper. ' +
         'Coauthors can sign in with their institutional address and ask their corresponding author to confirm them.'),
       h('label.field', h('span.field-label', 'Email address'), email),
@@ -277,7 +277,7 @@
     render();
     D.dialog({ title: 'Welcome, ' + m.name, cancel: 'Start',
       body: 'You are verified as ' + (m.route === 'endorsed' ? 'a coauthor.' : 'a corresponding author.') +
-        ' Find colleagues by name and read them. Messages are off until you turn them on in your profile.' });
+        ' Find colleagues by name and follow them. Messages are off until you turn them on in your profile.' });
   }
 
   function renderVerify(st) {
@@ -434,13 +434,13 @@
     }));
     shownFollowers = fresh;
     if (fresh.length) {
-      home.appendChild(h('h2.section-title', fresh.length === 1 ? 'New reader' : 'New readers'));
+      home.appendChild(h('h2.section-title', fresh.length === 1 ? 'New follower' : 'New followers'));
       fresh.slice().reverse().forEach(function (p) {
         var back = p.i_follow ? null : h('button.btn.btn-outline.btn-small', { type: 'button', onclick: ui.guard(function (ev) {
           ev.stopPropagation();
-          readBack(p, function () { renderHome(home); });
-        }) }, 'Read back');
-        home.appendChild(h('div.new-follower', personRow(p, h('span.person-sub', p.i_follow ? 'Reads you back' : 'Started reading you')), back));
+          follow(p, function () { renderHome(home); });
+        }) }, 'Follow back');
+        home.appendChild(h('div.new-follower', personRow(p, h('span.person-sub', p.i_follow ? 'Followed you back' : 'Followed you')), back));
       });
       if (inbox.now) { S.setMeta('people_seen', inbox.now); C.seen(inbox.now); }
       inbox.followers = [];
@@ -461,7 +461,7 @@
       D.clear(convHost);
       if (err) { if (!signedOutBy(err)) convHost.appendChild(h('p.note-line', err.message)); return; }
       if (!list || !list.length) {
-        convHost.appendChild(h('p.note-line', 'No messages yet. You can message authors who read you back.'));
+        convHost.appendChild(h('p.note-line', 'No messages yet. You can message authors you follow who follow you back.'));
         return;
       }
       list.forEach(function (c) {
@@ -477,8 +477,8 @@
       if (err || !net) return;
       D.clear(netLine);
       netLine.appendChild(h('div.net-line',
-        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { openList('Reading', net.following); }) }, 'Reading ' + net.following.length),
-        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { openList('Readers', net.followers); }) }, plural(net.followers.length, 'reader'))));
+        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { openList('Following', net.following); }) }, 'Following ' + net.following.length),
+        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { openList('Followers', net.followers); }) }, plural(net.followers.length, 'follower'))));
       if (!net.following.length && !net.followers.length && !fresh.length) {
         netLine.appendChild(h('p.note-line', 'Search for colleagues above, or open an author\u2019s page in your library: those on the network appear there as \u201cOn Nightowl\u201d.'));
       }
@@ -514,15 +514,25 @@
 
   // ---------------------------------------------------------------- a member's page
 
-  /** "Read back" from the list of new readers: their shares, no papers. */
-  function readBack(p, after) {
+  /** Following is public: they are told, and you get the papers they share. */
+  function follow(p, after) {
     C.follow(p.id, true, ui.guard(function (err) {
       if (err) { fail(err); return; }
       p.i_follow = true;
-      p.reading_shares = true;
-      D.toast('You read each other now');
+      D.toast(p.follows_me ? 'You follow each other now' : 'Following ' + p.name);
       after();
     }));
+  }
+
+  function unfollow(p, after) {
+    D.actionSheet('Following ' + p.name, [{ icon: 'close', label: 'Unfollow', danger: true, hint: 'You will no longer get the papers they share', action: ui.guard(function () {
+      C.unfollow(p.id, ui.guard(function (err) {
+        if (err) { fail(err); return; }
+        p.i_follow = false;
+        D.toast('No longer following ' + p.name);
+        after();
+      }));
+    }) }]);
   }
 
   function paperFollowOf(p) {
@@ -531,63 +541,39 @@
   }
 
   /**
-   * Read a member: what they share (from the network) and, optionally, their new papers (all, or only as senior or
-   * corresponding author), found through OpenAlex from a paper that verified them.
+   * Reading is private and stays on this phone: their new papers (all, or only as senior or corresponding author),
+   * found through OpenAlex from a paper that verified them. They are never told.
    */
-  function readMember(p, after) {
+  function readAuthor(p, after) {
     var cur = paperFollowOf(p);
     ui.readSheet({
-      title: (p.i_follow ? 'Reading ' : 'Read ') + p.name, allowOff: true,
-      papers: cur ? (cur.senior ? 'senior' : 'all') : (p.i_follow ? 'off' : 'all'),
-      shares: p.i_follow ? p.reading_shares !== false : true,
-      keywords: cur ? cur.keywords : [], reading: !!p.i_follow, confirm: p.i_follow ? 'Save' : 'Read',
+      title: (cur ? 'Reading ' : 'Read ') + p.name, papers: cur && cur.senior ? 'senior' : 'all',
+      keywords: cur ? cur.keywords : [], reading: !!cur, confirm: cur ? 'Save' : 'Read', private: true,
       onSave: function (choice) {
-        function papers() {
-          var senior = choice.papers === 'senior';
-          if (choice.papers === 'off') { if (cur) S.removeFollow(cur.id); after(); return; }
-          if (cur) {
-            S.setFollow(cur.id, cur.oa.replace(/;senior$/, '') + (senior ? ';senior' : ''), choice.keywords);
-            ui.bridge().checkFeed(true);
-            after();
-            return;
-          }
-          if (C.demo()) { D.toast('Sample authors have no real papers to fetch'); after(); return; }
-          var pmid = (p.pmids || [])[0];
-          O.resolveAuthor(pmid ? { pmid: String(pmid) } : null, p.name, ui.guard(function (res) {
-            if (!res.author) { D.toast('Their papers could not be found in OpenAlex; you will see what they share.'); after(); return; }
-            S.addFollow(O.authorFollow({ id: res.author.id, name: p.name }, choice.keywords, senior));
-            ui.bridge().scheduleFeed(true);
-            ui.bridge().checkFeed(true);
-            ui.syncTabs();
-            after();
-          }));
+        var senior = choice.papers === 'senior';
+        if (cur) {
+          S.setFollow(cur.id, cur.oa.replace(/;senior$/, '') + (senior ? ';senior' : ''), choice.keywords);
+          ui.bridge().checkFeed(true);
+          after();
+          return;
         }
-        if (!p.i_follow) {
-          C.follow(p.id, choice.shares !== false, ui.guard(function (err) {
-            if (err) { fail(err); return; }
-            p.i_follow = true;
-            p.reading_shares = choice.shares !== false;
-            D.toast(p.follows_me ? 'You read each other now' : 'Reading ' + p.name);
-            papers();
-          }));
-        } else if ((choice.shares !== false) !== (p.reading_shares !== false)) {
-          C.rpc('set_reading_shares', { who: p.id, wanted: choice.shares !== false }, ui.guard(function (err) {
-            if (err) { fail(err); return; }
-            p.reading_shares = choice.shares !== false;
-            papers();
-          }));
-        } else {
-          papers();
-        }
-      },
-      onStop: function () {
-        C.unfollow(p.id, ui.guard(function (err) {
-          if (err) { fail(err); return; }
-          if (cur) S.removeFollow(cur.id);
-          p.i_follow = false;
-          D.toast('No longer reading ' + p.name);
+        if (C.demo()) { D.toast('Sample authors have no real papers to fetch'); return; }
+        var pmid = (p.pmids || [])[0];
+        O.resolveAuthor(pmid ? { pmid: String(pmid) } : null, p.name, ui.guard(function (res) {
+          if (!res.author) { D.toast('Their papers could not be found in OpenAlex.'); return; }
+          S.addFollow(O.authorFollow({ id: res.author.id, name: p.name }, choice.keywords, senior));
+          ui.bridge().scheduleFeed(true);
+          ui.bridge().checkFeed(true);
+          ui.syncTabs();
+          D.toast('Their new papers will appear under New');
           after();
         }));
+      },
+      onStop: function () {
+        if (cur) S.removeFollow(cur.id);
+        ui.syncTabs();
+        D.toast('No longer reading ' + p.name);
+        after();
       }
     });
   }
@@ -596,13 +582,13 @@
 
   function canShare() { return !!(member() && C.state().signedIn); }
 
-  /** One tap: the paper goes to the timeline of readers who chose what you share. No text is attached. */
+  /** One tap: the paper goes to your followers' New tab. No text is attached. */
   function sharePaper(r) {
     if (!r.doi && !r.pmid) { D.toast('Only papers with a DOI or PubMed ID can be shared'); return; }
     var paper = { doi: r.doi || null, pmid: r.pmid || null, title: r.title, journal: r.journal || null, year: r.year || null };
     C.rpc('share_paper', { paper: paper }, ui.guard(function (err, res) {
       if (err) { fail(err); return; }
-      D.toast(res && res.again ? 'You have already shared this paper' : 'Shared with your readers');
+      D.toast(res && res.again ? 'You have already shared this paper' : 'Shared with your followers');
     }));
   }
 
@@ -622,7 +608,7 @@
       var refs = list.map(shareRef);
       var have = S.checkDuplicates(refs);
       box.hidden = false;
-      box.appendChild(h('h2.section-title', 'Shared by authors you read'));
+      box.appendChild(h('h2.section-title', 'Shared by authors you follow'));
       list.forEach(function (sh, i) {
         box.appendChild(h('button.share-row', { type: 'button', 'class': sh.at > seen ? 'is-fresh' : '', onclick: ui.guard(function () { choose(refs[i], sh, have[i]); }) },
           D.avatar(sh.by.photo, 32),
@@ -645,7 +631,7 @@
       C.rpc('my_shares', {}, ui.guard(function (err, items) {
         D.clear(list);
         if (err) { fail(err); return; }
-        if (!items || !items.length) { list.appendChild(h('p.note-line', 'Nothing yet. On a reference, tap Share, then Share with your readers.')); return; }
+        if (!items || !items.length) { list.appendChild(h('p.note-line', 'Nothing yet. On a reference, tap Share, then Share with your followers.')); return; }
         items.forEach(function (sh) {
           list.appendChild(h('div.share-row.is-static',
             h('span.share-text', h('span.share-title', sh.title), h('span.share-sub', [sh.journal, sh.year, when(sh.at)].filter(function (x) { return x; }).join(', '))),
@@ -752,7 +738,7 @@
           }) }, h('span.switch-knob'));
         head.appendChild(h('div.setting',
           h('span.setting-text', h('span.setting-title', 'Messages'),
-            h('span.setting-sub', on ? 'On: authors you read who read you back can message you.' : 'Off: nobody can message you, and you cannot send messages.')),
+            h('span.setting-sub', on ? 'On: authors you follow who follow you back can message you.' : 'Off: nobody can message you, and you cannot send messages.')),
           sw));
         var edits = [];
         if (p.orcid) edits.push({ icon: 'edit', label: 'Change ORCID', action: ui.guard(function () { editField('ORCID', 'Leave empty to remove it.', p.orcid, cleanOrcid, 'orcid', '0000-0002-1825-0097'); }) });
@@ -763,13 +749,17 @@
       }
       var rel = relation(p);
       if (rel) head.appendChild(h('p.profile-rel', rel));
-      var followBtn = h('button.btn', { type: 'button', 'class': p.i_follow ? 'btn-outline' : 'btn-primary', onclick: ui.guard(function () { readMember(p, paint); }) },
-        p.i_follow ? 'Reading' : (p.follows_me ? 'Read back' : 'Read'));
+      var followBtn = h('button.btn', { type: 'button', 'class': p.i_follow ? 'btn-outline' : 'btn-primary',
+        onclick: ui.guard(function () { if (p.i_follow) unfollow(p, paint); else follow(p, paint); }) },
+        p.i_follow ? 'Following' : (p.follows_me ? 'Follow back' : 'Follow'));
+      var reading = !!paperFollowOf(p);
+      var readBtn = h('button.btn.btn-outline', { type: 'button', 'class': reading ? 'is-on' : '', onclick: ui.guard(function () { readAuthor(p, paint); }) }, reading ? 'Reading' : 'Read');
       var mutual = p.i_follow && p.follows_me;
       var canMessage = mutual && myMessagesOn() && p.messages_on;
       var msgBtn = h('button.btn.btn-outline', { type: 'button', disabled: !canMessage, onclick: ui.guard(function () { openThread(p); }) }, 'Message');
-      head.appendChild(h('div.profile-actions', followBtn, msgBtn));
-      if (!mutual) head.appendChild(h('p.note-line.flush', 'You can send messages once you read each other.'));
+      head.appendChild(h('div.profile-actions', followBtn, readBtn, msgBtn));
+      head.appendChild(h('p.note-line.flush.profile-explain', 'Follow: they see it, and you get the papers they share. Read: private; their new papers come to New.'));
+      if (!mutual) head.appendChild(h('p.note-line.flush', 'You can send messages once you follow each other.'));
       else if (!myMessagesOn()) head.appendChild(h('p.note-line.flush', 'Your messages are off. ', h('button.inline-link', { type: 'button', onclick: ui.guard(openOwnProfile) }, 'Turn them on in your profile.')));
       else if (!p.messages_on) head.appendChild(h('p.note-line.flush', p.name + ' does not take messages.'));
     }
@@ -893,7 +883,7 @@
 
   function memberMenu(p) {
     var items = [];
-    if (p.follows_me) items.push({ icon: 'close', label: 'Remove reader', hint: p.name + ' will no longer read you', action: ui.guard(function () {
+    if (p.follows_me) items.push({ icon: 'close', label: 'Remove follower', hint: p.name + ' will no longer follow you', action: ui.guard(function () {
       C.removeFollower(p.id, ui.guard(function (err) {
         if (err) { fail(err); return; }
         p.follows_me = false;
@@ -902,8 +892,8 @@
         if (cur && cur.onShow) cur.onShow();
       }));
     }) });
-    items.push({ icon: 'close', label: 'Block', hint: 'Neither of you can see, read or message the other', action: ui.guard(function () {
-      D.dialog({ title: 'Block ' + p.name + '?', body: 'Reading between you ends, and neither of you can find, read or message the other. You can unblock them later from Account.',
+    items.push({ icon: 'close', label: 'Block', hint: 'Neither of you can see, follow or message the other', action: ui.guard(function () {
+      D.dialog({ title: 'Block ' + p.name + '?', body: 'Following between you ends, and neither of you can find, follow or message the other. You can unblock them later from Account.',
         confirm: 'Block', danger: true, onConfirm: ui.guard(function () {
           C.block(p.id, ui.guard(function (err) {
             if (err) { fail(err); return; }
@@ -1051,7 +1041,7 @@
     if (st.signedIn && blocked && JSON.parse(blocked).length) items.push({ icon: 'close', label: 'Blocked people', action: ui.guard(openBlocked) });
     if (st.signedIn) {
       items.push({ icon: 'export', label: 'Sign out', hint: st.email, action: ui.guard(signOut) });
-      items.push({ icon: 'trash', label: 'Delete my account', hint: 'Removes your membership, reading lists and messages', action: ui.guard(deleteAccount) });
+      items.push({ icon: 'trash', label: 'Delete my account', hint: 'Removes your membership, follows and messages', action: ui.guard(deleteAccount) });
     }
     items.push({ icon: 'link', label: 'Network server', hint: 'For testing your own setup', action: ui.guard(openServer) });
     D.actionSheet(st.signedIn ? 'Account' : 'Network', items);
@@ -1072,7 +1062,7 @@
 
   function deleteAccount() {
     D.dialog({ title: 'Delete your network account?',
-      body: 'Your membership, reading lists and all your messages are removed from the network for good. Your library on this phone is not touched.',
+      body: 'Your membership, follows and all your messages are removed from the network for good. Your library on this phone is not touched.',
       confirm: 'Delete account', danger: true, onConfirm: ui.guard(function () {
         var b = D.busy('Deleting your account\u2026');
         C.fn('delete_account', null, ui.guard(function (err) {

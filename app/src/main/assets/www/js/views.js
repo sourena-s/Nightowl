@@ -464,6 +464,7 @@
     }));
     entry = D.sheet({ title: opts.title }, h('div.sheet-pad',
       sharesRow,
+      opts.private ? h('p.sheet-note.flush', 'Reading is private: they are not told.') : null,
       h('p.sheet-note.flush.read-label', 'Their new papers'),
       radios, kwBox,
       h('div.sheet-buttons',
@@ -489,7 +490,7 @@
       var who = f.kind === 'author' ? f.label : '\u201c' + f.label + '\u201d';
       if (f.kind === 'author') {
         var cur = id === null ? null : S.follows().filter(function (x) { return x.id === id; })[0];
-        readSheet({ title: (cur ? 'Reading ' : 'Read ') + who, papers: cur && cur.senior ? 'senior' : 'all',
+        readSheet({ title: (cur ? 'Reading ' : 'Read ') + who, papers: cur && cur.senior ? 'senior' : 'all', private: true,
           keywords: cur ? cur.keywords : (initial || []), suggest: suggest, reading: !!cur, confirm: cur ? 'Save' : 'Read',
           onSave: function (choice) {
             var next = make(choice.keywords, choice.papers === 'senior');
@@ -1312,7 +1313,7 @@
   function openShare(r) {
     var citation = M.formatCitation(r);
     D.actionSheet('Share this reference', [
-      OWL.people && OWL.people.canShare() ? { icon: 'person', label: 'Share with your readers', hint: 'It appears in the timeline of authors who read you', action: guard(function () { OWL.people.sharePaper(r); }) } : null,
+      OWL.people && OWL.people.canShare() ? { icon: 'person', label: 'Share with your followers', hint: 'It appears under New for those who follow you', action: guard(function () { OWL.people.sharePaper(r); }) } : null,
       { icon: 'copy', label: 'Copy citation', action: guard(function () { bridge.copyText(citation); D.toast('Citation copied'); }) },
       { icon: 'share', label: 'Share citation text', action: guard(function () { bridge.shareText(r.title, citation); }) },
       { icon: 'export', label: 'Share as BibTeX', action: guard(function () { bridge.shareText(r.title, X.toBibtex(r)); }) },
@@ -1538,8 +1539,8 @@
       sec('New papers',
         p('On an author page or an online search, tap ', ['b', 'Follow'], '. You can give keywords: then only papers mentioning at least one of them come through. Nightowl checks twice a day and lists new papers under ', ['b', 'New'], '.')),
       sec('Authors',
-        p('The ', ['b', 'Authors'], ' tab is a network of verified researchers: no posting, just reading each other and short private messages. Sign in with the email address you gave as corresponding author on a PubMed paper. Coauthors sign in with their institutional address and ask their corresponding author to confirm them.'),
-        p('You are told when someone starts reading you or reads you back. You can message anyone you read who reads you back, up to 500 characters a message. Authors on the network also show up as ', ['b', 'On Nightowl'], ' on author pages.')),
+        p('On the ', ['b', 'Authors'], ' tab you find authors and ', ['b', 'Read'], ' them: privately, their new papers (all, or only as senior or corresponding author) come to New. Nobody is told.'),
+        p('Authors on the Nightowl network can also be ', ['b', 'followed'], ': they are told, and the papers they share come to your New tab. You can message people you follow who follow you back, up to 500 characters, once both have switched messages on. Sign in with the email address you gave as corresponding author on a PubMed paper; coauthors ask their corresponding author to confirm them.')),
       sec('Warnings',
         p('Nightowl checks Crossref (which includes the Retraction Watch database) for retractions, corrections and expressions of concern, and whether a preprint has come out in a journal. A label appears on the reference.')),
       sec('Folders',
@@ -1844,7 +1845,7 @@
       if (!follows.length) {
         body.appendChild(h('div.empty',
           h('h2.empty-title', 'Read authors and follow searches'),
-          h('p.empty-text', 'Find authors on the Authors tab, or tap an author\u2019s name on a reference, and choose Read. Their new papers, and what they share, appear here; Nightowl checks twice a day.')));
+          h('p.empty-text', 'Find authors on the Authors tab, or tap an author\u2019s name on a reference, and choose Read: their new papers appear here, privately. Papers shared by the people you follow appear here too.')));
         return;
       }
       if (refreshing) body.appendChild(h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Checking ' + plural(follows.length, 'follow') + '\u2026')));

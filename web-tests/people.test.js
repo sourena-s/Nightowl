@@ -130,43 +130,44 @@ async function makePhoto(page) {
   await page.click('.profile-link:nth-child(2)');
   eq((await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'openUrl').pop()))[1], 'https://scholar.google.com/citations?user=AbCdEf123456', 'Scholar link opens');
   ok(await page.isVisible('.profile .owl-quill'), 'no photo: the owl placeholder');
-  eq(await texts(page, '.profile-actions .btn'), ['Read', 'Message'], 'read and message buttons');
+  eq(await texts(page, '.profile-actions .btn'), ['Follow', 'Read', 'Message'], 'follow, read and message buttons');
   await shot(page, 'profile');
 
-  await page.click('.profile-actions .btn-primary');
+  // Read: private, papers only
+  await page.click('.profile-actions .btn:nth-child(2)');
   await settle(page, 200);
   eq(await text(page, '.sheet-title'), 'Read Ann M\u00fcller', 'read sheet');
-  eq(await texts(page, '.sheet .choice-title'), ['All their new papers', 'Only as senior or corresponding author', 'None of their papers'], 'paper choices');
-  eq(await page.getAttribute('.sheet .switch', 'aria-checked'), 'true', 'their shares on by default');
+  eq(await texts(page, '.sheet .choice-title'), ['All their new papers', 'Only as senior or corresponding author'], 'paper choices');
+  ok(!(await page.$('.sheet .switch')), 'no shares switch: shares come with following');
+  ok((await text(page, '.sheet')).indexOf('Reading is private: they are not told.') >= 0, 'says reading is private');
   await shot(page, 'read-sheet');
-  await page.click('.sheet .choice:nth-child(3)');
-  ok(await page.isHidden('.sheet .read-kw'), 'no keywords without papers');
-  await page.click('.sheet .switch');
-  ok(await page.isDisabled('.sheet .btn-primary'), 'reading nothing is not possible');
-  await page.click('.sheet .switch');
-  await page.click('.sheet .btn-primary');
+  await page.click('.sheet .btn-quiet');
+  await settle(page, 200);
+  eq(await page.evaluate(() => window.Android.__net.follows.length), 0, 'reading tells the network nothing');
+
+  // Follow: public
+  await page.click('.profile-actions .btn-primary');
   await settle(page);
-  eq(await page.evaluate(() => window.Android.__net.follows.map((f) => [f[0], f[1], f[3]])), [['u-me', 'u-ann', true]], 'reading stored with their shares');
-  eq(await text(page, '.profile-rel'), 'Reading', 'shows reading');
-  eq(await page.evaluate(() => OWL.store.follows().length), 0, 'no paper feed when papers are off');
+  eq(await page.evaluate(() => window.Android.__net.follows.map((f) => [f[0], f[1]])), [['u-me', 'u-ann']], 'following stored on the network');
+  eq(await text(page, '.profile-rel'), 'Following', 'shows following');
 
   // Ann reads back: badge and the new reader
   await page.evaluate(() => { window.Android.__net.follows.push(['u-ann', 'u-me', '2026-12-03T10:05:00Z', true]); window.Android.__net.now = '2026-12-03T10:06:00Z'; });
   await page.evaluate(() => window.OWL.people.poll());
   await settle(page);
-  eq(await page.evaluate(() => { const b = document.querySelector('.tab-badge[data-for=people]'); return [b.hidden, b.textContent]; }), [false, '1'], 'badge counts the new reader');
+  eq(await page.evaluate(() => { const b = document.querySelector('.tab-badge[data-for=people]'); return [b.hidden, b.textContent]; }), [false, '1'], 'badge counts the new follower');
   await back(page);
   await settle(page);
   await page.fill('.people-search input', '');
   await settle(page, 300);
-  eq(await text(page, '.people-home .section-title'), 'New reader', 'new reader listed');
-  eq(await text(page, '.new-follower .person-sub:last-child'), 'Reads you back', 'says they read back');
+  eq(await text(page, '.people-home .section-title'), 'New follower', 'new follower listed');
+  eq(await text(page, '.new-follower .person-sub:last-child'), 'Followed you back', 'says they followed back');
 
   // ------------------------------------------------------------------ messages are off until switched on
   await page.click('.new-follower .person-row');
   await settle(page);
-  ok(await page.isDisabled('.profile-actions .btn:nth-child(2)'), 'message disabled while my messages are off');
-  ok((await text(page, visible('.profile .note-line'))).indexOf('Your messages are off') === 0, 'says why');
+  ok(await page.isDisabled('.profile-actions .btn:nth-child(3)'), 'message disabled while my messages are off');
+  ok((await text(page, visible('.profile .note-line:not(.profile-explain)'))).indexOf('Your messages are off') === 0, 'says why');
   await page.click(visible('.profile .inline-link'));
   await settle(page);
   eq(await text(page, visible('.bar-title')), 'Your profile', 'own profile opens');
@@ -214,10 +215,10 @@ async function makePhoto(page) {
   await shot(page, 'own-profile');
   await back(page);
   await settle(page);
-  ok(!(await page.isDisabled(visible('.profile-actions .btn:nth-child(2)'))), 'message enabled once both are on');
+  ok(!(await page.isDisabled(visible('.profile-actions .btn:nth-child(3)'))), 'message enabled once both are on');
 
   // ------------------------------------------------------------------ a thread
-  await page.click(visible('.profile-actions .btn:nth-child(2)'));
+  await page.click(visible('.profile-actions .btn:nth-child(3)'));
   await settle(page);
   ok(await page.isVisible('.msgs-empty'), 'empty thread hint');
   await page.fill('.msg-input', 'x'.repeat(450));
@@ -246,11 +247,11 @@ async function makePhoto(page) {
   await settle(page);
   await page.click(visible('.bar .icon-btn[aria-label=Share]'));
   await settle(page, 150);
-  eq((await texts(page, '.sheet .action-label'))[0], 'Share with your readers', 'share with readers offered first');
+  eq((await texts(page, '.sheet .action-label'))[0], 'Share with your followers', 'share with followers offered first');
   await page.click('.sheet .action:nth-child(1)');
   await settle(page);
   eq(await page.evaluate(() => window.Android.__net.shares.map((x) => [x.sharer, x.doi, x.title])), [['u-me', '10.7777/owls.night', 'Owls at night: a reading study']], 'shared with one tap, no text');
-  ok((await text(page, '#toasts')).indexOf('Shared with your readers') >= 0, 'confirmed');
+  ok((await text(page, '#toasts')).indexOf('Shared with your followers') >= 0, 'confirmed');
   await page.evaluate(() => window.Android.__net.shares.push({ id: 7, sharer: 'u-ann', doi: '10.5555/shared.1', title: 'A paper Ann shared', journal: 'Brain', year: 2026, at: new Date().toISOString() }));
   await page.evaluate(() => window.OWL.people.poll());
   await settle(page, 400);
@@ -258,7 +259,7 @@ async function makePhoto(page) {
   await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
   await page.click('.tab[data-root=feed]');
   await settle(page, 400);
-  eq(await text(page, '.shared .section-title'), 'Shared by authors you read', 'timeline in the New tab');
+  eq(await text(page, '.shared .section-title'), 'Shared by authors you follow', 'timeline in the New tab');
   eq(await text(page, '.share-title'), 'A paper Ann shared', 'shared paper listed');
   ok((await text(page, '.share-by')).indexOf('Shared by Ann M\u00fcller') === 0, 'names who shared it');
   await shot(page, 'timeline');
@@ -271,27 +272,25 @@ async function makePhoto(page) {
   await back(page);
   await settle(page);
 
-  // switching her shares off
+  // unfollowing
   await openAuthors(page);
   await page.fill('.people-search input', 'ann');
   await page.waitForSelector('.author-results .person-row.has-avatar');
   await page.click('.author-results .person-row.has-avatar');
   await settle(page);
+  eq(await text(page, visible('.profile-actions .btn:nth-child(1)')), 'Following', 'following button');
   await page.click(visible('.profile-actions .btn:nth-child(1)'));
   await settle(page, 150);
-  eq(await text(page, '.sheet-title'), 'Reading Ann M\u00fcller', 'sheet for someone already read');
-  ok(await page.isVisible('.sheet .read-stop'), 'with Stop reading');
-  eq(await page.getAttribute('.sheet .choice:nth-child(3)', 'aria-checked'), 'true', 'papers off, as chosen before');
-  await page.click('.sheet .choice:nth-child(2)');
-  await page.click('.sheet .switch');
-  await page.click('.sheet .btn-primary');
+  eq(await texts(page, '.sheet .action-label'), ['Unfollow'], 'unfollow offered');
+  await page.click('.sheet .action');
   await settle(page);
-  eq((await calls(page, 'set_reading_shares')).pop()[3], { who: 'u-ann', wanted: false }, 'shares switched off for her');
+  eq(await page.evaluate(() => window.Android.__net.follows.filter((f) => f[0] === 'u-me' && f[1] === 'u-ann').length), 0, 'unfollowed');
+  eq(await text(page, visible('.profile-actions .btn:nth-child(1)')), 'Follow back', 'she still follows me: follow back');
 
   // ------------------------------------------------------------------ block
   await page.click(visible('.bar .icon-btn[aria-label=More]'));
   await settle(page, 150);
-  eq(await texts(page, '.sheet .action-label'), ['Remove reader', 'Block', 'Report'], 'member menu');
+  eq(await texts(page, '.sheet .action-label'), ['Remove follower', 'Block', 'Report'], 'member menu');
   await page.click('.sheet .action:nth-child(2)');
   await settle(page, 150);
   await page.click('.dialog .btn-danger');
@@ -336,7 +335,7 @@ async function makePhoto(page) {
   ok(await page.isVisible('.demo-banner'), 'sample data: banner shown');
   eq(await texts(page, '.conv-name'), ['Tomas Brenner', 'Ada Whitlock', 'Mira Okafor'], 'sample conversations, newest first');
   ok(await page.isVisible('.msg-off'), 'sample: your messages start off');
-  eq(await texts(page, '.net-line .btn'), ['Reading 5', '6 readers'], 'sample reading list and readers');
+  eq(await texts(page, '.net-line .btn'), ['Following 5', '6 followers'], 'sample following and followers');
   await shot(page, 'demo-home');
   await page.click('.conv-row.is-unread');
   await settle(page, 500);
@@ -353,7 +352,7 @@ async function makePhoto(page) {
   await settle(page);
   await page.click('.tab[data-root=feed]');
   await settle(page, 500);
-  eq((await texts(page, '.share-title')).length, 3, 'sample timeline: shares from authors whose shares you read');
+  eq((await texts(page, '.share-title')).length, 4, 'sample timeline: shares from the authors you follow');
   await shot(page, 'demo-timeline');
   await openAuthors(page);
   await page.fill('.people-search input', 'kenji');
@@ -361,15 +360,13 @@ async function makePhoto(page) {
   await page.click('.author-results .person-row.has-avatar');
   await settle(page);
   await page.click(visible('.profile-actions .btn-primary'));
-  await settle(page, 150);
-  await page.click('.sheet .btn-primary');
   await page.waitForTimeout(5800);
   await back(page);
   await settle(page);
   await page.fill('.people-search input', '');
   await page.fill('.people-search input', 'kenji');
   await page.waitForSelector('.author-results .person-rel');
-  eq(await text(page, '.author-results .person-rel'), 'You read each other', 'a sample author reads you back');
+  eq(await text(page, '.author-results .person-rel'), 'You follow each other', 'a sample author follows you back');
   await page.fill('.people-search input', '');
   await settle(page, 300);
   await page.click('.demo-banner .btn');

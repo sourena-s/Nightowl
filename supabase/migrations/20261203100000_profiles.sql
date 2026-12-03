@@ -66,7 +66,7 @@ begin
   if public.blocked_between(me, recipient) then raise exception 'You cannot message this person' using errcode = 'P0001'; end if;
   if not (exists (select 1 from public.follows where follower = me and followee = recipient)
           and exists (select 1 from public.follows where follower = recipient and followee = me)) then
-    raise exception 'You can message someone once you read each other' using errcode = 'P0001';
+    raise exception 'You can message someone once you follow each other' using errcode = 'P0001';
   end if;
   if not (select messages_on from public.members where id = me) then
     raise exception 'Turn on messages in your profile first' using errcode = 'P0001';

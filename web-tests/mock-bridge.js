@@ -304,7 +304,7 @@
         case 'send_message': {
           var text = String(a.body || '').trim();
           if (text.length > 500) return [400, { code: 'P0001', message: 'Messages are limited to 500 characters' }];
-          if (!(follows(me, a.recipient) && follows(a.recipient, me))) return [400, { code: 'P0001', message: 'You can message someone once you read each other' }];
+          if (!(follows(me, a.recipient) && follows(a.recipient, me))) return [400, { code: 'P0001', message: 'You can message someone once you follow each other' }];
           if (!net.members[me].messages_on) return [400, { code: 'P0001', message: 'Turn on messages in your profile first' }];
           if (!net.members[a.recipient].messages_on) return [400, { code: 'P0001', message: 'This author does not take messages' }];
           var row = { id: ++msgSeq, sender: me, recipient: a.recipient, body: text, at: new Date().toISOString(), read: false };

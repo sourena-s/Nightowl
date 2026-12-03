@@ -34,13 +34,13 @@
         'u-kenji': A('Kenji Arai', 'Computational Biology, Eastport', 'author', 'eastport.example', true, { scholar: 'SampleKenji' }),
         'u-rosa': A('Rosa Delgado', 'Molecular Psychiatry, Southgate', 'author', 'southgate.example', true)
       },
-      // [reader, read, since, wants their shares]
+      // [follower, followed, since]
       follows: [
         [ME, 'u-ada', ago(60 * 24 * 40)], ['u-ada', ME, ago(60 * 24 * 39)],
         [ME, 'u-tomas', ago(60 * 24 * 20)], ['u-tomas', ME, ago(60 * 24 * 19)],
         ['u-mira', ME, ago(60 * 24 * 12)], [ME, 'u-mira', ago(60 * 24 * 11)],
         [ME, 'u-hugo', ago(60 * 24 * 8)], ['u-hugo', ME, ago(60 * 24 * 7)],
-        [ME, 'u-lena', ago(60 * 24 * 5), false],
+        [ME, 'u-lena', ago(60 * 24 * 5)],
         ['u-jonas', ME, ago(60 * 24 * 3)],
         ['u-priya', ME, ago(6)]
       ],
@@ -75,7 +75,7 @@
     build();
     var me = data().members[ME];
     S.setMeta('people_member', JSON.stringify({ id: ME, name: me.name, route: me.route, affiliation: me.affiliation, pmids: me.pmids }));
-    S.setMeta('people_seen', ago(60));   // so the newest reader shows as new
+    S.setMeta('people_seen', ago(60));   // so the newest follower shows as new
     S.setMeta('shares_seen', ago(60 * 5));   // and the latest share as fresh
   }
 
@@ -221,7 +221,7 @@
         if (!text) return [400, { message: 'Empty message' }];
         if (text.length > 500) return [400, { message: 'Messages are limited to 500 characters' }];
         if (blockedBetween(ME, a.recipient)) return [400, { message: 'You cannot message this author' }];
-        if (!(reads(ME, a.recipient) && reads(a.recipient, ME))) return [400, { message: 'You can message someone once you read each other' }];
+        if (!(reads(ME, a.recipient) && reads(a.recipient, ME))) return [400, { message: 'You can message someone once you follow each other' }];
         if (!n.members[ME].messages_on) return [400, { message: 'Turn on messages in your profile first' }];
         if (!n.members[a.recipient].messages_on) return [400, { message: 'This author does not take messages' }];
         var msg = { id: ++msgSeq, sender: ME, recipient: a.recipient, body: text, at: new Date().toISOString(), read: false };

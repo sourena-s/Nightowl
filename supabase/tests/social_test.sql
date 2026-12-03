@@ -84,7 +84,7 @@ select public.t_eq(jsonb_array_length(public.members_for_pmids('{111,999}')), 1,
 -- follow, follow back
 insert into public.follows (follower, followee) values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002');
 select public.t_err($$insert into public.follows values ('bbbbbbbb-0000-0000-0000-000000000002','cccccccc-0000-0000-0000-000000000003')$$, 'row-level', 'cannot follow on behalf of someone else');
-select public.t_err($$select public.send_message('bbbbbbbb-0000-0000-0000-000000000002','hello')$$, 'read each other', 'one-way follow cannot message');
+select public.t_err($$select public.send_message('bbbbbbbb-0000-0000-0000-000000000002','hello')$$, 'follow each other', 'one-way follow cannot message');
 
 select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
 select public.t_eq(jsonb_array_length(public.inbox(null) -> 'followers'), 1, 'B sees new follower');

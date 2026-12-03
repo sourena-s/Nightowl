@@ -453,7 +453,9 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .profile-sub { margin-top: 6px; font-size: 14.5px; color: var(--text-2); }
 .profile-rel { margin-top: 10px; font-size: 14px; color: var(--amber); }
 .profile-actions { display: flex; gap: 10px; margin-top: 20px; }
-.profile-actions .btn { flex: 1 1 0; }
+.profile-actions .btn { flex: 1 1 0; padding: 0 8px; }
+.profile-actions .btn-outline.is-on { border-color: var(--amber); color: var(--amber); }
+.profile-explain { font-size: 13px; color: var(--text-3); }
 .profile-papers { margin: 18px 0 0 -12px; }
 .note-line.flush { padding-left: 0; padding-right: 0; }
 .on-network { display: flex; align-items: center; width: calc(100% - 40px); margin: 12px 20px 4px; padding: 11px 14px; border: 1px solid var(--amber); border-radius: 12px; text-align: left; font-size: 15px; }
