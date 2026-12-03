@@ -32,7 +32,8 @@ import java.util.concurrent.Executors;
  */
 final class Bridge {
 
-    private static final String[] LOOKUP_HOSTS = { "doi.org", "dx.doi.org", "api.crossref.org", "api.datacite.org", "eutils.ncbi.nlm.nih.gov" };
+    private static final String[] LOOKUP_HOSTS = { "doi.org", "dx.doi.org", "api.crossref.org", "api.datacite.org", "eutils.ncbi.nlm.nih.gov",
+        "www.ebi.ac.uk", "export.arxiv.org", "api.unpaywall.org", "api.biorxiv.org" };
     private static final String AI_HOST = "generativelanguage.googleapis.com";
     private static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
@@ -426,6 +427,51 @@ final class Bridge {
                 lib.post(ev);
             }
         });
+    }
+
+    // ------------------------------------------------------------------ downloading PDFs
+
+    /** Tries the addresses in order; the result arrives as a "download" event carrying the token. */
+    @JavascriptInterface
+    public void downloadPdf(final String token, String urlsJson, final String displayName) {
+        final JSONArray urls;
+        try {
+            urls = new JSONArray(urlsJson);
+        } catch (JSONException e) {
+            return;
+        }
+        final String agent = "Mozilla/5.0 (Linux; Android " + android.os.Build.VERSION.RELEASE + ") Nightowl/" + activity.versionName();
+        network.execute(new Runnable() {
+            @Override
+            public void run() {
+                Downloads.fetch(activity.getApplicationContext(), token, urls, displayName, agent);
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public String folderInfo() {
+        try {
+            return new JSONObject().put("label", Downloads.folderLabel(activity)).put("custom", Downloads.customFolder(activity))
+                    .put("needsPermission", Downloads.needsPermission(activity)).toString();
+        } catch (JSONException e) {
+            return "{}";
+        }
+    }
+
+    @JavascriptInterface
+    public void pickFolder() {
+        activity.pickFolder();
+    }
+
+    @JavascriptInterface
+    public void resetFolder() {
+        Downloads.resetFolder(activity);
+    }
+
+    @JavascriptInterface
+    public void requestStorage() {
+        activity.requestStorage();
     }
 
     /** Used by MainActivity when it parses the address of a link to open. */

@@ -25,7 +25,26 @@ const CSL = JSON.stringify({
   'container-title': 'Journal of Night Birds', issued: { 'date-parts': [[2024, 3, 1]] }, volume: '12', issue: '2', page: '1-9', DOI: '10.5555/owl.2024.1',
   abstract: '<jats:p>Owls read at night.</jats:p>'
 });
+const EPMC_HIT = { source: 'MED', pmid: '35000001', pmcid: 'PMC9000001', doi: '10.7777/owls.night', title: 'Owls at night: a reading study.',
+  authorList: { author: [{ lastName: 'Noctua', firstName: 'Athene', fullName: 'Noctua A' }] },
+  journalInfo: { journal: { title: 'Journal of Owl Studies', medlineAbbreviation: 'J Owl Stud' }, volume: '3', issue: '1', yearOfPublication: 2025 },
+  pubYear: '2025', pageInfo: '1-10', abstractText: 'Owls read.', isOpenAccess: 'Y', inPMC: 'Y',
+  fullTextUrlList: { fullTextUrl: [{ availabilityCode: 'OA', documentStyle: 'pdf', site: 'Europe_PMC', url: 'https://europepmc.org/articles/PMC9000001?pdf=render' }] } };
+const CR_ITEMS = [
+  { DOI: '10.7777/owls.night', title: ['Owls at night: a reading study'], type: 'journal-article', author: [{ given: 'Athene', family: 'Noctua' }], 'container-title': ['Journal of Owl Studies'], issued: { 'date-parts': [[2025]] },
+    link: [{ URL: 'https://owlpress.example/pdf/owls.night.pdf', 'content-type': 'application/pdf', 'intended-application': 'similarity-checking' }] },
+  { DOI: '10.7777/day.owls', title: ['Day-active owls'], type: 'journal-article', author: [{ given: 'B', family: 'Bubo' }], 'container-title': ['Owl Letters'], issued: { 'date-parts': [[2019]] } }];
+const ATOM = '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom"><entry><id>http://arxiv.org/abs/2501.00001v2</id>' +
+  '<published>2025-01-02T00:00:00Z</published><title>A model of owls\n  at night</title><summary>We model owls.</summary><author><name>Strix Varia</name></author></entry></feed>';
 const HTTP = {
+  'pageSize=20&query=owls': { status: 200, body: JSON.stringify({ resultList: { result: [EPMC_HIT] } }) },
+  'query=DOI%3A': { status: 200, body: JSON.stringify({ resultList: { result: [] } }) },
+  'query.bibliographic=owls': { status: 200, body: JSON.stringify({ message: { items: CR_ITEMS } }) },
+  'export.arxiv.org/api/query': { status: 200, body: ATOM },
+  'api.crossref.org/works/10.7777/owls.night': { status: 200, body: JSON.stringify({ message: CR_ITEMS[0] }) },
+  'api.crossref.org/works/10.7777/day.owls': { status: 200, body: JSON.stringify({ message: CR_ITEMS[1] }) },
+  'api.unpaywall.org/v2/10.7777%2Fday.owls': { status: 200, body: JSON.stringify({ oa_locations: [
+    { host_type: 'repository', url_for_pdf: 'https://repo.example/day.pdf' }, { host_type: 'publisher', url_for_pdf: 'https://owlpress.example/day.pdf' }] }) },
   'doi.org/10.5555/owl.2024.1': { status: 200, body: CSL },
   'doi.org/10.5555/pdf.only': { status: 200, body: JSON.stringify({ type: 'article-journal', title: 'A paper known only from its PDF', author: [{ family: 'Tyto', given: 'Alba' }], 'container-title': 'Barn Owl Letters', issued: { 'date-parts': [[2022]] }, DOI: '10.5555/pdf.only' }) },
   'doi.org/10.5555/missing': { status: 404, body: 'not found' },
@@ -130,7 +149,7 @@ async function main() {
   ok(/^@article\{lecun2015deep,/.test((await calls('shareText'))[0][2]), 'BibTeX shared');
 
   // ---------------------------------------------------------------- attach, open, replace, remove a PDF
-  await tapText('.pdf-box .btn', 'Attach PDF');
+  await tapText('.pdf-box .btn', 'Attach a PDF');
   const token = (await calls('pickPdf'))[0][1];
   ok(/^\d+$/.test(token), 'file picker asked for this reference');
   await page.evaluate(() => window.Android.__addFile('aaa.pdf', 1234567));
@@ -354,6 +373,59 @@ async function main() {
   await tapText('.chip', 'Tags');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .action')).map(e => e.textContent)).then(x => x.slice(0, 2)), ['to read3', 'deep learning1'], 'tags screen counts across the library');
   await back(); await settle();
+
+  // ---------------------------------------------------------------- online search and PDF download
+  await page.evaluate(() => OWL.store.setMeta('gemini_auto', '0'));
+  await page.fill('.search-input', 'owls at night'); await settle(400);
+  await tapText('.online-btn', 'Search online');
+  await page.waitForSelector('.online-status p');
+  eq(await $visibleRows(), ['Owls at night: a reading study', 'A model of owls at night', 'Day-active owls'], 'results from three services, merged and ranked by title');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .row')).map(r => (r.querySelector('.badge-free') ? 'free' : '-'))), ['free', 'free', '-'], 'free copies marked');
+  await shot('19-online-results');
+  await page.locator('.view:not(.is-hidden) .row').first().click(); await settle();
+  await page.evaluate(() => { window.Android.__pdfUrls = ['https://europepmc.org/articles/PMC9000001?pdf=render']; });
+  await tapText('.action', 'Add and download the PDF');
+  eq(await $text('.dialog-title'), 'Where should PDFs go?', 'asked once where PDFs go');
+  await tapText('.dialog .btn', 'Use Download/Nightowl');
+  await page.waitForFunction(() => document.querySelector('.toast-text') && /PDF attached/.test(document.querySelector('.toast-text').textContent));
+  eq((await calls('downloadPdf')).pop()[2], ['https://owlpress.example/pdf/owls.night.pdf', 'https://europepmc.org/articles/PMC9000001?pdf=render'], "publisher's PDF is tried before PubMed Central");
+  eq(await toast(), 'PDF attached and saved to Download/Nightowl', 'download attached and saved');
+  eq([await $text('.detail .d-title'), (await $text('.pdf-open')).indexOf('Open PDF')], ['Owls at night: a reading study', 0], 'reference added with its PDF');
+  await back(); await settle();
+  // the arXiv preprint: second time there is no folder question
+  await page.evaluate(() => { window.Android.__pdfUrls = ['https://arxiv.org/pdf/2501.00001']; });
+  await page.locator('.view:not(.is-hidden) .row', { hasText: 'A model of owls' }).click(); await settle();
+  await tapText('.action', 'Add and download the PDF');
+  await page.waitForFunction(() => document.querySelector('.toast-text') && /PDF attached/.test(document.querySelector('.toast-text').textContent));
+  eq((await calls('downloadPdf')).pop()[2], ['https://arxiv.org/pdf/2501.00001'], 'arXiv PDF');
+  await back(); await settle();
+  await back(); await settle();
+  await page.fill('.search-input', ''); await settle(300);
+  // Unpaywall: with an email set, the publisher location comes before the repository one; nothing downloadable -> explained
+  await page.click('.brand-row .icon-btn'); await settle();
+  await tapText('.tool', 'Downloads');
+  await page.fill('.form input[type=email]', 'reader@example.org');
+  await tapText('.form .btn', 'Choose another folder');
+  await settle(300);
+  ok((await page.evaluate(() => document.querySelector('.form-lead b').textContent)) === 'Documents/Papers', 'chosen folder shown');
+  await page.fill('.form input[type=email]', 'reader@example.org');
+  await tapText('.footer-bar .btn', 'Save');
+  await back(); await settle();
+  await page.evaluate(() => { window.Android.__pdfUrls = []; });
+  await page.fill('.search-input', 'owls at night'); await settle(400);
+  await tapText('.online-btn', 'Search online');
+  await page.waitForSelector('.online-status p');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .row')).map(r => !!r.querySelector('.badge-have'))), [true, true, false], 'papers already added are marked');
+  await page.locator('.view:not(.is-hidden) .row', { hasText: 'Day-active owls' }).click(); await settle();
+  await tapText('.action', 'Add and download the PDF');
+  await page.waitForSelector('.dialog-title');
+  eq(await $text('.dialog-title'), 'No PDF downloaded', 'no free copy is explained');
+  eq((await calls('downloadPdf')).pop()[2], ['https://owlpress.example/day.pdf', 'https://repo.example/day.pdf'], 'Unpaywall publisher location before repository');
+  await shot('20-no-pdf');
+  await tapText('.dialog .btn', 'Close');
+  ok(await page.evaluate(() => !!document.querySelector('.pdf-box .btn-primary') && document.querySelector('.pdf-box .btn-primary').textContent === 'Find PDF online'), 'reference page offers Find PDF online');
+  await back(); await settle(); await back(); await settle();
+  await page.fill('.search-input', ''); await settle(300);
 
   // ---------------------------------------------------------------- tools: export, backup, restore, theme
   await page.click('.brand-row .icon-btn'); await settle();

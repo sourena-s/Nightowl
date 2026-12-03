@@ -127,5 +127,5 @@
     next();
   }
 
-  OWL.lookup = { init: init, onHttpEvent: onHttpEvent, lookupDoi: lookupDoi, lookupPmid: lookupPmid, resolve: resolve };
+  OWL.lookup = { init: init, onHttpEvent: onHttpEvent, get: httpGet, lookupDoi: lookupDoi, lookupPmid: lookupPmid, resolve: resolve };
 })(typeof window !== 'undefined' ? window : global);

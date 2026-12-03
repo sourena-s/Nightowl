@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   var OWL = root.OWL;
-  var U = OWL.util, M = OWL.model, P = OWL.parsers, X = OWL.exporters, S = OWL.store, L = OWL.lookup, T = OWL.tagger, D = OWL.dom;
+  var U = OWL.util, M = OWL.model, P = OWL.parsers, X = OWL.exporters, S = OWL.store, L = OWL.lookup, T = OWL.tagger, O = OWL.online, D = OWL.dom;
   var h = D.h, icon = D.icon;
   var doc = root.document;
   var bridge = null;
@@ -228,8 +228,10 @@
     D.clear(lib.end);
     if (!res.total) {
       lib.end.appendChild(searching ? emptySearch() : emptyLibrary());
-    } else if (lib.loaded >= lib.total && lib.total > 12) {
-      lib.end.textContent = 'End of list';
+    } else {
+      if (lib.loaded >= lib.total && lib.total > 12) lib.end.appendChild(h('p', 'End of list'));
+      var ob = onlineButton();
+      if (ob) lib.end.appendChild(ob);
     }
     lib.body.scrollTop = keep;
   }
@@ -243,7 +245,12 @@
       lib.loaded += res.rows.length;
       lib.total = res.total;
       if (!res.rows.length) lib.total = lib.loaded;
-      if (lib.loaded >= lib.total) lib.end.textContent = 'End of list';
+      if (lib.loaded >= lib.total) {
+        D.clear(lib.end);
+        lib.end.appendChild(h('p', 'End of list'));
+        var ob = onlineButton();
+        if (ob) lib.end.appendChild(ob);
+      }
     } finally {
       lib.busy = false;
     }
@@ -258,11 +265,191 @@
       h('div', h('button.btn.btn-quiet', { type: 'button', onclick: guard(openHelp) }, 'How adding works')));
   }
 
+  /** Plain words typed in the search box can also be searched for online. */
+  function onlineQuery() {
+    var q = lib.q.trim();
+    if (q.length < 3 || /\b(?:year|tag|title):/.test(q)) return '';
+    return q.replace(/(^|\s)-\S+/g, ' ').replace(/"/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function onlineButton() {
+    var q = onlineQuery();
+    if (!q) return null;
+    return h('button.btn.btn-outline.online-btn', { type: 'button', onclick: guard(function () { openOnline(q); }) },
+      icon('search', 18), 'Search online for \u201c' + (q.length > 40 ? q.slice(0, 38) + '\u2026' : q) + '\u201d');
+  }
+
   function emptySearch() {
     return h('div.empty',
       h('h2.empty-title', 'No matches'),
       h('p.empty-text', lib.q.trim() ? 'Nothing in your library matches \u201c' + lib.q.trim() + '\u201d' + (lib.filter ? ' with this filter.' : '.') : 'No references fit this filter.'),
-      h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { lib.filter = ''; syncChips(); setQuery(''); }) }, 'Show everything'));
+      onlineButton(),
+      h('div', h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { lib.filter = ''; syncChips(); setQuery(''); }) }, 'Show everything')));
+  }
+
+  // =====================================================================
+  // Online search
+  // =====================================================================
+
+  function openOnline(q) {
+    var list = h('div', { role: 'list' });
+    var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Searching PubMed, Crossref and arXiv\u2026'));
+    var view = frame('Online: ' + q, null, [status, list]);
+    push(view);
+    O.search(q, guard(function (res) {
+      if (top() !== view) return;
+      D.clear(status);
+      if (!res.results.length) {
+        status.appendChild(h('p', res.failed === 3 ? 'The search services could not be reached. Check the internet connection.' : 'Nothing was found online for \u201c' + q + '\u201d.'));
+        return;
+      }
+      status.appendChild(h('p', plural(res.results.length, 'result') + (res.failed ? ' (one service did not answer)' : '') + '. Tap one to add it.'));
+      res.results.forEach(function (r, i) {
+        if (i) list.appendChild(h('div.list-divider'));
+        var node = rowNode({ id: 0, title: r.title, authors: r.authors, editors: r.editors, year: r.year, journal: r.journal, journalAbbr: r.journalAbbr,
+          volume: r.volume, issue: r.issue, pages: r.pages, publisher: r.publisher, type: r.type, starred: false, pdf: '' }, guard(function () { chooseOnline(r); }));
+        var flags = node.querySelector('.row-flags');
+        if (r._inLibrary !== null) flags.appendChild(h('span.badge-have', 'Have'));
+        else if (r._free) flags.appendChild(h('span.badge-free', 'Free'));
+        list.appendChild(node);
+      });
+    }));
+  }
+
+  function chooseOnline(r) {
+    if (r._inLibrary !== null) { openDetail(r._inLibrary); return; }
+    var url = M.bestUrl(r);
+    function add(withPdf) {
+      var res = S.importRefs([r]);
+      r._inLibrary = res.ids[0];
+      refreshLibrary(false);
+      openDetail(res.ids[0]);
+      D.toast('Added to your library');
+      if (withPdf) getPdf(res.ids[0], r._pdf);
+      else autoSuggest(res.ids[0]);
+    }
+    D.actionSheet(r.title, [
+      { icon: 'file', label: 'Add and download the PDF', hint: 'Publisher\u2019s free copy first, then PubMed Central, then preprints', action: guard(function () { add(true); }) },
+      { icon: 'plus', label: 'Add without PDF', action: guard(function () { add(false); }) },
+      url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null
+    ]);
+  }
+
+  // =====================================================================
+  // Downloading PDFs
+  // =====================================================================
+
+  var downloads = {}, dlSeq = 0;
+
+  function folderInfo() {
+    try { return JSON.parse(bridge.folderInfo()); } catch (e) { return { label: 'Download/Nightowl', custom: false }; }
+  }
+
+  /** The first time, say where downloads go and let the user pick another folder. */
+  function ensureFolder(then) {
+    if (S.getMeta('folder_asked', '') === '1') {
+      if (folderInfo().needsPermission) bridge.requestStorage();
+      then();
+      return;
+    }
+    var info = folderInfo();
+    D.dialog({
+      title: 'Where should PDFs go?',
+      body: 'Downloaded PDFs are attached to their reference and a copy is saved in ' + info.label + '. You can change this any time in Library tools.',
+      confirm: 'Use ' + info.label, cancel: 'Choose a folder',
+      onConfirm: guard(function () {
+        S.setMeta('folder_asked', '1');
+        if (folderInfo().needsPermission) bridge.requestStorage();
+        then();
+      }),
+      onCancel: guard(function () {
+        S.setMeta('folder_asked', '1');
+        pendingAfterFolder = then;
+        bridge.pickFolder();
+      })
+    });
+  }
+  var pendingAfterFolder = null;
+
+  function getPdf(id, hints) {
+    var ref = S.get(id);
+    if (!ref) return;
+    ensureFolder(guard(function () {
+      ref._pdf = hints || [];
+      var b = D.busy('Looking for a free PDF\u2026');
+      O.findPdf(ref, guard(function (urls) {
+        if (!urls.length) {
+          b.close();
+          noPdf(ref, 'No free copy of this article was found.');
+          return;
+        }
+        b.set('Downloading the PDF\u2026');
+        var token = 'd' + (++dlSeq);
+        downloads[token] = { id: id, busy: b, timer: root.setTimeout(function () {
+          if (!downloads[token]) return;
+          delete downloads[token];
+          b.close();
+          noPdf(ref, 'The download took too long.');
+        }, 240000) };
+        bridge.downloadPdf(token, JSON.stringify(urls), M.pdfDisplayName(ref));
+      }));
+    }));
+  }
+
+  function noPdf(ref, why) {
+    var url = M.bestUrl(ref);
+    D.dialog({
+      title: 'No PDF downloaded', body: why + ' Paywalled articles can only be opened on the publisher\u2019s site.',
+      confirm: url ? 'Open the article page' : null, cancel: 'Close',
+      onConfirm: guard(function () { bridge.openUrl(url); })
+    });
+  }
+
+  function downloaded(ev) {
+    var job = downloads[ev.token];
+    if (!job) { if (ev.ok) bridge.deleteFile(ev.file); return; }
+    delete downloads[ev.token];
+    root.clearTimeout(job.timer);
+    job.busy.close();
+    var ref = S.get(job.id);
+    if (!ev.ok || !ref) {
+      if (ev.ok) bridge.deleteFile(ev.file);
+      if (ref) noPdf(ref, ev.message || 'The download failed.');
+      return;
+    }
+    var old = S.setPdf(job.id, ev.file, M.pdfDisplayName(ref), ev.size || 0);
+    if (old) bridge.deleteFile(old);
+    refreshLibrary(false);
+    var cur = top();
+    if (cur && cur.refId === job.id && cur.onShow) cur.onShow();
+    if (ev.savedTo) D.toast('PDF attached and saved to ' + ev.savedTo);
+    else D.toast('PDF attached. ' + (ev.saveProblem || ''));
+    autoSuggest(job.id);
+  }
+
+  function openDownloadSettings() {
+    var info = folderInfo();
+    var email = h('input.input', { type: 'email', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'you@example.org', 'aria-label': 'Email for Unpaywall' });
+    email.value = S.getMeta('unpaywall_email', '');
+    var view = frame('Downloads', null, h('div.form',
+      h('h2.form-section', 'Save folder'),
+      h('p.form-lead', 'Downloaded PDFs are attached to their reference and a copy is saved in ', h('b', info.label), '.'),
+      h('div.stack-inline',
+        h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { S.setMeta('folder_asked', '1'); bridge.pickFolder(); }) }, 'Choose another folder'),
+        info.custom ? h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.resetFolder(); pop(); openDownloadSettings(); D.toast('Saving to Download/Nightowl'); }) }, 'Use Download/Nightowl') : null),
+      h('h2.form-section', 'Finding free copies'),
+      h('p.form-lead', 'Nightowl tries the publisher\u2019s own free PDF first, then PubMed Central, then preprint servers. Unpaywall is the best guide to publishers\u2019 free copies; it asks for an email address with each lookup.'),
+      h('label.field', h('span.field-label', 'Your email, for Unpaywall (optional)'), email,
+        h('span.field-hint', 'Sent only to Unpaywall, with the DOI being looked up.'))),
+      h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
+        var v = email.value.trim();
+        if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { D.toast('That email address does not look right.'); return; }
+        S.setMeta('unpaywall_email', v);
+        pop();
+        D.toast('Saved');
+      }) }, 'Save'));
+    view.refreshFolder = true;
+    push(view);
   }
 
   // =====================================================================
@@ -675,7 +862,9 @@
 
     function pdfNode(r) {
       if (!r.pdf) {
-        return h('div.pdf-box', h('button.btn.btn-outline.btn-block', { type: 'button', onclick: guard(function () { bridge.pickPdf(String(id)); }) }, icon('file', 20), 'Attach PDF'));
+        return h('div.pdf-box',
+          (r.doi || r.pmid || r.pmcid || r.url) ? h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () { getPdf(id, []); }) }, icon('import', 20), 'Find PDF online') : null,
+          h('button.btn.btn-outline.btn-block.pdf-attach', { type: 'button', onclick: guard(function () { bridge.pickPdf(String(id)); }) }, icon('file', 20), 'Attach a PDF from this phone'));
       }
       return h('div.pdf-box',
         h('button.btn.btn-primary.btn-block.pdf-open', { type: 'button', onclick: guard(function () {
@@ -912,6 +1101,7 @@
           D.toast('Cleared');
         }));
       }
+      body.appendChild(tool('import', 'Downloads', 'PDFs are saved in ' + folderInfo().label, openDownloadSettings));
       body.appendChild(tool('tag', 'Tag suggestions', T.configured() ? 'On, using your Gemini key' : 'Let Gemini propose tags; needs your own free key', openTagSetup));
       body.appendChild(h('h2.section-title', 'Appearance'));
       var seg = h('div.segment');
@@ -961,6 +1151,7 @@
         p('Suggestions come from Google\u2019s Gemini and need your own API key: see Library tools, Tag suggestions. Tags you already use are offered first, so the library stays consistently labelled.')),
       sec('Searching',
         p('Every word must match somewhere in the reference: title, authors, journal, year, abstract, keywords, tags or your note. Accents and capitals do not matter.'),
+        p('After a search, ', ['b', 'Search online'], ' below the results looks the words up in PubMed, Crossref and arXiv. Tap a result to add it, with or without its PDF.'),
         p(['code', '"single cell"'], ' finds the exact phrase. ', ['code', '-review'], ' leaves a word out. ', ['code', 'year:2019-2023'], ' limits the years. ', ['code', 'title:atlas'], ' looks in titles only. ', ['code', 'tag:methods'], ' shows one of your tags.')));
     push(frame('How adding works', null, body));
   }
@@ -1153,6 +1344,14 @@
           else D.toast('Saved ' + (ev.name || 'the file'));
         } else if (ev.type === 'restore') restore(ev);
         else if (ev.type === 'config') applyTheme();
+        else if (ev.type === 'download') downloaded(ev);
+        else if (ev.type === 'folder') {
+          var cur = top();
+          if (cur && cur.refreshFolder) { pop(); openDownloadSettings(); }
+          else if (cur && cur.onShow && cur !== stack[0]) cur.onShow();
+          D.toast('PDFs will be saved in ' + folderInfo().label);
+          if (pendingAfterFolder) { var go = pendingAfterFolder; pendingAfterFolder = null; go(); }
+        }
       } catch (e) { reportError(e); }
     });
     if (texts.length) {

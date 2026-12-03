@@ -14,6 +14,7 @@
     var calls = [];      // [method, args...] for assertions
     var http = options.http || {};   // url -> { status, body }
     var secrets = {};
+    var folder = { label: 'Download/Nightowl', custom: false, needsPermission: false };
 
     function ok(o) { return JSON.stringify(o); }
     function fail(e) { return JSON.stringify({ error: String((e && e.message) || e) }); }
@@ -102,6 +103,21 @@
       },
       secretGet: function (name) { return ok({ value: secrets[name] || '' }); },
       secretSet: function (name, value) { calls.push(['secretSet', name]); secrets[name] = String(value || ''); },
+      downloadPdf: function (token, urlsJson, name) {
+        calls.push(['downloadPdf', token, JSON.parse(urlsJson), name]);
+        var urls = JSON.parse(urlsJson), good = null;
+        for (var i = 0; i < urls.length && !good; i++) if ((api.__pdfUrls || []).indexOf(urls[i]) >= 0) good = urls[i];
+        setTimeout(function () {
+          if (!good) { push({ type: 'download', token: token, ok: false, message: 'No free copy could be downloaded.' }); return; }
+          var file = 'dl' + token + '.pdf';
+          files[file] = { size: 5000, modified: Date.now() };
+          push({ type: 'download', token: token, ok: true, file: file, size: 5000, savedTo: folder.label, from: good });
+        }, 40);
+      },
+      folderInfo: function () { return ok(folder); },
+      pickFolder: function () { calls.push(['pickFolder']); folder = { label: 'Documents/Papers', custom: true }; setTimeout(function () { push({ type: 'folder' }); }, 20); },
+      resetFolder: function () { folder = { label: 'Download/Nightowl', custom: false }; },
+      requestStorage: function () { calls.push(['requestStorage']); },
       pdfText: function (file) { calls.push(['pdfText', file]); return ok({ text: api.__pdfText || '' }); },
       backup: function (name, json) {
         calls.push(['backup', name, json]);

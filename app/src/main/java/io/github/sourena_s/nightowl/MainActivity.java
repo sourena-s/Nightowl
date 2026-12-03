@@ -52,7 +52,7 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
 
-    static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15;
+    static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15, REQ_FOLDER = 16, REQ_STORAGE = 17;
 
     private static final String TAG = "Nightowl";
     private static final String PAGE = "file:///android_asset/www/index.html";
@@ -432,6 +432,19 @@ public class MainActivity extends Activity {
                 });
                 return;
             }
+            case REQ_FOLDER: {
+                if (!ok || data.getData() == null) return;
+                Uri tree = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    Downloads.resetFolder(this);
+                    Downloads.setFolder(this, tree);
+                } catch (SecurityException e) {
+                    toast("Nightowl could not get access to that folder.");
+                }
+                lib.post(Library.event("folder"));
+                return;
+            }
             case REQ_SAVE_TEXT:
             case REQ_SAVE_BACKUP: {
                 final File parked = parkedFile(request);
@@ -475,6 +488,38 @@ public class MainActivity extends Activity {
             }
             default:
         }
+    }
+
+    void pickFolder() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try {
+                    startActivityForResult(i, REQ_FOLDER);
+                } catch (ActivityNotFoundException e) {
+                    toast("This phone cannot choose folders.");
+                }
+            }
+        });
+    }
+
+    void requestStorage() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (Build.VERSION.SDK_INT < 29 && Downloads.needsPermission(MainActivity.this)) {
+                    requestPermissions(new String[] { android.Manifest.permission.WRITE_EXTERNAL_STORAGE }, REQ_STORAGE);
+                }
+            }
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == REQ_STORAGE) lib.post(Library.event("folder"));
     }
 
     // ------------------------------------------------------------------ handing things to other apps

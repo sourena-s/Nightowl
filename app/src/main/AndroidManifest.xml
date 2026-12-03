@@ -4,6 +4,9 @@
     <!-- Used only to look up a DOI or PubMed ID (doi.org, Crossref, NCBI). The library itself never leaves the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Only Android 7 to 9 need this, to put downloaded PDFs in Download/Nightowl. Newer versions need no permission. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
     <!-- Lets the app see which PDF viewer and browser are installed, so it can hand files and links to them. -->
     <queries>
         <intent>
