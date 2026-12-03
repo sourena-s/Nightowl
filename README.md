@@ -20,8 +20,8 @@ Needs Android 7.0 or newer.
   links, selected text, files and PDFs.
 - **Looks up** a DOI or PubMed ID online (doi.org, Crossref, NCBI). A shared PubMed, journal, bioRxiv or arXiv
   link is resolved the same way.
-- **Online search**: after searching your library, *Search online* looks the words up in PubMed (Europe PMC), Crossref and arXiv; tap a result to add it.
-- **Author pages**: on a reference, each author is a link to their papers found online (PubMed, Crossref, arXiv; same family name and first initial), newest first, with boxes to tick the ones to add.
+- **Online search**: after searching your library, *Search online* looks the words up in OpenAlex (which covers PubMed, Crossref, arXiv and more), with Europe PMC as a fallback. A free OpenAlex key (Library tools, Downloads) raises the daily allowance tenfold.
+- **Author pages**: on a reference, each author is a link to that exact person's OpenAlex profile (identified through the paper, so namesakes are excluded), with their papers newest first and boxes to tick the ones to add.
 - **PDF download**: *Find PDF online* fetches a free, legal copy, trying the publisher's own free PDF first (Unpaywall with your email, then Crossref's publisher links), then PubMed Central, then preprint servers. Downloaded PDFs are attached and a copy goes to `Download/Nightowl`, or a folder you choose once in Library tools.
 - **PDFs**: attach one to each reference. A PDF shared to the app is checked for its DOI (embedded metadata, link
   targets, first-page text) and matched to a reference you have, or looked up after you confirm the match.
@@ -30,14 +30,14 @@ Needs Android 7.0 or newer.
   `"exact phrase"`, `-exclude`, `year:2019-2023`, `title:word`, `tag:name`.
 - **Duplicates** are recognised by DOI, PubMed ID, or title with year and first author. Importing a paper you
   already have fills in what was missing and never creates a second copy.
-- **New papers**: follow an author (from their author page) or an online search. Nightowl checks Europe PMC (PubMed, bioRxiv, medRxiv) and arXiv twice a day, notifies you, and lists new papers under *New*.
+- **New papers**: follow an author or an online search, optionally only for papers mentioning any of a set of keywords. Nightowl checks OpenAlex twice a day, notifies you, and lists new papers under *New*.
 - **Warnings**: retractions, corrections and expressions of concern from Crossref (which includes the Retraction Watch database), and the journal version of a preprint, with one tap to switch to it.
 - **Citations**: *References* and *Cited by* on each reference (OpenAlex; Europe PMC as fallback), with boxes to tick papers to add. A free OpenAlex key can be set in Library tools, Downloads.
 - **Scanning**: photograph a poster, slide or printed reference, or share a screenshot; the text is read on the phone (ML Kit) and the paper is looked up.
-- **Summaries**: *Summarize* sends the PDF (or the abstract) to Gemini with your key and shows a summary; it is saved to the note only if you tap *Save to note*.
+- **AI** (optional, your own free keys): Google Gemini, Groq, OpenRouter, Mistral, Cerebras, GitHub Models or any OpenAI-compatible service, tried in order with automatic fallback. Used for tag suggestions and for *Summarize*, which is saved to the note only if you tap *Save to note*. Only Gemini reads the PDF itself; the others get its first pages' text or the abstract.
 - **Folders**: your tags work as directories; inside one, the other tags its papers carry appear as sub-folders.
 - **Tags, notes, stars**, sorting and filters (with PDF, without PDF, starred).
-- **Tag suggestions** (optional): with your own Gemini API key, Nightowl proposes up to 20 tags per reference, offering the tags you already use first; you switch on the ones to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages if there is no abstract) and your tag list are sent; never notes. The key is stored outside the database and is never backed up. Google's free quota is small; in the EEA, UK and Switzerland its terms allow free-tier keys only for your own use.
+- **Tag suggestions** (optional): the AI proposes up to 20 tags per reference, offering the tags you already use first; you switch on the ones to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your tag list are sent; never notes. Keys are stored outside the database and never backed up.
 - **Export** the library as BibTeX or RIS. **Back up** everything, PDFs included, to one zip file and restore it
   on another phone.
 

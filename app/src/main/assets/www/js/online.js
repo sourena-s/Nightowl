@@ -46,30 +46,6 @@
     });
   }
 
-  // ---------------------------------------------------------------- Crossref (all publishers)
-
-  var CR_SELECT = '&select=DOI,title,author,editor,container-title,short-container-title,issued,published-print,published-online,type,volume,issue,page,publisher,ISSN,ISBN,abstract,URL,link';
-
-  function crossrefItems(url, cb) {
-    L.get(url + CR_SELECT, 'application/json', function (ev) {
-      if (ev.status !== 200) { cb(null); return; }
-      try {
-        var items = JSON.parse(ev.body).message.items || [];
-        cb(items.map(function (it) {
-          var ref = M.normalizeRef(P.cslToRef(it));
-          ref.url = '';
-          ref._pdf = (it.link || []).filter(function (l) { return l['content-type'] === 'application/pdf' && l['intended-application'] !== 'text-mining'; }).map(function (l) { return l.URL; });
-          ref._free = false;
-          return ref;
-        }));
-      } catch (e) { cb(null); }
-    });
-  }
-
-  function searchCrossref(q, cb) {
-    crossrefItems('https://api.crossref.org/works?rows=15&query.bibliographic=' + encodeURIComponent(q), cb);
-  }
-
   // ---------------------------------------------------------------- arXiv
 
   function text(el, tag) {
@@ -103,67 +79,25 @@
     return out;
   }
 
-  function searchArxiv(q, cb) {
-    var words = U.fold(q).split(/[^a-z0-9]+/).filter(function (w) { return w.length > 1; }).slice(0, 12);
-    if (!words.length) { cb([]); return; }
-    var query = words.map(function (w) { return 'all:' + w; }).join('+AND+');
-    L.get('https://export.arxiv.org/api/query?max_results=10&search_query=' + query, 'application/atom+xml', function (ev) {
-      if (ev.status !== 200) { cb(null); return; }
-      try { cb(arxivEntries(ev.body)); } catch (e) { cb(null); }
-    });
-  }
-
   // ---------------------------------------------------------------- combined search
 
-  function score(ref, words) {
-    var t = ' ' + U.fold(ref.title).replace(/[^a-z0-9]+/g, ' ') + ' ';
-    var hit = 0;
-    words.forEach(function (w) { if (t.indexOf(' ' + w + ' ') >= 0 || t.indexOf(' ' + w) >= 0) hit++; });
-    return words.length ? hit / words.length : 0;
-  }
-
-  /** Joins result lists from several services, dropping repeats (their PDF hints are pooled). */
-  function merge(lists) {
-    var seen = {}, out = [];
-        lists.forEach(function (list2, src) {
-          list2.forEach(function (r, pos) {
-            if (!r.title) return;
-            var k1 = r.doi ? 'd' + r.doi.toLowerCase() : '', k2 = 't' + U.titleKey(r.title) + (r.year || '');
-            if ((k1 && seen[k1]) || seen[k2]) {
-              var prev = seen[k1] || seen[k2];
-              prev._pdf = prev._pdf.concat(r._pdf);
-              prev._free = prev._free || r._free;
-              return;
-            }
-            r._rank = src * 100 + pos;
-            if (k1) seen[k1] = r;
-            seen[k2] = r;
-            out.push(r);
-          });
-        });
-    return out;
-  }
-
-  /** cb({ results, failed }) where failed counts services that did not answer. Results are ordered by how well the title matches. */
+  /**
+   * One fast search over OpenAlex (which covers PubMed, Crossref, arXiv and more). Europe PMC is asked only when
+   * OpenAlex fails (no key and the small keyless allowance used up, or no connection). cb({ results, failed, source })
+   */
   function search(q, cb) {
-    var lists = [null, null, null], pending = 3, failed = 0;
-    function done(i) {
-      return function (list) {
-        if (list === null) failed++;
-        lists[i] = list || [];
-        if (--pending) return;
-        var out = merge(lists);
-        var words = U.fold(q).split(/[^a-z0-9]+/).filter(function (w) { return w.length > 1; });
-        out.forEach(function (r) { r._score = score(r, words); });
-        out.sort(function (a, b) { return (b._score - a._score) || (a._rank - b._rank); });
-        var dups = S.checkDuplicates(out);
-        out.forEach(function (r, i) { r._inLibrary = dups[i]; });
-        cb({ results: out.slice(0, 40), failed: failed });
-      };
+    function done(list, source, failed) {
+      var out = list || [];
+      var dups = S.checkDuplicates(out);
+      out.forEach(function (r, i) { r._inLibrary = dups[i]; });
+      cb({ results: out, failed: failed, source: source });
     }
-    searchEpmc(q, done(0));
-    searchCrossref(q, done(1));
-    searchArxiv(q, done(2));
+    L.get(OA + 'works?per-page=25&select=' + OA_FIELDS + '&search=' + encodeURIComponent(q) + oaKey(), 'application/json', function (ev) {
+      var list = null;
+      if (ev.status === 200) { try { list = JSON.parse(ev.body).results.map(oaToRef).filter(function (r) { return r.title; }); } catch (e) { list = null; } }
+      if (list) { done(list, 'OpenAlex', 0); return; }
+      searchEpmc(q, function (fallback) { done(fallback, 'Europe PMC', fallback === null ? 2 : 1); });
+    });
   }
 
   // ---------------------------------------------------------------- one author's papers
@@ -185,61 +119,81 @@
     return r.date || (r.year ? String(r.year) : '');
   }
 
-  /** Papers by this author, newest first. cb({ results, failed }) */
-  function searchAuthor(name, cb) {
-    var key = authorKey(name), p = M.nameParts(name);
-    var given = p.literal ? '' : p.given;
-    var initials = p.literal ? '' : M.shortName(name).slice(p.family.length).trim();
-    var lists = [null, null, null], pending = 3, failed = 0;
-    function done(i) {
-      return function (list) {
-        if (list === null) failed++;
-        lists[i] = list || [];
-        if (--pending) return;
-        var out = merge(lists).filter(function (r) {
-          return r.authors.some(function (a) { return sameAuthor(key, a); });
-        });
-        out.sort(function (a, b) { var x = sortDate(a), y = sortDate(b); return x < y ? 1 : x > y ? -1 : a._rank - b._rank; });
-        var dups = S.checkDuplicates(out);
-        out.forEach(function (r, i) { r._inLibrary = dups[i]; });
-        cb({ results: out.slice(0, 100), failed: failed });
-      };
-    }
-    var epmcName = p.literal ? name : p.family + (initials ? ' ' + initials : '');
-    L.get(EPMC.replace('pageSize=20', 'pageSize=60') + encodeURIComponent('AUTH:"' + epmcName + '"') + '&sort=' + encodeURIComponent('P_PDATE_D desc'), 'application/json', function (ev) {
-      if (ev.status !== 200) { done(0)(null); return; }
-      try { done(0)(JSON.parse(ev.body).resultList.result.map(epmcToRef)); } catch (e) { done(0)(null); }
-    });
-    crossrefItems('https://api.crossref.org/works?rows=60&sort=published&order=desc&query.author=' + encodeURIComponent((given + ' ' + p.family).trim()), done(1));
-    if (p.literal) { done(2)([]); return; }
-    var au = U.fold(p.family).replace(/[^a-z0-9]+/g, '_') + (key.initial ? '_' + key.initial : '');
-    L.get('https://export.arxiv.org/api/query?max_results=30&sortBy=submittedDate&sortOrder=descending&search_query=au:' + au, 'application/atom+xml', function (ev) {
-      if (ev.status !== 200) { done(2)(null); return; }
-      try { done(2)(arxivEntries(ev.body)); } catch (e) { done(2)(null); }
-    });
-  }
-
-  /** The Europe PMC and arXiv queries the feed runs for a followed author. */
-  function authorFollow(name) {
-    var p = M.nameParts(name), key = authorKey(name);
-    var initials = p.literal ? '' : M.shortName(name).slice(p.family.length).trim();
+  function oaAuthorInfo(a) {
+    var inst = (a.last_known_institutions && a.last_known_institutions[0]) || (a.affiliations && a.affiliations[0] && a.affiliations[0].institution) || {};
     return {
-      kind: 'author', label: name,
-      epmc: 'AUTH:"' + (p.literal ? name : p.family + (initials ? ' ' + initials : '')) + '"',
-      arxiv: p.literal ? '' : 'au:' + U.fold(p.family).replace(/[^a-z0-9]+/g, '_') + (key.initial ? '_' + key.initial : '')
+      id: String(a.id || '').replace(/^.*\//, ''), name: a.display_name || '', orcid: String(a.orcid || '').replace(/^https?:\/\/orcid\.org\//, ''),
+      institution: inst.display_name || '', works: a.works_count || 0,
+      topics: (a.topics || []).slice(0, 3).map(function (t) { return t.display_name; })
     };
   }
 
-  /** The same for a search: every word must match. */
-  function searchFollow(q) {
-    var words = U.fold(q).split(/[^a-z0-9]+/).filter(function (w) { return w.length > 1; }).slice(0, 12);
-    return { kind: 'search', label: q, epmc: q, arxiv: words.map(function (w) { return 'all:' + w; }).join('+AND+') };
+  /**
+   * Who exactly this author is. With the paper's DOI the OpenAlex record of that paper names the person, so
+   * namesakes are excluded; otherwise people with that name are offered to choose from.
+   * cb({ author }) or cb({ candidates }) or cb({ error })
+   */
+  function resolveAuthor(ref, name, cb) {
+    var key = authorKey(name);
+    function byName() {
+      var p = M.nameParts(name);
+      var q = p.literal ? name : (p.given + ' ' + p.family).trim();
+      L.get(OA + 'authors?per-page=10&search=' + encodeURIComponent(q) + oaKey(), 'application/json', function (ev) {
+        var list = [];
+        try { list = JSON.parse(ev.body).results.map(oaAuthorInfo); } catch (e) { list = null; }
+        if (list === null) { cb({ error: ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today. A free OpenAlex key (Library tools, Downloads) gives far more.' : 'OpenAlex could not be reached.' }); return; }
+        list = list.filter(function (a) { return sameAuthor(key, M.normalizeName(a.name, true)); });
+        if (list.length === 1) cb({ author: list[0] }); else cb({ candidates: list });
+      });
+    }
+    if (!ref || !ref.doi) { byName(); return; }
+    L.get(OA + 'works/doi:' + encodeURIComponent(ref.doi).replace(/%2F/gi, '/') + '?select=authorships' + oaKey(), 'application/json', function (ev) {
+      var hit = null;
+      try {
+        (JSON.parse(ev.body).authorships || []).forEach(function (as) {
+          var a = as.author || {};
+          var names = [a.display_name || '', as.raw_author_name || ''];
+          if (!hit && names.some(function (n) { return n && sameAuthor(key, M.normalizeName(n, true)); })) hit = a;
+        });
+      } catch (e) { hit = null; }
+      if (!hit || !hit.id) { byName(); return; }
+      L.get(OA + 'authors/' + String(hit.id).replace(/^.*\//, '') + (oaKey() ? '?' + oaKey().slice(1) : ''), 'application/json', function (ev2) {
+        var info = null;
+        try { info = oaAuthorInfo(JSON.parse(ev2.body)); } catch (e) { info = { id: String(hit.id).replace(/^.*\//, ''), name: hit.display_name, orcid: '', institution: '', works: 0, topics: [] }; }
+        cb({ author: info });
+      });
+    });
+  }
+
+  /** Everything by one OpenAlex person, newest first. cb({ results, failed, note }) */
+  function authorWorks(authorId, cb) {
+    var out = [], page = 1;
+    (function next() {
+      L.get(OA + 'works?per-page=100&page=' + page + '&sort=publication_date:desc&select=' + OA_FIELDS + '&filter=author.id:' + authorId + oaKey(), 'application/json', function (ev) {
+        var list = null, count = 0;
+        try { var d = JSON.parse(ev.body); list = d.results.map(oaToRef); count = d.meta.count; } catch (e) { list = null; }
+        if (list === null) { cb({ results: marked(out), failed: out.length ? 0 : 1, note: out.length ? '' : (ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today.' : 'OpenAlex could not be reached.') }); return; }
+        out = out.concat(list.filter(function (r) { return r.title; }));
+        if (out.length < count && page < 3) { page++; next(); return; }
+        cb({ results: marked(out), failed: 0, note: count > out.length ? 'The ' + out.length + ' newest of ' + count + '.' : '' });
+      });
+    })();
+  }
+
+  /** What the feed runs for a followed person (by OpenAlex id) or search. keywords: optional list, any one must appear. */
+  function authorFollow(author, keywords) {
+    return { kind: 'author', label: author.name, oa: 'filter=author.id:' + author.id, keywords: keywords || [] };
+  }
+
+  function searchFollow(q, keywords) {
+    return { kind: 'search', label: q, oa: 'search=' + encodeURIComponent(q), keywords: keywords || [] };
   }
 
   /** A stored feed entry back to a reference. */
   function feedRef(item) {
     try {
       if (item.kind === 'epmc') return epmcToRef(JSON.parse(item.raw));
+      if (item.kind === 'openalex') return oaToRef(JSON.parse(item.raw));
       var list = arxivEntries('<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">' + item.raw + '</feed>');
       return list[0] || null;
     } catch (e) { return null; }
@@ -457,5 +411,6 @@
     })();
   }
 
-  OWL.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, feedRef: feedRef, search: search, searchAuthor: searchAuthor, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
+  OWL.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, feedRef: feedRef, search: search,
+    resolveAuthor: resolveAuthor, authorWorks: authorWorks, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
 })(typeof window !== 'undefined' ? window : global);

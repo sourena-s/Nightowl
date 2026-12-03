@@ -56,7 +56,7 @@
     // keep these two identical to Feed.java, which also creates them
     "CREATE TABLE IF NOT EXISTS follows (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL DEFAULT '', " +
       "label TEXT NOT NULL DEFAULT '', q_epmc TEXT NOT NULL DEFAULT '', q_arxiv TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, " +
-      "checked INTEGER NOT NULL DEFAULT 0)",
+      "checked INTEGER NOT NULL DEFAULT 0, q_openalex TEXT NOT NULL DEFAULT '', keywords TEXT NOT NULL DEFAULT '')",
     "CREATE TABLE IF NOT EXISTS feed (follow_id INTEGER NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '', " +
       "raw TEXT NOT NULL DEFAULT '', pubdate TEXT NOT NULL DEFAULT '', found INTEGER NOT NULL DEFAULT 0, state INTEGER NOT NULL DEFAULT 0, " +
       "PRIMARY KEY (follow_id, key))"
@@ -74,6 +74,10 @@
     var have = {};
     query('PRAGMA table_info(refs)').forEach(function (c) { have[c.name] = true; });
     ADDED_COLUMNS.forEach(function (c) { if (!have[c[0]]) exec('ALTER TABLE refs ADD COLUMN ' + c[1]); });
+    var fhave = {};
+    query('PRAGMA table_info(follows)').forEach(function (c) { fhave[c.name] = true; });
+    if (!fhave.q_openalex) exec("ALTER TABLE follows ADD COLUMN q_openalex TEXT NOT NULL DEFAULT ''");
+    if (!fhave.keywords) exec("ALTER TABLE follows ADD COLUMN keywords TEXT NOT NULL DEFAULT ''");
     if (!getMeta('schema', '')) setMeta('schema', '1');
   }
 
@@ -350,8 +354,11 @@
   // ---------------------------------------------------------------- following
 
   function follows() {
-    return query('SELECT f.id, f.kind, f.label, f.created, f.checked, (SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state = 0) AS fresh FROM follows f ORDER BY f.label')
-      .map(function (r) { return { id: Number(r.id), kind: r.kind, label: r.label, created: Number(r.created), checked: Number(r.checked), fresh: Number(r.fresh) }; });
+    return query('SELECT f.id, f.kind, f.label, f.created, f.checked, f.keywords, (SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state = 0) AS fresh FROM follows f ORDER BY f.label')
+      .map(function (r) {
+        return { id: Number(r.id), kind: r.kind, label: r.label, created: Number(r.created), checked: Number(r.checked), fresh: Number(r.fresh),
+          keywords: r.keywords ? String(r.keywords).split('\n') : [] };
+      });
   }
 
   function findFollow(kind, label) {
@@ -362,7 +369,20 @@
   function addFollow(f) {
     var id = findFollow(f.kind, f.label);
     if (id !== null) return id;
-    return Number(exec('INSERT INTO follows (kind, label, q_epmc, q_arxiv, created) VALUES (?, ?, ?, ?, ?)', [f.kind, f.label, f.epmc || '', f.arxiv || '', Date.now()]).lastId);
+    return Number(exec('INSERT INTO follows (kind, label, q_epmc, q_arxiv, q_openalex, keywords, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [f.kind, f.label, f.epmc || '', f.arxiv || '', f.oa || '', cleanKeywords(f.keywords).join('\n'), Date.now()]).lastId);
+  }
+
+  function cleanKeywords(list) {
+    return U.uniq((list || []).map(function (k) { return U.cleanLine(k); }).filter(function (k) { return k.length > 1; }));
+  }
+
+  /** New keywords start the follow afresh, so earlier papers are judged by the new words. */
+  function setFollowKeywords(id, list) {
+    batch([
+      { sql: 'UPDATE follows SET keywords = ?, checked = 0 WHERE id = ?', args: [cleanKeywords(list).join('\n'), Number(id)] },
+      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state <> 2', args: [Number(id)] }
+    ]);
   }
 
   function removeFollow(id) {
@@ -566,7 +586,7 @@
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
-    follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow,
+    follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords,
     feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
     checkDuplicates: checkDuplicates, importRefs: importRefs,
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,

@@ -35,7 +35,7 @@ final class Bridge {
     private static final String[] LOOKUP_HOSTS = { "doi.org", "dx.doi.org", "api.crossref.org", "api.datacite.org", "eutils.ncbi.nlm.nih.gov",
         "www.ebi.ac.uk", "export.arxiv.org", "api.unpaywall.org", "api.biorxiv.org", "api.openalex.org" };
     private static final long MAX_AI_PDF = 15L * 1024 * 1024;
-    private static final String AI_HOST = "generativelanguage.googleapis.com";
+    private static final String AI_HOST = "googleapis.com";
     private static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
     private final MainActivity activity;
@@ -450,7 +450,8 @@ final class Bridge {
                 try {
                     ev.put("id", id);
                     URL u = new URL(url);
-                    boolean allowed = ai ? AI_HOST.equalsIgnoreCase(u.getHost()) : lookupHost(u.getHost());
+                    // AI requests go to whichever service the owner configured with their own key
+                    boolean allowed = ai || lookupHost(u.getHost());
                     if (!"https".equals(u.getProtocol()) || !allowed) throw new IOException("Address not allowed");
                     c = (HttpURLConnection) u.openConnection();
                     c.setConnectTimeout(15000);
@@ -458,7 +459,10 @@ final class Bridge {
                     c.setInstanceFollowRedirects(!ai);
                     c.setRequestProperty("User-Agent", "Nightowl/" + activity.versionName() + " (Android reference manager)");
                     if (accept != null && !accept.isEmpty()) c.setRequestProperty("Accept", accept);
-                    if (ai && apiKey != null) c.setRequestProperty("x-goog-api-key", apiKey);
+                    if (ai && apiKey != null && !apiKey.isEmpty()) {
+                        if (u.getHost().toLowerCase(java.util.Locale.ROOT).endsWith(AI_HOST)) c.setRequestProperty("x-goog-api-key", apiKey);
+                        else c.setRequestProperty("Authorization", "Bearer " + apiKey);
+                    }
                     if ("POST".equals(method)) {
                         byte[] payload = body.getBytes(StandardCharsets.UTF_8);
                         c.setRequestMethod("POST");

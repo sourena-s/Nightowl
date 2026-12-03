@@ -1,6 +1,6 @@
 /*
  * Nightowl
- * Palette: midnight indigo with owl-eye amber. Content is set in STIX Two Text, the typeface of
+ * Palette: black night with owl-eye amber. Content is set in STIX Two Text, the typeface of
  * scientific publishing (full Greek and diacritics); controls use the phone's own sans.
  * Written for old WebViews too: no grid, no flex gap, no clamp().
  */
@@ -18,20 +18,20 @@
 /* ------------------------------------------------------------------ tokens */
 
 html {
-  --night: #12162B;
-  --bg: #12162B;
-  --surface: #1A2040;
-  --raised: #232A52;
-  --line: #2B3362;
-  --text: #E9EAF4;
-  --text-2: #A8AED0;
-  --text-3: #8188B0;
+  --night: #000000;
+  --bg: #000000;
+  --surface: #121214;
+  --raised: #1E1E22;
+  --line: #2A2A30;
+  --text: #ECECF0;
+  --text-2: #A9A9B4;
+  --text-3: #85858F;
   --amber: #F3B63F;
   --amber-ink: #1D1604;
   --link: #B7C0FF;
   --danger: #FF9288;
-  --scrim: rgba(5, 7, 18, 0.62);
-  --lift: 0 10px 30px rgba(3, 5, 16, 0.55);
+  --scrim: rgba(0, 0, 0, 0.7);
+  --lift: 0 10px 30px rgba(0, 0, 0, 0.6);
   --serif: "STIX Two Text", "Noto Serif", Georgia, serif;
   --sans: Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
 }
@@ -121,6 +121,16 @@ html[data-theme="day"] .follow-btn.is-on { color: #8A5A00; }
 .summary-text p + p { margin-top: 0.7em; }
 .summary-text + .sheet-note { padding-top: 12px; }
 .sheet-note.flush { padding: 0 0 10px; }
+.chip-wrap.flush { padding: 0; }
+.chips-label { padding-top: 12px; padding-bottom: 6px; }
+.person { padding: 2px 20px 8px; font-size: 14px; line-height: 1.45; color: var(--text-2); }
+.ai-card { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ai-head { display: flex; align-items: center; width: 100%; min-height: 52px; padding: 8px 14px; background: var(--surface); }
+.ai-name { flex: 1 1 auto; font-size: 16px; font-weight: 500; }
+.ai-state { flex: none; font-size: 13px; color: var(--text-3); }
+.ai-fields { padding: 0 14px 10px; }
+.ai-fields[hidden] { display: none; }
+.model-pick { margin-left: -12px; min-height: 38px; }
 h1, h2, h3, p { margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: left; cursor: pointer; }
 input, textarea, select { font: inherit; color: inherit; }
@@ -374,8 +384,8 @@ html[data-theme="day"] .pick-state { color: #8A5A00; }
 
 /* sits above the add button and the footer bars, so it never covers the next action */
 #toasts { bottom: 0; padding: 0 12px 92px; pointer-events: none; }
-.toast { display: flex; align-items: center; min-height: 48px; padding: 10px 8px 10px 16px; border-radius: 12px; background: #E9EAF4; color: #171B34; box-shadow: var(--lift); pointer-events: auto; font-size: 14.5px; }
-html[data-theme="day"] .toast { background: #1A2040; color: #E9EAF4; }
+.toast { display: flex; align-items: center; min-height: 48px; padding: 10px 8px 10px 16px; border-radius: 12px; background: #ECECF0; color: #111114; box-shadow: var(--lift); pointer-events: auto; font-size: 14.5px; }
+html[data-theme="day"] .toast { background: #1E1E22; color: #ECECF0; }
 .toast-text { flex: 1 1 auto; padding-right: 8px; }
 .toast-action { flex: none; min-height: 36px; padding: 0 12px; font-weight: 500; color: #2C3BA0; }
 html[data-theme="day"] .toast-action { color: var(--amber); }

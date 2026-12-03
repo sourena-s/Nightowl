@@ -1,4 +1,4 @@
-/* Nightowl - optional tag suggestions from Google's Gemini API, using the owner's own API key. */
+/* Nightowl - optional AI help (tag suggestions, summaries) through free AI services, with the owner's own keys. */
 (function (root) {
   'use strict';
   var OWL = root.OWL = root.OWL || {};
@@ -8,6 +8,22 @@
   var API = 'https://generativelanguage.googleapis.com/v1beta/';
   var DEFAULT_MODEL = 'gemini-flash-latest';   // Google's alias for its current Flash model
   var MAX_TAGS = 20;
+
+  /**
+   * AI services with a free tier. All but Gemini speak the OpenAI chat-completions format. They are tried in
+   * this order; when one fails or is out of quota the next one with a key takes over. Only Gemini reads PDFs.
+   */
+  var PROVIDERS = [
+    { id: 'gemini', name: 'Google Gemini', kind: 'gemini', keyUrl: 'https://aistudio.google.com/apikey', pdf: true },
+    { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1/', keyUrl: 'https://console.groq.com/keys', prefer: [/gpt-oss-120b/, /llama-3\.3-70b/, /70b/] },
+    { id: 'openrouter', name: 'OpenRouter (free models)', base: 'https://openrouter.ai/api/v1/', keyUrl: 'https://openrouter.ai/settings/keys', only: /:free$/, prefer: [/llama-3\.3-70b.*:free/, /gpt-oss.*:free/, /:free$/] },
+    { id: 'mistral', name: 'Mistral', base: 'https://api.mistral.ai/v1/', keyUrl: 'https://console.mistral.ai/api-keys', fixed: 'mistral-small-latest' },
+    { id: 'cerebras', name: 'Cerebras', base: 'https://api.cerebras.ai/v1/', keyUrl: 'https://cloud.cerebras.ai', prefer: [/gpt-oss/, /llama.*70b/, /llama/, /qwen/] },
+    { id: 'github', name: 'GitHub Models', base: 'https://models.github.ai/inference/', models: 'https://models.github.ai/catalog/models', keyUrl: 'https://github.com/settings/personal-access-tokens/new', prefer: [/gpt-4\.1-mini/, /gpt-4o-mini/, /gpt-4\.1/] },
+    { id: 'custom', name: 'Another OpenAI-compatible service', base: '', keyUrl: '' }
+  ];
+  var BY_ID = {};
+  PROVIDERS.forEach(function (p) { BY_ID[p.id] = p; });
 
   function init(b) { bridge = b; }
 
@@ -35,23 +51,45 @@
     else bridge.aiGet(id, url, key);
   }
 
-  function readKey() {
-    try { return JSON.parse(bridge.secretGet('gemini_key')).value || ''; } catch (e) { return ''; }
+  // ---------------------------------------------------------------- settings per service
+
+  function secretName(id) { return id === 'gemini' ? 'gemini_key' : 'ai_key_' + id; }
+  function modelName(id) { return id === 'gemini' ? 'gemini_model' : 'ai_model_' + id; }
+
+  function keyOf(id) {
+    try { return JSON.parse(bridge.secretGet(secretName(id))).value || ''; } catch (e) { return ''; }
+  }
+
+  function baseOf(p) {
+    if (p.id !== 'custom') return p.base || '';
+    var b = S.getMeta('ai_base_custom', '').trim();
+    return b && !/\/$/.test(b) ? b + '/' : b;
+  }
+
+  function provider(id) {
+    var p = BY_ID[id];
+    return { id: id, name: p.name, key: keyOf(id), model: S.getMeta(modelName(id), '') || (id === 'gemini' ? DEFAULT_MODEL : (p.fixed || '')),
+      base: baseOf(p), keyUrl: p.keyUrl, pdf: !!p.pdf, def: p };
+  }
+
+  /** Services ready to use, in the order they are tried. */
+  function chain() {
+    return PROVIDERS.map(function (p) { return provider(p.id); }).filter(function (p) { return p.key && (p.id === 'gemini' || p.base); });
   }
 
   function settings() {
-    return {
-      key: readKey(),
-      model: S.getMeta('gemini_model', '') || DEFAULT_MODEL,
-      auto: S.getMeta('gemini_auto', '1') === '1'
-    };
+    var first = chain()[0] || provider('gemini');
+    return { key: first.key, model: first.model, provider: first.name, auto: S.getMeta('gemini_auto', '1') === '1' };
   }
 
-  function configured() { return !!readKey(); }
+  function configured() { return chain().length > 0; }
 
+  /** values: { provider, key, model, base, auto }; provider defaults to Gemini. */
   function save(values) {
-    if (values.key !== undefined) bridge.secretSet('gemini_key', String(values.key).trim());
-    if (values.model !== undefined) S.setMeta('gemini_model', String(values.model).trim());
+    var id = values.provider || 'gemini';
+    if (values.key !== undefined) bridge.secretSet(secretName(id), String(values.key).trim());
+    if (values.model !== undefined) S.setMeta(modelName(id), String(values.model).trim());
+    if (values.base !== undefined && id === 'custom') S.setMeta('ai_base_custom', String(values.base).trim());
     if (values.auto !== undefined) S.setMeta('gemini_auto', values.auto ? '1' : '0');
   }
 
@@ -125,50 +163,141 @@
     return out;
   }
 
-  function explain(ev) {
+  function explain(ev, name) {
+    name = name || 'The AI service';
     var detail = '';
-    try { detail = String(JSON.parse(ev.body).error.message || ''); } catch (e) { detail = ''; }
-    if (!ev.status) return 'Gemini could not be reached. Check the internet connection and try again.';
-    if (ev.status === 429) return 'The quota for this API key is used up for now. The free allowance is small and renews daily.';
-    if (ev.status === 400 && /api key/i.test(detail)) return 'Google did not accept the API key. Check it in Library tools.';
-    if (ev.status === 401 || ev.status === 403) return 'This API key is not allowed to use the Gemini API.' + (detail ? ' Google says: ' + clip(detail, 160) : '');
-    if (ev.status === 404) return 'Google does not know the model name set in Library tools.';
-    if (ev.status >= 500) return 'Gemini is not available right now. Try again later.';
-    return 'Gemini answered with an error (' + ev.status + ').' + (detail ? ' ' + clip(detail, 160) : '');
+    try { var d = JSON.parse(ev.body); detail = String((d.error && (d.error.message || d.error)) || d.message || ''); } catch (e) { detail = ''; }
+    if (!ev.status) return name + ' could not be reached. Check the internet connection and try again.';
+    if (ev.status === 429) return 'The quota for the ' + name + ' key is used up for now. Free allowances are small and renew daily.';
+    if (ev.status === 400 && /api key/i.test(detail)) return name + ' did not accept the API key. Check it in Library tools, AI.';
+    if (ev.status === 401 || ev.status === 403) return name + ' did not accept the key.' + (detail ? ' It says: ' + clip(detail, 160) : '');
+    if (ev.status === 404) return name + ' does not know the model set in Library tools, AI.';
+    if (ev.status >= 500) return name + ' is not available right now. Try again later.';
+    return name + ' answered with an error (' + ev.status + ').' + (detail ? ' ' + clip(detail, 160) : '');
   }
 
-  // ---------------------------------------------------------------- requests
+  // ---------------------------------------------------------------- models
 
-  /** When the configured name is unknown, pick the newest plain Flash model the key can use. */
-  function pickModel(key, cb) {
-    call('GET', API + 'models?pageSize=200', key, '', function (ev) {
-      var best = '', bestVersion = -1;
+  /** Model names a service offers. cb(list) */
+  function listModels(p, cb) {
+    if (p.id === 'gemini') {
+      call('GET', API + 'models?pageSize=200', p.key, '', function (ev) {
+        var out = [];
+        try {
+          (JSON.parse(ev.body).models || []).forEach(function (m) {
+            if ((m.supportedGenerationMethods || []).indexOf('generateContent') >= 0) out.push(String(m.name).replace(/^models\//, ''));
+          });
+        } catch (e) { out = []; }
+        cb(out);
+      });
+      return;
+    }
+    var url = p.def.models || (p.base + 'models');
+    call('GET', url, p.key, '', function (ev) {
+      var out = [];
       try {
-        (JSON.parse(ev.body).models || []).forEach(function (m) {
-          var name = String(m.name || '').replace(/^models\//, '');
-          var methods = m.supportedGenerationMethods || [];
-          var v = /^gemini-(\d+(?:\.\d+)?)-flash$/.exec(name);
-          if (!v || methods.indexOf('generateContent') < 0) return;
-          if (parseFloat(v[1]) > bestVersion) { bestVersion = parseFloat(v[1]); best = name; }
-        });
-      } catch (e) { best = ''; }
-      cb(best);
+        var d = JSON.parse(ev.body);
+        var list = Array.isArray(d) ? d : (d.data || d.models || []);
+        list.forEach(function (m) { var id = typeof m === 'string' ? m : (m.id || m.name); if (id) out.push(String(id)); });
+      } catch (e) { out = []; }
+      if (p.def.only) out = out.filter(function (m) { return p.def.only.test(m); });
+      cb(out);
     });
   }
 
-  function generate(st, prompt, done, retried) {
-    var body = JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] });
-    call('POST', API + 'models/' + encodeURIComponent(st.model) + ':generateContent', st.key, body, function (ev) {
+  function choose(p, models) {
+    if (p.id === 'gemini') {
+      var best = '', bestVersion = -1;
+      models.forEach(function (name) {
+        var v = /^gemini-(\d+(?:\.\d+)?)-flash$/.exec(name);
+        if (v && parseFloat(v[1]) > bestVersion) { bestVersion = parseFloat(v[1]); best = name; }
+      });
+      return best;
+    }
+    var prefer = p.def.prefer || [];
+    for (var i = 0; i < prefer.length; i++) {
+      for (var j = 0; j < models.length; j++) if (prefer[i].test(models[j])) return models[j];
+    }
+    return models[0] || '';
+  }
+
+  // ---------------------------------------------------------------- one request, then the fallback chain
+
+  function geminiRun(p, job, done, retried) {
+    var url = API + 'models/' + encodeURIComponent(p.model) + ':generateContent';
+    function after(ev) {
       if (ev.status === 404 && !retried) {
-        pickModel(st.key, function (better) {
-          if (!better || better === st.model) { done(ev); return; }
-          S.setMeta('gemini_model', better);
-          generate({ key: st.key, model: better }, prompt, done, true);
+        listModels(p, function (models) {
+          var better = choose(p, models);
+          if (!better || better === p.model) { done(ev); return; }
+          S.setMeta(modelName('gemini'), better);
+          p.model = better;
+          geminiRun(p, job, done, true);
         });
         return;
       }
-      done(ev);
+      var text = '';
+      if (ev.status === 200) { try { text = extractText(ev.body); } catch (e) { text = ''; } }
+      done(ev, text);
+    }
+    if (job.pdfFile) {
+      var id = 'g' + (++seq);
+      waiting[id] = { done: function (ev) { ev.fromPdf = true; after(ev); }, timer: root.setTimeout(function () {
+        if (!waiting[id]) return;
+        var w = waiting[id]; delete waiting[id]; w.done({ status: 0, error: 'timeout' });
+      }, 150000) };
+      var res = {};
+      try { res = JSON.parse(bridge.aiPostPdf(id, url, p.key, job.pdfPrompt, job.pdfFile)); } catch (e) { res = { error: 'failed' }; }
+      if (!res.error) return;
+      root.clearTimeout(waiting[id].timer);
+      delete waiting[id];
+    }
+    if (!job.prompt) { done({ status: -1 }); return; }
+    call('POST', url, p.key, JSON.stringify({ contents: [{ parts: [{ text: job.prompt }] }] }), after);
+  }
+
+  function openaiRun(p, job, done) {
+    if (!job.prompt) { done({ status: -1 }); return; }
+    function go() {
+      var body = JSON.stringify({ model: p.model, messages: [{ role: 'user', content: job.prompt }], temperature: 0.2 });
+      call('POST', p.base + 'chat/completions', p.key, body, function (ev) {
+        var text = '';
+        if (ev.status === 200) {
+          try {
+            var c = JSON.parse(ev.body).choices[0].message;
+            text = String(c.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+          } catch (e) { text = ''; }
+        }
+        done(ev, text);
+      });
+    }
+    if (p.model) { go(); return; }
+    listModels(p, function (models) {
+      p.model = choose(p, models);
+      if (!p.model) { done({ status: 404, body: '' }); return; }
+      S.setMeta(modelName(p.id), p.model);
+      go();
     });
+  }
+
+  /**
+   * job: { prompt (plain text, may be ''), pdfFile, pdfPrompt }. Tries each ready service in turn.
+   * cb(err, text, info) with info = { name, fromPdf }.
+   */
+  function generate(job, cb) {
+    var list = chain(), i = 0, last = null;
+    if (!list.length) { cb({ message: 'No AI service is set up. Add a key in Library tools, AI.' }); return; }
+    (function next() {
+      if (i >= list.length) { cb(last || { message: 'No AI service could do this.' }); return; }
+      var p = list[i++];
+      var run = p.id === 'gemini' ? geminiRun : openaiRun;
+      run(p, p.pdf ? job : { prompt: job.prompt }, function (ev, text) {
+        if (ev.status === 200 && text) { cb(null, text, { name: p.name, fromPdf: !!ev.fromPdf }); return; }
+        if (ev.status === -1) last = last || { message: 'There is nothing this service can read: it does not take PDFs and the reference has no abstract.' };
+        else last = { message: ev.status === 200 ? p.name + ' gave an empty answer.' : explain(ev, p.name) };
+        next();
+      });
+    })();
   }
 
   /**
@@ -176,18 +305,16 @@
    * Sends title, journal, year, source keywords, abstract (or, without one, the first pages of the PDF) and the tag list. Never notes.
    */
   function suggest(ref, cb) {
-    var st = settings();
-    if (!st.key) { cb({ message: 'No API key is set.' }); return; }
     var vocabulary = S.tagCounts().map(function (t) { return t.tag; }).slice(0, 200);
     var pdfText = '';
     if ((!ref.abstract || ref.abstract.length < 200) && ref.pdf) {
       try { pdfText = JSON.parse(bridge.pdfText(ref.pdf)).text || ''; } catch (e) { pdfText = ''; }
     }
-    generate(st, buildPrompt(ref, vocabulary, pdfText), function (ev) {
-      if (ev.status !== 200) { cb({ message: explain(ev) }); return; }
+    generate({ prompt: buildPrompt(ref, vocabulary, pdfText) }, function (err, text) {
+      if (err) { cb(err); return; }
       var tags = [];
-      try { tags = parseTags(extractText(ev.body), vocabulary); } catch (e) { tags = []; }
-      if (!tags.length) { cb({ message: 'Gemini answered, but not with tags. Try again.' }); return; }
+      try { tags = parseTags(text, vocabulary); } catch (e) { tags = []; }
+      if (!tags.length) { cb({ message: 'The AI answered, but not with tags. Try again.' }); return; }
       cb(null, tags, vocabulary);
     });
   }
@@ -198,38 +325,21 @@
     '(no headings, no markdown): the question, the approach, the main findings with key numbers, and the most important limitation. ' +
     'Do not add anything the paper does not say.';
 
-  /** cb(err, text, from) where from is 'pdf' or 'abstract'. The whole PDF is sent when the reference has one. */
+  /** cb(err, text, info) with info.from 'pdf' | 'pages' | 'abstract' and info.name of the service. */
   function summarize(ref, cb) {
-    var st = settings();
-    if (!st.key) { cb({ message: 'No API key is set.' }); return; }
-    function answer(from) {
-      return function (ev) {
-        if (ev.status !== 200) { cb({ message: explain(ev) }); return; }
-        var text = '';
-        try { text = extractText(ev.body).replace(/\*\*?|^#+\s*/gm, '').trim(); } catch (e) { text = ''; }
-        if (!text) { cb({ message: 'Gemini gave no summary. Try again.' }); return; }
-        cb(null, text, from);
-      };
-    }
-    var url = API + 'models/' + encodeURIComponent(st.model) + ':generateContent';
-    if (ref.pdf) {
-      var id = 'g' + (++seq);
-      waiting[id] = { done: answer('pdf'), timer: root.setTimeout(function () {
-        if (!waiting[id]) return;
-        var w = waiting[id]; delete waiting[id]; w.done({ status: 0, error: 'timeout' });
-      }, 150000) };
-      var res = {};
-      try { res = JSON.parse(bridge.aiPostPdf(id, url, st.key, SUMMARY_PROMPT, ref.pdf)); } catch (e) { res = { error: 'failed' }; }
-      if (!res.error) return;
-      root.clearTimeout(waiting[id].timer);
-      delete waiting[id];
-    }
-    if (!ref.abstract) { cb({ message: ref.pdf ? 'The PDF is too large to send, and there is no abstract to summarise instead.' : 'There is no PDF or abstract to summarise.' }); return; }
-    var prompt = SUMMARY_PROMPT + '\n\nOnly the abstract is available:\nTitle: ' + clip(ref.title, 500) + '\nAbstract: ' + clip(ref.abstract, 8000);
-    call('POST', url, st.key, JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }), answer('abstract'));
+    var pages = '';
+    if (ref.pdf) { try { pages = JSON.parse(bridge.pdfText(ref.pdf)).text || ''; } catch (e) { pages = ''; } }
+    var prompt = '', from = '';
+    if (pages.length > 800) { prompt = SUMMARY_PROMPT + '\n\nThe first pages of the paper:\n' + clip(pages, 12000); from = 'pages'; }
+    else if (ref.abstract) { prompt = SUMMARY_PROMPT + '\n\nOnly the abstract is available:\nTitle: ' + clip(ref.title, 500) + '\nAbstract: ' + clip(ref.abstract, 8000); from = 'abstract'; }
+    if (!ref.pdf && !prompt) { cb({ message: 'There is no PDF or abstract to summarise.' }); return; }
+    generate({ prompt: prompt, pdfFile: ref.pdf || '', pdfPrompt: SUMMARY_PROMPT }, function (err, text, info) {
+      if (err) { cb(err); return; }
+      cb(null, text.replace(/\*\*?|^#+\s*/gm, '').trim(), { from: info.fromPdf ? 'pdf' : from, name: info.name });
+    });
   }
 
-  OWL.tagger = { summarize: summarize,
+  OWL.tagger = { summarize: summarize, generate: generate, PROVIDERS: PROVIDERS, provider: provider, chain: chain, listModels: listModels, choose: choose,
     init: init, onHttpEvent: onHttpEvent, settings: settings, configured: configured, save: save, suggest: suggest,
     buildPrompt: buildPrompt, parseTags: parseTags, extractText: extractText, explain: explain, DEFAULT_MODEL: DEFAULT_MODEL
   };

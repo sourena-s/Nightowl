@@ -41,7 +41,23 @@ const AUTH_ITEMS = [
     authorList: { author: [{ lastName: 'Noctua', firstName: 'Athene' }, { lastName: 'Otus', firstName: 'Scops' }] }, journalInfo: { journal: { title: 'Journal of Owl Studies' }, volume: '4' } },
   EPMC_HIT,
   { source: 'MED', pmid: '30000003', title: 'A different Noctua.', pubYear: '2018', authorList: { author: [{ lastName: 'Noctua', firstName: 'Bernard' }] }, journalInfo: { journal: { title: 'Other Birds' } } }];
+const OA_WORK = (id, doi, title, date, extra) => Object.assign({ id: 'https://openalex.org/' + id, doi: doi ? 'https://doi.org/' + doi : null, display_name: title,
+  publication_year: +date.slice(0, 4), publication_date: date, type: 'article', authorships: [{ author: { id: 'https://openalex.org/A1', display_name: 'Athene Noctua' } }],
+  primary_location: { source: { display_name: 'Journal of Owl Studies' } }, biblio: {}, ids: {} }, extra || {});
 const HTTP = {
+  'search=owls%20at%20night': { status: 200, body: JSON.stringify({ meta: { count: 3 }, results: [
+    OA_WORK('W1', '10.7777/owls.night', 'Owls at night: a reading study', '2025-01-01', { ids: { pmid: 'https://pubmed.ncbi.nlm.nih.gov/35000001', pmcid: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9000001' },
+      open_access: { is_oa: true }, best_oa_location: { pdf_url: 'https://owlpress.example/pdf/owls.night.pdf' } }),
+    OA_WORK('W2', '10.48550/arxiv.2501.00001', 'A model of owls at night', '2025-01-02', { type: 'preprint', authorships: [{ author: { display_name: 'Strix Varia' } }],
+      primary_location: { source: { display_name: 'arXiv' } }, open_access: { is_oa: true }, best_oa_location: { pdf_url: 'https://arxiv.org/pdf/2501.00001' } }),
+    OA_WORK('W3', '10.7777/day.owls', 'Day-active owls', '2019-05-01', { authorships: [{ author: { display_name: 'B Bubo' } }], primary_location: { source: { display_name: 'Owl Letters' } } })] }) },
+  'api.openalex.org/works/doi:10.7777/owls.night?select=authorships': { status: 200, body: JSON.stringify({ authorships: [
+    { author: { id: 'https://openalex.org/A1', display_name: 'Athene Noctua' }, raw_author_name: 'Noctua A' }] }) },
+  'api.openalex.org/authors/A1': { status: 200, body: JSON.stringify({ id: 'https://openalex.org/A1', display_name: 'Athene Noctua', orcid: 'https://orcid.org/0000-0001-2345-6789',
+    works_count: 3, last_known_institutions: [{ display_name: 'University of Owls' }], topics: [{ display_name: 'Ornithology' }] }) },
+  'filter=author.id:A1': { status: 200, body: JSON.stringify({ meta: { count: 3 }, results: [
+    OA_WORK('W4', '10.7777/owls.dawn', 'Owls at dawn', '2026-02-01'), OA_WORK('W1', '10.7777/owls.night', 'Owls at night: a reading study', '2025-01-01'),
+    OA_WORK('W5', '10.7777/owl.calls', 'Owl calls in cities', '2021-05-01', { primary_location: { source: { display_name: 'Urban Birds' } } })] }) },
   'api.crossref.org/works/10.7777/doomed': { status: 200, body: JSON.stringify({ message: { DOI: '10.7777/doomed', 'updated-by': [{ DOI: '10.7777/doomed.retraction', type: 'retraction', updated: { 'date-parts': [[2024, 3, 1]] }, source: 'retraction-watch' }] } }) },
   'filter=updates:10.7777%2Fdoomed': { status: 200, body: JSON.stringify({ message: { items: [
     { DOI: '10.7777/doomed.erratum', 'update-to': [{ DOI: '10.7777/doomed', type: 'erratum', updated: { 'date-parts': [[2021, 1, 5]] } }] },
@@ -326,16 +342,19 @@ async function main() {
   const gemini = tags => ({ status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '```json\n' + JSON.stringify(tags) + '\n```' }] } }] }) });
   await page.locator('.view-library .row', { hasText: 'Quantenmechanik' }).click(); await settle();
   await page.click('.tag-add'); await settle();
-  eq(await topTitle(), 'Tag suggestions', 'without a key the button opens the set-up screen');
-  await shot('17-tag-setup');
-  await page.fill('.form input[type=password]', 'TEST-KEY');
-  await page.evaluate(r => { window.Android.__ai = r; }, gemini(['quantum mechanics', 'physics']));
-  await tapText('.stack-inline .btn', 'Test the key');
+  eq(await topTitle(), 'AI', 'without a key the button opens the AI set-up screen');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.ai-name')).map(e => e.textContent)),
+    ['Google Gemini', 'Groq', 'OpenRouter (free models)', 'Mistral', 'Cerebras', 'GitHub Models', 'Another OpenAI-compatible service'], 'several free services offered');
+  await page.locator('.ai-head', { hasText: 'Google Gemini' }).click();
+  await shot('17-ai-setup');
+  await page.fill('input[aria-label="Google Gemini API key"]', 'TEST-KEY');
+  await page.evaluate(r => { window.Android.__ai = r; }, gemini(['ready']));
+  await tapText('.stack-inline .btn', 'Test');
   await page.waitForSelector('.dialog-title');
   eq(await $text('.dialog-title'), 'It works', 'key test reports success');
   await tapText('.dialog .btn', 'Close');
   await tapText('.footer-bar .btn', 'Save');
-  eq(await toast(), 'Tag suggestions are on', 'set-up saved');
+  eq(await toast(), 'AI is on: Google Gemini', 'set-up saved');
   eq(await page.evaluate(() => window.Android.__db.exec("SELECT COUNT(*) FROM meta WHERE v LIKE '%TEST-KEY%'")[0].values[0][0]), 0, 'the key is not stored in the database');
   ok((await calls('secretSet')).some(c => c[1] === 'gemini_key'), 'the key goes to the separate secret store');
   eq(await topTitle(), '', 'back on the reference');
@@ -382,6 +401,29 @@ async function main() {
   ok((await calls('aiPost')).pop()[2].indexOf('models/gemini-3.8-flash:generateContent') > 0, 'retried with the newest plain Flash model');
   await back(); await settle();
   await back(); await settle();
+  // fallback: Gemini out of quota, Groq takes over (OpenAI format, Bearer key, model chosen from its list)
+  await page.evaluate(() => {
+    window.Android.__ai = url => /googleapis/.test(url) ? { status: 429, body: '{"error":{"message":"Quota exceeded"}}' }
+      : { status: 200, body: JSON.stringify({ choices: [{ message: { content: '<think>hmm</think>["wave function", "entanglement"]' } }] }) };
+    window.Android.__aiModels = { status: 200, body: JSON.stringify({ data: [{ id: 'whisper-large-v3' }, { id: 'llama-3.3-70b-versatile' }, { id: 'openai/gpt-oss-120b' }] }) };
+  });
+  await page.click('.brand-row .icon-btn').catch(() => {});
+  await back(); await settle();
+  await page.click('.brand-row .icon-btn'); await settle();
+  await tapText('.tool', 'AI');
+  await page.locator('.ai-head', { hasText: 'Groq' }).click();
+  await page.fill('input[aria-label="Groq API key"]', 'GROQ-KEY');
+  await tapText('.footer-bar .btn', 'Save');
+  eq(await toast(), 'AI is on: Google Gemini, then Groq', 'two services in order');
+  await back(); await settle();
+  await page.locator('.view-library .row', { hasText: 'Quantenmechanik' }).click(); await settle();
+  await page.click('.tag-add');
+  await page.waitForSelector('.sheet .chip');
+  const groq = (await calls('aiPost')).pop();
+  eq([groq[2], groq[3], JSON.parse(groq[4]).model], ['https://api.groq.com/openai/v1/chat/completions', 'GROQ-KEY', 'openai/gpt-oss-120b'], 'Groq used when Gemini is out of quota, with the preferred model from its list');
+  await tapText('.sheet .btn', 'Cancel');
+  await back(); await settle();
+
   // automatic on import
   await page.evaluate(r => { window.Android.__ai = r; }, gemini(['owls', 'to read']));
   await push(page, { type: 'text', name: 'one.ris', text: 'TY  - JOUR\nTI  - Nocturnal reading in barn owls, a field study\nAU  - Tyto, Alba\nPY  - 2023\nJO  - Journal of Night Birds\nER  - \n' });
@@ -414,7 +456,8 @@ async function main() {
   await page.fill('.search-input', 'owls at night'); await settle(400);
   await tapText('.online-btn', 'Search online');
   await page.waitForSelector('.online-status p');
-  eq(await $visibleRows(), ['Owls at night: a reading study', 'A model of owls at night', 'Day-active owls'], 'results from three services, merged and ranked by title');
+  eq(await $visibleRows(), ['Owls at night: a reading study', 'A model of owls at night', 'Day-active owls'], 'results from OpenAlex in its order');
+  ok((await $text('.online-status p')).indexOf('3 results from OpenAlex') === 0, 'says where results come from');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .row')).map(r => (r.querySelector('.badge-free') ? 'free' : '-'))), ['free', 'free', '-'], 'free copies marked');
   await shot('19-online-results');
   await page.locator('.view:not(.is-hidden) .row').first().click(); await settle();
@@ -469,8 +512,10 @@ async function main() {
   await page.click('.d-author');
   await page.waitForSelector('.online-status p');
   eq(await topTitle(), 'Athene Noctua', 'author page opens');
+  eq(await $text('.person'), 'University of Owls \u2013 ORCID 0000-0001-2345-6789 \u2013 Ornithology', 'which person it is');
+  ok((await calls('httpGet')).some(c => /works\/doi:10\.7777\/owls\.night\?select=authorships/.test(c[2])), 'identified through the paper, not by name');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)),
-    ['Owls at dawn', 'Owls at night: a reading study', 'Owl calls in cities'], 'exact author only (not B. Noctua, not arXiv namesakes), newest first');
+    ['Owls at dawn', 'Owls at night: a reading study', 'Owl calls in cities'], "that person's papers, newest first");
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-state')).map(e => e.textContent)), ['', 'In your library', ''], 'papers already saved are marked');
   await page.locator('.view:not(.is-hidden) .pick').nth(0).click(); await settle(100);
   await page.locator('.view:not(.is-hidden) .pick').nth(2).click(); await settle(100);
@@ -493,7 +538,12 @@ async function main() {
     { key: 'doi:10.7777/owls.night', kind: 'epmc', date: '2025-01-01', raw: JSON.stringify(EPMC_HIT) },
     { key: 'doi:10.48550/arxiv.2601.00002', kind: 'arxiv', date: '2026-11-29', raw: '<entry><id>http://arxiv.org/abs/2601.00002v1</id><published>2026-11-29T00:00:00Z</published><title>Owl vision preprint</title><summary>S</summary><author><name>Athene Noctua</name></author></entry>' }]; }, EPMC_HIT);
   await tapText('.follow-btn', 'Follow');
+  eq(await $text('.sheet-title'), 'Follow Athene Noctua', 'asks for optional keywords');
+  await page.fill('.sheet input', 'owl, glia');
+  await tapText('.sheet .btn-primary', 'Follow');
   eq(await $text('.follow-btn'), 'Following', 'author followed');
+  eq(await page.evaluate(() => OWL.store.follows().map(f => [f.kind, f.label, f.keywords])), [['author', 'Athene Noctua', ['owl', 'glia']]], 'follow stored with its keywords');
+  eq(await page.evaluate(() => window.Android.__db.exec('SELECT q_openalex FROM follows')[0].values[0][0]), 'filter=author.id:A1', 'followed by OpenAlex id, not by name');
   ok((await calls('scheduleFeed')).pop()[1] === true, 'daily check scheduled');
   await settle(300);
   eq(await page.evaluate(() => document.body.classList.contains('has-tabs')), false, 'tab bar hidden behind the author page');
@@ -566,18 +616,18 @@ async function main() {
   await tapText('.d-tools .btn', 'Summarize');
   await page.waitForSelector('.summary-text');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.summary-text p')).map(p => p.textContent)), ['Owl genomes were sequenced.', 'They are large.'], 'summary shown');
-  eq(await $text('.sheet-note'), 'Made from the abstract only by Gemini. Check it against the paper.', 'says what it was made from');
-  ok((await page.evaluate(id => OWL.store.get(id).notes, pre)).indexOf('Summary (Gemini') < 0, 'not saved until asked');
+  eq(await $text('.sheet-note'), 'Made from the abstract only by Google Gemini. Check it against the paper.', 'says what it was made from');
+  ok((await page.evaluate(id => OWL.store.get(id).notes, pre)).indexOf('Summary (') < 0, 'not saved until asked');
   await shot('26-summary');
   await tapText('.sheet .btn', 'Save to note');
-  ok((await $text('.d-note-text')).indexOf('Summary (Gemini, ') >= 0, 'saved to the note on request');
+  ok((await $text('.d-note-text')).indexOf('Summary (Google Gemini, ') >= 0, 'saved to the note on request');
   await back(); await settle();
   // with a PDF, the PDF itself is sent
   await page.locator('.view-library .row', { hasText: 'Owls at night: a reading study' }).click(); await settle();
   await tapText('.d-tools .btn', 'Summarize');
   await page.waitForSelector('.summary-text');
   ok(/^dl/.test((await calls('aiPostPdf')).pop()[5]), 'the PDF is sent when there is one');
-  eq(await $text('.sheet-note'), 'Made from the PDF by Gemini. Check it against the paper.', 'says it read the PDF');
+  eq(await $text('.sheet-note'), 'Made from the PDF by Google Gemini. Check it against the paper.', 'says it read the PDF');
   await tapText('.sheet .btn', 'Close');
   await back(); await settle();
 

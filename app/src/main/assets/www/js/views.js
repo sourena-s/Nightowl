@@ -349,17 +349,18 @@
 
   function openOnline(q) {
     var list = h('div', { role: 'list' });
-    var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Searching PubMed, Crossref and arXiv\u2026'));
-    var view = frame('Online: ' + q, followButton(function () { return O.searchFollow(q); }), [status, list]);
+    var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Searching\u2026'));
+    var view = frame('Online: ' + q, followButton(function (kw) { return O.searchFollow(q, kw); }, tagSuggestions()), [status, list]);
     push(view);
     O.search(q, guard(function (res) {
       if (top() !== view) return;
       D.clear(status);
       if (!res.results.length) {
-        status.appendChild(h('p', res.failed === 3 ? 'The search services could not be reached. Check the internet connection.' : 'Nothing was found online for \u201c' + q + '\u201d.'));
+        status.appendChild(h('p', res.failed >= 2 ? 'The search services could not be reached. Check the internet connection.' : 'Nothing was found online for \u201c' + q + '\u201d.'));
         return;
       }
-      status.appendChild(h('p', plural(res.results.length, 'result') + (res.failed ? ' (one service did not answer)' : '') + '. Tap one to add it.'));
+      status.appendChild(h('p', plural(res.results.length, 'result') + ' from ' + res.source + '. Tap one to add it.' +
+        (res.failed ? ' OpenAlex did not answer; a free OpenAlex key in Library tools, Downloads, fixes that.' : '')));
       res.results.forEach(function (r, i) {
         if (i) list.appendChild(h('div.list-divider'));
         var node = rowNode({ id: 0, title: r.title, authors: r.authors, editors: r.editors, year: r.year, journal: r.journal, journalAbbr: r.journalAbbr,
@@ -391,9 +392,35 @@
     ]);
   }
 
-  /** A Follow / Following toggle for an author or a search. make() returns { kind, label, epmc, arxiv }. */
-  function followButton(make) {
-    var f = make();
+  /** Keywords for a follow: only papers mentioning any of them come through. suggestions are offered as chips. */
+  function keywordSheet(title, current, suggestions, confirmLabel, onSave) {
+    var entry;
+    var input = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'e.g. glia, single-cell, epilepsy', 'aria-label': 'Keywords' });
+    input.value = (current || []).join(', ');
+    var chips = h('div.chip-wrap.flush');
+    (suggestions || []).slice(0, 12).forEach(function (t) {
+      chips.appendChild(h('button.chip', { type: 'button', onclick: function () {
+        var have = input.value.split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+        if (have.map(U.fold).indexOf(U.fold(t)) < 0) have.push(t);
+        input.value = have.join(', ');
+      } }, '+ ' + t));
+    });
+    entry = D.sheet({ title: title }, h('div.sheet-pad',
+      h('p.sheet-note.flush', 'Only papers whose title or abstract mentions at least one of these words will come through. Leave empty to get everything.'),
+      input,
+      suggestions && suggestions.length ? h('div', h('p.sheet-note.flush.chips-label', 'Your tags:'), chips) : null,
+      h('div.sheet-buttons',
+        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
+        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
+          entry.close();
+          onSave(input.value.split(/[,;\n]/).map(function (x) { return x.trim(); }).filter(function (x) { return x; }));
+        }) }, confirmLabel))));
+    return entry;
+  }
+
+  /** A Follow / Following toggle for an author or a search. make(keywords) returns the follow; suggest are chips for keywords. */
+  function followButton(make, suggest) {
+    var f = make([]);
     var btn = h('button.btn.btn-quiet.follow-btn', { type: 'button' });
     function sync() {
       var on = S.findFollow(f.kind, f.label) !== null;
@@ -403,18 +430,33 @@
     }
     btn.addEventListener('click', guard(function () {
       var id = S.findFollow(f.kind, f.label);
+      var who = f.kind === 'author' ? f.label : '\u201c' + f.label + '\u201d';
       if (id !== null) {
-        S.removeFollow(id);
-        D.toast('No longer following ' + (f.kind === 'author' ? displayName(f.label) : 'this search'));
-      } else {
-        S.addFollow(f);
+        D.actionSheet('Following ' + who, [
+          { icon: 'tag', label: 'Change keywords', action: guard(function () {
+            var cur = S.follows().filter(function (x) { return x.id === id; })[0];
+            keywordSheet('Keywords for ' + who, cur ? cur.keywords : [], suggest || [], 'Save', function (kw) {
+              S.setFollowKeywords(id, kw);
+              bridge.checkFeed(true);
+              D.toast(kw.length ? 'Only papers mentioning ' + kw.join(' or ') : 'All new papers will come through');
+            });
+          }) },
+          { icon: 'close', label: 'Stop following', danger: true, action: guard(function () {
+            S.removeFollow(id);
+            if (!S.follows().length) bridge.scheduleFeed(false);
+            D.toast('No longer following ' + who);
+            sync(); syncTabs();
+          }) }
+        ]);
+        return;
+      }
+      keywordSheet('Follow ' + who, [], suggest || [], 'Follow', function (kw) {
+        S.addFollow(make(kw));
         bridge.scheduleFeed(true);
         bridge.checkFeed(false);
         D.toast('New papers will appear under New');
-      }
-      if (!S.follows().length) bridge.scheduleFeed(false);
-      sync();
-      syncTabs();
+        sync(); syncTabs();
+      });
     }));
     sync();
     return btn;
@@ -492,14 +534,39 @@
     return view;
   }
 
-  /** One author's papers found online, newest first. */
-  function openAuthor(name) {
-    openPickList(displayName(name), followButton(function () { return O.authorFollow(name); }), 'Finding papers by ' + displayName(name) + '\u2026',
-      function (cb) { O.searchAuthor(name, cb); },
+  function tagSuggestions(ref) {
+    var mine = ref && ref.tags ? ref.tags.slice() : [];
+    S.tagCounts().forEach(function (t) { if (mine.map(U.fold).indexOf(U.fold(t.tag)) < 0) mine.push(t.tag); });
+    return mine.slice(0, 12);
+  }
+
+  /**
+   * One author's papers, newest first. The person is identified through the paper the name was tapped on, so
+   * other people with the same name are left out; without that, people with the name are offered to choose from.
+   */
+  function openAuthor(name, ref) {
+    var b = D.busy('Finding ' + displayName(name) + '\u2026');
+    O.resolveAuthor(ref || null, name, guard(function (res) {
+      b.close();
+      if (res.error) { D.dialog({ title: 'Author not found', body: res.error, cancel: 'Close' }); return; }
+      if (res.author) { openPerson(res.author, ref); return; }
+      if (!res.candidates.length) { D.dialog({ title: 'Author not found', body: 'OpenAlex knows nobody called ' + displayName(name) + '.', cancel: 'Close' }); return; }
+      D.actionSheet('Which ' + displayName(name) + '?', res.candidates.map(function (a) {
+        return { icon: 'person', label: a.name, hint: [a.institution, a.works ? plural(a.works, 'paper') : '', a.topics.slice(0, 2).join(', ')].filter(function (x) { return x; }).join(' \u2013 '),
+          action: guard(function () { openPerson(a, ref); }) };
+      }));
+    }));
+  }
+
+  function openPerson(author, ref) {
+    var view = openPickList(author.name, followButton(function (kw) { return O.authorFollow(author, kw); }, tagSuggestions(ref)),
+      'Finding papers by ' + author.name + '\u2026',
+      function (cb) { O.authorWorks(author.id, cb); },
       function (res) {
-        return plural(res.results.length, 'paper') + ' found, newest first' + (res.failed ? ' (one service did not answer)' : '') +
-          '. Name matches can include other people with the same name.';
+        return plural(res.results.length, 'paper') + ', newest first. ' + (res.note || '');
       });
+    var about = [author.institution, author.orcid ? 'ORCID ' + author.orcid : '', author.topics.join(', ')].filter(function (x) { return x; });
+    if (about.length) view.body.insertBefore(h('p.person', about.join(' \u2013 ')), view.body.firstChild);
   }
 
   /** What a paper cites, or what cites it. */
@@ -1053,7 +1120,7 @@
         var shown = all ? names : names.slice(0, LIMIT);
         shown.forEach(function (n, i) {
           if (i) p.appendChild(doc.createTextNode(', '));
-          p.appendChild(h('button.d-author', { type: 'button', onclick: guard(function () { openAuthor(n); }) }, displayName(n)));
+          p.appendChild(h('button.d-author', { type: 'button', onclick: guard(function () { openAuthor(n, S.get(id)); }) }, displayName(n)));
         });
         if (editors) p.appendChild(doc.createTextNode(names.length > 1 ? ' (editors)' : ' (editor)'));
         if (!all && names.length > LIMIT) {
@@ -1322,7 +1389,7 @@
         }));
       }
       body.appendChild(tool('import', 'Downloads', 'PDFs are saved in ' + folderInfo().label, openDownloadSettings));
-      body.appendChild(tool('tag', 'Tag suggestions', T.configured() ? 'On, using your Gemini key' : 'Let Gemini propose tags; needs your own free key', openTagSetup));
+      body.appendChild(tool('sparkle', 'AI', T.configured() ? 'On: ' + T.chain().map(function (p) { return p.name; }).join(', ') : 'Tags and summaries with a free AI service', openTagSetup));
       body.appendChild(h('h2.section-title', 'Appearance'));
       var seg = h('div.segment');
       [['system', 'Follow phone'], ['night', 'Night'], ['day', 'Day']].forEach(function (t) {
@@ -1367,7 +1434,7 @@
       sec('From another reference manager',
         p('Export a ', ['code', '.bib'], ', ', ['code', '.ris'], ' or ', ['code', '.enw'], ' file from Zotero, EndNote, Mendeley or Scopus and open it here. You choose which entries to add; ones you already have are completed, never doubled.')),
       sec('New papers',
-        p('On an author page or an online search, tap ', ['b', 'Follow'], '. Nightowl checks PubMed, bioRxiv, medRxiv and arXiv twice a day and lists new papers under ', ['b', 'New'], '.')),
+        p('On an author page or an online search, tap ', ['b', 'Follow'], '. You can give keywords: then only papers mentioning at least one of them come through. Nightowl checks twice a day and lists new papers under ', ['b', 'New'], '.')),
       sec('Warnings',
         p('Nightowl checks Crossref (which includes the Retraction Watch database) for retractions, corrections and expressions of concern, and whether a preprint has come out in a journal. A label appears on the reference.')),
       sec('Folders',
@@ -1483,13 +1550,10 @@
     sync();
   }
 
+  /** Free AI services, tried top to bottom: when one fails or runs out of quota, the next one with a key takes over. */
   function openTagSetup() {
-    var st = T.settings();
-    var auto = st.auto;
-    var key = h('input.input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Paste the key here', 'aria-label': 'Gemini API key' });
-    key.value = st.key;
-    var model = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Model name' });
-    model.value = st.model;
+    var auto = T.settings().auto;
+    var form = h('div.form');
     var seg = h('div.segment.segment-inline');
     function drawSeg() {
       D.clear(seg);
@@ -1498,42 +1562,70 @@
           onclick: function () { auto = o[0]; drawSeg(); } }, o[1]));
       });
     }
-    drawSeg();
-    function persist() { T.save({ key: key.value, model: model.value.trim() || T.DEFAULT_MODEL, auto: auto }); }
-    function test() {
-      if (!key.value.trim()) { key.focus(); return; }
+    var fields = {};
+    function card(def) {
+      var p = T.provider(def.id);
+      var key = h('input.input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'API key', 'aria-label': def.name + ' API key' });
+      key.value = p.key;
+      var model = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Chosen automatically', 'aria-label': def.name + ' model' });
+      model.value = S.getMeta(def.id === 'gemini' ? 'gemini_model' : 'ai_model_' + def.id, '');
+      var base = def.id === 'custom' ? h('input.input', { type: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'https://\u2026/v1/', 'aria-label': 'Service address' }) : null;
+      if (base) base.value = S.getMeta('ai_base_custom', '');
+      fields[def.id] = { key: key, model: model, base: base };
+      var open = !!p.key;
+      var inner = h('div.ai-fields', { hidden: !open },
+        base ? h('label.field', h('span.field-label', 'Address (ending in /v1/ or similar)'), base) : null,
+        h('label.field', h('span.field-label', 'API key'), key),
+        h('label.field', h('span.field-label', 'Model'), model,
+          h('button.btn.btn-quiet.model-pick', { type: 'button', onclick: guard(function () { pickModel(def.id); }) }, 'Choose from the list')),
+        def.keyUrl ? h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.openUrl(def.keyUrl); }) }, icon('open', 16), 'Get a free key') : null);
+      var head = h('button.ai-head', { type: 'button', onclick: function () { inner.hidden = !inner.hidden; } },
+        h('span.ai-name', def.name), h('span.ai-state', p.key ? (def.pdf ? 'Ready; reads PDFs' : 'Ready') : 'Not set up'));
+      return h('div.ai-card', head, inner);
+    }
+    function persist() {
+      T.PROVIDERS.forEach(function (def) {
+        var f = fields[def.id];
+        T.save({ provider: def.id, key: f.key.value, model: f.model.value, base: f.base ? f.base.value : undefined });
+      });
+      T.save({ auto: auto });
+    }
+    function pickModel(id) {
       persist();
-      var b = D.busy('Asking Gemini\u2026');
-      T.suggest({ title: 'Deep learning', journal: 'Nature', year: 2015, keywords: [], tags: [], pdf: '',
-        abstract: 'A review of neural networks with many layers: how they learn representations of data and where they are used.' },
-      guard(function (err, tags) {
+      var p = T.provider(id);
+      if (!p.key) { D.toast('Enter the key first.'); return; }
+      var b = D.busy('Asking ' + p.name + ' for its models\u2026');
+      T.listModels(p, guard(function (models) {
         b.close();
-        model.value = T.settings().model;
-        if (err) D.dialog({ title: 'That did not work', body: err.message, cancel: 'Close' });
-        else D.dialog({ title: 'It works', body: 'For a test paper Gemini proposed: ' + tags.slice(0, 6).join(', ') + '.', cancel: 'Close' });
+        if (!models.length) { D.dialog({ title: 'No models listed', body: p.name + ' did not list any models for this key. Check the key.', cancel: 'Close' }); return; }
+        var best = T.choose(p, models);
+        D.actionSheet('Models at ' + p.name, models.slice(0, 60).map(function (m) {
+          return { label: m, hint: m === best ? 'Suggested' : '', action: function () { fields[id].model.value = m; } };
+        }));
       }));
     }
-    var form = h('div.form',
-      h('p.form-lead', 'Nightowl can ask Google\u2019s Gemini to propose tags for a reference. You switch on the ones to keep, and tags you already use are offered first, so your library stays consistently labelled.'),
-      h('p.form-lead', 'It needs your own API key. Google gives a small daily allowance for free.'),
-      h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { bridge.openUrl('https://aistudio.google.com/apikey'); }) }, icon('open', 18), 'Get a key at Google AI Studio'),
-      h('label.field', h('span.field-label', 'API key'), key, h('span.field-hint', 'Kept only in Nightowl on this phone. It is never part of exports or backups.')),
-      h('label.field', h('span.field-label', 'Model'), model, h('span.field-hint', 'Leave as it is unless Google retires the name.')),
-      h('div.field', h('span.field-label', 'When a reference is added'), seg),
-      h('h2.form-section', 'What is sent to Google'),
-      h('p.form-lead', 'For the one reference: title, journal, year, keywords and abstract, plus your list of tags. If it has no abstract but a PDF, the text of the PDF\u2019s first pages. Never your notes, and nothing else from the library.'),
-      h('div.stack-inline',
-        h('button.btn.btn-outline', { type: 'button', onclick: guard(test) }, 'Test the key'),
-        st.key ? h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () {
-          T.save({ key: '' });
-          pop();
-          D.toast('Key removed. Tag suggestions are off.');
-        }) }, 'Remove the key') : null));
-    var view = frame('Tag suggestions', null, form,
+    function test() {
+      persist();
+      if (!T.configured()) { D.toast('Add at least one key first.'); return; }
+      var b = D.busy('Asking the AI\u2026');
+      T.generate({ prompt: 'Reply with the single word: ready' }, guard(function (err, text, info) {
+        b.close();
+        if (err) D.dialog({ title: 'That did not work', body: err.message, cancel: 'Close' });
+        else D.dialog({ title: 'It works', body: info.name + ' answered: \u201c' + text.slice(0, 80) + '\u201d', cancel: 'Close' });
+      }));
+    }
+    form.appendChild(h('p.form-lead', 'AI proposes tags for your references and writes summaries on request. Each service below has a free allowance with your own key. Set up one or several: they are tried top to bottom, and when one fails or runs out for the day, the next takes over.'));
+    T.PROVIDERS.forEach(function (def) { form.appendChild(card(def)); });
+    drawSeg();
+    form.appendChild(h('div.field', h('span.field-label', 'When a reference is added'), seg));
+    form.appendChild(h('h2.form-section', 'What is sent'));
+    form.appendChild(h('p.form-lead', 'For the one reference: title, journal, year, keywords and abstract, plus your list of tags; for a summary, Gemini gets the PDF itself and the others the text of its first pages. Never your notes, and nothing else from the library. Keys stay on this phone and are never in exports or backups.'));
+    form.appendChild(h('div.stack-inline', h('button.btn.btn-outline', { type: 'button', onclick: guard(test) }, 'Test')));
+    var view = frame('AI', null, form,
       h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
         persist();
         pop();
-        D.toast(T.configured() ? 'Tag suggestions are on' : 'Tag suggestions are off');
+        D.toast(T.configured() ? 'AI is on: ' + T.chain().map(function (p) { return p.name; }).join(', then ') : 'AI is off');
       }) }, 'Save'));
     push(view);
   }
@@ -1546,19 +1638,19 @@
     var ref = S.get(id);
     if (!ref) return;
     if (!T.configured()) { openTagSetup(); return; }
-    var b = D.busy(ref.pdf ? 'Gemini is reading the PDF\u2026' : 'Gemini is reading the abstract\u2026');
-    T.summarize(ref, guard(function (err, text, from) {
+    var b = D.busy(ref.pdf ? 'The AI is reading the PDF\u2026' : 'The AI is reading the abstract\u2026');
+    T.summarize(ref, guard(function (err, text, info) {
       b.close();
       if (err) { D.dialog({ title: 'No summary', body: err.message, cancel: 'Close' }); return; }
       var entry;
       entry = D.sheet({ title: 'Summary' }, [
         h('div.summary-text.selectable', text.split(/\n+/).map(function (p) { return h('p', p); })),
-        h('p.sheet-note', (from === 'pdf' ? 'Made from the PDF' : 'Made from the abstract only') + ' by Gemini. Check it against the paper.'),
+        h('p.sheet-note', ({ pdf: 'Made from the PDF', pages: 'Made from the PDF\u2019s first pages', abstract: 'Made from the abstract only' }[info.from] || 'Made') + ' by ' + info.name + '. Check it against the paper.'),
         h('div.sheet-pad', h('div.sheet-buttons',
           h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Close'),
           h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
             patchRef(id, function (r) {
-              var block = 'Summary (Gemini, ' + U.isoDay(Date.now()) + '):\n' + text;
+              var block = 'Summary (' + info.name + ', ' + U.isoDay(Date.now()) + '):\n' + text;
               r.notes = r.notes ? r.notes + '\n\n' + block : block;
             });
             entry.close();
@@ -1646,7 +1738,7 @@
       if (!follows.length) {
         body.appendChild(h('div.empty',
           h('h2.empty-title', 'Follow authors and searches'),
-          h('p.empty-text', 'Tap an author\u2019s name on a reference, or search online, and choose Follow. New papers appear here, and Nightowl lets you know twice a day.')));
+          h('p.empty-text', 'Tap an author\u2019s name on a reference, or search online, and choose Follow. You can limit a follow to papers that mention certain words. New papers appear here, and Nightowl lets you know twice a day.')));
         return;
       }
       if (refreshing) body.appendChild(h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Checking ' + plural(follows.length, 'follow') + '\u2026')));
@@ -1702,15 +1794,29 @@
       if (!follows.length) { D.toast('You do not follow anything yet.'); return; }
       D.actionSheet('Following', follows.map(function (f) {
         return { icon: f.kind === 'author' ? 'person' : 'search', label: f.kind === 'author' ? displayName(f.label) : f.label,
-          hint: 'Tap to stop following', action: guard(function () {
-            D.dialog({ title: 'Stop following?', body: (f.kind === 'author' ? displayName(f.label) : '\u201c' + f.label + '\u201d') + ' will no longer bring new papers.',
+          hint: f.keywords.length ? 'Only: ' + f.keywords.join(', ') : 'All new papers', action: guard(function () { manageFollow(f); }) };
+      }));
+    }
+
+    function manageFollow(f) {
+      var who = f.kind === 'author' ? displayName(f.label) : '\u201c' + f.label + '\u201d';
+      D.actionSheet(who, [
+        { icon: 'tag', label: 'Change keywords', hint: f.keywords.length ? f.keywords.join(', ') : 'None: all new papers come through', action: guard(function () {
+          keywordSheet('Keywords for ' + who, f.keywords, tagSuggestions(), 'Save', function (kw) {
+            S.setFollowKeywords(f.id, kw);
+            refreshing = true; render();
+            bridge.checkFeed(true);
+          });
+        }) },
+        { icon: 'close', label: 'Stop following', danger: true, action: guard(function () {
+            D.dialog({ title: 'Stop following?', body: who + ' will no longer bring new papers.',
               confirm: 'Stop following', onConfirm: guard(function () {
                 S.removeFollow(f.id);
                 if (!S.follows().length) bridge.scheduleFeed(false);
                 render(); syncTabs();
               }) });
-          }) };
-      }));
+        }) }
+      ]);
     }
 
     view.onShow = guard(function () { render(); });
@@ -1795,7 +1901,7 @@
       try { night = !!JSON.parse(bridge.info()).night; } catch (e) { night = true; }
     }
     doc.documentElement.setAttribute('data-theme', night ? 'night' : 'day');
-    try { bridge.setChrome(night ? '#12162B' : '#F3F4F9', night); } catch (e) { /* older shell */ }
+    try { bridge.setChrome(night ? '#000000' : '#F3F4F9', night); } catch (e) { /* older shell */ }
   }
 
   // =====================================================================

@@ -27,7 +27,7 @@ eq(T.extractText('{"candidates":[]}'), '', 'no candidates');
 eq(T.explain({ status: 429, body: '{}' }).indexOf('quota') > 0, true, '429 explained');
 eq(T.explain({ status: 0 }).indexOf('could not be reached') > 0, true, 'offline explained');
 eq(T.explain({ status: 400, body: JSON.stringify({ error: { message: 'API key not valid. Please pass a valid API key.' } }) }).indexOf('did not accept') > 0, true, 'bad key explained');
-eq(T.explain({ status: 404, body: '{}' }).indexOf('model name') > 0, true, 'unknown model explained');
+eq(T.explain({ status: 404, body: '{}' }, 'Groq').indexOf('does not know the model') > 0, true, 'unknown model explained');
 var p = T.buildPrompt({ title: 'T', journal: 'J', year: 2020, keywords: ['k1'], abstract: 'A', notes: 'SECRET NOTE' }, ['tag a', 'tag b'], 'PDF TEXT');
 eq([p.indexOf('SECRET') < 0, p.indexOf('tag a, tag b') > 0, p.indexOf('Abstract: A') > 0, p.indexOf('PDF TEXT') < 0], [true, true, true, true], 'prompt: tags and abstract, never notes; PDF text only without an abstract');
 p = T.buildPrompt({ title: 'T', keywords: [], abstract: '' }, [], 'PDF TEXT');

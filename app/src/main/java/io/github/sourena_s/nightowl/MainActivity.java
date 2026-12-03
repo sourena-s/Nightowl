@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "Nightowl";
     private static final String PAGE = "file:///android_asset/www/index.html";
-    private static final int NIGHT = 0xFF12162B, DAY = 0xFFF3F4F9;
+    private static final int NIGHT = 0xFF000000, DAY = 0xFFF3F4F9;
 
     private WebView web;
     private Library lib;
