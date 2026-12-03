@@ -10,10 +10,7 @@
 
   function init(b) { bridge = b; }
 
-  function demo() { return !!(OWL.demo && OWL.demo.on()); }
-
   function state() {
-    if (demo()) return OWL.demo.state();
     try {
       var s = JSON.parse(bridge.cloudState());
       return s && !s.error ? s : { configured: false, signedIn: false };
@@ -61,13 +58,6 @@
   }
 
   function call(method, path, body, auth, cb) {
-    if (demo()) {
-      OWL.demo.call(method, path, body, function (status, data) {
-        if (status >= 200 && status < 300) cb(null, data);
-        else cb(errorOf(status, data), data);
-      });
-      return;
-    }
     bridge.cloudCall(expect(cb), method, path, body === undefined || body === null ? '' : JSON.stringify(body), auth !== false);
   }
 
@@ -91,7 +81,6 @@
   }
 
   function signOut(cb) {
-    if (demo()) { OWL.demo.stop(); root.setTimeout(function () { (cb || function () {})(null, {}); }, 0); return; }
     bridge.cloudSignOut(expect(cb || function () {}));
   }
 
@@ -113,9 +102,8 @@
     init: init, state: state, onEvent: onEvent, rpc: rpc, fn: fn, call: call,
     validEmail: validEmail, sendCode: sendCode, verify: verify, signOut: signOut,
     follow: follow, unfollow: unfollow, removeFollower: removeFollower, block: block, unblock: unblock,
-    demo: demo,
-    schedule: function (on) { if (demo()) return; try { bridge.cloudSchedule(!!on); } catch (e) { /* older shell */ } },
-    seen: function (t) { if (demo()) return; try { bridge.cloudSeen(t || ''); } catch (e) { /* older shell */ } },
+    schedule: function (on) { try { bridge.cloudSchedule(!!on); } catch (e) { /* older shell */ } },
+    seen: function (t) { try { bridge.cloudSeen(t || ''); } catch (e) { /* older shell */ } },
     configure: function (url, key) { bridge.cloudConfig(url || '', key || ''); },
     fold: fold, MAX_MESSAGE: MAX_MESSAGE
   };

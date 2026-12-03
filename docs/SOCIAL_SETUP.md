@@ -2,7 +2,7 @@
 
 The Authors tab (reading each other, alerts for new readers and short private messages between verified researchers) needs a
 Supabase project, an email sender, and a few repository settings. Everything below fits the free plans. Until it is
-set up, the app works as before and the Authors tab says the network is not set up and offers sample data to try the screens.
+set up, the app works as before and the Authors tab says the network is not set up.
 
 ## How membership works
 

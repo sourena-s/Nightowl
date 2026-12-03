@@ -85,6 +85,9 @@
 
   function build(api) {
     ui = api;
+    if (S.getMeta('people_demo', '') === '1') {   // left over from the sample data of earlier versions
+      ['people_demo', 'people_member', 'people_seen', 'shares_seen', 'people_blocked'].forEach(function (k) { S.setMeta(k, ''); });
+    }
     var main = h('div.people-main');
     var body = h('div.view-body', buildSearch(), main);
     var el = h('section.view.view-people',
@@ -180,32 +183,12 @@
     D.clear(view.main);
     if (!st.configured) {
       view.main.appendChild(h('div.empty.empty-compact', D.owlQuill(72), h('h2.empty-title', 'The network is not set up'),
-        h('p.empty-text', 'This version of Nightowl is not connected to the authors\u2019 network yet. Your library works as before.'),
-        h('button.btn.btn-outline', { type: 'button', onclick: ui.guard(startDemo) }, 'Explore with sample data')));
+        h('p.empty-text', 'This version of Nightowl is not connected to the authors\u2019 network yet. Your library works as before.')));
       return;
     }
     if (!st.signedIn) { if (member()) setMember(null); renderJoin(); return; }
     if (member()) renderMember();
     else renderVerify(st);
-  }
-
-  // ---------------------------------------------------------------- sample data
-
-  function startDemo() {
-    OWL.demo.start();
-    inbox = { unread: 0, followers: [], now: null };
-    poll();
-    render();
-    D.toast('Sample data: everyone here is made up');
-  }
-
-  function stopDemo() {
-    C.signOut(ui.guard(function () {
-      inbox = { unread: 0, followers: [], now: null };
-      shownFollowers = [];
-      ui.syncTabs();
-      render();
-    }));
   }
 
   // ---------------------------------------------------------------- joining
@@ -258,8 +241,7 @@
         'Coauthors can sign in with their institutional address and ask their corresponding author to confirm them.'),
       h('label.field', h('span.field-label', 'Email address'), email),
       send,
-      codeBox,
-      h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(startDemo) }, 'Explore with sample data first')));
+      codeBox));
   }
 
   // ---------------------------------------------------------------- verification
@@ -412,10 +394,6 @@
   function renderMember() {
     var body = view.main;
     var home = h('div.people-home');
-    if (C.demo()) {
-      body.appendChild(h('div.demo-banner', h('span', 'Sample data. Everyone here is made up and nothing leaves this phone.'),
-        h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: ui.guard(stopDemo) }, 'Leave')));
-    }
     body.appendChild(home);
     renderHome(home);
     // keep the cached profile (and its messages switch) current
@@ -557,7 +535,6 @@
           after();
           return;
         }
-        if (C.demo()) { D.toast('Sample authors have no real papers to fetch'); return; }
         var pmid = (p.pmids || [])[0];
         O.resolveAuthor(pmid ? { pmid: String(pmid) } : null, p.name, ui.guard(function (res) {
           if (!res.author) { D.toast('Their papers could not be found in OpenAlex.'); return; }
@@ -648,7 +625,6 @@
   function myMessagesOn() { var m = member(); return !!(m && m.messages_on); }
 
   function openUrl(url) {
-    if (C.demo()) { D.toast('Sample authors have no real profiles'); return; }
     ui.bridge().openUrl(url);
   }
 
@@ -889,7 +865,7 @@
     var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding their papers\u2026'));
     box.appendChild(status);
     var pmid = (p.pmids || [])[0];
-    if (C.demo() || !pmid) { D.clear(status); status.appendChild(h('p', C.demo() ? 'Sample authors have no real papers.' : 'Their papers could not be found.')); return; }
+    if (!pmid) { D.clear(status); status.appendChild(h('p', 'Their papers could not be found.')); return; }
     O.resolveAuthor({ pmid: String(pmid) }, p.name, ui.guard(function (res) {
       if (!res.author) { D.clear(status); status.appendChild(h('p', 'Their papers could not be found in OpenAlex.')); return; }
       O.authorWorks(res.author.id, ui.guard(function (w) {
@@ -1055,13 +1031,6 @@
     var st = C.state();
     var m = member();
     var items = [];
-    if (C.demo()) {
-      D.actionSheet('Sample data', [
-        { icon: 'person', label: 'Your profile', hint: m ? m.name : '', action: ui.guard(openOwnProfile) },
-        { icon: 'close', label: 'Leave the sample data', hint: 'Back to the sign-in screen', action: ui.guard(stopDemo) }
-      ]);
-      return;
-    }
     if (st.signedIn && m) items.push({ icon: 'person', label: 'Your profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
     var blocked = S.getMeta('people_blocked', '');
     if (st.signedIn && blocked && JSON.parse(blocked).length) items.push({ icon: 'close', label: 'Blocked people', action: ui.guard(openBlocked) });

@@ -1984,44 +1984,25 @@
     return p.literal ? names[0] : p.family;
   }
 
+  var PILE = 4;   // books lying flat, stacked this high
+
   /**
-   * A book spine: the title in one or two lines down most of the spine's width on a lettering panel, then the first
-   * author and the year at the foot. Height and thickness vary a little, as on a real shelf.
+   * A book lying flat, spine out: the title across the spine (one or two lines, using all its width), then the first
+   * author and the year. Length and thickness vary a little, as on a real shelf.
    */
   function spine(r, onclick) {
     var title = r.title || 'Untitled';
     var author = firstSurname(r);
     var bind = LEATHER[hashOf(U.fold(r.journal || r.publisher || r.type || '')) % LEATHER.length];
     var h1 = hashOf(title + r.id);
-    var height = 204 + (h1 % 24);
-    // room for the title: the spine minus bands, author, year and the panel's padding
-    var room = height - 70 - (author ? Math.min(54, author.length * 6.5) + 8 : 0);
-    var lines = title.length <= Math.floor(room / 7) ? 1 : 2;
-    var shown = title;   // shortened to what fits once the spine is on the shelf (fitSpines)
-    var width = (lines === 2 ? 50 : 34) + (h1 % 6);
+    var length = 196 + (h1 % 34);
+    var shift = (h1 % 9) - 4;
     return h('button.book', { type: 'button', onclick: onclick, title: title,
       'aria-label': title + (author ? ', ' + author : '') + (r.year ? ', ' + r.year : ''),
-      style: 'height:' + height + 'px;width:' + width + 'px;--leather:' + bind },
-      h('span.book-band'),
-      h('span.book-label', h('span.book-title', { 'class': lines === 2 ? 'is-two' : '' }, shown)),
-      author ? h('span.book-author', author) : null,
-      h('span.book-band'),
-      h('span.book-year', r.year ? String(r.year) : ''),
+      style: 'width:' + length + 'px;--leather:' + bind + ';--shift:' + shift + 'px' },
+      h('span.book-title', title),
+      h('span.book-meta', [author, r.year ? String(r.year) : ''].filter(function (x) { return x; }).join(', ')),
       r.starred ? h('span.book-ribbon', { 'aria-hidden': 'true' }) : null);
-  }
-
-  /** Shortens each title, word by word, to what fits on its spine; the full title stays in the book's label. */
-  function fitSpines(host) {
-    var titles = host.querySelectorAll('.book-title');
-    for (var i = 0; i < titles.length; i++) {
-      var t = titles[i];
-      var words = t.textContent.split(/\s+/);
-      var guard2 = 0;
-      while ((t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1) && words.length > 1 && guard2++ < 40) {
-        words.pop();
-        t.textContent = words.join(' ').replace(/[\s,;:.\-]+$/, '') + '\u2026';
-      }
-    }
   }
 
   function buildFolders() {
@@ -2039,10 +2020,12 @@
       if (sh.filled) return;
       sh.filled = true;
       var res = S.shelf(sh.path, sh.tag, sh.limit);
-      res.rows.forEach(function (r) {
-        sh.books.appendChild(spine(r, guard(function () { openDetail(r.id); })));
+      // piles of books lying flat, newest on top of the first pile
+      var pile = null;
+      res.rows.forEach(function (r, i) {
+        if (i % PILE === 0) { pile = h('div.pile'); sh.books.appendChild(pile); }
+        pile.appendChild(spine(r, guard(function () { openDetail(r.id); })));
       });
-      fitSpines(sh.books);
       if (res.total > res.rows.length) {
         sh.books.appendChild(h('button.book-more', { type: 'button', onclick: guard(sh.more) }, h('span', '+' + (res.total - res.rows.length)), h('span.book-more-sub', 'more')));
       }
