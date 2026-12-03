@@ -2029,7 +2029,7 @@
   // ---------------------------------------------------------------- the bookcase: one shelf per tag
 
   // Leather for the spines; a journal always gets the same binding.
-  var LEATHER = ['#5E1A1D', '#1E3A2A', '#1B2540', '#6E4A26', '#3F1F3A', '#2B3036', '#6B5218', '#23383D', '#4A2A1A', '#2E2346'];
+  var LEATHER = ['#3A1114', '#10271B', '#111A2E', '#3B2614', '#29132A', '#1B1E22', '#3A2C0C', '#12252B', '#2E190E', '#1E1633'];
   var SHELF_BOOKS = 40;
 
   function hashOf(str) {
@@ -2058,9 +2058,11 @@
   /** The near end of the spine: its curved edge and two gilt fillets that follow it (the far end draws its own). */
   function bookStart() {
     var H = BOOK_H;
-    var svg = svgEl('svg', { 'class': 'book-start', width: '16', height: String(H), viewBox: '-4 0 16 ' + H, 'aria-hidden': 'true' });
+    ensureBookDefs();
+    var svg = svgEl('svg', { 'class': 'book-start', width: '18', height: String(H), viewBox: '-4 0 18 ' + H, 'aria-hidden': 'true' });
     // the spine's curve shows at this end too (seen from the same angle, every cross-section has the same shape)
     svg.appendChild(svgEl('path', { 'class': 'book-end-cover', d: 'M0 0 C -4 ' + (H * 0.3) + ' -4 ' + (H * 0.7) + ' 0 ' + H + ' Z' }));
+    svg.appendChild(svgEl('path', { fill: 'url(#owl-edge-near)', d: 'M0 0 C -4 ' + (H * 0.3) + ' -4 ' + (H * 0.7) + ' 0 ' + H + ' L 14 ' + H + ' C 10 ' + (H * 0.7) + ' 10 ' + (H * 0.3) + ' 14 0 Z' }));
     [5, 8.5].forEach(function (o) {
       svg.appendChild(svgEl('path', { 'class': 'book-fillet', d: 'M' + o + ' 0 C ' + (o - 4) + ' ' + (H * 0.3) + ' ' + (o - 4) + ' ' + (H * 0.7) + ' ' + o + ' ' + H }));
     });
@@ -2080,6 +2082,18 @@
     shade.appendChild(svgEl('stop', { offset: '0', 'stop-color': '#000', 'stop-opacity': '0.15' }));
     shade.appendChild(svgEl('stop', { offset: '1', 'stop-color': '#000', 'stop-opacity': '0.45' }));
     defs.appendChild(shade);
+    function grad(id, attrs, stops) {
+      var g = svgEl('linearGradient', attrs);
+      g.setAttribute('id', id);
+      stops.forEach(function (st) { g.appendChild(svgEl('stop', { offset: st[0], 'stop-color': st[1], 'stop-opacity': st[2] })); });
+      defs.appendChild(g);
+    }
+    // the spine is lit from above: bright where it faces the light, dark where it turns away at top and bottom
+    grad('owl-gilt', { x1: '0', y1: '0', x2: '0', y2: '1' },
+      [['0', '#4A3814', 1], ['0.14', '#9C7B37', 1], ['0.3', '#F4DA94', 1], ['0.5', '#C9A45A', 1], ['0.78', '#7A5E28', 1], ['1', '#33260D', 1]]);
+    // the leather darkens as the surface curves away towards each end
+    grad('owl-edge-near', { x1: '1', y1: '0', x2: '0', y2: '0' }, [['0', '#000', 0], ['0.6', '#000', 0.22], ['1', '#000', 0.62]]);
+    grad('owl-edge-far', { x1: '0', y1: '0', x2: '1', y2: '0' }, [['0', '#000', 0], ['0.6', '#000', 0.22], ['1', '#000', 0.62]]);
     svg.appendChild(defs);
     doc.body.appendChild(svg);
   }
@@ -2092,8 +2106,10 @@
   function bookEnd() {
     ensureBookDefs();
     var H = BOOK_H, X = DEPTH_X, Y = DEPTH_Y, b = 2.2;   // b: thickness of a cover board
-    var svg = svgEl('svg', { 'class': 'book-end', width: String(X + 14), height: String(H + Y), viewBox: '-14 0 ' + (X + 14) + ' ' + (H + Y), 'aria-hidden': 'true' });
-    // gilt fillets near the end of the spine, following the curve of its edge
+    var svg = svgEl('svg', { 'class': 'book-end', width: String(X + 18), height: String(H + Y), viewBox: '-18 0 ' + (X + 18) + ' ' + (H + Y), 'aria-hidden': 'true' });
+    // the leather darkening towards the curved edge, then the gilt fillets that follow it
+    svg.appendChild(svgEl('path', { fill: 'url(#owl-edge-far)', d: 'M-14 ' + Y + ' C -18 ' + (Y + H * 0.3) + ' -18 ' + (Y + H * 0.7) + ' -14 ' + (Y + H) +
+      ' L 0 ' + (Y + H) + ' C -4 ' + (Y + H * 0.7) + ' -4 ' + (Y + H * 0.3) + ' 0 ' + Y + ' Z' }));
     [-6.5, -10].forEach(function (o) {
       svg.appendChild(svgEl('path', { 'class': 'book-fillet', d: 'M' + o + ' ' + Y + ' C ' + (o - 4) + ' ' + (Y + H * 0.3) + ' ' + (o - 4) + ' ' + (Y + H * 0.7) + ' ' + o + ' ' + (Y + H) }));
     });
