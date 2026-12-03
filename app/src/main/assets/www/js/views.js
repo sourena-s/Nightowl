@@ -1935,14 +1935,12 @@
         if (on.length) pileUp(shelf.books, on, function (x) { return spine(x.ref, guard(x.open), x.fresh, agoText(x.at)); });
         else shelf.books.appendChild(h('p.shelf-empty', 'Nothing on ' + t + ' yet'));
         body.appendChild(shelf.node);
-        fitSpines(shelf.books);
       });
       var rest = items.filter(function (x, i) { return !used[i]; });
       if (rest.length) {
         var shelf = bookShelf(topics.length ? 'Everything else you follow and read' : 'From authors you follow and read', rest.length, null);
         pileUp(shelf.books, rest, function (x) { return spine(x.ref, guard(x.open), x.fresh, agoText(x.at)); });
         body.appendChild(shelf.node);
-        fitSpines(shelf.books);
       }
       if (!topics.length) body.appendChild(h('div.case-hint', h('p', 'Sort this library by topic: each topic gets its own shelf.'),
         h('button.btn.btn-outline.case-btn', { type: 'button', onclick: guard(editTopics) }, 'Choose topics')));
@@ -2147,20 +2145,90 @@
     return Math.round(days / 365) + ' years ago';
   }
 
+  // ---- text on the spine. The spine is the front of a cylinder seen side-on: text is printed on its surface, so a line
+  // near the top or bottom edge, where the surface turns away, looks squeezed in height and darker, and every line
+  // follows the same bulge as the drawn ends of the book.
+  var SPINE_ARC = 55 * Math.PI / 180;            // the spine shows the surface from -55 to +55 degrees
+  var SPINE_W = 232;                              // text width: the book less its padding and the end that recedes
+  var TITLE_PX = 12, TITLE_LINE = 14, TITLE_LINES = 3, TITLE_TOP = 3;   // surface distances, in px along the curve
+  var META_PX = 9.5, META_LINE = 11, META_BOTTOM = 4;
+  var measure = null, sansFont = null;
+
+  function textWidth(text, font) {
+    if (!measure) measure = doc.createElement('canvas').getContext('2d');
+    measure.font = font;
+    return measure.measureText(text).width;
+  }
+
+  function sans() {
+    if (sansFont === null) {
+      try { sansFont = root.getComputedStyle(doc.documentElement).getPropertyValue('--sans').trim(); } catch (e) { sansFont = ''; }
+      sansFont = sansFont || 'Roboto, sans-serif';
+    }
+    return sansFont;
+  }
+
+  /** Breaks text into at most max lines of the given width; a title that does not fit ends in an ellipsis. */
+  function wrapLines(text, font, width, max) {
+    var words = String(text).split(/\s+/).filter(function (w) { return w; });
+    var lines = [], cur = '', cut = false;
+    for (var i = 0; i < words.length; i++) {
+      var next = cur ? cur + ' ' + words[i] : words[i];
+      if (!cur || textWidth(next, font) <= width) { cur = next; continue; }
+      lines.push(cur);
+      if (lines.length === max) { cut = true; cur = ''; break; }
+      cur = words[i];
+    }
+    if (cur) lines.push(cur);
+    if (cut) {
+      var last = lines[max - 1];
+      while (last.indexOf(' ') > 0 && textWidth(last + '\u2026', font) > width) last = last.replace(/\s+\S+$/, '');
+      lines[max - 1] = last.replace(/[\s,;:.\-]+$/, '') + '\u2026';
+    }
+    return lines;
+  }
+
+  /** Where a band of the surface, from s to s + size px along the curve (s from the top edge), shows on the spine. */
+  function onSpine(s, size) {
+    var H = BOOK_H, R = (H / 2) / Math.sin(SPINE_ARC);
+    var y = function (d) { return H / 2 + R * Math.sin(d / R - SPINE_ARC); };
+    var y0 = y(s), y1 = y(s + size), mid = (y0 + y1) / 2 / H;
+    return {
+      top: y0,
+      squeeze: (y1 - y0) / size,
+      bulge: -12 * mid * (1 - mid),                     // the same curve as the book's drawn ends (at most 3px)
+      light: Math.cos((s + size / 2) / R - SPINE_ARC)   // facing the viewer: 1; turned away: less
+    };
+  }
+
+  function spineLine(cls, text, s, size) {
+    var at = onSpine(s, size);
+    return h('span.' + cls, { 'aria-hidden': 'true',
+      style: 'top:' + at.top.toFixed(2) + 'px;opacity:' + (0.45 + 0.55 * at.light).toFixed(3) +
+        ';transform:translateX(' + at.bulge.toFixed(2) + 'px) scaleY(' + at.squeeze.toFixed(3) + ')' }, text);
+  }
+
   /** ago: shown instead of the year (the public library says how long ago a paper came). */
   function spine(r, onclick, fresh, ago) {
     var title = r.title || 'Untitled';
     var author = firstSurname(r);
+    var meta = [author, ago || (r.year ? String(r.year) : '')].filter(function (x) { return x; }).join(' \u00b7 ');
     var bind = LEATHER[hashOf(U.fold(r.journal || r.publisher || r.type || '')) % LEATHER.length];
+    var text = h('span.book-text');
+    // the title from the top edge down; the author and year always in the bottom right corner
+    wrapLines(title, '600 ' + TITLE_PX + 'px ' + sans(), SPINE_W, TITLE_LINES).forEach(function (line, i) {
+      text.appendChild(spineLine('book-title', line, TITLE_TOP + i * TITLE_LINE, TITLE_LINE));
+    });
+    if (meta) {
+      var surface = 2 * SPINE_ARC * (BOOK_H / 2) / Math.sin(SPINE_ARC);
+      text.appendChild(spineLine('book-meta', meta, surface - META_BOTTOM - META_LINE, META_LINE));
+    }
     return h('button.book', { type: 'button', onclick: onclick, title: title, 'class': fresh ? 'is-fresh' : '',
       'aria-label': title + (author ? ', ' + author : '') + (r.year ? ', ' + r.year : ''),
       style: '--leather:' + bind },
       bookStart(),
       bookEnd(),
-      // the author and year follow the title on its line when they fit, else go below
-      h('span.book-text',
-        h('span.book-title', title), ' \u2002',
-        h('span.book-meta', [author, ago || (r.year ? String(r.year) : '')].filter(function (x) { return x; }).join(', '))),
+      text,
       r.starred ? h('span.book-ribbon', { 'aria-hidden': 'true' }) : null);
   }
 
@@ -2172,23 +2240,6 @@
     return { node: h('div.shelf', books, h('div.plank', plate)), books: books };
   }
 
-  /**
-   * Once spines are on the shelf: if a title leaves no room for its author and year (three lines at most), shorten
-   * the title word by word, so the author and year always show. The full title stays in the book's label.
-   */
-  function fitSpines(host) {
-    var texts = host.querySelectorAll('.book-text');
-    for (var i = 0; i < texts.length; i++) {
-      var box = texts[i], title = box.querySelector('.book-title'), meta = box.querySelector('.book-meta');
-      if (!meta || !meta.textContent) continue;
-      var words = title.textContent.split(/\s+/), n = 0;
-      while (meta.offsetTop + meta.offsetHeight > box.clientHeight + 1 && words.length > 1 && n++ < 40) {
-        words.pop();
-        title.textContent = words.join(' ').replace(/[\s,;:.\-]+$/, '') + '\u2026';
-      }
-    }
-  }
-
   /** Puts spines into piles of PILE, first item on top of the first pile. */
   function pileUp(host, items, make) {
     var pile = null;
@@ -2196,7 +2247,6 @@
       if (i % PILE === 0) { pile = h('div.pile'); host.appendChild(pile); }
       pile.appendChild(make(it));
     });
-    if (host.isConnected) fitSpines(host);
   }
 
   function buildFolders() {

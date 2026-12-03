@@ -618,10 +618,12 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .book:active { transform: translateX(10px); }
 .book.is-fresh::after { content: ''; position: absolute; right: 9px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 6px rgba(243, 182, 63, 0.8); }
 .book:focus-visible { outline: 2px solid var(--gilt-hi); outline-offset: 1px; }
-.book-text { position: relative; z-index: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; line-height: 17px; overflow-wrap: break-word; }
-.book-title { font-family: var(--sans); font-size: 14px; font-weight: 600; line-height: 17px;
-  letter-spacing: 0.005em; color: #FFFFFF; overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
-.book-meta { display: inline-block; white-space: nowrap; font-family: var(--sans); font-size: 11.5px; font-weight: 500; letter-spacing: 0.02em; color: rgba(255, 255, 255, 0.78); }
+/* the text is laid out line by line on the curved spine (views.js): each line squeezed and dimmed for where it sits */
+.book-text { position: absolute; left: 12px; right: 18px; top: 0; bottom: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.book-title, .book-meta { position: absolute; left: 4px; right: 0; display: block; white-space: nowrap; overflow: hidden; transform-origin: 0 0;
+  font-family: var(--sans); font-weight: 600; color: #FFFFFF; -webkit-font-smoothing: antialiased; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55); }
+.book-title { font-size: 12px; line-height: 14px; height: 14px; letter-spacing: 0.01em; }
+.book-meta { font-size: 9.5px; line-height: 11px; height: 11px; text-align: right; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.82); }
 .book-ribbon { position: absolute; right: 18px; bottom: -14px; width: 6px; height: 16px; background: linear-gradient(90deg, #7E1A26, #B02C3A, #7E1A26); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
 .book-more { flex: none; align-self: flex-end; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 58px; height: 104px; margin-left: 10px; border: 1px solid rgba(221, 187, 114, 0.45); border-radius: 3px;
   background: rgba(0, 0, 0, 0.25); color: var(--gilt); font-family: var(--serif); font-size: 16px; }
