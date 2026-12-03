@@ -63,9 +63,9 @@
   }
 
   function relation(p) {
-    if (p.i_follow && p.follows_me) return 'You follow each other';
-    if (p.follows_me) return 'Follows you';
-    if (p.i_follow) return 'Following';
+    if (p.i_follow && p.follows_me) return 'You read each other';
+    if (p.follows_me) return 'Reads you';
+    if (p.i_follow) return 'Reading';
     return '';
   }
 
@@ -86,7 +86,7 @@
     ui = api;
     var body = h('div.view-body');
     var el = h('section.view.view-people',
-      h('header.bar.root-bar', h('h1.bar-title.root-title', 'People'), D.iconButton('more', 'Account', ui.guard(openAccount))),
+      h('header.bar.root-bar', h('h1.bar-title.root-title', 'Authors'), D.iconButton('more', 'Account', ui.guard(openAccount))),
       body);
     view = { el: el, body: body, onShow: function () { render(); }, onReselect: function () { render(); }, onHide: function () { shownFollowers = []; } };
     if (C.state().signedIn && member()) C.schedule(true);
@@ -101,12 +101,32 @@
     D.clear(view.body);
     if (!st.configured) {
       view.body.appendChild(h('div.empty', D.owlEyes(56), h('h2.empty-title', 'The network is not set up'),
-        h('p.empty-text', 'This version of Nightowl is not connected to a members\u2019 network yet. Your library works as before.')));
+        h('p.empty-text', 'This version of Nightowl is not connected to the authors\u2019 network yet. Your library works as before.'),
+        h('button.btn.btn-outline', { type: 'button', onclick: ui.guard(startDemo) }, 'Explore with sample data')));
       return;
     }
     if (!st.signedIn) { if (member()) setMember(null); renderJoin(); return; }
     if (member()) renderMember();
     else renderVerify(st);
+  }
+
+  // ---------------------------------------------------------------- sample data
+
+  function startDemo() {
+    OWL.demo.start();
+    inbox = { unread: 0, followers: [], now: null };
+    poll();
+    render();
+    D.toast('Sample data: everyone here is made up');
+  }
+
+  function stopDemo() {
+    C.signOut(ui.guard(function () {
+      inbox = { unread: 0, followers: [], now: null };
+      shownFollowers = [];
+      ui.syncTabs();
+      render();
+    }));
   }
 
   // ---------------------------------------------------------------- joining
@@ -154,12 +174,13 @@
 
     body.appendChild(h('div.join',
       h('h2.join-title', 'Join the Nightowl network'),
-      h('p.join-text', 'Follow other researchers and send them short private messages. There is no posting: only follows and messages.'),
-      h('p.join-text', 'Members are verified. Sign in with the email address you gave as corresponding author on a PubMed journal paper. ' +
+      h('p.join-text', 'Read other researchers and send them short private messages. There is no posting: you choose whom to read, and they see who reads them.'),
+      h('p.join-text', 'Authors are verified. Sign in with the email address you gave as corresponding author on a PubMed journal paper. ' +
         'Coauthors can sign in with their institutional address and ask their corresponding author to confirm them.'),
       h('label.field', h('span.field-label', 'Email address'), email),
       send,
-      codeBox));
+      codeBox,
+      h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(startDemo) }, 'Explore with sample data first')));
   }
 
   // ---------------------------------------------------------------- verification
@@ -177,7 +198,7 @@
     render();
     D.dialog({ title: 'Welcome, ' + m.name, cancel: 'Start',
       body: 'You are verified as ' + (m.route === 'endorsed' ? 'a coauthor.' : 'a corresponding author.') +
-        ' Find colleagues by name, follow them, and message anyone who follows you back.' });
+        ' Find colleagues by name, read them, and message anyone who reads you back.' });
   }
 
   function renderVerify(st) {
@@ -311,10 +332,14 @@
 
   function renderMember() {
     var body = view.body;
-    var q = h('input.search-input', { type: 'search', placeholder: 'Find members by name', 'aria-label': 'Find members by name', autocomplete: 'off', spellcheck: 'false' });
+    var q = h('input.search-input', { type: 'search', placeholder: 'Find authors by name', 'aria-label': 'Find authors by name', autocomplete: 'off', spellcheck: 'false' });
     var results = h('div.people-results', { role: 'list' });
     var home = h('div.people-home');
     var timer = null;
+    if (C.demo()) {
+      body.appendChild(h('div.demo-banner', h('span', 'Sample data. Everyone here is made up and nothing leaves this phone.'),
+        h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: ui.guard(stopDemo) }, 'Leave')));
+    }
     q.addEventListener('input', function () {
       if (timer) root.clearTimeout(timer);
       timer = root.setTimeout(ui.guard(function () { search(q.value, results, home); }), 350);
@@ -335,7 +360,7 @@
     C.rpc('search_members', { q: words }, ui.guard(function (err, list) {
       D.clear(results);
       if (err) { fail(err); return; }
-      if (!list || !list.length) { results.appendChild(h('p.note-line', 'No member is called \u201c' + text.trim() + '\u201d.')); return; }
+      if (!list || !list.length) { results.appendChild(h('p.note-line', 'No author is called \u201c' + text.trim() + '\u201d.')); return; }
       list.forEach(function (p) { results.appendChild(personRow(p)); });
     }));
   }
@@ -347,13 +372,13 @@
     }));
     shownFollowers = fresh;
     if (fresh.length) {
-      home.appendChild(h('h2.section-title', fresh.length === 1 ? 'New follower' : 'New followers'));
+      home.appendChild(h('h2.section-title', fresh.length === 1 ? 'New reader' : 'New readers'));
       fresh.slice().reverse().forEach(function (p) {
         var back = p.i_follow ? null : h('button.btn.btn-outline.btn-small', { type: 'button', onclick: ui.guard(function (ev) {
           ev.stopPropagation();
           followToggle(p, function () { renderHome(home); });
-        }) }, 'Follow back');
-        home.appendChild(h('div.new-follower', personRow(p, h('span.person-sub', p.i_follow ? 'Followed you back' : 'Followed you')), back));
+        }) }, 'Read back');
+        home.appendChild(h('div.new-follower', personRow(p, h('span.person-sub', p.i_follow ? 'Reads you back' : 'Started reading you')), back));
       });
       if (inbox.now) { S.setMeta('people_seen', inbox.now); C.seen(inbox.now); }
       inbox.followers = [];
@@ -369,7 +394,7 @@
       D.clear(convHost);
       if (err) { if (!signedOutBy(err)) convHost.appendChild(h('p.note-line', err.message)); return; }
       if (!list || !list.length) {
-        convHost.appendChild(h('p.note-line', 'No messages yet. You can message members who follow you back.'));
+        convHost.appendChild(h('p.note-line', 'No messages yet. You can message authors who read you back.'));
         return;
       }
       list.forEach(function (c) {
@@ -383,10 +408,10 @@
       if (err || !net) return;
       D.clear(netLine);
       netLine.appendChild(h('div.net-line',
-        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { openList('Following', net.following); }) }, plural(net.following.length, 'following', 'following')),
-        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { openList('Followers', net.followers); }) }, plural(net.followers.length, 'follower'))));
+        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { openList('Reading', net.following); }) }, 'Reading ' + net.following.length),
+        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { openList('Readers', net.followers); }) }, plural(net.followers.length, 'reader'))));
       if (!net.following.length && !net.followers.length && !fresh.length) {
-        netLine.appendChild(h('p.note-line', 'Find colleagues by name above, or open an author\u2019s page in your library: members appear there as \u201cOn Nightowl\u201d.'));
+        netLine.appendChild(h('p.note-line', 'Find colleagues by name above, or open an author\u2019s page in your library: those on the network appear there as \u201cOn Nightowl\u201d.'));
       }
     }));
   }
@@ -425,7 +450,7 @@
       C.follow(p.id, ui.guard(function (err) {
         if (err) { fail(err); return; }
         p.i_follow = true;
-        D.toast(p.follows_me ? 'You follow each other now' : 'Following ' + p.name);
+        D.toast(p.follows_me ? 'You read each other now' : 'Reading ' + p.name);
         after();
       }));
     }
@@ -453,11 +478,11 @@
         var rel = relation(p);
         if (rel) head.appendChild(h('p.profile-rel', rel));
         var followBtn = h('button.btn', { type: 'button', 'class': p.i_follow ? 'btn-outline' : 'btn-primary', onclick: ui.guard(function () { followToggle(p, paint); }) },
-          p.i_follow ? 'Unfollow' : (p.follows_me ? 'Follow back' : 'Follow'));
+          p.i_follow ? 'Stop reading' : (p.follows_me ? 'Read back' : 'Read'));
         var mutual = p.i_follow && p.follows_me;
         var msgBtn = h('button.btn.btn-outline', { type: 'button', disabled: !mutual, onclick: ui.guard(function () { openThread(p); }) }, 'Message');
         head.appendChild(h('div.profile-actions', followBtn, msgBtn));
-        if (!mutual) head.appendChild(h('p.note-line.flush', 'You can send messages once you follow each other.'));
+        if (!mutual) head.appendChild(h('p.note-line.flush', 'You can send messages once you read each other.'));
       }
       if ((p.pmids || []).length) {
         head.appendChild(h('button.btn.btn-quiet.profile-papers', { type: 'button', onclick: ui.guard(function () { openPapers(p); }) },
@@ -470,7 +495,7 @@
 
   function memberMenu(p) {
     var items = [];
-    if (p.follows_me) items.push({ icon: 'close', label: 'Remove follower', hint: p.name + ' will no longer follow you', action: ui.guard(function () {
+    if (p.follows_me) items.push({ icon: 'close', label: 'Remove reader', hint: p.name + ' will no longer read you', action: ui.guard(function () {
       C.removeFollower(p.id, ui.guard(function (err) {
         if (err) { fail(err); return; }
         p.follows_me = false;
@@ -479,8 +504,8 @@
         if (cur && cur.onShow) cur.onShow();
       }));
     }) });
-    items.push({ icon: 'close', label: 'Block', hint: 'Neither of you can see, follow or message the other', action: ui.guard(function () {
-      D.dialog({ title: 'Block ' + p.name + '?', body: 'Follows between you end, and neither of you can find, follow or message the other. You can unblock them later from Account.',
+    items.push({ icon: 'close', label: 'Block', hint: 'Neither of you can see, read or message the other', action: ui.guard(function () {
+      D.dialog({ title: 'Block ' + p.name + '?', body: 'Reading between you ends, and neither of you can find, read or message the other. You can unblock them later from Account.',
         confirm: 'Block', danger: true, onConfirm: ui.guard(function () {
           C.block(p.id, ui.guard(function (err) {
             if (err) { fail(err); return; }
@@ -511,6 +536,7 @@
   }
 
   function openPapers(p) {
+    if (C.demo()) { D.toast('Sample authors have no real papers'); return; }
     var pmids = (p.pmids || []).slice(0, 25);
     ui.openPickList(p.name, null, 'Finding ' + plural(pmids.length, 'paper') + '\u2026', function (cb) {
       var refs = [], i = 0;
@@ -624,12 +650,19 @@
     var st = C.state();
     var m = member();
     var items = [];
+    if (C.demo()) {
+      D.actionSheet('Sample data', [
+        { icon: 'person', label: 'Your profile', hint: m ? m.name : '', action: ui.guard(function () { if (m) openMember(m); }) },
+        { icon: 'close', label: 'Leave the sample data', hint: 'Back to the sign-in screen', action: ui.guard(stopDemo) }
+      ]);
+      return;
+    }
     if (st.signedIn && m) items.push({ icon: 'person', label: 'Your profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
     var blocked = S.getMeta('people_blocked', '');
     if (st.signedIn && blocked && JSON.parse(blocked).length) items.push({ icon: 'close', label: 'Blocked people', action: ui.guard(openBlocked) });
     if (st.signedIn) {
       items.push({ icon: 'export', label: 'Sign out', hint: st.email, action: ui.guard(signOut) });
-      items.push({ icon: 'trash', label: 'Delete my account', hint: 'Removes your membership, follows and messages', action: ui.guard(deleteAccount) });
+      items.push({ icon: 'trash', label: 'Delete my account', hint: 'Removes your membership, reading lists and messages', action: ui.guard(deleteAccount) });
     }
     items.push({ icon: 'link', label: 'Network server', hint: 'For testing your own setup', action: ui.guard(openServer) });
     D.actionSheet(st.signedIn ? 'Account' : 'Network', items);
@@ -650,7 +683,7 @@
 
   function deleteAccount() {
     D.dialog({ title: 'Delete your network account?',
-      body: 'Your membership, follows and all your messages are removed from the network for good. Your library on this phone is not touched.',
+      body: 'Your membership, reading lists and all your messages are removed from the network for good. Your library on this phone is not touched.',
       confirm: 'Delete account', danger: true, onConfirm: ui.guard(function () {
         var b = D.busy('Deleting your account\u2026');
         C.fn('delete_account', null, ui.guard(function (err) {

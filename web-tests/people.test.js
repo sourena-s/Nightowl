@@ -62,7 +62,7 @@ async function openPeople(page) {
   // ------------------------------------------------------------------ not set up
   let app = await openApp();
   let page = app.page;
-  eq(await texts(page, '.tab-label'), ['Library', 'Folders', 'New', 'People'], 'four tabs');
+  eq(await texts(page, '.tab-label'), ['Library', 'Folders', 'New', 'Authors'], 'four tabs');
   await openPeople(page);
   eq(await text(page, '.view-people .empty-title'), 'The network is not set up', 'without a project the tab says so');
   await app.browser.close();
@@ -93,7 +93,7 @@ async function openPeople(page) {
   await settle(page);
   ok((await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudSchedule').pop()))[1] === true, 'background checks scheduled');
   ok(await page.isVisible('.people-search input'), 'member home with search');
-  eq(await text(page, '.people-home .note-line'), 'No messages yet. You can message members who follow you back.', 'no conversations yet');
+  eq(await text(page, '.people-home .note-line'), 'No messages yet. You can message authors who read you back.', 'no conversations yet');
 
   // ------------------------------------------------------------------ search, profile, follow
   await page.fill('.people-search input', 'mul');
@@ -104,13 +104,13 @@ async function openPeople(page) {
   await settle(page);
   eq(await text(page, '.profile-name'), 'Ann M\u00fcller', 'profile opens');
   eq(await texts(page, '.profile-sub'), ['Department of Neurology, Erasmus MC', 'Corresponding author on 2 PubMed papers'], 'profile shows how they were verified');
-  eq(await texts(page, '.profile-actions .btn'), ['Follow', 'Message'], 'follow and message buttons');
+  eq(await texts(page, '.profile-actions .btn'), ['Read', 'Message'], 'read and message buttons');
   ok(await page.isDisabled('.profile-actions .btn:nth-child(2)'), 'cannot message before following each other');
   await shot(page, 'profile');
   await page.click('.profile-actions .btn-primary');
   await settle(page);
   eq(await page.evaluate(() => window.Android.__net.follows.map((f) => f.slice(0, 2))), [['u-me', 'u-ann']], 'follow stored');
-  eq(await text(page, '.profile-rel'), 'Following', 'shows following');
+  eq(await text(page, '.profile-rel'), 'Reading', 'shows reading');
   ok(await page.isDisabled('.profile-actions .btn:nth-child(2)'), 'still no messages: one-way');
 
   // Ann follows back: the inbox poll shows a badge and the new follower
@@ -120,8 +120,8 @@ async function openPeople(page) {
   eq(await page.evaluate(() => { const b = document.querySelector('.tab-badge[data-for=people]'); return [b.hidden, b.textContent]; }), [false, '1'], 'badge counts the new follower');
   await page.click('.bar .icon-btn[aria-label=Back]');
   await settle(page);
-  eq(await text(page, '.people-home .section-title'), 'New follower', 'new follower listed');
-  eq(await text(page, '.new-follower .person-sub:last-child'), 'Followed you back', 'says they followed back');
+  eq(await text(page, '.people-home .section-title'), 'New reader', 'new reader listed');
+  eq(await text(page, '.new-follower .person-sub:last-child'), 'Reads you back', 'says they read back');
   eq(await page.evaluate(() => document.querySelector('.tab-badge[data-for=people]').hidden), true, 'badge cleared once seen');
   eq((await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudSeen').pop()))[1], '2026-12-03T10:06:00Z', 'notifications told what was seen');
 
@@ -165,7 +165,7 @@ async function openPeople(page) {
   await openPeople(page);
   eq(await text(page, '.conv-name'), 'Ann M\u00fcller', 'conversation listed');
   eq(await text(page, '.conv-last'), 'Yes! <b>great</b> paper', 'latest message previewed');
-  eq(await texts(page, '.net-line .btn'), ['1 following', '1 follower'], 'network counts');
+  eq(await texts(page, '.net-line .btn'), ['Reading 1', '1 reader'], 'network counts');
   await shot(page, 'home');
 
   // ------------------------------------------------------------------ "On Nightowl" beside an author
@@ -175,7 +175,7 @@ async function openPeople(page) {
     window.OWL.people.annotateAuthor(host, 'Zed Other', [{ pmid: '111' }]);
     setTimeout(() => resolve(Array.from(host.querySelectorAll('.on-network')).map((n) => n.textContent)), 300);
   }));
-  eq(onNet, ['On Nightowl: Ann M\u00fcllerYou follow each other'], 'member linked from an author page only when the surname matches');
+  eq(onNet, ['On Nightowl: Ann M\u00fcllerYou read each other'], 'member linked from an author page only when the surname matches');
 
   // ------------------------------------------------------------------ block
   await page.click('.conv-row');
@@ -184,7 +184,7 @@ async function openPeople(page) {
   await settle(page);
   await page.click('.bar .icon-btn[aria-label=More]');
   await settle(page, 150);
-  eq(await texts(page, '.sheet .action-label'), ['Remove follower', 'Block', 'Report'], 'member menu');
+  eq(await texts(page, '.sheet .action-label'), ['Remove reader', 'Block', 'Report'], 'member menu');
   await page.click('.sheet .action:nth-child(2)');
   await settle(page, 150);
   await page.click('.dialog .btn-danger');
@@ -244,6 +244,52 @@ async function openPeople(page) {
   await page.waitForSelector('.join-title');
   ok((await text(page, '.join')).indexOf('institutional email address') >= 0, 'free mail: asked for an institutional address');
   ok(!(await page.$('.join-form')), 'no coauthor form for free mail');
+  await app.browser.close();
+
+  // ------------------------------------------------------------------ sample data, no server at all
+  app = await openApp();
+  page = app.page;
+  await openPeople(page);
+  await page.click('.view-people .empty .btn');
+  await settle(page, 600);
+  ok(await page.isVisible('.demo-banner'), 'sample data: banner shown');
+  eq(await texts(page, '.conv-name'), ['Tomas Brenner', 'Ada Whitlock', 'Mira Okafor'], 'sample conversations, newest first');
+  eq(await text(page, '.conv-row.is-unread .conv-unread'), '2', 'unread messages counted');
+  eq(await text(page, '.people-home .section-title'), 'New reader', 'a new reader in the sample');
+  eq(await texts(page, '.net-line .btn'), ['Reading 5', '6 readers'], 'sample reading list and readers');
+  await shot(page, 'demo-home');
+  await page.click('.net-line .btn:nth-child(2)');
+  await settle(page);
+  eq((await texts(page, '.view:not(.is-hidden) .person-name')).length, 6, 'readers list');
+  await shot(page, 'demo-readers');
+  await page.click('.bar .icon-btn[aria-label=Back]');
+  await settle(page);
+  await page.click('.conv-row.is-unread');
+  await settle(page, 500);
+  eq(await texts(page, '.msg:not(.is-mine) .msg-body'), ['Quick question about your clustering resolution.', 'Did you use 0.8 for the astrocyte subsets?'], 'sample thread');
+  await page.fill('.msg-input', 'Yes, 0.8 and then subclustered.');
+  await page.click('.msg-send');
+  await page.waitForTimeout(11500);
+  eq((await texts(page, '.msg:not(.is-mine) .msg-body')).length, 3, 'sample author replies');
+  await shot(page, 'demo-thread');
+  await page.click('.bar .icon-btn[aria-label=Back]');
+  await settle(page);
+  await page.fill('.people-search input', 'kenji');
+  await settle(page, 600);
+  await page.click('.people-results .person-row');
+  await settle(page);
+  await page.click('.profile-actions .btn-primary');
+  await page.waitForTimeout(5600);
+  await page.evaluate(() => { window.__owlBack(); });
+  await settle(page);
+  await page.fill('.people-search input', 'kenji');
+  await settle(page, 600);
+  eq(await text(page, '.people-results .person-rel'), 'You read each other', 'a sample author reads you back');
+  await shot(page, 'demo-search');
+  await page.click('.demo-banner .btn');
+  await settle(page);
+  eq(await text(page, '.view-people .empty-title'), 'The network is not set up', 'leaving the sample data');
+  eq(app.errors, [], 'no page errors (sample data)');
   await app.browser.close();
 
   console.log('people: ' + passed + ' passed, ' + failed + ' failed');

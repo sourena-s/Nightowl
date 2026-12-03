@@ -476,6 +476,8 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .msg-send { flex: none; margin-left: 4px; color: var(--amber); }
 .msg-send[disabled] { color: var(--text-3); }
 .report-input { margin-top: 12px; resize: vertical; }
+.demo-banner { display: flex; align-items: center; margin: 12px 16px 0; padding: 8px 4px 8px 14px; border: 1px dashed var(--amber); border-radius: 12px; font-size: 13.5px; color: var(--text-2); }
+.demo-banner > span { flex: 1 1 auto; }
 
 @media (min-width: 640px) {
   .view-body > *, .lib-head > *, .footer-bar > * { max-width: 640px; margin-left: auto; margin-right: auto; }

@@ -63,7 +63,7 @@
         h('span.tab-icon', icon(ic, 22), name === 'feed' || name === 'people' ? h('span.tab-badge', { hidden: true, 'data-for': name }) : null), h('span.tab-label', label));
     }
     tabbar = h('nav.tabbar', { role: 'tablist' }, tab('library', 'shelf', 'Library'), tab('folders', 'folder', 'Folders'), tab('feed', 'bell', 'New'),
-      roots.people ? tab('people', 'person', 'People') : null);
+      roots.people ? tab('people', 'person', 'Authors') : null);
     doc.getElementById('app').appendChild(tabbar);
   }
 
@@ -1523,9 +1523,9 @@
         p('Export a ', ['code', '.bib'], ', ', ['code', '.ris'], ' or ', ['code', '.enw'], ' file from Zotero, EndNote, Mendeley or Scopus and open it here. You choose which entries to add; ones you already have are completed, never doubled.')),
       sec('New papers',
         p('On an author page or an online search, tap ', ['b', 'Follow'], '. You can give keywords: then only papers mentioning at least one of them come through. Nightowl checks twice a day and lists new papers under ', ['b', 'New'], '.')),
-      sec('People',
-        p('The ', ['b', 'People'], ' tab is a network of verified researchers: no posting, just follows and short private messages. Sign in with the email address you gave as corresponding author on a PubMed paper. Coauthors sign in with their institutional address and ask their corresponding author to confirm them.'),
-        p('You are told when someone follows you or follows you back. You can message anyone you follow who follows you back, up to 500 characters a message. Members also show up as ', ['b', 'On Nightowl'], ' on author pages.')),
+      sec('Authors',
+        p('The ', ['b', 'Authors'], ' tab is a network of verified researchers: no posting, just reading each other and short private messages. Sign in with the email address you gave as corresponding author on a PubMed paper. Coauthors sign in with their institutional address and ask their corresponding author to confirm them.'),
+        p('You are told when someone starts reading you or reads you back. You can message anyone you read who reads you back, up to 500 characters a message. Authors on the network also show up as ', ['b', 'On Nightowl'], ' on author pages.')),
       sec('Warnings',
         p('Nightowl checks Crossref (which includes the Retraction Watch database) for retractions, corrections and expressions of concern, and whether a preprint has come out in a journal. A label appears on the reference.')),
       sec('Folders',

@@ -242,7 +242,7 @@ final class Cloud {
         if (serverTime != null && !serverTime.isEmpty()) prefs(c).edit().putString("s_cloud_since", serverTime).apply();
     }
 
-    /** Background check: notifies about followers and messages that arrived since the last check. */
+    /** Background check: notifies about new readers (followers) and messages that arrived since the last check. */
     static void check(Context c) throws JSONException {
         if (prefs(c).getString("s_cloud_refresh", "").isEmpty()) return;
         String since = prefs(c).getString("s_cloud_since", "");
@@ -259,8 +259,8 @@ final class Cloud {
         if (followers != null && followers.length() > 0) {
             JSONObject f = followers.getJSONObject(followers.length() - 1);
             String text = followers.length() == 1
-                    ? f.optString("name") + (f.optBoolean("i_follow") ? " followed you back" : " followed you")
-                    : followers.length() + " people followed you";
+                    ? f.optString("name") + (f.optBoolean("i_follow") ? " reads you back" : " started reading you")
+                    : followers.length() + " new readers";
             notify(c, 2, text, null, followers.length());
         }
         if (messages != null && messages.length() > 0) {
@@ -276,7 +276,7 @@ final class Cloud {
         if (nm == null) return;
         if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return;
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Followers and messages", NotificationManager.IMPORTANCE_DEFAULT));
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Readers and messages", NotificationManager.IMPORTANCE_DEFAULT));
         }
         Intent open = new Intent(c, MainActivity.class).putExtra(MainActivity.EXTRA_OPEN, "people").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
