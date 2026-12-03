@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   var OWL = root.OWL;
-  var U = OWL.util, M = OWL.model, P = OWL.parsers, X = OWL.exporters, S = OWL.store, L = OWL.lookup, T = OWL.tagger, O = OWL.online, N = OWL.notices, D = OWL.dom;
+  var U = OWL.util, M = OWL.model, P = OWL.parsers, X = OWL.exporters, S = OWL.store, L = OWL.lookup, T = OWL.tagger, O = OWL.online, N = OWL.notices, D = OWL.dom, G = OWL.organise;
   var h = D.h, icon = D.icon;
   var doc = root.document;
   var bridge = null;
@@ -188,7 +188,7 @@
   function picking(view) { return !!pick && pick.view === view; }
 
   /** Makes a paper's node choosable: hold to start choosing (with it), tap while choosing to add or remove it. */
-  function choosable(node, id, view, open) {
+  function choosable(node, id, view, open, shelf) {
     var timer = null, from = null, held = false;
     node.setAttribute('data-ref', String(id));
     if (picking(view) && pick.ids[id]) node.classList.add('is-picked');
@@ -202,7 +202,7 @@
         timer = null;
         held = true;
         if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* no vibration */ } }
-        startPick(view, id);
+        startPick(view, id, shelf);
       }), HOLD_MS);
     });
     node.addEventListener('pointermove', function (e) {
@@ -214,16 +214,16 @@
     node.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     node.addEventListener('click', guard(function () {
       if (held) { held = false; return; }   // the click that ends the hold
-      if (picking(view)) { togglePick(id); return; }
+      if (picking(view)) { togglePick(id, shelf); return; }
       open();
     }));
     return node;
   }
 
-  function startPick(view, id) {
+  function startPick(view, id, from) {
     if (pick) endPick();
     var label = h('span.pick-count');
-    pick = { view: view, ids: {}, n: 0, label: label };
+    pick = { view: view, ids: {}, from: {}, n: 0, label: label };
     var all = view.allIds ? h('button.btn.btn-quiet.pick-all', { type: 'button', onclick: guard(function () {
       view.allIds().forEach(function (x) { setPicked(x, true); });
       showCount();
@@ -231,9 +231,11 @@
     pick.bar = h('div.pick-bar', { role: 'toolbar', 'aria-label': 'Chosen papers' },
       D.iconButton('close', 'Stop choosing', guard(endPick)),
       label, all,
+      view.canMove ? h('button.btn.btn-quiet.pick-move', { type: 'button', onclick: guard(movePicked) }, icon('shelf', 20), h('span', 'Move')) : null,
       h('button.btn.btn-quiet.pick-delete', { type: 'button', onclick: guard(deletePicked) }, icon('trash', 20), h('span', 'Delete')));
     view.el.appendChild(pick.bar);
     view.el.classList.add('is-picking');
+    pick.from[id] = from;
     setPicked(id, true);
     showCount();
   }
@@ -245,7 +247,8 @@
     for (var i = 0; i < nodes.length; i++) nodes[i].classList.toggle('is-picked', on);
   }
 
-  function togglePick(id) {
+  function togglePick(id, from) {
+    if (!pick.ids[id]) pick.from[id] = from;
     setPicked(id, !pick.ids[id]);
     if (!pick.n) { endPick(); return; }
     showCount();
@@ -261,6 +264,45 @@
     p.view.el.classList.remove('is-picking');
     var nodes = p.view.el.querySelectorAll('.is-picked');
     for (var i = 0; i < nodes.length; i++) nodes[i].classList.remove('is-picked');
+  }
+
+  /** Moves the chosen papers off the shelf they were chosen on and onto another one (an existing shelf or a new one). */
+  function movePicked() {
+    if (!pick || !pick.n) return;
+    var ids = Object.keys(pick.ids).map(Number), from = pick.from;
+    var entry;
+    var name = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'New shelf', 'aria-label': 'New shelf name' });
+    function go(to) {
+      to = String(to || '').replace(/\s+/g, ' ').trim();
+      if (!to) { name.focus(); return; }
+      var changed = 0;
+      ids.forEach(function (id) {
+        var ref = S.get(id);
+        if (!ref) return;
+        var tags = G.move(ref.tags, from[id], to);
+        if (tags.join('\n') === (ref.tags || []).join('\n')) return;
+        ref.tags = tags;
+        S.update(id, ref);
+        changed++;
+      });
+      entry.close();
+      endPick();
+      refreshLibrary(false);
+      if (roots.folders && roots.folders.render) roots.folders.render();
+      D.toast(changed ? plural(changed, 'paper') + ' moved to \u201c' + to + '\u201d' : 'Already on \u201c' + to + '\u201d');
+    }
+    var here = {};
+    ids.forEach(function (id) { if (from[id]) here[U.fold(from[id])] = true; });
+    var list = h('div.actions.move-list');
+    S.tagCounts().forEach(function (t) {
+      if (here[U.fold(t.tag)] && Object.keys(here).length === 1) return;
+      list.appendChild(h('button.action', { type: 'button', onclick: guard(function () { go(t.tag); }) }, icon('shelf'),
+        h('span.action-text', h('span.action-label', t.tag), h('span.action-hint', plural(t.count, 'paper')))));
+    });
+    var add = h('form.move-new', { onsubmit: function (e) { e.preventDefault(); guard(function () { go(name.value); })(); } },
+      name, h('button.btn.btn-primary', { type: 'submit' }, 'Move'));
+    entry = D.sheet({ title: 'Move ' + plural(ids.length, 'paper') + ' to' }, h('div', h('div.sheet-pad', add,
+      h('p.move-note', 'They leave the shelf you chose them on and stay on any other shelves.')), list));
   }
 
   function deletePicked() {
@@ -2301,8 +2343,9 @@
     var path = [];
     var crumbs = h('div.crumbs');
     var body = h('div.view-body.bookcase');
-    var el = h('section.view.view-folders', h('header.bar.root-bar', h('h1.bar-title.root-title', 'Private library')), crumbs, body);
-    var view = { el: el, body: body };
+    var el = h('section.view.view-folders', h('header.bar.root-bar', h('h1.bar-title.root-title', 'Private library'),
+      h('button.btn.btn-quiet.organise-btn', { type: 'button', onclick: guard(function () { openOrganise(); }) }, icon('sparkle', 18), h('span', 'Organise'))), crumbs, body);
+    var view = { el: el, body: body, canMove: true };
     var observer = null;
 
     function go(newPath) { path = newPath; render(); body.scrollTop = 0; }
@@ -2313,7 +2356,8 @@
       sh.filled = true;
       var res = S.shelf(sh.path, sh.tag, sh.limit);
       // piles of books lying flat, newest on top of the first pile
-      pileUp(sh.books, res.rows, function (r) { return choosable(spine(r, null), r.id, view, function () { openDetail(r.id); }); });
+      var from = sh.tag !== null && sh.tag !== undefined ? sh.tag : (sh.path.length && sh.path[0] !== S.UNTAGGED ? sh.path[sh.path.length - 1] : null);
+      pileUp(sh.books, res.rows, function (r) { return choosable(spine(r, null), r.id, view, function () { openDetail(r.id); }, from); });
       if (res.total > res.rows.length) {
         sh.books.appendChild(h('button.book-more', { type: 'button', onclick: guard(sh.more) }, h('span', '+' + (res.total - res.rows.length)), h('span.book-more-sub', 'more')));
       }
@@ -2395,6 +2439,121 @@
     return view;
   }
 
+
+  // =====================================================================
+  // Organise: proposals to merge, rename and fill shelves, each accepted or skipped by the person
+  // =====================================================================
+
+  function openOrganise() {
+    var refs = S.all({});
+    if (!refs.length) { D.toast('Add some papers first.'); return; }
+    var items = [];   // { p, on, input }
+    var list = h('div.org-list');
+    var aiRow = h('div.org-ai');
+    var apply = h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(run) });
+    var form = h('div.form',
+      h('p.form-lead', 'Proposals to tidy your shelves. Untick what you do not want and change any name before applying. Nothing changes until you tap Apply; no paper is deleted.'),
+      list, aiRow);
+    function count() {
+      var n = items.filter(function (it) { return it.on; }).length;
+      apply.textContent = n ? 'Apply ' + plural(n, 'change') : 'Nothing chosen';
+      apply.disabled = !n;
+    }
+    function quote(t) { return '\u201c' + t + '\u201d'; }
+    function add(p) {
+      var it = { p: p, on: true };
+      var check = h('input.org-check', { type: 'checkbox', checked: 'checked', 'aria-label': 'Apply this change',
+        onchange: function () { it.on = check.checked; card.classList.toggle('is-off', !it.on); count(); } });
+      var target = p.kind === 'merge' ? p.into : p.kind === 'rename' ? p.to : p.shelf;
+      it.input = h('input.input.org-name', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Shelf name' });
+      it.input.value = target;
+      var head, detail = null;
+      if (p.kind === 'merge') {
+        head = 'Merge ' + p.from.map(quote).join(', ').replace(/, ([^,]*)$/, ' and $1');
+        detail = plural(p.papers, 'paper') + ' end up on one shelf named';
+      } else if (p.kind === 'rename') {
+        head = 'Rename ' + quote(p.from);
+        detail = plural(p.papers, 'paper') + '; the new name';
+      } else {
+        head = 'Shelve ' + plural(p.papers, 'untagged paper') + (p.fresh ? ' on a new shelf' : '');
+        detail = 'Shelf';
+      }
+      var titles = null;
+      if (p.kind === 'shelve') {
+        titles = h('ul.org-titles');
+        p.titles.slice(0, 4).forEach(function (t) { titles.appendChild(h('li', t)); });
+        if (p.titles.length > 4) titles.appendChild(h('li.org-more', 'and ' + (p.titles.length - 4) + ' more'));
+      }
+      var card = h('label.org-item',
+        check,
+        h('span.org-body',
+          h('span.org-head', head),
+          h('span.org-why', p.why),
+          titles,
+          h('span.org-field', h('span.org-label', detail), it.input)));
+      it.input.addEventListener('click', function (e) { e.preventDefault(); it.input.focus(); });
+      items.push(it);
+      list.appendChild(card);
+      count();
+    }
+    var local = G.propose(refs);
+    local.forEach(add);
+    function emptyNote() {
+      if (!items.length) list.appendChild(h('p.org-empty', 'Your shelves look tidy: no spellings to merge and nothing for the untagged papers.'));
+    }
+    // AI proposals, when a service is set up
+    if (T.configured()) {
+      var pr = G.prompt(refs);
+      var who = T.chain()[0].name;
+      aiRow.appendChild(h('p.org-wait', h('span.spinner.spinner-small', { 'aria-hidden': 'true' }), 'Asking ' + who + ' for more\u2026'));
+      T.generate({ prompt: pr.text }, guard(function (err, text, info) {
+        if (!view.el.isConnected) return;
+        D.clear(aiRow);
+        if (err) { aiRow.appendChild(h('p.org-note', 'AI: ' + err.message)); emptyNote(); return; }
+        var more = G.parse(text, pr);
+        if (!more) { aiRow.appendChild(h('p.org-note', info.name + ' did not answer in a form Nightowl understands. The proposals above are from the phone.')); emptyNote(); return; }
+        more = G.fresh(local, more);
+        var drop = list.querySelector('.org-empty');
+        if (drop) drop.parentNode.removeChild(drop);
+        more.forEach(add);
+        aiRow.appendChild(h('p.org-note', more.length ? 'Proposals marked \u201cSuggested by AI\u201d come from ' + info.name + '. It was sent your shelf names and the titles of untagged papers.' : info.name + ' had nothing to add.'));
+        emptyNote();
+      }));
+    } else {
+      emptyNote();
+      aiRow.appendChild(h('p.org-note', 'With AI set up (on this phone or online), you also get proposals for synonyms and better names.'));
+      aiRow.appendChild(h('button.btn.btn-quiet', { type: 'button', onclick: guard(openTagSetup) }, icon('sparkle', 16), 'Set up AI'));
+    }
+    function run() {
+      var chosen = items.filter(function (it) { return it.on; }).map(function (it) {
+        var p = it.p, v = it.input.value.replace(/\s+/g, ' ').trim();
+        var c = {};
+        Object.keys(p).forEach(function (k) { c[k] = p[k]; });
+        if (p.kind === 'merge') c.into = v || p.into;
+        else if (p.kind === 'rename') c.to = v || p.to;
+        else c.shelf = v || p.shelf;
+        return c;
+      });
+      var changed = 0;
+      S.all({}).forEach(function (ref) {
+        var tags = ref.tags, touched = false;
+        chosen.forEach(function (c) {
+          var next = G.apply({ id: ref.id, tags: tags }, c);
+          if (next) { tags = next; touched = true; }
+        });
+        if (!touched) return;
+        ref.tags = tags;
+        S.update(ref.id, ref);
+        changed++;
+      });
+      pop();
+      refreshLibrary(false);
+      if (roots.folders && roots.folders.render) roots.folders.render();
+      D.toast(changed ? 'Shelves tidied: ' + plural(changed, 'paper') + ' changed' : 'Nothing needed changing');
+    }
+    var view = frame('Organise shelves', null, form, apply);
+    push(view);
+  }
 
   // =====================================================================
   // Theme
