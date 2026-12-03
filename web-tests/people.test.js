@@ -42,12 +42,15 @@ window.__netFn = {
       endorsement: window.__pending ? { status: 'pending', pmid: 111, title: 'Microglia and ageing', endorser: 'Ann M\\u00fcller', endorser_email: 'a***@erasmusmc.nl' } : null }];
   },
   check_author: function () { return [200, { found: false, domain: 'erasmusmc.nl', free_mail: false }]; },
-  paper: function (b) {
-    if (b.ref !== '111') return [400, { error: 'not_found', message: 'No PubMed paper with that PMID or DOI' }];
-    return [200, { paper: { pmid: 111, title: 'Microglia and ageing', journal: 'Brain Research', year: 2024 },
-      authors: [{ index: 0, name: 'Bob de Vries' }, { index: 1, name: 'Ann M\\u00fcller' }, { index: 2, name: 'Brain Consortium', collective: true }],
-      contacts: [{ index: 1, name: 'Ann M\\u00fcller', email: 'a***@erasmusmc.nl' }] }];
+  find_endorsers: function (b) {
+    if (b.query !== 'Muller') return [200, { by: 'name', endorsers: [] }];
+    return [200, { by: 'name', endorsers: [
+      { name: 'Ann M\\u00fcller', email: 'a.muller@erasmusmc.nl', domain: 'erasmusmc.nl', affiliation: 'Erasmus MC',
+        paper: { pmid: 111, title: 'Microglia and ageing', journal: 'Brain Research', year: 2024 } },
+      { name: 'Ann M\\u00fcller', email: 'a.muller@erasmusmc.nl', domain: 'erasmusmc.nl', affiliation: 'Erasmus MC',
+        paper: { pmid: 222, title: 'Older work', journal: 'Brain Research', year: 2019 } }] }];
   },
+  send_address_code: function (b) { window.__code = b; return [200, { sent: true, email: b.local + '@erasmusmc.nl' }]; },
   request_endorsement: function (b) { window.__request = b; window.__pending = true; return [200, { sent: true, endorser: 'Ann M\\u00fcller' }]; }
 };`;
 const FN_GMAIL = `window.__netFn = {
@@ -307,16 +310,27 @@ async function makePhoto(page) {
   await openAuthors(page);
   await page.waitForSelector('.join-title');
   eq(await text(page, '.join-title'), 'Not found as a corresponding author', 'not found on PubMed');
-  await page.fill('.join-form input', '111');
-  await page.click('.join-form .btn-primary');
+  await page.click('.join .btn-primary');
   await settle(page);
+  await page.fill('.endorse input[type=search]', 'Muller');
+  await page.click('.endorse .btn-outline');
+  await settle(page, 300);
   const choices = await page.$$('.choice');
+  eq(choices.length, 2, 'one choice per evidence paper');
   await choices[0].click();
-  await choices[2].click();
-  eq(await text(page, '.footer-bar .btn-primary'), 'Ask Ann M\u00fcller to confirm', 'names who will be asked');
+  eq(await text(page, '.input-suffix'), '@erasmusmc.nl', 'domain frozen to the endorser\u2019s');
+  ok((await text(page, '.endorse-details')).indexOf('a.muller@erasmusmc.nl') >= 0, 'endorser\u2019s address shown in full');
+  ok((await text(page, '.endorse-details')).indexOf('Microglia and ageing') >= 0, 'evidence paper named');
+  await page.fill('.endorse-details input[autocomplete=name]', 'Bob de Vries');
+  await page.fill('.input-local', 'bob');
+  await page.click('.endorse-details .btn-outline');
+  await settle(page, 300);
+  eq(await page.evaluate(() => window.__code), { action: 'send_address_code', endorser_email: 'a.muller@erasmusmc.nl', pmid: 111, name: 'Bob de Vries', local: 'bob' }, 'code asked for the chosen paper');
+  await page.fill('.endorse-code input', '123456');
+  eq(await text(page, '.footer-bar .btn-primary'), 'Ask Ann M\u00fcller to endorse me', 'names who will be asked');
   await page.click('.footer-bar .btn-primary');
   await settle(page, 400);
-  eq(await page.evaluate(() => window.__request), { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 }, 'request sent with the choices');
+  eq(await page.evaluate(() => window.__request), { action: 'request_endorsement', code: '123456' }, 'request sent with the code');
   eq(await text(page, '.join-title'), 'Waiting for Ann M\u00fcller', 'pending screen');
   eq(app.errors, [], 'no page errors (coauthor run)');
   await app.browser.close();
@@ -325,7 +339,7 @@ async function makePhoto(page) {
   page = app.page;
   await openAuthors(page);
   await page.waitForSelector('.join-title');
-  ok((await text(page, '.join')).indexOf('institutional email address') >= 0, 'free mail: asked for an institutional address');
+  ok((await text(page, '.join')).indexOf('endorse my registration') >= 0, 'free mail: can ask a corresponding author for endorsement');
   await app.browser.close();
 
   console.log('people: ' + passed + ' passed, ' + failed + ' failed');

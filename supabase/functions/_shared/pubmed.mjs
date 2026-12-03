@@ -172,7 +172,8 @@ export async function papersWithEmail(fetch, email, apiKey) {
   const out = [];
   for (const p of found.values()) {
     if (!peerReviewed(p)) continue;
-    const author = p.authors.find((a) => a.emails.includes(email));
+    const contact = paperContacts(p).find((c) => c.email === email);
+    const author = contact ? contact.author : p.authors.find((a) => a.emails.includes(email));
     if (author) out.push({ paper: p, author });
   }
   out.sort((a, b) => (b.paper.year || 0) - (a.paper.year || 0) || b.paper.pmid - a.paper.pmid);
@@ -207,6 +208,84 @@ export async function findPaper(fetch, ref, apiKey) {
   }
   const papers = await fetchPubmed(fetch, [pmid], apiKey);
   return papers[0] || null;
+}
+
+/** True when every word of the query starts a word of the name ("j smith" matches "John Smith"). */
+export function nameMatches(query, name) {
+  const words = fold(name).split(/[\s.'-]+/).filter(Boolean);
+  const want = fold(query).split(/[\s.,'-]+/).filter(Boolean);
+  return want.length > 0 && want.every((q) => words.some((w) => w.startsWith(q)));
+}
+
+/** An author's contact addresses that can endorse: institutional, not free mail. */
+export function institutionalEmails(author) {
+  return author.collective ? [] : author.emails.filter((e) => !freeMail(emailDomain(e)));
+}
+
+function letters(s) {
+  return fold(s).replace(/[^a-z]/g, '');
+}
+
+/** How well an address's local part fits an author's name: 2 surname and initial, 1 surname, 0 not at all. */
+function emailFits(email, author) {
+  const local = email.slice(0, email.indexOf('@')).toLowerCase();
+  const last = letters(author.last || author.name.split(' ').pop());
+  if (last.length < 2 || !local.replace(/[^a-z]/g, '').includes(last)) return 0;
+  const first = letters(author.name).slice(0, 1);
+  const parts = local.split(/[._-]+/).filter(Boolean);
+  return parts.some((p) => p !== last && p.startsWith(first)) || local.replace(/[^a-z]/g, '').startsWith(first + last) ? 2 : 1;
+}
+
+/**
+ * The paper's contact authors: every institutional address in the paper, given to the author whose name fits it,
+ * or else to the author whose affiliation carries it. Author position does not matter; a paper can have several.
+ */
+export function paperContacts(paper) {
+  const out = [];
+  const seen = new Set();
+  for (const holder of paper.authors) {
+    for (const email of institutionalEmails(holder)) {
+      if (seen.has(email)) continue;
+      seen.add(email);
+      let owner = holder;
+      let best = emailFits(email, holder);
+      for (const a of paper.authors) {
+        if (a.collective) continue;
+        const fit = emailFits(email, a);
+        if (fit > best) { owner = a; best = fit; }
+      }
+      out.push({ author: owner, email });
+    }
+  }
+  return out;
+}
+
+/**
+ * Contact authors on recent PubMed journal papers whose name matches the query: up to three of the newest papers
+ * per address, so the person can pick the one that shows they work together. At most 20 entries.
+ */
+export async function endorsersByName(fetch, query, apiKey) {
+  const term = '"' + String(query).replace(/"/g, '') + '"[au] NOT preprint[pt]';
+  const url = EUTILS + 'esearch.fcgi?db=pubmed&retmode=json&retmax=60&sort=pub_date&term=' + encodeURIComponent(term) +
+    (apiKey ? '&api_key=' + encodeURIComponent(apiKey) : '');
+  const ids = ((JSON.parse(await getText(fetch, url)).esearchresult || {}).idlist || []).map(Number);
+  const papers = (await fetchPubmed(fetch, ids, apiKey)).filter(peerReviewed);
+  papers.sort((a, b) => (b.year || 0) - (a.year || 0) || b.pmid - a.pmid);
+  const perEmail = new Map();
+  const out = [];
+  for (const p of papers) {
+    for (const c of paperContacts(p)) {
+      if (!nameMatches(query, c.author.name)) continue;
+      const n = perEmail.get(c.email) || 0;
+      if (n >= 3) continue;
+      perEmail.set(c.email, n + 1);
+      out.push({ author: c.author, email: c.email, paper: p });
+    }
+  }
+  // group each address's papers together, newest address first
+  const order = [...perEmail.keys()];
+  out.sort((a, b) => order.indexOf(a.email) - order.indexOf(b.email));
+  return out.slice(0, 20);
 }
 
 /** j.smith@uni.nl -> j***@uni.nl */

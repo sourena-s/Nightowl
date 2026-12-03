@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<title>Nightowl - confirm a coauthor</title>
+<title>Nightowl - endorse a researcher</title>
 <style>
   :root { color-scheme: dark; --bg:#000; --surface:#121214; --line:#2A2A30; --text:#ECECF0; --text-2:#A9A9B4; --amber:#F3B63F; }
   * { box-sizing: border-box; }
@@ -32,9 +32,12 @@
   <div id="loading"><p class="muted">Loading the request…</p></div>
 
   <div id="ask" hidden>
-    <h1>Is <span id="name"></span> your coauthor?</h1>
-    <p><span id="name2"></span> (<span id="email"></span>) says they are a coauthor of this paper, on which you, <span id="endorser"></span>, are the corresponding author:</p>
+    <h1>Do you endorse <span id="name"></span>?</h1>
+    <p><span id="name2"></span> wants to create a profile on Nightowl and asks you, <span id="endorser"></span>, to endorse them. As evidence that they work with you, they chose this paper, on which you are a corresponding author:</p>
     <div class="paper"><span id="title"></span><br><a id="pubmed" target="_blank" rel="noopener"></a></div>
+    <p>They gave this as their institutional email address, and proved they can receive mail there: <b id="email"></b></p>
+    <p>Please approve only if both are true:</p>
+    <ol><li>You know <span id="name3"></span> and work with them.</li><li><span id="email2"></span> is their correct institutional email address.</li></ol>
     <p>Approving lets them join Nightowl, a network where researchers follow each other and exchange short private messages. They will be listed as endorsed by you.</p>
     <div class="actions">
       <button class="yes" id="approve" type="button">Yes, approve</button>
@@ -66,8 +69,8 @@
   fetch(api + '?t=' + encodeURIComponent(token)).then(function (res) { return res.json(); }).then(function (r) {
     if (r.error) return problem(r);
     if (closed(r) !== false) return;
-    $('name').textContent = $('name2').textContent = r.name;
-    $('email').textContent = r.email;
+    $('name').textContent = $('name2').textContent = $('name3').textContent = r.name;
+    $('email').textContent = $('email2').textContent = r.email;
     $('endorser').textContent = r.endorser;
     $('title').textContent = r.paper.title;
     $('pubmed').textContent = 'PubMed ' + r.paper.pmid;

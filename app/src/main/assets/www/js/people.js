@@ -293,34 +293,15 @@
       h('h2.join-title', 'Not found as a corresponding author'),
       h('p.join-text', h('b', s.email), ' is not the contact address on any PubMed journal paper (preprints do not count).'),
       e && e.status === 'declined' ? h('p.join-note', e.endorser + ' declined your last request.') : null,
-      e && e.status === 'expired' ? h('p.join-note', 'Your last request to ' + e.endorser + ' expired.') : null);
+      e && e.status === 'expired' ? h('p.join-note', 'Your last request to ' + e.endorser + ' expired.') : null,
+      h('p.join-text', 'A corresponding author at your institution can endorse you instead. You prove your address there with a code, and they get an email asking them to approve.'),
+      h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(function () { openEndorse(s); }) },
+        'I would like a corresponding author to endorse my registration'));
     if (s.free_mail) {
-      box.appendChild(h('p.join-text', 'To join as a coauthor, sign in with your institutional email address. Your corresponding author can then confirm you.'));
-      box.appendChild(h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(function () { signOut(); }) }, 'Use another email address'));
-    } else {
-      box.appendChild(coauthorForm(s));
+      box.appendChild(h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(function () { signOut(); }) }, 'Sign in with another email address'));
     }
     box.appendChild(h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(render) }, 'Check PubMed again'));
     body.appendChild(box);
-  }
-
-  function coauthorForm(s) {
-    var ref = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'PMID or DOI', 'aria-label': 'PMID or DOI' });
-    var find = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Find the paper');
-    find.addEventListener('click', ui.guard(function () {
-      var v = ref.value.trim();
-      if (!v) { ref.focus(); return; }
-      find.disabled = true;
-      C.fn('paper', { ref: v }, ui.guard(function (err, r) {
-        find.disabled = false;
-        if (err) { fail(err); return; }
-        openPaperChoice(s, r);
-      }));
-    }));
-    return h('div.join-form',
-      h('h3.join-sub', 'Joining as a coauthor'),
-      h('p.join-text', 'Give a paper you coauthored whose corresponding author has an address at ' + s.domain + '. We email them a link to confirm you.'),
-      h('label.field', h('span.field-label', 'Paper'), ref), find);
   }
 
   function choiceList(items, label, onPick) {
@@ -340,32 +321,103 @@
     return list;
   }
 
-  function openPaperChoice(s, r) {
-    var me = null, contact = null;
-    var send = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Ask for confirmation');
+  // Endorsement: find a corresponding author by name or paper, prove an address at their institution, then ask them.
+  function openEndorse(s) {
+    var chosen = null, codeSent = false;
+    var query = h('input.input', { type: 'search', autocomplete: 'off', spellcheck: 'false', placeholder: 'Name, PMID or DOI', 'aria-label': 'Name, PMID or DOI' });
+    var search = h('button.btn.btn-outline.btn-block', { type: 'button' }, 'Search PubMed');
+    var results = h('div.endorse-results');
+    var who = h('p.join-note');
+    var name = h('input.input', { type: 'text', autocomplete: 'name', placeholder: 'As on your papers', 'aria-label': 'Your name' });
+    var local = h('input.input.input-local', { type: 'text', inputmode: 'email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
+      placeholder: 'your.name', 'aria-label': 'Your address before the @' });
+    var suffix = h('span.input-suffix');
+    var getCode = h('button.btn.btn-outline.btn-block', { type: 'button' }, 'Email me a code');
+    var codeNote = h('p.join-note');
+    var code = h('input.input.code-input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '6-digit code', 'aria-label': 'Code' });
+    var codeBox = h('div.endorse-code', { hidden: true }, codeNote, h('label.field', h('span.field-label', 'Code'), code));
+    var details = h('div.endorse-details', { hidden: true },
+      who,
+      h('label.field', h('span.field-label', 'Your name'), name),
+      h('label.field', h('span.field-label', 'Your address at the same institution'), h('span.input-split', local, suffix)),
+      getCode, codeBox);
+    var send = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Ask for endorsement');
+
     function sync() {
-      send.disabled = !(me && contact && me.index !== contact.index);
-      send.textContent = contact ? 'Ask ' + contact.name + ' to confirm' : 'Ask for confirmation';
+      send.disabled = !(chosen && codeSent && /^\d{6}$/.test(code.value.trim()));
+      send.textContent = chosen ? 'Ask ' + chosen.name + ' to endorse me' : 'Ask for endorsement';
     }
-    var authors = r.authors.filter(function (a) { return !a.collective; });
-    var contacts = r.contacts.map(function (c) { return { index: c.index, name: c.name, sub: c.email }; });
-    var body = [
-      h('p.paper-pick', h('span.paper-pick-title', r.paper.title), h('span.paper-pick-sub', [r.paper.journal, r.paper.year, 'PMID ' + r.paper.pmid].filter(function (x) { return x; }).join(' \u2013 '))),
-      h('h3.section-title', 'Which author are you?'),
-      choiceList(authors, 'Which author are you?', function (a) { me = a; sync(); }),
-      h('h3.section-title', 'Who should confirm you?')
-    ];
-    if (contacts.length) {
-      body.push(choiceList(contacts, 'Who should confirm you?', function (c) { contact = c; sync(); }));
-      body.push(h('p.note-line', 'They get an email naming you, your address and this paper, with a link to approve or decline.'));
-    } else {
-      body.push(h('p.note-line', 'No author of this paper has an email address at ' + s.domain + ' in PubMed. Try another paper.'));
+    function pick(c) {
+      chosen = c;
+      codeSent = false;
+      codeBox.hidden = true;
+      code.value = '';
+      D.clear(who);
+      who.appendChild(document.createTextNode('The request goes to ' + c.name + ' at '));
+      who.appendChild(h('b', c.email));
+      who.appendChild(document.createTextNode(', naming this paper as evidence that you work together: '));
+      who.appendChild(h('b', c.paper.title));
+      who.appendChild(document.createTextNode('. They are asked to confirm they know you and that your address below is your correct institutional address.'));
+      suffix.textContent = '@' + c.domain;
+      details.hidden = false;
+      sync();
     }
-    var v = ui.frame('Confirm a coauthor', null, body, contacts.length ? send : null);
+    function run() {
+      var q = query.value.trim();
+      if (q.length < 2) { query.focus(); return; }
+      search.disabled = true;
+      D.clear(results);
+      results.appendChild(h('p.note-line.flush', 'Searching PubMed\u2026'));
+      C.fn('find_endorsers', { query: q }, ui.guard(function (err, r) {
+        search.disabled = false;
+        D.clear(results);
+        if (err) { fail(err); return; }
+        chosen = null;
+        details.hidden = true;
+        sync();
+        if (!r.endorsers.length) {
+          results.appendChild(h('p.note-line.flush', r.by === 'paper' ? 'No author of this paper has an institutional email address in PubMed.' :
+            'No corresponding author with that name has an institutional email address on a recent PubMed paper.'));
+          return;
+        }
+        results.appendChild(h('h3.section-title', 'Who should endorse you, and with which paper?'));
+        results.appendChild(choiceList(r.endorsers.map(function (c) {
+          return { name: c.name + ' \u2013 ' + c.email, sub: c.paper.title + (c.paper.year ? ' (' + c.paper.year + ')' : ''), data: c };
+        }), 'Who should endorse you?', function (it) { pick(it.data); }));
+      }));
+    }
+    search.addEventListener('click', ui.guard(run));
+    query.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); run(); } });
+    code.addEventListener('input', sync);
+    getCode.addEventListener('click', ui.guard(function () {
+      if (!chosen) return;
+      if (name.value.trim().length < 2) { name.focus(); return; }
+      if (!local.value.trim()) { local.focus(); return; }
+      getCode.disabled = true;
+      C.fn('send_address_code', { endorser_email: chosen.email, pmid: chosen.paper.pmid, name: name.value.trim(), local: local.value.trim() },
+        ui.guard(function (err, r) {
+          getCode.disabled = false;
+          if (err) { fail(err); return; }
+          codeSent = true;
+          getCode.textContent = 'Send a new code';
+          D.clear(codeNote);
+          codeNote.appendChild(document.createTextNode('We emailed a code to '));
+          codeNote.appendChild(h('b', r.email));
+          codeNote.appendChild(document.createTextNode('. It can take a minute; check the spam folder too.'));
+          codeBox.hidden = false;
+          code.focus();
+          sync();
+        }));
+    }));
+
+    var wrap = h('div.endorse',
+      h('p.join-text', 'Find a corresponding author at your institution: type their name, or the PMID or DOI of a paper with them.'),
+      h('label.field', h('span.field-label', 'Corresponding author'), query), search, results, details);
+    var v = ui.frame('Ask for endorsement', null, [wrap], send);
     send.addEventListener('click', ui.guard(function () {
       send.disabled = true;
-      C.fn('request_endorsement', { pmid: r.paper.pmid, me: me.index, contact: contact.index }, ui.guard(function (err, res) {
-        if (err) { send.disabled = false; fail(err); return; }
+      C.fn('request_endorsement', { code: code.value.trim() }, ui.guard(function (err, res) {
+        if (err) { sync(); fail(err); return; }
         ui.pop();
         D.toast('Request sent to ' + res.endorser);
         render();
@@ -379,14 +431,10 @@
     D.clear(view.main);
     view.main.appendChild(h('div.join',
       h('h2.join-title', 'Waiting for ' + e.endorser),
-      h('p.join-text', 'We emailed ' + e.endorser_email + ' asking them to confirm that you coauthored \u201c' + e.title + '\u201d (PMID ' + e.pmid + '). ' +
+      h('p.join-text', 'We emailed ' + e.endorser + ' at ' + e.endorser_email + ' asking them to endorse your registration. ' +
         'The link works for 14 days. You can use the network as soon as they approve.'),
       h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(render) }, 'Check again'),
-      h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () {
-        s.endorsement = null;
-        D.clear(view.main);
-        view.main.appendChild(h('div.join', coauthorForm(s)));
-      }) }, 'Ask someone else')));
+      h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () { openEndorse(s); }) }, 'Ask someone else')));
   }
 
   // ---------------------------------------------------------------- members' home

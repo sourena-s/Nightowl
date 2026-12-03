@@ -421,6 +421,13 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .join .field { margin-top: 20px; }
 .code-input { font-size: 22px; letter-spacing: 0.3em; text-align: center; font-variant-numeric: tabular-nums; }
 .join-code[hidden] { display: none; }
+.endorse { padding: 8px 20px 24px; }
+.endorse .btn-block { margin-top: 12px; }
+.endorse .section-title { padding-left: 0; padding-right: 0; }
+.endorse-details[hidden], .endorse-code[hidden] { display: none; }
+.input-split { display: flex; align-items: stretch; }
+.input-split .input-local { flex: 1 1 auto; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.input-suffix { display: flex; align-items: center; padding: 0 12px; border: 1px solid var(--line); border-left: 0; border-radius: 0 10px 10px 0; background: var(--bg, transparent); color: var(--text-2); font-size: 16px; white-space: nowrap; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
 .paper-pick { padding: 18px 20px 4px; }
 .paper-pick-title { display: block; font-family: var(--serif); font-size: 18px; line-height: 1.35; font-weight: 600; }
 .paper-pick-sub { display: block; margin-top: 4px; font-size: 13.5px; color: var(--text-2); }

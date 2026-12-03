@@ -37,7 +37,7 @@ function eq(a, e, label) {
 
   await page.goto(PAGE + '?p=' + REF + '&t=' + TOKEN);
   await page.waitForSelector('#ask:not([hidden])');
-  eq(await page.textContent('h1'), 'Is Bob de Vries your coauthor?', 'question names the requester');
+  eq(await page.textContent('h1'), 'Do you endorse Bob de Vries?', 'question names the requester');
   eq(await page.textContent('#title'), '<b>Microglia</b> & ageing', 'title shown as text, not HTML');
   eq(await page.getAttribute('#pubmed', 'href'), 'https://pubmed.ncbi.nlm.nih.gov/111/', 'PubMed link');
   eq(await page.textContent('#endorser'), 'Ann M\u00fcller', 'names the corresponding author');

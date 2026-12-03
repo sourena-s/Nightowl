@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { app, endorse, sha256, endorseLink, ENDORSE_DAYS } from '../functions/_shared/core.mjs';
 import {
-  parsePubmedXml, emailsIn, cleanAffiliation, sameInstitution, freeMail, identityFrom, maskEmail, fold,
+  parsePubmedXml, emailsIn, cleanAffiliation, sameInstitution, freeMail, identityFrom, maskEmail, fold, paperContacts,
 } from '../functions/_shared/pubmed.mjs';
 
 let passed = 0;
@@ -48,7 +48,7 @@ const pubmedXml = (ids) => '<?xml version="1.0"?><PubmedArticleSet>' + ids.map((
 // ------------------------------------------------------------------ fake services
 
 function services(opts = {}) {
-  const tables = { members: [], endorsements: [] };
+  const tables = { members: [], endorsements: [], address_codes: [] };
   const users = { 'tok-ann': { id: 'u-ann', email: 'A.Muller@erasmusmc.nl', email_confirmed_at: 'x' },
     'tok-bob': { id: 'u-bob', email: 'bob@erasmusmc.nl', email_confirmed_at: 'x' },
     'tok-gm': { id: 'u-gm', email: 'sam@gmail.com', email_confirmed_at: 'x' },
@@ -79,6 +79,7 @@ function services(opts = {}) {
         let ids = [];
         if (term.includes('a.muller@erasmusmc.nl')) ids = ['111', '222'];
         if (term.includes('[aid]') && term.includes('10.1000/abc')) ids = ['111'];
+        if (term.includes('[au]') && /m(u|\u00fc)ller/i.test(term)) ids = ['111', '222', '333'];
         return res(200, { esearchresult: { idlist: ids } });
       }
       return res(200, pubmedXml(u.searchParams.get('id').split(',')), 'text/xml');
@@ -216,6 +217,20 @@ await test('preprints do not verify; Europe PMC is the fallback', async () => {
   assert.ok(s.calls.some((c) => c.includes('europepmc')), 'asked Europe PMC after PubMed found nothing');
 });
 
+await test('TEST_MEMBERS addresses join without the PubMed check', async () => {
+  const s = services();
+  s.deps.env.TEST_MEMBERS = ' Other@Example.org , SAM@gmail.com';
+  const r = await call(s, 'tok-gm', { action: 'check_author' });
+  assert.equal(r.body.found, true);
+  assert.equal(r.body.member.name, 'Test member sam');
+  assert.equal(s.tables.members[0].id, 'u-gm');
+  assert.equal(s.tables.members[0].email_domain, 'gmail.com');
+  assert.ok(!s.calls.some((c) => /ncbi|europepmc/.test(c)), 'no PubMed lookup for a test member');
+  delete s.deps.env.TEST_MEMBERS;
+  const s2 = services();
+  assert.equal((await call(s2, 'tok-gm', { action: 'check_author' })).body.found, false);
+});
+
 await test('Europe PMC alone can verify when PubMed is down', async () => {
   const s = services({ pubmedDown: true });
   const users = { id: 'u-late', email: 'late@erasmusmc.nl', email_confirmed_at: 'x' };
@@ -227,66 +242,131 @@ await test('Europe PMC alone can verify when PubMed is down', async () => {
   assert.deepEqual(r.body.member.pmids, [555]);
 });
 
-await test('paper lookup lists authors and institutional contacts only', async () => {
-  const s = services();
-  const r = await call(s, 'tok-bob', { action: 'paper', ref: 'https://doi.org/10.1000/abc' });
-  assert.equal(r.body.paper.pmid, 111);
-  assert.equal(r.body.authors.length, 3);
-  assert.deepEqual(r.body.contacts, [{ index: 1, name: 'Ann Müller', email: 'a***@erasmusmc.nl' }]);
-  assert.equal((await call(s, 'tok-bob', { action: 'paper', ref: '333' })).body.error, 'not_journal');
-  assert.equal((await call(s, 'tok-bob', { action: 'paper', ref: '999' })).body.error, 'not_found');
-  assert.equal((await call(s, 'tok-gm', { action: 'paper', ref: '444' })).body.error, 'free_mail');
+await test('contact authors: any position, several per paper, email given to the matching name', () => {
+  const p = parsePubmedXml('<PubmedArticleSet>' + article(777, 'Shared', 2024, ['Journal Article'], [
+    author('Ito', 'Ken', ['Uni. Electronic address: k.ito@uni.nl; m.berg@uni.nl']),
+    author('Berg', 'Mia', ['Uni']),
+    author('Cole', 'Al', ['Uni. al.cole@gmail.com']),
+  ]) + '</PubmedArticleSet>')[0];
+  assert.deepEqual(paperContacts(p).map((c) => [c.author.name, c.email]), [['Ken Ito', 'k.ito@uni.nl'], ['Mia Berg', 'm.berg@uni.nl']],
+    'Berg gets her address though it sits in Ito’s affiliation; free mail is left out');
 });
 
-await test('endorsement request emails the corresponding author', async () => {
+await test('find endorsers by paper or by name', async () => {
   const s = services();
-  assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 2, contact: 1 })).body.error, 'author', 'collective name refused');
-  assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 1, contact: 1 })).body.error, 'contact');
-  assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 1, contact: 0 })).body.error, 'domain', 'author without an institutional email');
-  const r = await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
-  assert.equal(r.body.sent, true);
-  assert.equal(r.body.endorser_email, 'a***@erasmusmc.nl');
-  assert.equal(s.mails.length, 1);
+  const byDoi = await call(s, 'tok-bob', { action: 'find_endorsers', query: 'https://doi.org/10.1000/abc' });
+  assert.equal(byDoi.body.by, 'paper');
+  assert.deepEqual(byDoi.body.endorsers.map((e) => [e.name, e.email, e.domain, e.paper.pmid]), [['Ann Müller', 'a.muller@erasmusmc.nl', 'erasmusmc.nl', 111]]);
+  assert.equal(byDoi.body.endorsers[0].affiliation, 'Department of Neurology, Erasmus MC, Rotterdam, the Netherlands');
+  assert.equal((await call(s, 'tok-bob', { action: 'find_endorsers', query: '333' })).body.error, 'not_journal');
+  assert.equal((await call(s, 'tok-bob', { action: 'find_endorsers', query: '999' })).body.error, 'not_found');
+  assert.equal((await call(s, 'tok-bob', { action: 'find_endorsers', query: 'x' })).body.error, 'query');
+  const byName = await call(s, 'tok-gm', { action: 'find_endorsers', query: 'Muller' });
+  assert.equal(byName.body.by, 'name');
+  assert.deepEqual(byName.body.endorsers.map((e) => [e.email, e.paper.pmid]), [['a.muller@erasmusmc.nl', 111], ['a.muller@erasmusmc.nl', 222]],
+    'each of their recent journal papers, newest first; the preprint is left out');
+  assert.equal((await call(s, 'tok-ann', { action: 'find_endorsers', query: '111' })).body.endorsers.length, 0, 'not yourself');
+});
+
+const ASK = { action: 'send_address_code', endorser_email: 'a.muller@erasmusmc.nl', pmid: 111, name: 'Bob de Vries', local: 'bob' };
+const codeOf = (s) => /code: (\d{6})/.exec(s.mails[s.mails.length - 1].subject)[1];
+
+/** Sends a code, then the endorsement request with it; returns the approve/decline token from the endorser's email. */
+async function requested(s, tok = 'tok-bob', ask = ASK) {
+  s.setClock(new Date(s.deps.now().getTime() + 120000));
+  const r = await call(s, tok, ask);
+  assert.equal(r.body.sent, true, JSON.stringify(r.body));
+  const q = await call(s, tok, { action: 'request_endorsement', code: codeOf(s) });
+  assert.equal(q.body.sent, true, JSON.stringify(q.body));
+  return /[?&]t=([A-Za-z0-9_-]+)/.exec(s.mails[s.mails.length - 1].textContent)[1];
+}
+
+await test('address code: checks, domain fixed to the endorser, emailed to that address', async () => {
+  const s = services();
+  assert.equal((await call(s, 'tok-bob', { ...ASK, name: 'B' })).body.error, 'name');
+  assert.equal((await call(s, 'tok-bob', { ...ASK, local: 'bob@evil.com' })).body.error, 'local');
+  assert.equal((await call(s, 'tok-bob', { ...ASK, endorser_email: 'x@erasmusmc.nl' })).body.error, 'endorser');
+  assert.equal((await call(s, 'tok-bob', { ...ASK, pmid: 333 })).body.error, 'endorser', 'not on a preprint');
+  assert.equal((await call(s, 'tok-bob', { ...ASK, local: 'a.muller' })).body.error, 'self');
+  const r = await call(s, 'tok-gm', { ...ASK, local: 'Sam.Smith' });
+  assert.deepEqual(r.body, { sent: true, email: 'sam.smith@erasmusmc.nl' }, 'a free-mail user proves an address at the endorser’s domain');
   const mail = s.mails[0];
+  assert.deepEqual(mail.to, [{ email: 'sam.smith@erasmusmc.nl', name: 'Bob de Vries' }]);
+  const code = codeOf(s);
+  assert.match(mail.textContent, new RegExp(code));
+  const row = s.tables.address_codes[0];
+  assert.equal(row.id, 'u-gm');
+  assert.ok(!JSON.stringify(row).includes(code), 'only the hash is stored');
+  assert.equal((await call(s, 'tok-gm', { ...ASK, local: 'sam' })).body.error, 'wait', 'one code a minute');
+});
+
+await test('the endorser gets a clear request naming the person, the evidence paper and the address', async () => {
+  const s = services();
+  assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', code: '123456' })).body.error, 'no_code');
+  await call(s, 'tok-bob', ASK);
+  const good = codeOf(s);
+  const bad = good === '000000' ? '111111' : '000000';
+  assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', code: bad })).body.error, 'code');
+  assert.equal(s.tables.address_codes[0].attempts, 1);
+  const r = await call(s, 'tok-bob', { action: 'request_endorsement', code: good });
+  assert.deepEqual(r.body, { sent: true, endorser: 'Ann Müller', endorser_email: 'a.muller@erasmusmc.nl', paper: { pmid: 111, title: 'Microglia in Müller cells & ageing' } });
+  const mail = s.mails[s.mails.length - 1];
   assert.deepEqual(mail.to, [{ email: 'a.muller@erasmusmc.nl', name: 'Ann Müller' }]);
-  assert.match(mail.subject, /Bob de Vries asks you to confirm/);
+  assert.equal(mail.subject, 'Bob de Vries asks you to endorse their Nightowl profile');
+  assert.match(mail.textContent, /Bob de Vries wants to create a profile/);
+  assert.match(mail.textContent, /As evidence that they work with you, they chose this paper/);
+  assert.match(mail.textContent, /Microglia in Müller cells & ageing \(PubMed 111/);
   assert.match(mail.textContent, /bob@erasmusmc\.nl/);
-  assert.match(mail.textContent, /PMID 111/);
-  const token = /[?&]t=([A-Za-z0-9_-]+)/.exec(mail.textContent)[1];
+  assert.match(mail.textContent, /1\. You know Bob de Vries and work with them/);
+  assert.match(mail.textContent, /2\. bob@erasmusmc\.nl is their correct institutional email address/);
   assert.match(mail.textContent, /https:\/\/sourena-s\.github\.io\/Nightowl\/endorse\.html\?p=abcdefghijklmnopqrst&t=/);
+  const token = /[?&]t=([A-Za-z0-9_-]+)/.exec(mail.textContent)[1];
   const e = s.tables.endorsements[0];
   assert.equal(e.token_hash, await sha256(token), 'only the hash is stored');
-  assert.ok(!JSON.stringify(e).includes(token));
+  assert.equal(e.user_email, 'bob@erasmusmc.nl');
   assert.equal(e.claimed_name, 'Bob de Vries');
+  assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', code: good })).body.error, 'no_code', 'a code works once');
   const st = await call(s, 'tok-bob', { action: 'status' });
   assert.equal(st.body.endorsement.status, 'pending');
-  assert.equal(st.body.endorsement.endorser_email, 'a***@erasmusmc.nl');
+  assert.equal(st.body.endorsement.endorser_email, 'a.muller@erasmusmc.nl');
   assert.equal(st.body.member, null);
+});
+
+await test('codes expire and lock after wrong tries', async () => {
+  const s = services();
+  await call(s, 'tok-bob', ASK);
+  const good = codeOf(s);
+  s.setClock(new Date(s.deps.now().getTime() + 31 * 60000));
+  assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', code: good })).body.error, 'code_expired');
+  await call(s, 'tok-bob', ASK);
+  for (let i = 0; i < 5; i++) await call(s, 'tok-bob', { action: 'request_endorsement', code: 'nope' });
+  assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', code: codeOf(s) })).body.error, 'code_attempts');
 });
 
 await test('new request replaces the open one; daily limit', async () => {
   const s = services();
-  await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
-  await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
+  await requested(s);
+  await requested(s);
   assert.deepEqual(s.tables.endorsements.map((e) => e.status), ['expired', 'pending']);
-  await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
-  const r = await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
+  await requested(s);
+  s.setClock(new Date(s.deps.now().getTime() + 120000));
+  await call(s, 'tok-bob', ASK);
+  const r = await call(s, 'tok-bob', { action: 'request_endorsement', code: codeOf(s) });
   assert.equal(r.body.error, 'limit');
-  assert.equal(s.mails.length, 3);
 });
 
 await test('no email sent when mail is not configured or fails', async () => {
   const s = services({ mailDown: true });
-  const r = await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
+  const r = await call(s, 'tok-bob', ASK);
   assert.equal(r.status, 502);
   assert.match(r.body.message, /could not be sent/);
 });
 
-await test('members cannot request endorsement; free mail cannot', async () => {
+await test('members cannot ask for endorsement', async () => {
   const s = services();
   await call(s, 'tok-ann', { action: 'check_author' });
-  assert.equal((await call(s, 'tok-ann', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 })).body.error, 'member');
-  assert.equal((await call(s, 'tok-gm', { action: 'request_endorsement', pmid: 444, me: 0, contact: 1 })).body.error, 'free_mail');
+  assert.equal((await call(s, 'tok-ann', ASK)).body.error, 'member');
+  assert.equal((await call(s, 'tok-ann', { action: 'request_endorsement', code: '123456' })).body.error, 'member');
 });
 
 await test('delete account', async () => {
@@ -297,11 +377,6 @@ await test('delete account', async () => {
 });
 
 // ------------------------------------------------------------------ the endorsement page's function
-
-async function requested(s) {
-  await call(s, 'tok-bob', { action: 'request_endorsement', pmid: 111, me: 0, contact: 1 });
-  return /[?&]t=([A-Za-z0-9_-]+)/.exec(s.mails[s.mails.length - 1].textContent)[1];
-}
 
 await test('endorser sees the request and approves', async () => {
   const s = services();
