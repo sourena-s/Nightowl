@@ -610,7 +610,7 @@
   /** One tap: the paper goes to your followers' New tab. No text is attached. */
   function sharePaper(r) {
     if (!r.doi && !r.pmid) { D.toast('Only papers with a DOI or PubMed ID can be shared'); return; }
-    var paper = { doi: r.doi || null, pmid: r.pmid || null, title: r.title, journal: r.journal || null, year: r.year || null };
+    var paper = { doi: r.doi || null, pmid: r.pmid || null, title: r.title, journal: r.journal || null, year: r.year || null, published: r.date || null };
     C.rpc('share_paper', { paper: paper }, ui.guard(function (err, res) {
       if (err) { fail(err); return; }
       D.toast(res && res.again ? 'You have already shared this paper' : 'Shared with your followers');
@@ -618,7 +618,7 @@
   }
 
   function shareRef(sh) {
-    return OWL.model.normalizeRef({ type: 'article', title: sh.title, doi: sh.doi || '', pmid: sh.pmid ? String(sh.pmid) : '', journal: sh.journal || '', year: sh.year || '' });
+    return OWL.model.normalizeRef({ type: 'article', title: sh.title, doi: sh.doi || '', pmid: sh.pmid ? String(sh.pmid) : '', journal: sh.journal || '', year: sh.year || '', date: sh.published || '' });
   }
 
   var sharedUnseen = 0;
@@ -753,7 +753,9 @@
     function paint() {
       D.clear(head);
       var face = D.avatar(p.photo, 104);
-      head.appendChild(mine ? h('button.profile-photo', { type: 'button', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, face, h('span.profile-photo-edit', icon('camera', 16))) : h('div.profile-photo', face));
+      head.appendChild(mine ? h('button.profile-photo', { type: 'button', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, face, h('span.profile-photo-edit', icon('camera', 16)))
+        : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, face)
+        : h('div.profile-photo', face));
       head.appendChild(h('h2.profile-name', p.name));
       if (p.affiliation) head.appendChild(h('p.profile-sub', p.affiliation));
       head.appendChild(h('p.profile-sub', verifiedLine(p)));
@@ -802,7 +804,8 @@
     }
 
     function photoMenu() {
-      var items = [{ icon: 'image', label: p.photo ? 'Choose a new photo' : 'Choose a photo', action: ui.guard(function () { pickPhoto(function (data) {
+      var items = [p.photo ? { icon: 'person', label: 'Show your photo', action: ui.guard(function () { D.photoViewer(p.photo, p.name); }) } : null,
+        { icon: 'image', label: p.photo ? 'Choose a new photo' : 'Choose a photo', action: ui.guard(function () { pickPhoto(function (data) {
         saveProfile({ photo: data }, function () { v.refresh(); D.toast('Photo saved'); });
       }); }) }];
       if (p.photo) items.push({ icon: 'trash', label: 'Remove photo', danger: true, action: ui.guard(function () { saveProfile({ photo: '' }, function () { v.refresh(); }); }) });
@@ -904,7 +907,7 @@
     stage.addEventListener('pointercancel', up);
 
     save.addEventListener('click', ui.guard(function () {
-      var s = st.base * st.z, out = 256;
+      var s = st.base * st.z, out = 512;   // sharp enough to show full screen; quality drops below to stay under the size limit
       var canvas = root.document.createElement('canvas');
       canvas.width = canvas.height = out;
       var ctx = canvas.getContext('2d');
@@ -1205,5 +1208,5 @@
   }
 
   OWL.people = { build: build, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
-    canShare: canShare, sharePaper: sharePaper, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
+    openMember: openMember, canShare: canShare, sharePaper: sharePaper, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
 })(window);

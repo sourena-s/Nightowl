@@ -243,7 +243,7 @@
       function msgsWith(o) { return net.messages.filter(function (x) { return (x.sender === me && x.recipient === o) || (x.sender === o && x.recipient === me); }); }
       function timeline() {
         return net.shares.filter(function (x) { return net.follows.some(function (f) { return f[0] === me && f[1] === x.sharer && f[3] !== false; }) && !blockedBetween(me, x.sharer); })
-          .map(function (x) { return { id: x.id, doi: x.doi, pmid: x.pmid || null, title: x.title, journal: x.journal || null, year: x.year || null, at: x.at, by: { id: x.sharer, name: net.members[x.sharer].name, photo: net.members[x.sharer].photo || null } }; })
+          .map(function (x) { return { id: x.id, doi: x.doi, pmid: x.pmid || null, title: x.title, journal: x.journal || null, year: x.year || null, published: x.published || null, at: x.at, by: { id: x.sharer, name: net.members[x.sharer].name, photo: net.members[x.sharer].photo || null } }; })
           .sort(function (x, y) { return x.at < y.at ? 1 : -1; });
       }
       if (!mem && name !== 'me') return [200, name === 'inbox' || name === 'my_network' || name === 'member' ? null : []];
@@ -263,7 +263,7 @@
         case 'share_paper': {
           var pp = a.paper || {};
           var again = net.shares.some(function (x) { return x.sharer === me && x.doi === pp.doi; });
-          if (!again) net.shares.push({ id: ++msgSeq, sharer: me, doi: pp.doi, pmid: pp.pmid, title: pp.title, journal: pp.journal, year: pp.year, at: new Date().toISOString() });
+          if (!again) net.shares.push({ id: ++msgSeq, sharer: me, doi: pp.doi, pmid: pp.pmid, title: pp.title, journal: pp.journal, year: pp.year, published: pp.published || null, at: new Date().toISOString() });
           return [200, { shared: true, again: again }];
         }
         case 'my_shares': return [200, net.shares.filter(function (x) { return x.sharer === me; })];

@@ -37,6 +37,7 @@
   }
 
   function showRoot(name) {
+    endPick();
     while (stack.length > 1) pop();
     var next = roots[name];
     if (!next) return;
@@ -68,6 +69,7 @@
   }
 
   function push(view) {
+    endPick();
     var cur = top();
     if (cur) {
       cur.scroll = cur.body ? cur.body.scrollTop : 0;
@@ -95,6 +97,7 @@
   /** Android back button. Returns false when there is nothing left to close (the app then exits). */
   function back() {
     if (D.closeTopOverlay()) return true;
+    if (pick) { endPick(); return true; }
     var cur = top();
     if (cur && cur.onBack && cur.onBack()) return true;
     if (stack.length === 1 && rootName !== 'folders') { showRoot('folders'); return true; }
@@ -175,6 +178,113 @@
 
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
 
+  // ---------------------------------------------------------------- choosing several papers
+  // Hold a paper (in Paper search or on a shelf) to start choosing; then each tap adds or removes a paper, and the bar
+  // on top deletes the chosen ones together. Back, the close button, or leaving the view stops choosing.
+
+  var pick = null;   // { view, ids: { id: true }, n, label }
+  var HOLD_MS = 480;
+
+  function picking(view) { return !!pick && pick.view === view; }
+
+  /** Makes a paper's node choosable: hold to start choosing (with it), tap while choosing to add or remove it. */
+  function choosable(node, id, view, open) {
+    var timer = null, from = null, held = false;
+    node.setAttribute('data-ref', String(id));
+    if (picking(view) && pick.ids[id]) node.classList.add('is-picked');
+    function cancel() { if (timer) { root.clearTimeout(timer); timer = null; } }
+    node.addEventListener('pointerdown', function (e) {
+      held = false;
+      from = [e.clientX, e.clientY];
+      cancel();
+      if (picking(view)) return;
+      timer = root.setTimeout(guard(function () {
+        timer = null;
+        held = true;
+        if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* no vibration */ } }
+        startPick(view, id);
+      }), HOLD_MS);
+    });
+    node.addEventListener('pointermove', function (e) {
+      if (timer && from && (Math.abs(e.clientX - from[0]) > 8 || Math.abs(e.clientY - from[1]) > 8)) cancel();
+    });
+    node.addEventListener('pointerup', cancel);
+    node.addEventListener('pointercancel', cancel);
+    node.addEventListener('pointerleave', cancel);
+    node.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    node.addEventListener('click', guard(function () {
+      if (held) { held = false; return; }   // the click that ends the hold
+      if (picking(view)) { togglePick(id); return; }
+      open();
+    }));
+    return node;
+  }
+
+  function startPick(view, id) {
+    if (pick) endPick();
+    var label = h('span.pick-count');
+    pick = { view: view, ids: {}, n: 0, label: label };
+    var all = view.allIds ? h('button.btn.btn-quiet.pick-all', { type: 'button', onclick: guard(function () {
+      view.allIds().forEach(function (x) { setPicked(x, true); });
+      showCount();
+    }) }, 'Select all') : null;
+    pick.bar = h('div.pick-bar', { role: 'toolbar', 'aria-label': 'Chosen papers' },
+      D.iconButton('close', 'Stop choosing', guard(endPick)),
+      label, all,
+      h('button.btn.btn-quiet.pick-delete', { type: 'button', onclick: guard(deletePicked) }, icon('trash', 20), h('span', 'Delete')));
+    view.el.appendChild(pick.bar);
+    view.el.classList.add('is-picking');
+    setPicked(id, true);
+    showCount();
+  }
+
+  function setPicked(id, on) {
+    if (!pick || !!pick.ids[id] === on) return;
+    if (on) { pick.ids[id] = true; pick.n++; } else { delete pick.ids[id]; pick.n--; }
+    var nodes = pick.view.el.querySelectorAll('[data-ref="' + id + '"]');   // a paper can stand on several shelves
+    for (var i = 0; i < nodes.length; i++) nodes[i].classList.toggle('is-picked', on);
+  }
+
+  function togglePick(id) {
+    setPicked(id, !pick.ids[id]);
+    if (!pick.n) { endPick(); return; }
+    showCount();
+  }
+
+  function showCount() { pick.label.textContent = pick.n + ' selected'; }
+
+  function endPick() {
+    if (!pick) return;
+    var p = pick;
+    pick = null;
+    if (p.bar.parentNode) p.bar.parentNode.removeChild(p.bar);
+    p.view.el.classList.remove('is-picking');
+    var nodes = p.view.el.querySelectorAll('.is-picked');
+    for (var i = 0; i < nodes.length; i++) nodes[i].classList.remove('is-picked');
+  }
+
+  function deletePicked() {
+    if (!pick || !pick.n) return;
+    var ids = Object.keys(pick.ids).map(Number);
+    var pdfs = ids.filter(function (id) { var r = S.get(id); return r && r.pdf; }).length;
+    var what = ids.length === 1 ? 'this reference' : 'these ' + ids.length + ' references';
+    D.dialog({
+      title: 'Delete ' + plural(ids.length, 'reference') + '?', danger: true, confirm: 'Delete',
+      body: 'Nightowl removes ' + what + (pdfs ? ' and ' + (pdfs === 1 ? 'its PDF' : plural(pdfs, 'PDF')) : '') + ' from this phone. This cannot be undone.',
+      onConfirm: guard(function () {
+        ids.forEach(function (id) {
+          var file = S.remove(id);
+          if (file) bridge.deleteFile(file);
+        });
+        endPick();
+        refreshLibrary(false);
+        if (roots.folders && roots.folders.render) roots.folders.render();
+        syncTabs();
+        D.toast(plural(ids.length, 'reference') + ' deleted');
+      })
+    });
+  }
+
   // =====================================================================
   // Library
   // =====================================================================
@@ -219,13 +329,18 @@
         lib.meta),
       lib.body,
       h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28)));
-    return {
+    lib.view = {
       el: el, body: lib.body,
       onBack: function () {
         if (lib.q) { setQuery(''); return true; }
         return false;
+      },
+      // every paper the list shows (all matches of the search), for Select all
+      allIds: function () {
+        return S.list({ q: libQuery(), filter: lib.filter, sort: lib.sort, limit: Math.max(lib.total, 1), offset: 0 }).rows.map(function (r) { return r.id; });
       }
     };
+    return lib.view;
   }
 
   function libQuery() {
@@ -259,7 +374,7 @@
   function appendRows(rows) {
     rows.forEach(function (r) {
       if (lib.list.firstChild) lib.list.appendChild(h('div.list-divider'));
-      lib.list.appendChild(rowNode(r, guard(function () { openDetail(r.id); })));
+      lib.list.appendChild(choosable(rowNode(r, null), r.id, lib.view, function () { openDetail(r.id); }));
     });
   }
 
@@ -1900,7 +2015,8 @@
           var refs = list.map(OWL.people.shareRef);
           var have = S.checkDuplicates(refs);
           list.forEach(function (sh, i) {
-            items.push({ ref: refs[i], at: sh.at, fresh: sh.fresh, text: U.fold([sh.title, sh.journal].join(' ')),
+            // dated by when the paper was published, not when it was shared
+            items.push({ ref: refs[i], at: sh.published || (sh.year ? String(sh.year) : ''), fresh: sh.fresh, text: U.fold([sh.title, sh.journal].join(' ')),
               by: sh.by.name, open: function () { chooseShared(refs[i], sh, have[i]); } });
           });
           draw(items, false);
@@ -1980,7 +2096,8 @@
       D.actionSheet(r.title, [
         { icon: 'file', label: 'Add and download the PDF', action: guard(function () { add(true); }) },
         { icon: 'plus', label: 'Add without PDF', action: guard(function () { add(false); }) },
-        url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null
+        url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null,
+        share && share.by && OWL.people ? { icon: 'person', label: 'Shared by ' + share.by.name, hint: 'Open their profile', action: guard(function () { OWL.people.openMember(share.by); }) } : null
       ]);
     }
 
@@ -1995,7 +2112,9 @@
 
     function manageFollow(f) {
       var who = f.kind === 'author' ? displayName(f.label) : '\u201c' + f.label + '\u201d';
+      var oaId = f.kind === 'author' ? f.oa.replace(/^filter=author\.id:/, '').replace(/;.*$/, '') : '';
       D.actionSheet(who, [
+        oaId ? { icon: 'person', label: 'Open their page', hint: 'Their papers and profile', action: guard(function () { openPerson({ id: oaId, name: f.label, topics: [] }); }) } : null,
         { icon: 'tag', label: 'Change keywords', hint: f.keywords.length ? f.keywords.join(', ') : 'None: all new papers come through', action: guard(function () {
           keywordSheet('Keywords for ' + who, f.keywords, tagSuggestions(), 'Save', function (kw) {
             S.setFollowKeywords(f.id, kw);
@@ -2028,8 +2147,8 @@
 
   // ---------------------------------------------------------------- the bookcase: one shelf per tag
 
-  // Leather for the spines; a journal always gets the same binding.
-  var LEATHER = ['#3A1114', '#10271B', '#111A2E', '#3B2614', '#29132A', '#1B1E22', '#3A2C0C', '#12252B', '#2E190E', '#1E1633'];
+  // Quiet, muted bindings with light lettering (each at least 5:1 contrast); a journal always gets the same colour.
+  var BINDINGS = ['#34495E', '#365246', '#7A3B3B', '#54466E', '#5E4A22', '#2A555B', '#6A3E5B', '#454C3B', '#3F4A72', '#6E4330'];
   var SHELF_BOOKS = 40;
 
   function hashOf(str) {
@@ -2046,193 +2165,45 @@
   }
 
   var PILE = 4;   // books lying flat, stacked this high
-  var BOOK_H = 60, DEPTH_X = 13, DEPTH_Y = 8;   // spine height; how far the end of the book recedes (oblique view)
-  var SVGNS = 'http://www.w3.org/2000/svg';
-
-  function svgEl(name, attrs) {
-    var el = doc.createElementNS(SVGNS, name);
-    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) el.setAttribute(k, attrs[k]);
-    return el;
-  }
-
-  /** The near end of the spine: its curved edge and two gilt fillets that follow it (the far end draws its own). */
-  function bookStart() {
-    var H = BOOK_H;
-    ensureBookDefs();
-    var svg = svgEl('svg', { 'class': 'book-start', width: '18', height: String(H), viewBox: '-4 0 18 ' + H, 'aria-hidden': 'true' });
-    // the spine's curve shows at this end too (seen from the same angle, every cross-section has the same shape)
-    svg.appendChild(svgEl('path', { 'class': 'book-end-cover', d: 'M0 0 C -4 ' + (H * 0.3) + ' -4 ' + (H * 0.7) + ' 0 ' + H + ' Z' }));
-    svg.appendChild(svgEl('path', { fill: 'url(#owl-edge-near)', d: 'M0 0 C -4 ' + (H * 0.3) + ' -4 ' + (H * 0.7) + ' 0 ' + H + ' L 14 ' + H + ' C 10 ' + (H * 0.7) + ' 10 ' + (H * 0.3) + ' 14 0 Z' }));
-    [5, 8.5].forEach(function (o) {
-      svg.appendChild(svgEl('path', { 'class': 'book-fillet', d: 'M' + o + ' 0 C ' + (o - 4) + ' ' + (H * 0.3) + ' ' + (o - 4) + ' ' + (H * 0.7) + ' ' + o + ' ' + H }));
-    });
-    return svg;
-  }
-
-  /** Shared paint for the book ends: ruled page edges and the shading of a surface turned away from the light. */
-  function ensureBookDefs() {
-    if (doc.getElementById('owl-book-defs')) return;
-    var svg = svgEl('svg', { id: 'owl-book-defs', width: '0', height: '0', 'aria-hidden': 'true', style: 'position:absolute;width:0;height:0' });
-    var defs = svgEl('defs', {});
-    var pat = svgEl('pattern', { id: 'owl-pages', width: '4', height: '2', patternUnits: 'userSpaceOnUse' });
-    pat.appendChild(svgEl('rect', { width: '4', height: '2', fill: '#E4D5AF' }));
-    pat.appendChild(svgEl('rect', { width: '4', height: '0.7', fill: '#C9B88F' }));
-    defs.appendChild(pat);
-    var shade = svgEl('linearGradient', { id: 'owl-end-shade', x1: '0', y1: '0', x2: '1', y2: '0' });
-    shade.appendChild(svgEl('stop', { offset: '0', 'stop-color': '#000', 'stop-opacity': '0.15' }));
-    shade.appendChild(svgEl('stop', { offset: '1', 'stop-color': '#000', 'stop-opacity': '0.45' }));
-    defs.appendChild(shade);
-    function grad(id, attrs, stops) {
-      var g = svgEl('linearGradient', attrs);
-      g.setAttribute('id', id);
-      stops.forEach(function (st) { g.appendChild(svgEl('stop', { offset: st[0], 'stop-color': st[1], 'stop-opacity': st[2] })); });
-      defs.appendChild(g);
-    }
-    // the spine is lit from above: bright where it faces the light, dark where it turns away at top and bottom
-    grad('owl-gilt', { x1: '0', y1: '0', x2: '0', y2: '1' },
-      [['0', '#4A3814', 1], ['0.14', '#9C7B37', 1], ['0.3', '#F4DA94', 1], ['0.5', '#C9A45A', 1], ['0.78', '#7A5E28', 1], ['1', '#33260D', 1]]);
-    // the leather darkens as the surface curves away towards each end
-    grad('owl-edge-near', { x1: '1', y1: '0', x2: '0', y2: '0' }, [['0', '#000', 0], ['0.6', '#000', 0.22], ['1', '#000', 0.62]]);
-    grad('owl-edge-far', { x1: '0', y1: '0', x2: '1', y2: '0' }, [['0', '#000', 0], ['0.6', '#000', 0.22], ['1', '#000', 0.62]]);
-    svg.appendChild(defs);
-    doc.body.appendChild(svg);
-  }
 
   /**
-   * The end of a book lying flat, seen slightly from the right and above: it recedes up and to the right. The spine's
-   * rounded back shows as a curve at the front, the cover boards run along top and bottom, and the page block sits
-   * between them, its front edge following the curve of the spine.
+   * How long ago a paper was published, from its date (YYYY, YYYY-MM or YYYY-MM-DD): "today", "7 days ago", then
+   * whole months ("2 months ago"), then whole years past 12 months. A bare year stays the year.
    */
-  function bookEnd() {
-    ensureBookDefs();
-    var H = BOOK_H, X = DEPTH_X, Y = DEPTH_Y, b = 2.2;   // b: thickness of a cover board
-    var svg = svgEl('svg', { 'class': 'book-end', width: String(X + 18), height: String(H + Y), viewBox: '-18 0 ' + (X + 18) + ' ' + (H + Y), 'aria-hidden': 'true' });
-    // the leather darkening towards the curved edge, then the gilt fillets that follow it
-    svg.appendChild(svgEl('path', { fill: 'url(#owl-edge-far)', d: 'M-14 ' + Y + ' C -18 ' + (Y + H * 0.3) + ' -18 ' + (Y + H * 0.7) + ' -14 ' + (Y + H) +
-      ' L 0 ' + (Y + H) + ' C -4 ' + (Y + H * 0.7) + ' -4 ' + (Y + H * 0.3) + ' 0 ' + Y + ' Z' }));
-    [-6.5, -10].forEach(function (o) {
-      svg.appendChild(svgEl('path', { 'class': 'book-fillet', d: 'M' + o + ' ' + Y + ' C ' + (o - 4) + ' ' + (Y + H * 0.3) + ' ' + (o - 4) + ' ' + (Y + H * 0.7) + ' ' + o + ' ' + (Y + H) }));
-    });
-    // the whole end in leather: front edge bulges with the spine, top and bottom recede in parallel
-    svg.appendChild(svgEl('path', { 'class': 'book-end-cover',
-      d: 'M0 ' + Y + ' C -4 ' + (Y + H * 0.3) + ' -4 ' + (Y + H * 0.7) + ' 0 ' + (Y + H) + ' L ' + X + ' ' + H + ' L ' + X + ' 0 Z' }));
-    // the page block, inset from the boards; its front edge is the hollow of the rounded spine
-    var t = Y + b, bt = Y + H - b, sx = 3.2;
-    svg.appendChild(svgEl('path', { fill: 'url(#owl-pages)',
-      d: 'M' + sx + ' ' + t + ' C ' + (sx - 2.4) + ' ' + (t + (bt - t) * 0.3) + ' ' + (sx - 2.4) + ' ' + (t + (bt - t) * 0.7) + ' ' + sx + ' ' + bt +
-        ' L ' + X + ' ' + (bt - Y) + ' L ' + X + ' ' + (t - Y) + ' Z' }));
-    // turned away from the light
-    svg.appendChild(svgEl('path', { fill: 'url(#owl-end-shade)',
-      d: 'M0 ' + Y + ' C -4 ' + (Y + H * 0.3) + ' -4 ' + (Y + H * 0.7) + ' 0 ' + (Y + H) + ' L ' + X + ' ' + H + ' L ' + X + ' 0 Z' }));
-    return svg;
-  }
-
-
-  /**
-   * A book lying flat, spine out: the title across the spine (one or two lines, using all its width), then the first
-   * author and the year. All books are the same size, so the piles stand straight. fresh: not seen yet.
-   */
-  /** "today", "yesterday", "3 days ago", "2 weeks ago", "5 months ago" for an ISO date or time. */
-  function agoText(iso) {
-    var t = Date.parse(iso);
-    if (!t) return '';
-    var days = Math.floor((Date.now() - t) / 86400000);
+  function agoText(date) {
+    var m = /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/.exec(String(date || ''));
+    if (!m) return '';
+    if (!m[2]) return m[1];
+    var days = Math.floor((Date.now() - Date.UTC(+m[1], +m[2] - 1, m[3] ? +m[3] : 15)) / 86400000);
+    if (!m[3] && days < 31) return 'this month';
     if (days <= 0) return 'today';
     if (days === 1) return 'yesterday';
-    if (days < 14) return days + ' days ago';
-    if (days < 60) return Math.round(days / 7) + ' weeks ago';
-    if (days < 730) return Math.round(days / 30.4) + ' months ago';
-    return Math.round(days / 365) + ' years ago';
+    if (days < 31) return days + ' days ago';
+    var months = Math.round(days / 30.44);
+    if (months < 12) return months <= 1 ? '1 month ago' : months + ' months ago';
+    var years = Math.max(1, Math.round(days / 365.25));
+    return years === 1 ? '1 year ago' : years + ' years ago';
   }
 
-  // ---- text on the spine. The spine is the front of a cylinder seen side-on: text is printed on its surface, so a line
-  // near the top or bottom edge, where the surface turns away, looks squeezed in height and darker, and every line
-  // follows the same bulge as the drawn ends of the book.
-  var SPINE_ARC = 55 * Math.PI / 180;            // the spine shows the surface from -55 to +55 degrees
-  var SPINE_W = 232;                              // text width: the book less its padding and the end that recedes
-  var TITLE_PX = 12, TITLE_LINE = 14, TITLE_LINES = 3, TITLE_TOP = 3;   // surface distances, in px along the curve
-  var META_PX = 9.5, META_LINE = 11, META_BOTTOM = 4;
-  var measure = null, sansFont = null;
-
-  function textWidth(text, font) {
-    if (!measure) measure = doc.createElement('canvas').getContext('2d');
-    measure.font = font;
-    return measure.measureText(text).width;
-  }
-
-  function sans() {
-    if (sansFont === null) {
-      try { sansFont = root.getComputedStyle(doc.documentElement).getPropertyValue('--sans').trim(); } catch (e) { sansFont = ''; }
-      sansFont = sansFont || 'Roboto, sans-serif';
-    }
-    return sansFont;
-  }
-
-  /** Breaks text into at most max lines of the given width; a title that does not fit ends in an ellipsis. */
-  function wrapLines(text, font, width, max) {
-    var words = String(text).split(/\s+/).filter(function (w) { return w; });
-    var lines = [], cur = '', cut = false;
-    for (var i = 0; i < words.length; i++) {
-      var next = cur ? cur + ' ' + words[i] : words[i];
-      if (!cur || textWidth(next, font) <= width) { cur = next; continue; }
-      lines.push(cur);
-      if (lines.length === max) { cut = true; cur = ''; break; }
-      cur = words[i];
-    }
-    if (cur) lines.push(cur);
-    if (cut) {
-      var last = lines[max - 1];
-      while (last.indexOf(' ') > 0 && textWidth(last + '\u2026', font) > width) last = last.replace(/\s+\S+$/, '');
-      lines[max - 1] = last.replace(/[\s,;:.\-]+$/, '') + '\u2026';
-    }
-    return lines;
-  }
-
-  /** Where a band of the surface, from s to s + size px along the curve (s from the top edge), shows on the spine. */
-  function onSpine(s, size) {
-    var H = BOOK_H, R = (H / 2) / Math.sin(SPINE_ARC);
-    var y = function (d) { return H / 2 + R * Math.sin(d / R - SPINE_ARC); };
-    var y0 = y(s), y1 = y(s + size), mid = (y0 + y1) / 2 / H;
-    return {
-      top: y0,
-      squeeze: (y1 - y0) / size,
-      bulge: -12 * mid * (1 - mid),                     // the same curve as the book's drawn ends (at most 3px)
-      light: Math.cos((s + size / 2) / R - SPINE_ARC)   // facing the viewer: 1; turned away: less
-    };
-  }
-
-  function spineLine(cls, text, s, size) {
-    var at = onSpine(s, size);
-    return h('span.' + cls, { 'aria-hidden': 'true',
-      style: 'top:' + at.top.toFixed(2) + 'px;opacity:' + (0.45 + 0.55 * at.light).toFixed(3) +
-        ';transform:translateX(' + at.bulge.toFixed(2) + 'px) scaleY(' + at.squeeze.toFixed(3) + ')' }, text);
-  }
-
-  /** ago: shown instead of the year (the public library says how long ago a paper came). */
-  function spine(r, onclick, fresh, ago) {
+  /**
+   * A book lying flat: a plain rectangle, the title from the top left (two lines at most), the first author and the
+   * year in the bottom right corner. when: shown instead of the year (the public library says how long ago a paper
+   * was published). fresh: not seen yet.
+   */
+  function spine(r, onclick, fresh, when) {
     var title = r.title || 'Untitled';
     var author = firstSurname(r);
-    var meta = [author, ago || (r.year ? String(r.year) : '')].filter(function (x) { return x; }).join(' \u00b7 ');
-    var bind = LEATHER[hashOf(U.fold(r.journal || r.publisher || r.type || '')) % LEATHER.length];
-    var text = h('span.book-text');
-    // the title from the top edge down; the author and year always in the bottom right corner
-    wrapLines(title, '600 ' + TITLE_PX + 'px ' + sans(), SPINE_W, TITLE_LINES).forEach(function (line, i) {
-      text.appendChild(spineLine('book-title', line, TITLE_TOP + i * TITLE_LINE, TITLE_LINE));
-    });
-    if (meta) {
-      var surface = 2 * SPINE_ARC * (BOOK_H / 2) / Math.sin(SPINE_ARC);
-      text.appendChild(spineLine('book-meta', meta, surface - META_BOTTOM - META_LINE, META_LINE));
-    }
-    return h('button.book', { type: 'button', onclick: onclick, title: title, 'class': fresh ? 'is-fresh' : '',
-      'aria-label': title + (author ? ', ' + author : '') + (r.year ? ', ' + r.year : ''),
-      style: '--leather:' + bind },
-      bookStart(),
-      bookEnd(),
-      text,
-      r.starred ? h('span.book-ribbon', { 'aria-hidden': 'true' }) : null);
+    var meta = [author, when || (r.year ? String(r.year) : '')].filter(function (x) { return x; }).join(' \u00b7 ');
+    var colour = BINDINGS[hashOf(U.fold(r.journal || r.publisher || r.type || '')) % BINDINGS.length];
+    return h('button.book', { type: 'button', onclick: onclick, title: title,
+      'class': (fresh ? 'is-fresh ' : '') + (r.starred ? 'is-starred' : ''),
+      'aria-label': title + (author ? ', ' + author : '') + (when ? ', ' + when : r.year ? ', ' + r.year : ''),
+      style: '--leather:' + colour },
+      h('span.book-title', title),
+      meta ? h('span.book-meta', meta) : null);
   }
 
-  /** One shelf: piles of books on a plank with a brass nameplate. Returns { node, books } (books: the scrolling row). */
+  /** One shelf: its label above piles of books. Returns { node, books } (books: the scrolling row). */
   function bookShelf(label, count, onPlate) {
     var books = h('div.shelf-books', { role: 'list', 'aria-label': label });
     var plate = h('button.plate', { type: 'button', onclick: onPlate ? guard(onPlate) : null, disabled: !onPlate },
@@ -2265,7 +2236,7 @@
       sh.filled = true;
       var res = S.shelf(sh.path, sh.tag, sh.limit);
       // piles of books lying flat, newest on top of the first pile
-      pileUp(sh.books, res.rows, function (r) { return spine(r, guard(function () { openDetail(r.id); })); });
+      pileUp(sh.books, res.rows, function (r) { return choosable(spine(r, null), r.id, view, function () { openDetail(r.id); }); });
       if (res.total > res.rows.length) {
         sh.books.appendChild(h('button.book-more', { type: 'button', onclick: guard(sh.more) }, h('span', '+' + (res.total - res.rows.length)), h('span.book-more-sub', 'more')));
       }
@@ -2337,6 +2308,7 @@
     }
 
     view.onShow = guard(render);
+    view.render = render;
     view.onReselect = function () { go([]); };
     view.onBack = function () {
       if (!path.length) return false;

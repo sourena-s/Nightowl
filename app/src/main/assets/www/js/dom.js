@@ -281,9 +281,20 @@
     toastTimer = root.setTimeout(function () { if (el.parentNode === host) host.removeChild(el); }, actionLabel ? 7000 : 3800);
   }
 
+  /** A profile photo filling the screen; a tap anywhere (or Back) closes it. */
+  function photoViewer(photo, name) {
+    if (!photo || !/^data:image\/jpeg;base64,/.test(photo)) return null;
+    var entry;
+    var wrap = h('div.overlay.overlay-photo', { role: 'dialog', 'aria-modal': 'true', 'aria-label': name || 'Photo', onclick: function () { entry.close(); } },
+      h('img.photo-full', { src: photo, alt: name || '' }),
+      name ? h('p.photo-full-name', name) : null);
+    entry = openOverlay(wrap);
+    return entry;
+  }
+
   OWL.dom = {
     h: h, clear: clear, icon: icon, owlEyes: owlEyes, owlQuill: owlQuill, avatar: avatar, iconButton: iconButton,
-    sheet: sheet, actionSheet: actionSheet, dialog: dialog, busy: busy, toast: toast,
+    sheet: sheet, actionSheet: actionSheet, dialog: dialog, photoViewer: photoViewer, busy: busy, toast: toast,
     closeTopOverlay: closeTopOverlay, hasOverlay: function () { return overlays.length > 0; }
   };
 })(window);
