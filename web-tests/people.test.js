@@ -260,12 +260,13 @@ async function makePhoto(page) {
   await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
   await page.click('.tab[data-root=feed]');
   await settle(page, 400);
-  eq(await text(page, '.shared .section-title'), 'Shared by authors you follow', 'timeline in the New tab');
-  eq(await text(page, '.share-title'), 'A paper Ann shared', 'shared paper listed');
-  ok((await text(page, '.share-by')).indexOf('Shared by Ann M\u00fcller') === 0, 'names who shared it');
+  eq(await text(page, '.view-feed .case-sign'), 'Shared by authors you follow', 'public library: shared papers');
+  eq(await page.getAttribute('.view-feed .book', 'title'), 'A paper Ann shared', 'shared paper on the shelf');
+  eq(await text(page, '.view-feed .plate-name'), 'Ann M\u00fcller', 'on a shelf for who shared it');
+  ok(await page.$('.view-feed .book.is-fresh'), 'marked as new');
   await shot(page, 'timeline');
   eq(await page.evaluate(() => document.querySelector('.tab-badge[data-for=feed]').hidden), true, 'seen once shown');
-  await page.click('.share-row');
+  await page.click('.view-feed .book');
   await settle(page, 150);
   await page.click('.sheet .action:nth-child(2)');
   await settle(page);

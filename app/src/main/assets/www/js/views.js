@@ -12,7 +12,7 @@
   // =====================================================================
 
   var stack = [];
-  var roots = {}, rootName = 'library', tabbar = null;
+  var roots = {}, rootName = 'folders', tabbar = null;
 
   function top() { return stack[stack.length - 1]; }
 
@@ -62,8 +62,8 @@
       return h('button.tab', { type: 'button', role: 'tab', 'data-root': name, onclick: guard(function () { showRoot(name); }) },
         h('span.tab-icon', icon(ic, 22), name === 'feed' || name === 'people' ? h('span.tab-badge', { hidden: true, 'data-for': name }) : null), h('span.tab-label', label));
     }
-    tabbar = h('nav.tabbar', { role: 'tablist' }, tab('library', 'search', 'Papers'), tab('folders', 'shelf', 'Library'), tab('feed', 'bell', 'New'),
-      roots.people ? tab('people', 'person', 'Authors') : null);
+    tabbar = h('nav.tabbar', { role: 'tablist' }, tab('folders', 'shelf', 'Private library'), tab('feed', 'bell', 'Public library'),
+      tab('library', 'search', 'Paper search'), roots.people ? tab('people', 'person', 'Author search') : null);
     doc.getElementById('app').appendChild(tabbar);
   }
 
@@ -97,7 +97,7 @@
     if (D.closeTopOverlay()) return true;
     var cur = top();
     if (cur && cur.onBack && cur.onBack()) return true;
-    if (stack.length === 1 && rootName !== 'library') { showRoot('library'); return true; }
+    if (stack.length === 1 && rootName !== 'folders') { showRoot('folders'); return true; }
     return pop();
   }
 
@@ -1837,30 +1837,63 @@
   // New: papers from followed authors and searches
   // =====================================================================
 
+  /**
+   * The public library: a bookcase of what comes to you from others. Shelves for the authors you follow (the papers
+   * they share) and for the authors and searches you read (their new papers), newest first.
+   */
   function buildFeed() {
-    var body = h('div.view-body');
+    var body = h('div.view-body.bookcase');
     var el = h('section.view.view-feed',
-      h('header.bar.root-bar', h('h1.bar-title.root-title', 'New'),
+      h('header.bar.root-bar', h('h1.bar-title.root-title', 'Public library'),
         D.iconButton('refresh', 'Check now', guard(function () { refreshing = true; render(); bridge.checkFeed(true); })),
-        D.iconButton('more', 'What you follow', guard(openFollows))),
+        D.iconButton('more', 'What you read', guard(openFollows))),
       body);
     var refreshing = false;
     var view = { el: el, body: body };
 
+    function sign(text) { return h('h2.case-sign', text); }
+
     function render() {
       D.clear(body);
       var follows = S.follows();
-      if (OWL.people) body.appendChild(OWL.people.sharedSection(chooseShared));
+      var sharedHost = h('div');
+      body.appendChild(sharedHost);
+      // authors you follow on the network: one shelf per person, with what they shared
+      if (OWL.people && OWL.people.canShare()) {
+        OWL.people.timeline(guard(function (list) {
+          if (!list || !list.length) return;
+          var empty = body.querySelector('.bookcase-empty.is-nothing');
+          if (empty) empty.parentNode.removeChild(empty);
+          var refs = list.map(OWL.people.shareRef);
+          var have = S.checkDuplicates(refs);
+          var bySharer = {}, order = [];
+          list.forEach(function (sh, i) {
+            var k = sh.by.id;
+            if (!bySharer[k]) { bySharer[k] = { name: sh.by.name, items: [] }; order.push(k); }
+            bySharer[k].items.push({ ref: refs[i], share: sh, have: have[i] });
+          });
+          sharedHost.appendChild(sign('Shared by authors you follow'));
+          order.forEach(function (k) {
+            var g = bySharer[k];
+            var shelf = bookShelf(g.name, g.items.length, null);
+            pileUp(shelf.books, g.items, function (x) {
+              return spine(x.ref, guard(function () { chooseShared(x.ref, x.share, x.have); }), x.share.fresh);
+            });
+            sharedHost.appendChild(shelf.node);
+          });
+          syncTabs();
+        }));
+      }
+      // authors and searches you read: one shelf each, with their new papers
       if (!follows.length) {
-        body.appendChild(h('div.empty',
-          h('h2.empty-title', 'Read authors and follow searches'),
-          h('p.empty-text', 'Find authors on the Authors tab, or tap an author\u2019s name on a reference, and choose Read: their new papers appear here, privately. Papers shared by the people you follow appear here too.')));
+        body.appendChild(h('div.empty.bookcase-empty.is-nothing',
+          h('h2.empty-title', 'Nothing here yet'),
+          h('p.empty-text', 'Read authors from Author search (privately) and their new papers arrive here on their own shelf. Follow authors on the Nightowl network and the papers they share arrive here too.')));
         return;
       }
-      if (refreshing) body.appendChild(h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Checking ' + plural(follows.length, 'follow') + '\u2026')));
-      var items = S.feedItems(300);
+      if (refreshing) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Checking ' + plural(follows.length, 'author or search', 'authors and searches') + '\u2026')));
       var refs = [];
-      items.forEach(function (it) {
+      S.feedItems(300).forEach(function (it) {
         var r = O.feedRef(it);
         if (r && r.title) { r._item = it; refs.push(r); }
       });
@@ -1871,20 +1904,23 @@
         return false;
       });
       if (!refs.length) {
-        if (!refreshing) body.appendChild(h('div.empty', h('h2.empty-title', 'Nothing new'), h('p.empty-text', 'Following ' + plural(follows.length, 'author or search', 'authors and searches') + '. Papers published from now on will appear here.')));
+        if (!refreshing) body.appendChild(h('div.empty.bookcase-empty', h('h2.empty-title', 'No new papers'), h('p.empty-text', 'Reading ' + plural(follows.length, 'author or search', 'authors and searches') + '. Papers published from now on will appear here.')));
         return;
       }
-      body.appendChild(h('p.lead', plural(refs.length, 'paper') + ' from what you follow, newest first.'));
-      var list = h('div', { role: 'list' });
-      refs.forEach(function (r, i) {
-        if (i) list.appendChild(h('div.list-divider'));
-        var node = rowNode({ id: 0, title: r.title, authors: r.authors, editors: r.editors, year: r.year, journal: r.journal, journalAbbr: r.journalAbbr,
-          volume: r.volume, issue: r.issue, pages: r.pages, publisher: r.publisher, type: r.type, starred: false, pdf: '' }, guard(function () { chooseFeed(r); }));
-        if (r._item.fresh) node.classList.add('is-fresh');
-        node.querySelector('.row-main').appendChild(h('span.row-via', 'via ' + r._item.via.map(function (v) { return /,/.test(v) ? displayName(v) : v; }).join(', ')));
-        list.appendChild(node);
+      var byVia = {}, order = [];
+      refs.forEach(function (r) {
+        var k = r._item.via[0];
+        if (!byVia[k]) { byVia[k] = []; order.push(k); }
+        byVia[k].push(r);
       });
-      body.appendChild(list);
+      body.appendChild(sign('New from authors you read'));
+      order.forEach(function (k) {
+        var label = /,/.test(k) ? displayName(k) : k;
+        var shelf = bookShelf(label, byVia[k].length, null);
+        pileUp(shelf.books, byVia[k], function (r) { return spine(r, guard(function () { chooseFeed(r); }), r._item.fresh); });
+        body.appendChild(shelf.node);
+      });
+      body.appendChild(h('div.bookcase-foot'));
     }
 
     function chooseFeed(r) {
@@ -1988,28 +2024,42 @@
 
   /**
    * A book lying flat, spine out: the title across the spine (one or two lines, using all its width), then the first
-   * author and the year. Length and thickness vary a little, as on a real shelf.
+   * author and the year. All books are the same size, so the piles stand straight. fresh: not seen yet.
    */
-  function spine(r, onclick) {
+  function spine(r, onclick, fresh) {
     var title = r.title || 'Untitled';
     var author = firstSurname(r);
     var bind = LEATHER[hashOf(U.fold(r.journal || r.publisher || r.type || '')) % LEATHER.length];
-    var h1 = hashOf(title + r.id);
-    var length = 196 + (h1 % 34);
-    var shift = (h1 % 9) - 4;
-    return h('button.book', { type: 'button', onclick: onclick, title: title,
+    return h('button.book', { type: 'button', onclick: onclick, title: title, 'class': fresh ? 'is-fresh' : '',
       'aria-label': title + (author ? ', ' + author : '') + (r.year ? ', ' + r.year : ''),
-      style: 'width:' + length + 'px;--leather:' + bind + ';--shift:' + shift + 'px' },
+      style: '--leather:' + bind },
       h('span.book-title', title),
       h('span.book-meta', [author, r.year ? String(r.year) : ''].filter(function (x) { return x; }).join(', ')),
       r.starred ? h('span.book-ribbon', { 'aria-hidden': 'true' }) : null);
+  }
+
+  /** One shelf: piles of books on a plank with a brass nameplate. Returns { node, books } (books: the scrolling row). */
+  function bookShelf(label, count, onPlate) {
+    var books = h('div.shelf-books', { role: 'list', 'aria-label': label });
+    var plate = h('button.plate', { type: 'button', onclick: onPlate ? guard(onPlate) : null, disabled: !onPlate },
+      h('span.plate-name', label), count === null || count === undefined ? null : h('span.plate-count', String(count)));
+    return { node: h('div.shelf', books, h('div.plank', plate)), books: books };
+  }
+
+  /** Puts spines into piles of PILE, first item on top of the first pile. */
+  function pileUp(host, items, make) {
+    var pile = null;
+    items.forEach(function (it, i) {
+      if (i % PILE === 0) { pile = h('div.pile'); host.appendChild(pile); }
+      pile.appendChild(make(it));
+    });
   }
 
   function buildFolders() {
     var path = [];
     var crumbs = h('div.crumbs');
     var body = h('div.view-body.bookcase');
-    var el = h('section.view.view-folders', h('header.bar.root-bar', h('h1.bar-title.root-title', 'Library')), crumbs, body);
+    var el = h('section.view.view-folders', h('header.bar.root-bar', h('h1.bar-title.root-title', 'Private library')), crumbs, body);
     var view = { el: el, body: body };
     var observer = null;
 
@@ -2021,11 +2071,7 @@
       sh.filled = true;
       var res = S.shelf(sh.path, sh.tag, sh.limit);
       // piles of books lying flat, newest on top of the first pile
-      var pile = null;
-      res.rows.forEach(function (r, i) {
-        if (i % PILE === 0) { pile = h('div.pile'); sh.books.appendChild(pile); }
-        pile.appendChild(spine(r, guard(function () { openDetail(r.id); })));
-      });
+      pileUp(sh.books, res.rows, function (r) { return spine(r, guard(function () { openDetail(r.id); })); });
       if (res.total > res.rows.length) {
         sh.books.appendChild(h('button.book-more', { type: 'button', onclick: guard(sh.more) }, h('span', '+' + (res.total - res.rows.length)), h('span.book-more-sub', 'more')));
       }
@@ -2187,7 +2233,8 @@
       });
     }
     buildTabbar();
-    push(roots.library);
+    push(roots.folders);
+    rootName = 'folders';
     refreshLibrary(true);
     applyTheme();
     syncTabs();

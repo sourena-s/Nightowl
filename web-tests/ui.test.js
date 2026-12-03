@@ -113,7 +113,7 @@ async function main() {
   // ---------------------------------------------------------------- start-up
   eq(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'night', 'night theme follows the phone');
   ok((await calls('setChrome')).length >= 1, 'system bars are coloured');
-  eq(await $text('.empty-title'), 'Nothing to read yet', 'empty library state');
+  eq(await $text('.view-library .empty-title'), 'Nothing to read yet', 'empty library state');
   ok(await page.evaluate(() => document.fonts.ready.then(() => document.fonts.check('600 17px "STIX Two Text"'))), 'bundled serif loads from disk');
   await shot('01-empty-night');
 
@@ -224,7 +224,7 @@ async function main() {
   eq(await $visibleRows(), ['Die gegenw\u00e4rtige Situation in der Quantenmechanik'], 'search ignores accents');
   eq(await $text('.list-count'), '1 match', 'match count');
   await page.fill('.search-input', 'nothing-like-this'); await settle(400);
-  eq(await $text('.empty-title'), 'No matches', 'no-match state');
+  eq(await $text('.view-library .empty-title'), 'No matches', 'no-match state');
   eq(await back(), true, 'back clears the search first');
   await settle();
   eq(await page.inputValue('.search-input'), '', 'search cleared');
@@ -432,7 +432,7 @@ async function main() {
   await page.click('.sheet .btn-primary'); await settle();
   await back(); await settle();
   // the bookcase: a shelf per tag, books newest first with year markers, narrowing down
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.tab-label')).map(e => e.textContent)), ['Papers', 'Library', 'New', 'Authors'], 'tabs: Papers, Library, New, Authors');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.tab-label')).map(e => e.textContent)), ['Private library', 'Public library', 'Paper search', 'Author search'], 'tabs in order');
   await page.click('.tab[data-root=folders]'); await settle();
   const shelves = () => page.evaluate(() => Array.from(document.querySelectorAll('.view-folders:not(.is-hidden) .plate')).map(e => e.querySelector('.plate-name').textContent + ':' + e.querySelector('.plate-count').textContent));
   eq((await shelves()).slice(0, 2), ['to read:3', 'deep learning:1'], 'tags are shelves with counts');
@@ -460,9 +460,9 @@ async function main() {
   await settle();
   eq(await page.evaluate(() => document.querySelector('.view-folders .crumbs').textContent), 'All shelves/to read', 'up one level');
   await back(); await settle();
-  eq(await back(), true, 'back from the top shelves returns to Papers');
-  await settle();
-  eq(await $count('.view-library:not(.is-hidden)'), 1, 'library again');
+  eq(await back(), false, 'the Private library is the home screen');
+  await page.click('.tab[data-root=library]'); await settle();
+  eq(await $count('.view-library:not(.is-hidden)'), 1, 'paper search again');
 
   // ---------------------------------------------------------------- online search and PDF download
   await page.evaluate(() => OWL.store.setMeta('gemini_auto', '0'));
@@ -602,14 +602,16 @@ async function main() {
   await page.fill('.search-input', ''); await settle(300);
   eq(await page.evaluate(() => [document.querySelector('.tab-badge').hidden, document.querySelector('.tab-badge').textContent]), [false, '2'], 'New tab counts new papers not already in the library');
   await page.click('.tab[data-root=feed]'); await settle();
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .row-title')).map(e => e.textContent)), ['Owls at dusk', 'Owl vision preprint'], 'feed lists new papers newest first, skipping ones already in the library');
-  eq(await page.evaluate(() => document.querySelector('.view-feed .row-via').textContent), 'via Athene Noctua', 'shows why it is there');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .book')).map(e => e.getAttribute('title'))), ['Owls at dusk', 'Owl vision preprint'], 'public library: new papers newest first, skipping ones already in the library');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .plate-name')).map(e => e.textContent)), ['Athene Noctua'], 'on a shelf for the author you read');
+  eq(await page.evaluate(() => document.querySelector('.view-feed .case-sign').textContent), 'New from authors you read', 'section sign');
+  ok(await page.evaluate(() => document.querySelectorAll('.view-feed .book.is-fresh').length === 2), 'new ones marked');
   await shot('23-feed');
-  await page.locator('.view-feed .row', { hasText: 'Owl vision' }).click(); await settle();
+  await page.locator('.view-feed .book', { hasText: 'Owl vision' }).click(); await settle();
   await tapText('.action', 'Add without PDF');
   eq(await $text('.detail .d-title'), 'Owl vision preprint', 'feed paper added');
   await back(); await settle();
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .row-title')).map(e => e.textContent)), ['Owls at dusk'], 'added paper leaves the feed');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .book')).map(e => e.getAttribute('title'))), ['Owls at dusk'], 'added paper leaves the public library');
   await page.click('.tab[data-root=library]'); await settle();
   eq(await page.evaluate(() => document.querySelector('.tab-badge').hidden), true, 'leaving New marks the rest as seen');
 
@@ -748,7 +750,10 @@ async function main() {
   eq(await toast(), 'The file could not be read.', 'native errors surface as a message');
 
   // ---------------------------------------------------------------- back button at the root, a large library
-  eq(await back(), false, 'back at the library root lets the app close');
+  eq(await back(), true, 'back from Paper search goes to the Private library');
+  await settle();
+  eq(await back(), false, 'back on the Private library lets the app close');
+  await page.click('.tab[data-root=library]'); await settle();
   let ris = '';
   for (let i = 0; i < 3000; i++) {
     ris += 'TY  - JOUR\nTI  - Synthetic study number ' + i + ' of nocturnal reading habits\nAU  - Author' + (i % 97) + ', Test\nPY  - ' + (1990 + (i % 35)) +

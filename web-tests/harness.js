@@ -26,7 +26,11 @@ async function openApp(options) {
   }, { night: options.night !== false, http: options.http || {}, cloud: options.cloud || null });
   if (options.cloudScript) await page.addInitScript({ content: options.cloudScript });
   await page.goto(INDEX);
-  await page.waitForSelector('.view-library', { timeout: 15000 });
+  await page.waitForSelector('.view-folders', { timeout: 15000 });   // the app opens on the Private library
+  if (!options.stayHome) {
+    await page.click('.tab[data-root=library]');   // most tests start from Paper search
+    await page.waitForSelector('.view-library:not(.is-hidden)', { timeout: 15000 });
+  }
   return { browser, context, page, errors };
 }
 

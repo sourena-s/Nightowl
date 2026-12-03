@@ -575,6 +575,19 @@
 
   var sharedUnseen = 0;
 
+  /** Papers shared by the authors you follow, newest first; each marked fresh when not seen before. Marks them seen. */
+  function timeline(cb) {
+    if (!canShare()) { cb([]); return; }
+    C.rpc('timeline', { lim: 100 }, ui.guard(function (err, list) {
+      if (err || !list) { cb([]); return; }
+      var seen = S.getMeta('shares_seen', '');
+      list.forEach(function (sh) { sh.fresh = sh.at > seen; });
+      if (list.length) S.setMeta('shares_seen', list[0].at);
+      sharedUnseen = 0;
+      cb(list);
+    }));
+  }
+
   /** Papers shared by the authors you read, for the top of the New tab. choose(ref, share) handles a tap. */
   function sharedSection(choose) {
     var box = h('div.shared', { hidden: true });
@@ -1146,5 +1159,5 @@
   }
 
   OWL.people = { build: build, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
-    canShare: canShare, sharePaper: sharePaper, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
+    canShare: canShare, sharePaper: sharePaper, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
 })(window);
