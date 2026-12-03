@@ -21,6 +21,7 @@ Needs Android 7.0 or newer.
 - **Looks up** a DOI or PubMed ID online (doi.org, Crossref, NCBI). A shared PubMed, journal, bioRxiv or arXiv
   link is resolved the same way.
 - **Online search**: after searching your library, *Search online* looks the words up in OpenAlex (which covers PubMed, Crossref, arXiv and more), with Europe PMC as a fallback. A free OpenAlex key (Library tools, Downloads) raises the daily allowance tenfold.
+- **Author search**: the *Author* chip under the search box matches author names only. Online, it lists the people with that name; add keywords to keep only those with at least one paper mentioning any of them, then open a person to see those papers.
 - **Author pages**: on a reference, each author is a link to that exact person's OpenAlex profile (identified through the paper, so namesakes are excluded), with their papers newest first and boxes to tick the ones to add.
 - **PDF download**: *Find PDF online* fetches a free, legal copy, trying the publisher's own free PDF first (Unpaywall with your email, then Crossref's publisher links), then PubMed Central, then preprint servers. Downloaded PDFs are attached and a copy goes to `Download/Nightowl`, or a folder you choose once in Library tools.
 - **PDFs**: attach one to each reference. A PDF shared to the app is checked for its DOI (embedded metadata, link

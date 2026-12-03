@@ -168,6 +168,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .search-input:focus { outline: none; border-color: var(--amber); }
 .search-clear { position: absolute; right: 0; top: -1px; color: var(--text-2); }
 .search-clear[hidden] { display: none; }
+.modes { display: flex; padding: 10px 16px 0; }
+.modes .chip { margin-right: 8px; }
+.kw-row { padding: 8px 16px 0; }
+.kw-row[hidden] { display: none; }
+.kw-input { min-height: 40px; padding: 8px 12px; font-size: 15px; border-radius: 10px; }
+.person-head { padding-bottom: 4px; }
+.person-all { margin-left: 8px; min-height: 36px; }
+.person-row { display: block; width: 100%; padding: 13px 20px; }
+.person-row:active { background: var(--surface); }
+.person-name { display: block; font-family: var(--serif); font-size: 18px; font-weight: 600; }
+.person-sub { display: block; margin-top: 2px; font-size: 13.5px; color: var(--text-2); }
+.list-divider.flush { margin-left: 20px; }
 
 .filters { display: flex; align-items: center; padding: 10px 16px 0; overflow-x: auto; white-space: nowrap; }
 .filters::-webkit-scrollbar { display: none; }

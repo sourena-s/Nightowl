@@ -45,6 +45,11 @@ const OA_WORK = (id, doi, title, date, extra) => Object.assign({ id: 'https://op
   publication_year: +date.slice(0, 4), publication_date: date, type: 'article', authorships: [{ author: { id: 'https://openalex.org/A1', display_name: 'Athene Noctua' } }],
   primary_location: { source: { display_name: 'Journal of Owl Studies' } }, biblio: {}, ids: {} }, extra || {});
 const HTTP = {
+  'filter=author.id:A1&search=': { status: 200, body: JSON.stringify({ meta: { count: 1 }, results: [OA_WORK('W6', '10.7777/owl.tau', 'Tau in owl brains', '2024-03-01')] }) },
+  'authors?per-page=25&search=noctua': { status: 200, body: JSON.stringify({ results: [
+    { id: 'https://openalex.org/A1', display_name: 'Athene Noctua', works_count: 40, last_known_institutions: [{ display_name: 'University of Owls' }], topics: [{ display_name: 'Ornithology' }] },
+    { id: 'https://openalex.org/A9', display_name: 'Bernard Noctua', works_count: 12, last_known_institutions: [{ display_name: 'Moth Institute' }], topics: [{ display_name: 'Entomology' }] }] }) },
+  'group_by=authorships.author.id': { status: 200, body: JSON.stringify({ group_by: [{ key: 'https://openalex.org/A1', count: 2 }, { key: 'https://openalex.org/A5', count: 7 }] }) },
   'api.biorxiv.org/details/biorxiv/10.1101/2024.06.06.000002': { status: 200, body: JSON.stringify({ collection: [{ version: '1', server: 'bioRxiv' }, { version: '3', server: 'bioRxiv' }] }) },
   'search=owls%20at%20night': { status: 200, body: JSON.stringify({ meta: { count: 3 }, results: [
     OA_WORK('W1', '10.7777/owls.night', 'Owls at night: a reading study', '2025-01-01', { ids: { pmid: 'https://pubmed.ncbi.nlm.nih.gov/35000001', pmcid: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9000001' },
@@ -223,7 +228,7 @@ async function main() {
   eq(await back(), true, 'back clears the search first');
   await settle();
   eq(await page.inputValue('.search-input'), '', 'search cleared');
-  eq(await $count('.view-library .chip'), 0, 'no filter chips under the search box');
+  eq(await $count('.view-library .chip'), 2, 'only the two search-mode chips under the search box');
   await page.selectOption('.sort select', 'year_asc'); await settle();
   eq((await $visibleRows())[0], 'Die gegenw\u00e4rtige Situation in der Quantenmechanik', 'sort by year');
   await page.selectOption('.sort select', 'title'); await settle();
@@ -509,6 +514,32 @@ async function main() {
   eq((await calls('fetchInBrowser')).pop().slice(2), ['https://www.biorxiv.org/content/10.1101/2024.06.06.000002v3.full.pdf', 'Noctua 2024 - A bioRxiv owl preprint.pdf'], 'latest bioRxiv version fetched through the in-app browser');
   ok((await $text('.pdf-open')).indexOf('Open PDF') === 0, 'bioRxiv PDF attached');
   await back(); await settle();
+
+  // ---------------------------------------------------------------- searching by author
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.modes .chip')).map(c => c.textContent + (c.classList.contains('is-on') ? '+' : ''))), ['Content+', 'Author'], 'two search modes, Content first');
+  await tapText('.modes .chip', 'Author');
+  ok(await page.evaluate(() => !document.querySelector('.kw-row').hidden), 'keyword field appears in Author mode');
+  await page.fill('.search-input', 'noctua'); await settle(400);
+  ok((await $visibleRows()).length >= 1 && (await $visibleRows()).every(t => t !== 'Deep learning'), 'library matches authors only');
+  await page.fill('.kw-input', "Alzheimer's, tau"); await settle(500);
+  eq(await $text('.online-btn'), "Find authors named \u201cnoctua\u201d with papers on Alzheimer's or tau", 'online button names the keywords');
+  await page.click('.online-btn');
+  await page.waitForSelector('.online-status p');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.person-row .person-name')).map(e => e.textContent)), ['Athene Noctua'], 'only the namesake with matching papers remains');
+  eq(await $text('.online-status p'), "1 person with papers mentioning Alzheimer's or tau. Tap one to see their papers.", 'summary');
+  ok((await $text('.person-row')).indexOf('2 matching papers of 40') > 0, 'how many papers match');
+  ok((await calls('httpGet')).some(c => c[2].indexOf(encodeURIComponent('"Alzheimer\'s" OR "tau"')) > 0), 'keywords sent as one OR search');
+  await shot('28-author-search');
+  await page.click('.person-row'); await settle();
+  await page.waitForSelector('.view:not(.is-hidden) .pick-title');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)), ['Tau in owl brains'], 'their papers that mention the keywords');
+  ok((await $text('.person-all')) === 'Show all 40 papers', 'way to see everything');
+  await tapText('.follow-btn', 'Follow');
+  eq(await page.inputValue('.sheet input'), "Alzheimer's, tau", 'following starts from the same keywords');
+  await tapText('.sheet .btn', 'Cancel');
+  await back(); await settle(); await back(); await settle();
+  await page.fill('.kw-input', ''); await page.fill('.search-input', ''); await settle(300);
+  await tapText('.modes .chip', 'Content');
 
   // ---------------------------------------------------------------- an author's papers
   await page.fill('.search-input', 'owls at night'); await settle(400);

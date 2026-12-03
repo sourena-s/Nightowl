@@ -165,11 +165,57 @@
     });
   }
 
-  /** Everything by one OpenAlex person, newest first. cb({ results, failed, note }) */
-  function authorWorks(authorId, cb) {
+  /** Keywords as one OpenAlex search: any of them, phrases kept together. */
+  function keywordQuery(keywords) {
+    return (keywords || []).map(function (k) { return '"' + String(k).replace(/"/g, '') + '"'; }).join(' OR ');
+  }
+
+  /**
+   * People whose name matches, and with keywords only those who have at least one paper mentioning any of them.
+   * cb({ authors: [info + matching], failed, note })
+   */
+  function findAuthors(name, keywords, cb) {
+    L.get(OA + 'authors?per-page=25&search=' + encodeURIComponent(name) + oaKey(), 'application/json', function (ev) {
+      var list = null;
+      try { list = JSON.parse(ev.body).results.map(oaAuthorInfo); } catch (e) { list = null; }
+      if (list === null) { cb({ authors: [], failed: 1, note: ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today. A free OpenAlex key (Library tools, Downloads) gives far more.' : 'OpenAlex could not be reached.' }); return; }
+      if (!keywords || !keywords.length || !list.length) { cb({ authors: list, failed: 0 }); return; }
+      var ids = list.map(function (a) { return a.id; });
+      var q = encodeURIComponent(keywordQuery(keywords));
+      L.get(OA + 'works?filter=author.id:' + ids.join('|') + '&search=' + q + '&group_by=authorships.author.id&per-page=200' + oaKey(), 'application/json', function (ev2) {
+        var counts = null;
+        try {
+          counts = {};
+          JSON.parse(ev2.body).group_by.forEach(function (g) { counts[String(g.key).replace(/^.*\//, '')] = g.count; });
+        } catch (e) { counts = null; }
+        if (counts) { finish(counts); return; }
+        // grouping refused: ask per person, one small request each
+        counts = {};
+        var i = 0;
+        (function next() {
+          if (i >= Math.min(ids.length, 15)) { finish(counts); return; }
+          var id = ids[i++];
+          L.get(OA + 'works?per-page=1&select=id&filter=author.id:' + id + '&search=' + q + oaKey(), 'application/json', function (ev3) {
+            try { counts[id] = JSON.parse(ev3.body).meta.count; } catch (e) { counts[id] = 0; }
+            next();
+          });
+        })();
+      });
+      function finish(counts) {
+        var out = list.filter(function (a) { return counts[a.id] > 0; });
+        out.forEach(function (a) { a.matching = counts[a.id]; });
+        out.sort(function (a, b) { return b.matching - a.matching; });
+        cb({ authors: out, failed: 0 });
+      }
+    });
+  }
+
+  /** Everything by one OpenAlex person, newest first; with keywords, only papers mentioning any of them. cb({ results, failed, note }) */
+  function authorWorks(authorId, cb, keywords) {
     var out = [], page = 1;
+    var extra = keywords && keywords.length ? '&search=' + encodeURIComponent(keywordQuery(keywords)) : '';
     (function next() {
-      L.get(OA + 'works?per-page=100&page=' + page + '&sort=publication_date:desc&select=' + OA_FIELDS + '&filter=author.id:' + authorId + oaKey(), 'application/json', function (ev) {
+      L.get(OA + 'works?per-page=100&page=' + page + '&sort=publication_date:desc&select=' + OA_FIELDS + '&filter=author.id:' + authorId + extra + oaKey(), 'application/json', function (ev) {
         var list = null, count = 0;
         try { var d = JSON.parse(ev.body); list = d.results.map(oaToRef); count = d.meta.count; } catch (e) { list = null; }
         if (list === null) { cb({ results: marked(out), failed: out.length ? 0 : 1, note: out.length ? '' : (ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today.' : 'OpenAlex could not be reached.') }); return; }
@@ -412,5 +458,5 @@
   }
 
   OWL.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, feedRef: feedRef, search: search,
-    resolveAuthor: resolveAuthor, authorWorks: authorWorks, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
+    resolveAuthor: resolveAuthor, authorWorks: authorWorks, findAuthors: findAuthors, keywordQuery: keywordQuery, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
 })(typeof window !== 'undefined' ? window : global);

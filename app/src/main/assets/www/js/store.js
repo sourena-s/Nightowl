@@ -45,6 +45,7 @@
       "doi_key TEXT NOT NULL DEFAULT '', " +
       "title_key TEXT NOT NULL DEFAULT '', " +
       "tag_key TEXT NOT NULL DEFAULT '', " +
+      "author_key TEXT NOT NULL DEFAULT '', " +
       "sort_author TEXT NOT NULL DEFAULT '', " +
       "sort_title TEXT NOT NULL DEFAULT '', " +
       "search TEXT NOT NULL DEFAULT '')",
@@ -65,7 +66,8 @@
   /** Columns added after the first release; older databases get them on start. */
   var ADDED_COLUMNS = [
     ['notices', "notices TEXT NOT NULL DEFAULT ''"],
-    ['checked', 'checked INTEGER NOT NULL DEFAULT 0']
+    ['checked', 'checked INTEGER NOT NULL DEFAULT 0'],
+    ['author_key', "author_key TEXT NOT NULL DEFAULT ''"]
   ];
 
   function init(b) {
@@ -74,6 +76,13 @@
     var have = {};
     query('PRAGMA table_info(refs)').forEach(function (c) { have[c.name] = true; });
     ADDED_COLUMNS.forEach(function (c) { if (!have[c[0]]) exec('ALTER TABLE refs ADD COLUMN ' + c[1]); });
+    if (!have.author_key) {
+      // fill the new author column for existing references
+      var stmts = query("SELECT id, authors, editors FROM refs").map(function (r) {
+        return { sql: 'UPDATE refs SET author_key = ? WHERE id = ?', args: [authorKey(r.authors ? String(r.authors).split('\n') : [], r.editors ? String(r.editors).split('\n') : []), Number(r.id)] };
+      });
+      for (var bi = 0; bi < stmts.length; bi += 500) batch(stmts.slice(bi, bi + 500));
+    }
     var fhave = {};
     query('PRAGMA table_info(follows)').forEach(function (c) { fhave[c.name] = true; });
     if (!fhave.q_openalex) exec("ALTER TABLE follows ADD COLUMN q_openalex TEXT NOT NULL DEFAULT ''");
@@ -117,8 +126,8 @@
       else if (c[2] === 'y') vals.push(v ? Number(v) : null);
       else vals.push(v === null || v === undefined ? '' : String(v));
     });
-    cols.push('doi_key', 'title_key', 'tag_key', 'sort_author', 'sort_title', 'search');
-    vals.push((ref.doi || '').toLowerCase(), U.titleKey(ref.title), tagKey(ref.tags), M.sortAuthor(ref), U.fold(ref.title), M.searchText(ref));
+    cols.push('doi_key', 'title_key', 'tag_key', 'author_key', 'sort_author', 'sort_title', 'search');
+    vals.push((ref.doi || '').toLowerCase(), U.titleKey(ref.title), tagKey(ref.tags), authorKey(ref.authors, ref.editors), M.sortAuthor(ref), U.fold(ref.title), M.searchText(ref));
     return { cols: cols, vals: vals };
   }
 
@@ -126,6 +135,17 @@
   function tagKey(tags) {
     if (!tags || !tags.length) return '';
     return '\n' + tags.map(function (t) { return U.fold(t); }).join('\n') + '\n';
+  }
+
+  /** Every author and editor, folded, one per line with both name orders: "\nnoctua athene\nathene noctua\n". */
+  function authorKey(authors, editors) {
+    var out = [];
+    (authors || []).concat(editors || []).forEach(function (n) {
+      var p = M.nameParts(n);
+      out.push(U.fold(p.literal ? n : p.family + ' ' + p.given));
+      if (!p.literal) out.push(U.fold(p.given + ' ' + p.family));
+    });
+    return out.length ? '\n' + out.join('\n').replace(/[.,]/g, '') + '\n' : '';
   }
 
   function insertStatement(ref, extra) {
@@ -191,7 +211,7 @@
   /** "deep learning" -lecun year:2015-2018 title:nature tag:"to read" -> structured terms. */
   function parseQuery(q) {
     var out = [], m;
-    var re = /(-?)(?:(title|year|tag):)?(?:"([^"]*)"?|(\S+))/gi;
+    var re = /(-?)(?:(title|year|tag|author):)?(?:"([^"]*)"?|(\S+))/gi;
     while ((m = re.exec(String(q || '')))) {
       var text = m[3] !== undefined ? m[3] : m[4];
       if (!text || !U.fold(text)) continue;
@@ -219,6 +239,13 @@
       if (t.field === 'tag') {
         where.push('tag_key' + (t.neg ? ' NOT' : '') + LIKE);
         args.push('%\n' + likeArg(t.text).slice(1, -1) + '\n%');
+        return;
+      }
+      if (t.field === 'author') {
+        // the text must start a name part, so "li" finds "Li" but not "Ollivier"
+        var body = likeArg(t.text).slice(1);
+        where.push(t.neg ? '(author_key NOT' + LIKE + ' AND author_key NOT' + LIKE + ')' : '(author_key' + LIKE + ' OR author_key' + LIKE + ')');
+        args.push('%\n' + body, '% ' + body);
         return;
       }
       var col = t.field === 'title' ? 'sort_title' : 'search';

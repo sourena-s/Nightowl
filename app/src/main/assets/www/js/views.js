@@ -194,6 +194,17 @@
     });
     lib.clear = D.iconButton('close', 'Clear search', guard(function () { setQuery(''); lib.input.focus(); }), 'search-clear');
     lib.clear.hidden = true;
+    lib.mode = S.getMeta('search_mode', 'content') === 'author' ? 'author' : 'content';
+    lib.kw = h('input.input.kw-input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
+      placeholder: 'With papers about (optional), e.g. Alzheimer\u2019s, tau', 'aria-label': 'With papers about',
+      oninput: function () {
+        root.clearTimeout(searchTimer);
+        searchTimer = root.setTimeout(guard(function () { refreshLibrary(true); }), 300);
+      } });
+    lib.modes = h('div.modes', { role: 'tablist' });
+    [['content', 'Content'], ['author', 'Author']].forEach(function (m) {
+      lib.modes.appendChild(h('button.chip', { type: 'button', role: 'tab', 'data-mode': m[0], onclick: guard(function () { setMode(m[0]); }) }, m[1]));
+    });
     lib.select = h('select', { 'aria-label': 'Sort order', onchange: guard(function () {
       lib.sort = lib.select.value;
       S.setMeta('sort', lib.sort);
@@ -212,9 +223,11 @@
       h('header.lib-head',
         h('div.brand-row', h('div.brand', D.owlEyes(34), h('span.brand-name', 'Nightowl')), D.iconButton('more', 'Library tools', guard(openTools))),
         h('div.search', icon('search', 20), lib.input, lib.clear),
+        lib.modes, h('div.kw-row', lib.kw),
         lib.meta),
       lib.body,
       h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28)));
+    syncMode();
     return {
       el: el, body: lib.body,
       onBack: function () {
@@ -222,6 +235,37 @@
         return false;
       }
     };
+  }
+
+  /** Content searches everything; Author matches names only, and online finds people. */
+  function setMode(mode) {
+    lib.mode = mode;
+    S.setMeta('search_mode', mode);
+    syncMode();
+    refreshLibrary(true);
+    lib.input.focus();
+  }
+
+  function syncMode() {
+    var btns = lib.modes.querySelectorAll('.chip');
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute('data-mode') === lib.mode;
+      btns[i].classList[on ? 'add' : 'remove']('is-on');
+      btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    lib.input.placeholder = lib.mode === 'author' ? 'Author name, e.g. Athene Noctua' : 'Search title, journal, year, abstract, tags';
+    lib.kw.parentNode.hidden = lib.mode !== 'author';
+  }
+
+  function libKeywords() {
+    return lib.kw.value.split(/[,;]/).map(function (k) { return k.trim(); }).filter(function (k) { return k.length > 1; });
+  }
+
+  /** What the library list is asked for: in Author mode the words must start an author's name. */
+  function libQuery() {
+    var q = lib.q.trim();
+    if (lib.mode !== 'author' || !q) return lib.q;
+    return 'author:"' + q.replace(/"/g, '') + '"';
   }
 
   function openTagsSheet() {
@@ -259,7 +303,7 @@
   function refreshLibrary(toTop) {
     var keep = toTop ? 0 : lib.body.scrollTop;
     var want = toTop ? lib.pageSize : Math.max(lib.pageSize, lib.loaded);
-    var res = S.list({ q: lib.q, filter: lib.filter, sort: lib.sort, limit: want, offset: 0 });
+    var res = S.list({ q: libQuery(), filter: lib.filter, sort: lib.sort, limit: want, offset: 0 });
     D.clear(lib.list);
     lib.total = res.total;
     lib.loaded = res.rows.length;
@@ -282,7 +326,7 @@
     if (lib.busy) return;
     lib.busy = true;
     try {
-      var res = S.list({ q: lib.q, filter: lib.filter, sort: lib.sort, limit: lib.pageSize, offset: lib.loaded });
+      var res = S.list({ q: libQuery(), filter: lib.filter, sort: lib.sort, limit: lib.pageSize, offset: lib.loaded });
       appendRows(res.rows);
       lib.loaded += res.rows.length;
       lib.total = res.total;
@@ -317,14 +361,20 @@
   function onlineButton() {
     var q = onlineQuery();
     if (!q) return null;
+    var short = q.length > 40 ? q.slice(0, 38) + '\u2026' : q;
+    if (lib.mode === 'author') {
+      var kw = libKeywords();
+      return h('button.btn.btn-outline.online-btn', { type: 'button', onclick: guard(function () { openAuthorSearch(q, kw); }) },
+        icon('person', 18), 'Find authors named \u201c' + short + '\u201d' + (kw.length ? ' with papers on ' + kw.join(' or ') : ''));
+    }
     return h('button.btn.btn-outline.online-btn', { type: 'button', onclick: guard(function () { openOnline(q); }) },
-      icon('search', 18), 'Search online for \u201c' + (q.length > 40 ? q.slice(0, 38) + '\u2026' : q) + '\u201d');
+      icon('search', 18), 'Search online for \u201c' + short + '\u201d');
   }
 
   function emptySearch() {
     return h('div.empty',
       h('h2.empty-title', 'No matches'),
-      h('p.empty-text', lib.q.trim() ? 'Nothing in your library matches \u201c' + lib.q.trim() + '\u201d' + (lib.filter ? ' with this filter.' : '.') : 'No references fit this filter.'),
+      h('p.empty-text', lib.mode === 'author' ? 'No author in your library is called \u201c' + lib.q.trim() + '\u201d.' : 'Nothing in your library matches \u201c' + lib.q.trim() + '\u201d.'),
       onlineButton(),
       h('div', h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { setQuery(''); }) }, 'Show everything')));
   }
@@ -405,7 +455,7 @@
   }
 
   /** A Follow / Following toggle for an author or a search. make(keywords) returns the follow; suggest are chips for keywords. */
-  function followButton(make, suggest) {
+  function followButton(make, suggest, initial) {
     var f = make([]);
     var btn = h('button.btn.btn-quiet.follow-btn', { type: 'button' });
     function sync() {
@@ -436,7 +486,7 @@
         ]);
         return;
       }
-      keywordSheet('Follow ' + who, [], suggest || [], 'Follow', function (kw) {
+      keywordSheet('Follow ' + who, initial || [], suggest || [], 'Follow', function (kw) {
         S.addFollow(make(kw));
         bridge.scheduleFeed(true);
         bridge.checkFeed(false);
@@ -544,15 +594,44 @@
     }));
   }
 
-  function openPerson(author, ref) {
-    var view = openPickList(author.name, followButton(function (kw) { return O.authorFollow(author, kw); }, tagSuggestions(ref)),
+  /** keywords: show only the papers mentioning any of them (with a way to see everything). */
+  function openPerson(author, ref, keywords) {
+    keywords = keywords || [];
+    var view = openPickList(author.name, followButton(function (kw) { return O.authorFollow(author, kw); }, tagSuggestions(ref), keywords),
       'Finding papers by ' + author.name + '\u2026',
-      function (cb) { O.authorWorks(author.id, cb); },
+      function (cb) { O.authorWorks(author.id, cb, keywords); },
       function (res) {
-        return plural(res.results.length, 'paper') + ', newest first. ' + (res.note || '');
+        return plural(res.results.length, 'paper') + (keywords.length ? ' mentioning ' + keywords.join(' or ') : '') + ', newest first. ' + (res.note || '');
       });
     var about = [author.institution, author.orcid ? 'ORCID ' + author.orcid : '', author.topics.join(', ')].filter(function (x) { return x; });
-    if (about.length) view.body.insertBefore(h('p.person', about.join(' \u2013 ')), view.body.firstChild);
+    var head = h('div.person-head', about.length ? h('p.person', about.join(' \u2013 ')) : null,
+      keywords.length ? h('button.btn.btn-quiet.person-all', { type: 'button', onclick: guard(function () { pop(); openPerson(author, ref, []); }) },
+        'Show all ' + (author.works ? author.works + ' ' : '') + 'papers') : null);
+    view.body.insertBefore(head, view.body.firstChild);
+  }
+
+  /** People online whose name matches; with keywords, only those with at least one paper mentioning any of them. */
+  function openAuthorSearch(name, keywords) {
+    var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding authors\u2026'));
+    var list = h('div', { role: 'list' });
+    var view = frame('Authors: ' + name, null, [status, list]);
+    push(view);
+    O.findAuthors(name, keywords, guard(function (res) {
+      if (top() !== view) return;
+      D.clear(status);
+      if (!res.authors.length) {
+        status.appendChild(h('p', res.note || ('Nobody called \u201c' + name + '\u201d' + (keywords.length ? ' has papers mentioning ' + keywords.join(' or ') : ' was found') + '.')));
+        return;
+      }
+      status.appendChild(h('p', plural(res.authors.length, 'person', 'people') + (keywords.length ? ' with papers mentioning ' + keywords.join(' or ') : '') + '. Tap one to see their papers.'));
+      res.authors.forEach(function (a, i) {
+        if (i) list.appendChild(h('div.list-divider.flush'));
+        list.appendChild(h('button.person-row', { type: 'button', onclick: guard(function () { openPerson(a, null, keywords); }) },
+          h('span.person-name', a.name),
+          a.institution ? h('span.person-sub', a.institution) : null,
+          h('span.person-sub', [a.matching ? plural(a.matching, 'matching paper') + ' of ' + a.works : plural(a.works, 'paper'), a.topics.slice(0, 2).join(', ')].filter(function (x) { return x; }).join(' \u2013 '))));
+      });
+    }));
   }
 
   /** What a paper cites, or what cites it. */
