@@ -96,6 +96,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Ask Google Play services to fetch the text-recognition model when the app is installed. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr" />
+
         <service
             android:name=".FeedJob"
             android:exported="false"

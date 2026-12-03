@@ -62,7 +62,7 @@ final class Ocr {
         } catch (Throwable t) {
             try {
                 ev.put("ok", false);
-                ev.put("message", "No text could be read from that image.");
+                ev.put("message", "No text could be read from that image. The first time, the phone may still be fetching the text reader; try again in a minute.");
             } catch (Exception ignored) {
                 // constant keys
             }
