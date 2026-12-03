@@ -65,7 +65,8 @@
     help: [['circle', { cx: 12, cy: 12, r: 8.5 }], ['path', { d: 'M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.6' }], ['circle', { cx: 12, cy: 16.6, r: 0.6, fill: 'currentColor' }]],
     shelf: [['path', { d: 'M5 4.5v15M9 4.5v15M13 5l4.5 14.5M4 19.5h16' }]],
     moon: [['path', { d: 'M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z' }]],
-    copy: [['path', { d: 'M9 9h10v11H9zM6 15H5V4h10v2' }]]
+    copy: [['path', { d: 'M9 9h10v11H9zM6 15H5V4h10v2' }]],
+    tag: [['path', { d: 'M4 4.5h7.5l8.5 8.5-7 7-9-8.5z' }], ['circle', { cx: 8.3, cy: 8.6, r: 1.2, fill: 'currentColor' }]]
   };
 
   function icon(name, size) {
@@ -130,6 +131,7 @@
       }
     };
     overlays.push(entry);
+    dismissToast();
     layer().appendChild(el);
     // next frame: let the entry transition run
     root.requestAnimationFrame(function () { el.classList.add('is-open'); });
@@ -207,6 +209,11 @@
   }
 
   var toastTimer = null;
+
+  function dismissToast() {
+    var host = doc.getElementById('toasts');
+    if (host) clear(host);
+  }
 
   /** Short message at the bottom; optional single action button. */
   function toast(text, actionLabel, action) {

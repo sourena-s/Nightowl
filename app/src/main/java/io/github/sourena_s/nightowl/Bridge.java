@@ -17,6 +17,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -32,6 +33,7 @@ import java.util.concurrent.Executors;
 final class Bridge {
 
     private static final String[] LOOKUP_HOSTS = { "doi.org", "dx.doi.org", "api.crossref.org", "api.datacite.org", "eutils.ncbi.nlm.nih.gov" };
+    private static final String AI_HOST = "generativelanguage.googleapis.com";
     private static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
     private final MainActivity activity;
@@ -316,7 +318,60 @@ final class Bridge {
 
     /** GET a lookup service; the answer arrives later as an "http" event carrying the same id. */
     @JavascriptInterface
-    public void httpGet(final String id, final String url, final String accept) {
+    public void httpGet(String id, String url, String accept) {
+        request(id, "GET", url, accept, null, null, false);
+    }
+
+    /** POST to the Gemini API with the owner's key (tag suggestions). Answer: an "http" event with the same id. */
+    @JavascriptInterface
+    public void aiPost(String id, String url, String key, String body) {
+        request(id, "POST", url, "application/json", key, body == null ? "" : body, true);
+    }
+
+    @JavascriptInterface
+    public void aiGet(String id, String url, String key) {
+        request(id, "GET", url, "application/json", key, null, true);
+    }
+
+    /**
+     * Small secrets (the Gemini API key) in app-private preferences. Unlike the database these are left
+     * out of every backup (see res/xml/*_rules.xml), so the key never leaves the phone.
+     */
+    @JavascriptInterface
+    public String secretGet(String name) {
+        try {
+            String v = activity.getSharedPreferences("secrets", android.content.Context.MODE_PRIVATE).getString("s_" + name, "");
+            return new JSONObject().put("value", v == null ? "" : v).toString();
+        } catch (Throwable t) {
+            return fail(t);
+        }
+    }
+
+    @JavascriptInterface
+    public void secretSet(String name, String value) {
+        android.content.SharedPreferences.Editor e = activity.getSharedPreferences("secrets", android.content.Context.MODE_PRIVATE).edit();
+        if (value == null || value.isEmpty()) e.remove("s_" + name); else e.putString("s_" + name, value);
+        e.apply();
+    }
+
+    /** Text of a stored PDF's first pages, where the phone can provide it (see PdfPages); otherwise empty. */
+    @JavascriptInterface
+    public String pdfText(String file) {
+        try {
+            String text = "";
+            File f = lib.pdfFile(file);
+            if (f != null && f.isFile() && android.os.Build.VERSION.SDK_INT >= 31) {
+                text = PdfPages.firstPages(f, 3, false);
+                if (text.length() > 12000) text = text.substring(0, 12000);
+            }
+            return new JSONObject().put("text", text).toString();
+        } catch (Throwable t) {
+            return "{\"text\":\"\"}";
+        }
+    }
+
+    private void request(final String id, final String method, final String url, final String accept,
+                         final String apiKey, final String body, final boolean ai) {
         network.execute(new Runnable() {
             @Override
             public void run() {
@@ -326,22 +381,37 @@ final class Bridge {
                 try {
                     ev.put("id", id);
                     URL u = new URL(url);
-                    if (!"https".equals(u.getProtocol()) || !lookupHost(u.getHost())) throw new IOException("Address not allowed");
+                    boolean allowed = ai ? AI_HOST.equalsIgnoreCase(u.getHost()) : lookupHost(u.getHost());
+                    if (!"https".equals(u.getProtocol()) || !allowed) throw new IOException("Address not allowed");
                     c = (HttpURLConnection) u.openConnection();
                     c.setConnectTimeout(15000);
-                    c.setReadTimeout(25000);
-                    c.setInstanceFollowRedirects(true);
+                    c.setReadTimeout(ai ? 75000 : 25000);
+                    c.setInstanceFollowRedirects(!ai);
                     c.setRequestProperty("User-Agent", "Nightowl/" + activity.versionName() + " (Android reference manager)");
                     if (accept != null && !accept.isEmpty()) c.setRequestProperty("Accept", accept);
+                    if (ai && apiKey != null) c.setRequestProperty("x-goog-api-key", apiKey);
+                    if ("POST".equals(method)) {
+                        byte[] payload = body.getBytes(StandardCharsets.UTF_8);
+                        c.setRequestMethod("POST");
+                        c.setDoOutput(true);
+                        c.setFixedLengthStreamingMode(payload.length);
+                        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                        OutputStream out = c.getOutputStream();
+                        try {
+                            out.write(payload);
+                        } finally {
+                            Ingest.close(out);
+                        }
+                    }
                     int status = c.getResponseCode();
                     in = status >= 400 ? c.getErrorStream() : c.getInputStream();
-                    String body = "";
+                    String text = "";
                     if (in != null) {
                         byte[] data = Ingest.readAll(in, MAX_RESPONSE_BYTES);
-                        if (data != null) body = new String(data, StandardCharsets.UTF_8);
+                        if (data != null) text = new String(data, StandardCharsets.UTF_8);
                     }
                     ev.put("status", status);
-                    ev.put("body", body);
+                    ev.put("body", text);
                 } catch (Throwable t) {
                     try {
                         ev.put("status", 0);

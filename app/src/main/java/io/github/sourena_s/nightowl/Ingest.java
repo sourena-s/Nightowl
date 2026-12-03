@@ -56,7 +56,7 @@ final class Ingest {
                 if (hint.rank < PdfHints.RANK_METADATA && Build.VERSION.SDK_INT >= 31) {
                     // the platform can read the first pages properly: trust that over guesses from raw bytes
                     PdfHints.Result fromPages = new PdfHints.Result();
-                    PdfHints.consider(fromPages, PdfPages.firstPages(stored, 2));
+                    PdfHints.consider(fromPages, PdfPages.firstPages(stored, 2, true));
                     if (fromPages.rank > PdfHints.RANK_NONE) {
                         hint.doi = fromPages.doi;
                         hint.rank = fromPages.rank;

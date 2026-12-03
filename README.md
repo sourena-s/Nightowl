@@ -28,6 +28,7 @@ Needs Android 7.0 or newer.
 - **Duplicates** are recognised by DOI, PubMed ID, or title with year and first author. Importing a paper you
   already have fills in what was missing and never creates a second copy.
 - **Tags, notes, stars**, sorting and filters (with PDF, without PDF, starred).
+- **Tag suggestions** (optional): with your own Gemini API key, Nightowl proposes up to 20 tags per reference, offering the tags you already use first; you switch on the ones to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages if there is no abstract) and your tag list are sent; never notes. The key is stored outside the database and is never backed up. Google's free quota is small; in the EEA, UK and Switzerland its terms allow free-tier keys only for your own use.
 - **Export** the library as BibTeX or RIS. **Back up** everything, PDFs included, to one zip file and restore it
   on another phone.
 

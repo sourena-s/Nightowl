@@ -21,6 +21,7 @@
     var bridge = root.Android;
     OWL.store.init(bridge);
     OWL.lookup.init(bridge);
+    OWL.tagger.init(bridge);
     OWL.views.init(bridge);
 
     function poll() {

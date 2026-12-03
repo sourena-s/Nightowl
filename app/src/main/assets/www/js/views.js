@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   var OWL = root.OWL;
-  var U = OWL.util, M = OWL.model, P = OWL.parsers, X = OWL.exporters, S = OWL.store, L = OWL.lookup, D = OWL.dom;
+  var U = OWL.util, M = OWL.model, P = OWL.parsers, X = OWL.exporters, S = OWL.store, L = OWL.lookup, T = OWL.tagger, D = OWL.dom;
   var h = D.h, icon = D.icon;
   var doc = root.document;
   var bridge = null;
@@ -395,6 +395,7 @@
     if (res.added.length) D.toast('Added to your library');
     else if (res.merged.length) D.toast('Already in your library. Missing details were filled in.');
     else D.toast('Already in your library');
+    if (res.added.length) autoSuggest(res.added[0]);
   }
 
   function openImportPreview(refs, meta) {
@@ -526,6 +527,7 @@
           onConfirm: guard(function () {
             var res = S.importRefs([found]);
             finish(res.ids[0]);
+            if (res.added.length) autoSuggest(res.added[0]);
           })
         });
       }));
@@ -630,11 +632,9 @@
         body.appendChild(h('div.d-abstract.selectable', r.abstract.split(/\n+/).map(function (p) { return h('p', p); })));
       }
       if (r.keywords.length) body.appendChild(keywordsNode(r.keywords));
-      if (r.tags.length) {
-        body.appendChild(h('div.d-tags', r.tags.map(function (t) {
-          return h('button.tag', { type: 'button', onclick: guard(function () { while (stack.length > 1) pop(); setQuery('tag:"' + t + '"'); }) }, t);
-        })));
-      }
+      body.appendChild(h('div.d-tags', r.tags.map(function (t) {
+        return h('button.tag', { type: 'button', onclick: guard(function () { while (stack.length > 1) pop(); setQuery('tag:"' + t + '"'); }) }, t);
+      }), h('button.tag.tag-add', { type: 'button', onclick: guard(function () { suggestTags(id, false); }) }, icon('plus', 16), 'Suggest tags')));
       body.appendChild(noteNode(r));
       var foot = 'Added ' + U.formatDay(r.added);
       if (SOURCE_TEXT[r.source]) foot += ' ' + SOURCE_TEXT[r.source];
@@ -717,8 +717,7 @@
           h('div.sheet-buttons',
             h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
             h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
-              var fresh = S.get(id);
-              if (fresh) { fresh.notes = U.clean(area.value); S.update(id, M.normalizeRef(fresh)); }
+              patchRef(id, function (fresh) { fresh.notes = U.clean(area.value); });
               entry.close();
               render();
               D.toast('Note saved');
@@ -913,6 +912,7 @@
           D.toast('Cleared');
         }));
       }
+      body.appendChild(tool('tag', 'Tag suggestions', T.configured() ? 'On, using your Gemini key' : 'Let Gemini propose tags; needs your own free key', openTagSetup));
       body.appendChild(h('h2.section-title', 'Appearance'));
       var seg = h('div.segment');
       [['system', 'Follow phone'], ['night', 'Night'], ['day', 'Day']].forEach(function (t) {
@@ -956,10 +956,169 @@
         p('On a reference page, ', ['b', 'Attach PDF'], ' picks a file from your phone. PDFs open in the PDF app you already use.')),
       sec('From another reference manager',
         p('Export a ', ['code', '.bib'], ', ', ['code', '.ris'], ' or ', ['code', '.enw'], ' file from Zotero, EndNote, Mendeley or Scopus and open it here. You choose which entries to add; ones you already have are completed, never doubled.')),
+      sec('Tags',
+        p('Give a reference your own tags when you edit it, or tap ', ['b', 'Suggest tags'], ' on its page. ', ['b', 'Tags'], ' on the library screen lists them all with how often each is used.'),
+        p('Suggestions come from Google\u2019s Gemini and need your own API key: see Library tools, Tag suggestions. Tags you already use are offered first, so the library stays consistently labelled.')),
       sec('Searching',
         p('Every word must match somewhere in the reference: title, authors, journal, year, abstract, keywords, tags or your note. Accents and capitals do not matter.'),
         p(['code', '"single cell"'], ' finds the exact phrase. ', ['code', '-review'], ' leaves a word out. ', ['code', 'year:2019-2023'], ' limits the years. ', ['code', 'title:atlas'], ' looks in titles only. ', ['code', 'tag:methods'], ' shows one of your tags.')));
     push(frame('How adding works', null, body));
+  }
+
+
+  // =====================================================================
+  // Tag suggestions (optional, Gemini with the owner's key)
+  // =====================================================================
+
+  var tagJobs = {};
+
+  /** Change a few fields of a stored reference without disturbing the rest. */
+  function patchRef(id, change) {
+    var fresh = S.get(id);
+    if (!fresh) return false;
+    var type = fresh.type;
+    change(fresh);
+    var clean = M.normalizeRef(fresh);
+    clean.type = type;
+    S.update(id, clean);
+    return true;
+  }
+
+  function autoSuggest(id) {
+    if (T.configured() && T.settings().auto) suggestTags(id, true);
+  }
+
+  function suggestTags(id, auto) {
+    var ref = S.get(id);
+    if (!ref) return;
+    if (!T.configured()) { openTagSetup(); return; }
+    if (tagJobs[id]) return;
+    tagJobs[id] = true;
+    if (!auto) D.toast('Asking Gemini for tags\u2026');
+    T.suggest(ref, guard(function (err, tags, vocabulary) {
+      delete tagJobs[id];
+      if (err) {
+        if (auto) D.toast(err.message);
+        else D.dialog({ title: 'No tag suggestions', body: err.message, cancel: 'Close' });
+        return;
+      }
+      var cur = top();
+      if (cur && cur.refId === id && !D.hasOverlay()) { openTagPicker(id, tags, vocabulary); return; }
+      D.toast('Tag suggestions are ready', 'Review', guard(function () {
+        if (!S.get(id)) return;
+        var now = top();
+        if (!now || now.refId !== id) openDetail(id);
+        openTagPicker(id, tags, vocabulary);
+      }));
+    }));
+  }
+
+  function openTagPicker(id, tags, vocabulary) {
+    var ref = S.get(id);
+    if (!ref) return;
+    var known = {}, have = {};
+    vocabulary.forEach(function (t) { known[U.fold(t)] = true; });
+    ref.tags.forEach(function (t) { have[U.fold(t)] = true; });
+    var fresh = tags.filter(function (t) { return !have[U.fold(t)]; });
+    // Tags already used elsewhere in the library come first and start switched on.
+    // While the library has few tags, the model's top new ones start on as well.
+    var items = [];
+    fresh.forEach(function (t) { if (known[U.fold(t)]) items.push({ tag: t, on: true, known: true }); });
+    var spare = Math.max(0, 6 - items.length);
+    fresh.forEach(function (t) {
+      if (known[U.fold(t)]) return;
+      items.push({ tag: t, on: spare > 0, known: false });
+      if (spare > 0) spare--;
+    });
+    var entry;
+    var wrap = h('div.chip-wrap');
+    var keep = h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
+      var chosen = items.filter(function (it) { return it.on; }).map(function (it) { return it.tag; });
+      entry.close();
+      if (!chosen.length) return;
+      patchRef(id, function (r) { r.tags = r.tags.concat(chosen); });
+      refreshLibrary(false);
+      var cur = top();
+      if (cur && cur.refId === id && cur.onShow) cur.onShow();
+      D.toast(chosen.length === 1 ? 'Tag added' : chosen.length + ' tags added');
+    }) });
+    function sync() {
+      var n = 0;
+      items.forEach(function (it) {
+        it.node.classList[it.on ? 'add' : 'remove']('is-on');
+        it.node.setAttribute('aria-checked', it.on ? 'true' : 'false');
+        if (it.on) n++;
+      });
+      keep.textContent = n ? 'Add ' + plural(n, 'tag') : 'Add none';
+    }
+    items.forEach(function (it) {
+      it.node = h('button.chip', { type: 'button', role: 'checkbox', onclick: function () { it.on = !it.on; sync(); } }, it.tag);
+      wrap.appendChild(it.node);
+    });
+    var note = !items.length ? 'Gemini only proposed tags this reference already has.'
+      : 'Tap a tag to switch it on or off.' + (items[0].known ? ' Tags you already use come first.' : '');
+    entry = D.sheet({ title: 'Suggested tags' }, [
+      h('p.sheet-note', note), wrap,
+      h('div.sheet-pad', h('div.sheet-buttons',
+        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, items.length ? 'Cancel' : 'Close'),
+        items.length ? keep : null))
+    ]);
+    sync();
+  }
+
+  function openTagSetup() {
+    var st = T.settings();
+    var auto = st.auto;
+    var key = h('input.input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Paste the key here', 'aria-label': 'Gemini API key' });
+    key.value = st.key;
+    var model = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Model name' });
+    model.value = st.model;
+    var seg = h('div.segment.segment-inline');
+    function drawSeg() {
+      D.clear(seg);
+      [[true, 'Suggest tags'], [false, 'Do nothing']].forEach(function (o) {
+        seg.appendChild(h('button', { type: 'button', 'class': auto === o[0] ? 'is-on' : '', 'aria-pressed': auto === o[0] ? 'true' : 'false',
+          onclick: function () { auto = o[0]; drawSeg(); } }, o[1]));
+      });
+    }
+    drawSeg();
+    function persist() { T.save({ key: key.value, model: model.value.trim() || T.DEFAULT_MODEL, auto: auto }); }
+    function test() {
+      if (!key.value.trim()) { key.focus(); return; }
+      persist();
+      var b = D.busy('Asking Gemini\u2026');
+      T.suggest({ title: 'Deep learning', journal: 'Nature', year: 2015, keywords: [], tags: [], pdf: '',
+        abstract: 'A review of neural networks with many layers: how they learn representations of data and where they are used.' },
+      guard(function (err, tags) {
+        b.close();
+        model.value = T.settings().model;
+        if (err) D.dialog({ title: 'That did not work', body: err.message, cancel: 'Close' });
+        else D.dialog({ title: 'It works', body: 'For a test paper Gemini proposed: ' + tags.slice(0, 6).join(', ') + '.', cancel: 'Close' });
+      }));
+    }
+    var form = h('div.form',
+      h('p.form-lead', 'Nightowl can ask Google\u2019s Gemini to propose tags for a reference. You switch on the ones to keep, and tags you already use are offered first, so your library stays consistently labelled.'),
+      h('p.form-lead', 'It needs your own API key. Google gives a small daily allowance for free.'),
+      h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { bridge.openUrl('https://aistudio.google.com/apikey'); }) }, icon('open', 18), 'Get a key at Google AI Studio'),
+      h('label.field', h('span.field-label', 'API key'), key, h('span.field-hint', 'Kept only in Nightowl on this phone. It is never part of exports or backups.')),
+      h('label.field', h('span.field-label', 'Model'), model, h('span.field-hint', 'Leave as it is unless Google retires the name.')),
+      h('div.field', h('span.field-label', 'When a reference is added'), seg),
+      h('h2.form-section', 'What is sent to Google'),
+      h('p.form-lead', 'For the one reference: title, journal, year, keywords and abstract, plus your list of tags. If it has no abstract but a PDF, the text of the PDF\u2019s first pages. Never your notes, and nothing else from the library.'),
+      h('div.stack-inline',
+        h('button.btn.btn-outline', { type: 'button', onclick: guard(test) }, 'Test the key'),
+        st.key ? h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () {
+          T.save({ key: '' });
+          pop();
+          D.toast('Key removed. Tag suggestions are off.');
+        }) }, 'Remove the key') : null));
+    var view = frame('Tag suggestions', null, form,
+      h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
+        persist();
+        pop();
+        D.toast(T.configured() ? 'Tag suggestions are on' : 'Tag suggestions are off');
+      }) }, 'Save'));
+    push(view);
   }
 
   // =====================================================================
@@ -986,7 +1145,7 @@
       try {
         if (ev.type === 'text') texts.push({ name: ev.name || '', text: ev.text || '', subject: ev.subject || '' });
         else if (ev.type === 'pdf') receivePdf(ev);
-        else if (ev.type === 'http') L.onHttpEvent(ev);
+        else if (ev.type === 'http') { if (!T.onHttpEvent(ev)) L.onHttpEvent(ev); }
         else if (ev.type === 'error') D.toast(ev.message || 'Something went wrong.');
         else if (ev.type === 'saved') {
           if (!ev.ok) D.toast(ev.message || 'The file could not be saved.');

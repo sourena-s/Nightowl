@@ -1,0 +1,37 @@
+/* Node tests for the tag-suggestion helpers (prompt building, answer parsing). Run: node web-tests/tagger.test.js */
+'use strict';
+var path = require('path');
+var JS = path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'www', 'js');
+['util.js', 'model.js', 'parsers.js', 'exporters.js', 'store.js', 'tagger.js'].forEach(function (f) { require(path.join(JS, f)); });
+var T = global.OWL.tagger;
+
+var passed = 0, failed = 0;
+function eq(actual, expected, label) {
+  var a = JSON.stringify(actual), e = JSON.stringify(expected);
+  if (a === e) { passed++; return; }
+  failed++;
+  console.log('FAIL  ' + label + '\n   expected ' + e + '\n   actual   ' + a);
+}
+
+eq(T.parseTags('["deep learning", "Neural networks", "deep learning", "review"]', ['neural networks']), ['deep learning', 'neural networks', 'review'], 'JSON array; library spelling wins; duplicates dropped');
+eq(T.parseTags('```json\n["a b", "C-d"]\n```', []), ['a b', 'C-d'], 'code fence');
+eq(T.parseTags('Here are the tags: ["x-ray", "mice"] hope it helps', []), ['x-ray', 'mice'], 'array inside prose');
+eq(T.parseTags('{"tags": ["one tag", "two"]}', []), ['one tag', 'two'], 'object wrapper');
+eq(T.parseTags('- genomics\n- 2. single cell\n* RNA-seq', []), ['genomics', 'single cell', 'RNA-seq'], 'bullet list fallback');
+eq(T.parseTags('[1, null, "", "x", "ok tag", {"tag":"from object"}]', []), ['ok tag', 'from object'], 'junk entries skipped');
+eq(T.parseTags(JSON.stringify(Array.from({ length: 30 }, function (_, i) { return 'tag ' + i; })), []).length, 20, 'capped at 20');
+eq(T.parseTags('', []), [], 'empty answer');
+eq(T.parseTags('["' + new Array(60).join('x') + '", "fine"]', []), ['fine'], 'over-long entries skipped');
+eq(T.extractText(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: '["a"' }, { text: ',"b"]' }] } }] })), '["a","b"]', 'text parts joined, thoughts skipped');
+eq(T.extractText('{"candidates":[]}'), '', 'no candidates');
+eq(T.explain({ status: 429, body: '{}' }).indexOf('quota') > 0, true, '429 explained');
+eq(T.explain({ status: 0 }).indexOf('could not be reached') > 0, true, 'offline explained');
+eq(T.explain({ status: 400, body: JSON.stringify({ error: { message: 'API key not valid. Please pass a valid API key.' } }) }).indexOf('did not accept') > 0, true, 'bad key explained');
+eq(T.explain({ status: 404, body: '{}' }).indexOf('model name') > 0, true, 'unknown model explained');
+var p = T.buildPrompt({ title: 'T', journal: 'J', year: 2020, keywords: ['k1'], abstract: 'A', notes: 'SECRET NOTE' }, ['tag a', 'tag b'], 'PDF TEXT');
+eq([p.indexOf('SECRET') < 0, p.indexOf('tag a, tag b') > 0, p.indexOf('Abstract: A') > 0, p.indexOf('PDF TEXT') < 0], [true, true, true, true], 'prompt: tags and abstract, never notes; PDF text only without an abstract');
+p = T.buildPrompt({ title: 'T', keywords: [], abstract: '' }, [], 'PDF TEXT');
+eq([p.indexOf('(none yet)') > 0, p.indexOf('First pages of the PDF: PDF TEXT') > 0], [true, true], 'prompt without abstract or tags');
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);

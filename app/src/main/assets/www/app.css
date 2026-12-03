@@ -171,6 +171,10 @@ select.input { background-image: none; padding-right: 30px; }
 .form-error { margin-top: 14px; color: var(--danger); font-size: 14px; }
 .form { padding: 0 16px 28px; }
 .form-section { margin-top: 26px; font-size: 15px; font-weight: 500; color: var(--text); }
+.form-lead { margin: 6px 0 14px; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+.segment.segment-inline { margin: 0; }
+.stack-inline { display: flex; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.stack-inline .btn { margin: 0 8px 8px 0; }
 .footer-bar { flex: none; padding: 10px 16px 14px; border-top: 1px solid var(--line); background: var(--bg); }
 
 /* ------------------------------------------------------------------ reference page */
@@ -202,6 +206,8 @@ select.input { background-image: none; padding-right: 30px; }
 .d-keywords b { font-weight: 600; color: var(--text); }
 .d-tags { margin-top: 16px; display: flex; flex-wrap: wrap; }
 .tag { height: 32px; padding: 0 12px; margin: 0 8px 8px 0; border-radius: 16px; background: var(--raised); font-size: 13.5px; color: var(--text); }
+.tag-add { display: flex; align-items: center; background: none; border: 1px dashed var(--line); color: var(--link); }
+.tag-add .icon { margin-right: 5px; }
 /* your own note: a margin note, marked with the amber rule */
 .d-note { margin-top: 20px; }
 .d-note.has-note { padding: 2px 0 2px 14px; border-left: 3px solid var(--amber); }
@@ -270,6 +276,10 @@ html[data-theme="day"] .pick-state { color: #8A5A00; }
 .sheet-grip { width: 36px; height: 4px; margin: 2px auto 8px; border-radius: 2px; background: var(--line); }
 .sheet-title { padding: 6px 20px 8px; font-size: 16px; font-weight: 500; }
 .sheet-pad { padding: 0 20px 6px; }
+.sheet-note { padding: 0 20px 10px; font-size: 14px; color: var(--text-2); }
+.chip-wrap { display: flex; flex-wrap: wrap; padding: 2px 20px 0; }
+.chip-wrap .chip { height: 38px; margin-bottom: 9px; font-size: 14.5px; color: var(--text); }
+.chip-wrap .chip.is-on { color: var(--amber-ink); }
 .sheet-pad .field:first-child { margin-top: 6px; }
 .sheet-buttons { display: flex; justify-content: flex-end; margin-top: 16px; }
 .sheet-buttons .btn + .btn { margin-left: 8px; }

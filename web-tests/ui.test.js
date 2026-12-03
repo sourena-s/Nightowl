@@ -118,7 +118,7 @@ async function main() {
   eq(await toast(), 'Changes saved', 'saved');
   eq(await $text('.detail .d-title'), 'Deep learning <img src=x onerror="window.__xss=1"> & more', 'markup in a title is shown as text');
   eq(await page.evaluate(() => [window.__xss === undefined, document.querySelectorAll('.detail img').length]), [true, 0], 'no script or element injection from record text');
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.d-tags .tag')).map(e => e.textContent)), ['to read', 'deep learning'], 'tags shown');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.d-tags .tag:not(.tag-add)')).map(e => e.textContent)), ['to read', 'deep learning'], 'tags shown');
 
   // ---------------------------------------------------------------- share, copy
   await page.click('.view:not(.is-hidden) .bar .icon-btn[aria-label="Share"]'); await settle();
@@ -283,6 +283,77 @@ async function main() {
   eq(await toast(), 'Reference deleted', 'deleted');
   ok((await calls('deleteFile')).some(c => c[1] === 'incoming3.pdf'), 'its PDF file is deleted too');
   ok((await $text('.list-count')) !== before, 'count went down');
+
+  // ---------------------------------------------------------------- tag suggestions (Gemini, mocked)
+  const gemini = tags => ({ status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '```json\n' + JSON.stringify(tags) + '\n```' }] } }] }) });
+  await page.locator('.view-library .row', { hasText: 'Quantenmechanik' }).click(); await settle();
+  await page.click('.tag-add'); await settle();
+  eq(await topTitle(), 'Tag suggestions', 'without a key the button opens the set-up screen');
+  await shot('17-tag-setup');
+  await page.fill('.form input[type=password]', 'TEST-KEY');
+  await page.evaluate(r => { window.Android.__ai = r; }, gemini(['quantum mechanics', 'physics']));
+  await tapText('.stack-inline .btn', 'Test the key');
+  await page.waitForSelector('.dialog-title');
+  eq(await $text('.dialog-title'), 'It works', 'key test reports success');
+  await tapText('.dialog .btn', 'Close');
+  await tapText('.footer-bar .btn', 'Save');
+  eq(await toast(), 'Tag suggestions are on', 'set-up saved');
+  eq(await page.evaluate(() => window.Android.__db.exec("SELECT COUNT(*) FROM meta WHERE v LIKE '%TEST-KEY%'")[0].values[0][0]), 0, 'the key is not stored in the database');
+  ok((await calls('secretSet')).some(c => c[1] === 'gemini_key'), 'the key goes to the separate secret store');
+  eq(await topTitle(), '', 'back on the reference');
+  await page.evaluate(r => { window.Android.__ai = r; }, gemini(['Quantum mechanics', 'TO READ', 'measurement problem', 'thought experiment', 'entanglement', 'deep learning', 'history of physics', 'superposition', 'wave function']));
+  await page.click('.tag-add');
+  await page.waitForSelector('.sheet .chip');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .chip')).map(c => c.textContent + (c.classList.contains('is-on') ? '+' : '-'))),
+    ['to read+', 'deep learning+', 'Quantum mechanics+', 'measurement problem+', 'thought experiment+', 'entanglement+', 'history of physics-', 'superposition-', 'wave function-'],
+    'tags already in use come first, spelled as in the library, and start on; the top new ones start on too');
+  eq(await $count('.toast'), 0, 'no toast covers the picker');
+  eq(await page.evaluate(() => getComputedStyle(document.querySelector('.sheet .chip.is-on')).color), 'rgb(29, 22, 4)', 'selected chips use dark text on amber');
+  await shot('18-tag-picker');
+  const sent = (await calls('aiPost')).pop();
+  ok(sent[2] === 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent' && sent[3] === 'TEST-KEY', 'request goes to the Gemini endpoint with the key');
+  const prompt = JSON.parse(sent[4]).contents[0].parts[0].text;
+  ok(prompt.indexOf('Die gegenw\u00e4rtige Situation in der Quantenmechanik') > 0 && /Tags already used in this library:\n(deep learning, to read|to read, deep learning)\n/.test(prompt), 'prompt carries the title and the existing tags');
+  ok(prompt.indexOf('Read section 3 again') < 0, 'notes are never sent');
+  await tapText('.sheet .chip', 'deep learning');
+  await tapText('.sheet .chip', 'superposition');
+  eq(await $text('.sheet .btn-primary'), 'Add 6 tags', 'button counts the switched-on tags');
+  await page.click('.sheet .btn-primary'); await settle();
+  eq(await toast(), '6 tags added', 'tags saved');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.d-tags .tag:not(.tag-add)')).map(e => e.textContent)),
+    ['to read', 'Quantum mechanics', 'measurement problem', 'thought experiment', 'entanglement', 'superposition'], 'chosen tags are on the reference');
+  // quota exhausted
+  await page.evaluate(() => { window.Android.__ai = { status: 429, body: '{"error":{"message":"Quota exceeded"}}' }; });
+  await page.click('.tag-add');
+  await page.waitForSelector('.dialog-title');
+  eq(await $text('.dialog-title'), 'No tag suggestions', 'failure is reported');
+  ok((await $text('.dialog-body')).indexOf('quota') > 0, 'quota message');
+  await tapText('.dialog .btn', 'Close');
+  // retired model name: the app finds the current Flash model and retries
+  await page.evaluate(() => {
+    window.Android.__ai = url => url.indexOf('gemini-flash-latest') > 0 ? { status: 404, body: '{"error":{"message":"model not found"}}' }
+      : { status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '["wave function"]' }] } }] }) };
+    window.Android.__aiModels = { status: 200, body: JSON.stringify({ models: [
+      { name: 'models/gemini-3.6-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-3.8-flash-lite', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-4-flash-image', supportedGenerationMethods: ['generateContent'] }] }) };
+  });
+  await page.click('.tag-add');
+  await page.waitForSelector('.sheet .chip');
+  ok((await calls('aiPost')).pop()[2].indexOf('models/gemini-3.8-flash:generateContent') > 0, 'retried with the newest plain Flash model');
+  await back(); await settle();
+  await back(); await settle();
+  // automatic on import
+  await page.evaluate(r => { window.Android.__ai = r; }, gemini(['owls', 'to read']));
+  await push(page, { type: 'text', name: 'one.ris', text: 'TY  - JOUR\nTI  - Nocturnal reading in barn owls, a field study\nAU  - Tyto, Alba\nPY  - 2023\nJO  - Journal of Night Birds\nER  - \n' });
+  await page.waitForSelector('.sheet .chip');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .chip')).map(c => c.textContent + (c.classList.contains('is-on') ? '+' : '-'))), ['to read+', 'owls+'], 'a new reference gets suggestions without asking');
+  await page.click('.sheet .btn-primary'); await settle();
+  await back(); await settle();
+  await tapText('.chip', 'Tags');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .action')).map(e => e.textContent)).then(x => x.slice(0, 2)), ['to read3', 'deep learning1'], 'tags screen counts across the library');
+  await back(); await settle();
 
   // ---------------------------------------------------------------- tools: export, backup, restore, theme
   await page.click('.brand-row .icon-btn'); await settle();

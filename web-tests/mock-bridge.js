@@ -13,6 +13,7 @@
     var files = {};      // name -> { size, modified }
     var calls = [];      // [method, args...] for assertions
     var http = options.http || {};   // url -> { status, body }
+    var secrets = {};
 
     function ok(o) { return JSON.stringify(o); }
     function fail(e) { return JSON.stringify({ error: String((e && e.message) || e) }); }
@@ -89,6 +90,19 @@
           else push({ type: 'http', id: id, status: 0, error: 'Unable to resolve host' });
         }, 30);
       },
+      aiPost: function (id, url, key, body) {
+        calls.push(['aiPost', id, url, key, body]);
+        var reply = (typeof api.__ai === 'function' ? api.__ai(url, body) : api.__ai) || { status: 0, error: 'no network' };
+        setTimeout(function () { push({ type: 'http', id: id, status: reply.status, body: reply.body, error: reply.error }); }, 30);
+      },
+      aiGet: function (id, url, key) {
+        calls.push(['aiGet', id, url, key]);
+        var reply = api.__aiModels || { status: 0, error: 'no network' };
+        setTimeout(function () { push({ type: 'http', id: id, status: reply.status, body: reply.body, error: reply.error }); }, 30);
+      },
+      secretGet: function (name) { return ok({ value: secrets[name] || '' }); },
+      secretSet: function (name, value) { calls.push(['secretSet', name]); secrets[name] = String(value || ''); },
+      pdfText: function (file) { calls.push(['pdfText', file]); return ok({ text: api.__pdfText || '' }); },
       backup: function (name, json) {
         calls.push(['backup', name, json]);
         push({ type: 'saved', what: 'backup', ok: true, name: name, pdfs: Object.keys(files).length });

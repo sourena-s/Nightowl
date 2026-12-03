@@ -34,18 +34,18 @@ final class PdfPages {
         return false;
     }
 
-    /** Links are written as "/URI (target)" lines so PdfHints ranks them like link annotations. */
-    static String firstPages(File file, int maxPages) {
+    /** withLinks: also list link targets, as "/URI (target)" lines so PdfHints ranks them like link annotations. */
+    static String firstPages(File file, int maxPages, boolean withLinks) {
         try {
-            if (Build.VERSION.SDK_INT >= 35) return modern(file, maxPages);
-            if (available()) return backported(file, maxPages);
+            if (Build.VERSION.SDK_INT >= 35) return modern(file, maxPages, withLinks);
+            if (available()) return backported(file, maxPages, withLinks);
         } catch (Throwable t) {
             // protected or damaged file, or the module misbehaves: do without
         }
         return "";
     }
 
-    private static String modern(File file, int maxPages) throws Exception {
+    private static String modern(File file, int maxPages, boolean withLinks) throws Exception {
         StringBuilder sb = new StringBuilder();
         PdfRenderer renderer = new PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY));
         try {
@@ -53,7 +53,7 @@ final class PdfPages {
             for (int i = 0; i < n; i++) {
                 PdfRenderer.Page page = renderer.openPage(i);
                 try {
-                    append(sb, page.getLinkContents(), page.getTextContents());
+                    append(sb, withLinks ? page.getLinkContents() : null, page.getTextContents());
                 } finally {
                     page.close();
                 }
@@ -64,7 +64,7 @@ final class PdfPages {
         return sb.toString();
     }
 
-    private static String backported(File file, int maxPages) throws Exception {
+    private static String backported(File file, int maxPages, boolean withLinks) throws Exception {
         StringBuilder sb = new StringBuilder();
         PdfRendererPreV renderer = new PdfRendererPreV(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY));
         try {
@@ -72,7 +72,7 @@ final class PdfPages {
             for (int i = 0; i < n; i++) {
                 PdfRendererPreV.Page page = renderer.openPage(i);
                 try {
-                    append(sb, page.getLinkContents(), page.getTextContents());
+                    append(sb, withLinks ? page.getLinkContents() : null, page.getTextContents());
                 } finally {
                     page.close();
                 }
