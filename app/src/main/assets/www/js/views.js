@@ -2058,6 +2058,7 @@
     return h('button.book', { type: 'button', onclick: onclick, title: title, 'class': fresh ? 'is-fresh' : '',
       'aria-label': title + (author ? ', ' + author : '') + (r.year ? ', ' + r.year : ''),
       style: '--leather:' + bind },
+      h('span.book-side', { 'aria-hidden': 'true' }, h('span.book-pages')),
       h('span.book-title', title),
       h('span.book-meta', [author, r.year ? String(r.year) : ''].filter(function (x) { return x; }).join(', ')),
       r.starred ? h('span.book-ribbon', { 'aria-hidden': 'true' }) : null);

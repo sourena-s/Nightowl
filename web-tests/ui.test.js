@@ -445,7 +445,7 @@ async function main() {
   ok(await page.evaluate(() => document.querySelectorAll('.view-folders .shelf:first-child .pile').length >= 1), 'books lie flat in piles');
   eq(await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .book-title')).writingMode), 'horizontal-tb', 'spines read across');
   eq(await $count('.view-folders .shelf:first-child .book'), 3, 'the three papers tagged to read');
-  ok(await page.evaluate(() => { const b = document.querySelector('.view-folders .book'); return !b.querySelector('.book-label') && b.firstChild.className === 'book-title' && b.children[1].className === 'book-meta'; }), 'spine: title without a box, then author and year');
+  ok(await page.evaluate(() => { const b = document.querySelector('.view-folders .book'); const t = b.querySelector('.book-title'); return !b.querySelector('.book-label') && t.nextSibling.className === 'book-meta' && !!b.querySelector('.book-side .book-pages'); }), 'spine: title without a box, then author and year; page edges at the end');
   await shot('22-bookcase');
   await page.locator('.plate', { hasText: 'to read' }).click(); await settle();
   eq(await page.evaluate(() => document.querySelector('.view-folders .crumbs').textContent), 'All shelves/to read', 'breadcrumb path');
