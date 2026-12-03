@@ -51,7 +51,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - name: Unit tests and release build
         run: ./gradlew --no-daemon --stacktrace testReleaseUnitTest assembleRelease
