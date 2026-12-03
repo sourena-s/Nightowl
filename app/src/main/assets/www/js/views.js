@@ -62,7 +62,7 @@
       return h('button.tab', { type: 'button', role: 'tab', 'data-root': name, onclick: guard(function () { showRoot(name); }) },
         h('span.tab-icon', icon(ic, 22), name === 'feed' || name === 'people' ? h('span.tab-badge', { hidden: true, 'data-for': name }) : null), h('span.tab-label', label));
     }
-    tabbar = h('nav.tabbar', { role: 'tablist' }, tab('library', 'shelf', 'Library'), tab('folders', 'folder', 'Folders'), tab('feed', 'bell', 'New'),
+    tabbar = h('nav.tabbar', { role: 'tablist' }, tab('library', 'search', 'Papers'), tab('folders', 'shelf', 'Library'), tab('feed', 'bell', 'New'),
       roots.people ? tab('people', 'person', 'Authors') : null);
     doc.getElementById('app').appendChild(tabbar);
   }
@@ -1543,8 +1543,8 @@
         p('Authors on the Nightowl network can also be ', ['b', 'followed'], ': they are told, and the papers they share come to your New tab. You can message people you follow who follow you back, up to 500 characters, once both have switched messages on. Sign in with the email address you gave as corresponding author on a PubMed paper; coauthors ask their corresponding author to confirm them.')),
       sec('Warnings',
         p('Nightowl checks Crossref (which includes the Retraction Watch database) for retractions, corrections and expressions of concern, and whether a preprint has come out in a journal. A label appears on the reference.')),
-      sec('Folders',
-        p('Your tags work as folders. Opening one shows its papers and, as sub-folders, the other tags those papers carry, so you can narrow down step by step.')),
+      sec('Library',
+        p('Your tags are the shelves of a bookcase. Papers stand on them newest first, with brass markers between the years. Tap a shelf\u2019s nameplate to see the other tags its papers carry as shelves of their own, and narrow down step by step.')),
       sec('Tags',
         p('Give a reference your own tags when you edit it, or tap ', ['b', 'Suggest tags'], ' on its page. ', ['b', 'Tags'], ' on the library screen lists them all with how often each is used.'),
         p('Suggestions come from Google\u2019s Gemini and need your own API key: see Library tools, Tag suggestions. Tags you already use are offered first, so the library stays consistently labelled.')),
@@ -1956,52 +1956,138 @@
   // Folders: tags as directories
   // =====================================================================
 
+  // ---------------------------------------------------------------- the bookcase: one shelf per tag
+
+  // Leather for the spines; a journal always gets the same binding.
+  var LEATHER = ['#5E1A1D', '#1E3A2A', '#1B2540', '#6E4A26', '#3F1F3A', '#2B3036', '#6B5218', '#23383D', '#4A2A1A', '#2E2346'];
+  var SHELF_BOOKS = 40;
+
+  function hashOf(str) {
+    var x = 7;
+    for (var i = 0; i < str.length; i++) x = (x * 31 + str.charCodeAt(i)) | 0;
+    return Math.abs(x);
+  }
+
+  function firstSurname(r) {
+    var names = r.authors.length ? r.authors : r.editors;
+    if (!names.length) return '';
+    var p = M.nameParts(names[0]);
+    return p.literal ? names[0] : p.family;
+  }
+
+  /** A book spine: author at the head, title down the spine, journal at the foot (years are the brass markers between books). */
+  function spine(r, onclick) {
+    var title = r.title || 'Untitled';
+    var author = firstSurname(r);
+    var journal = r.journalAbbr || r.journal || r.publisher || '';
+    var bind = LEATHER[hashOf(U.fold(r.journal || r.publisher || r.type || '')) % LEATHER.length];
+    var h1 = hashOf(title + r.id);
+    var height = 170 + (h1 % 26);
+    // as many lines down the spine as the title needs (up to three); the book is as thick as its lines
+    var perLine = Math.max(10, Math.floor((height - 92) / 6.6));
+    var lines = Math.min(3, Math.max(1, Math.ceil(title.length / perLine)));
+    var width = 16 + lines * 14 + (h1 % 5);
+    return h('button.book', { type: 'button', onclick: onclick, title: title,
+      'aria-label': title + (author ? ', ' + author : '') + (r.year ? ', ' + r.year : ''),
+      style: 'height:' + height + 'px;width:' + width + 'px;--leather:' + bind },
+      h('span.book-band'),
+      author ? h('span.book-author', author) : null,
+      h('span.book-title', { style: 'width:' + lines * 14 + 'px' }, title),
+      journal ? h('span.book-journal', journal) : null,
+      h('span.book-band'),
+      r.starred ? h('span.book-ribbon', { 'aria-hidden': 'true' }) : null);
+  }
+
   function buildFolders() {
     var path = [];
     var crumbs = h('div.crumbs');
-    var body = h('div.view-body');
-    var el = h('section.view.view-folders', h('header.bar.root-bar', h('h1.bar-title.root-title', 'Folders')), crumbs, body);
+    var body = h('div.view-body.bookcase');
+    var el = h('section.view.view-folders', h('header.bar.root-bar', h('h1.bar-title.root-title', 'Library')), crumbs, body);
     var view = { el: el, body: body };
+    var observer = null;
 
     function go(newPath) { path = newPath; render(); body.scrollTop = 0; }
+
+    /** Fills a shelf with its books, newest first, with a brass marker wherever the year changes. */
+    function fill(sh) {
+      if (sh.filled) return;
+      sh.filled = true;
+      var res = S.shelf(sh.path, sh.tag, sh.limit);
+      var lastYear;
+      res.rows.forEach(function (r) {
+        if (r.year !== lastYear) {
+          sh.books.appendChild(h('span.year-tab', { 'aria-hidden': 'true' }, r.year ? String(r.year) : 'n.d.'));
+          lastYear = r.year;
+        }
+        sh.books.appendChild(spine(r, guard(function () { openDetail(r.id); })));
+      });
+      if (res.total > res.rows.length) {
+        sh.books.appendChild(h('button.book-more', { type: 'button', onclick: guard(sh.more) }, h('span', '+' + (res.total - res.rows.length)), h('span.book-more-sub', 'more')));
+      }
+    }
+
+    function shelfNode(label, count, tagPath, tag, limit, open, more) {
+      var books = h('div.shelf-books', { role: 'list', 'aria-label': label });
+      var plate = h('button.plate', { type: 'button', onclick: open ? guard(open) : null, disabled: !open },
+        h('span.plate-name', label), h('span.plate-count', String(count)));
+      var node = h('div.shelf', books, h('div.plank', plate));
+      var sh = { node: node, books: books, path: tagPath, tag: tag, limit: limit, filled: false, more: more || open || function () {} };
+      node.__shelf = sh;
+      return node;
+    }
 
     function render() {
       D.clear(crumbs);
       D.clear(body);
-      var parts = [h('button.crumb', { type: 'button', onclick: guard(function () { go([]); }) }, 'All tags')];
-      path.forEach(function (t, i) {
-        parts.push(h('span.crumb-sep', { 'aria-hidden': 'true' }, '/'));
-        parts.push(h('button.crumb', { type: 'button', onclick: guard(function () { go(path.slice(0, i + 1)); }) }, t === S.UNTAGGED ? 'Untagged' : t));
-      });
-      parts.forEach(function (p) { crumbs.appendChild(p); });
-      crumbs.lastChild.classList.add('is-here');
-      var res = S.browse(path, 300);
-      if (!path.length && !res.folders.length) {
-        body.appendChild(h('div.empty', h('h2.empty-title', 'No tags yet'),
-          h('p.empty-text', 'Your tags become folders here. Tap Suggest tags on a reference, or add tags when you edit one.')));
-        return;
-      }
-      if (res.folders.length) {
-        var fl = h('div.folders');
-        res.folders.forEach(function (f) {
-          fl.appendChild(h('button.folder', { type: 'button', onclick: guard(function () { go(path.concat([f.tag])); }) },
-            icon('folder', 22), h('span.folder-name', f.tag), h('span.folder-count', String(f.count))));
-        });
-        if (!path.length && res.untagged) {
-          fl.appendChild(h('button.folder.is-untagged', { type: 'button', onclick: guard(function () { go([S.UNTAGGED]); }) },
-            icon('folder', 22), h('span.folder-name', 'Untagged'), h('span.folder-count', String(res.untagged))));
-        }
-        body.appendChild(fl);
-      }
+      if (observer) { observer.disconnect(); observer = null; }
+      crumbs.hidden = !path.length;
       if (path.length) {
-        body.appendChild(h('h2.section-title', plural(res.total, 'paper') + ' here' + (res.folders.length ? '; folders narrow it down' : '')));
-        var list = h('div', { role: 'list' });
-        res.rows.forEach(function (r, i) {
-          if (i) list.appendChild(h('div.list-divider'));
-          list.appendChild(rowNode(r, guard(function () { openDetail(r.id); })));
+        crumbs.appendChild(h('button.crumb', { type: 'button', onclick: guard(function () { go([]); }) }, 'All shelves'));
+        path.forEach(function (t, i) {
+          crumbs.appendChild(h('span.crumb-sep', { 'aria-hidden': 'true' }, '/'));
+          crumbs.appendChild(h('button.crumb', { type: 'button', onclick: guard(function () { go(path.slice(0, i + 1)); }) }, t === S.UNTAGGED ? 'Untagged' : t));
         });
-        body.appendChild(list);
-        if (res.total > res.rows.length) body.appendChild(h('p.list-end', 'Showing the newest ' + res.rows.length + '.'));
+        crumbs.lastChild.classList.add('is-here');
+      }
+      var res = S.browse(path, 1);
+      var shelves = [];
+      function inPapers(p) {
+        return function () {
+          if (p.length === 1 && p[0] === S.UNTAGGED) return;
+          setQuery(p.map(function (t) { return 'tag:"' + String(t).replace(/"/g, '') + '"'; }).join(' '));
+          showRoot('library');
+        };
+      }
+      if (!path.length) {
+        if (!res.folders.length && !res.untagged) {
+          body.appendChild(h('div.empty.bookcase-empty', h('h2.empty-title', 'The shelves are empty'),
+            h('p.empty-text', 'Every tag becomes a shelf here. Add papers, then tap Suggest tags on a reference or add tags when you edit one.')));
+          return;
+        }
+        res.folders.forEach(function (f) {
+          shelves.push(shelfNode(f.tag, f.count, [], f.tag, SHELF_BOOKS, function () { go([f.tag]); }));
+        });
+        if (res.untagged) {
+          shelves.push(shelfNode(res.folders.length ? 'Untagged' : 'All papers', res.untagged, [S.UNTAGGED], null, SHELF_BOOKS * 2, null, function () { go([S.UNTAGGED]); }));
+        }
+      } else {
+        var here = path[path.length - 1];
+        shelves.push(shelfNode(here === S.UNTAGGED ? 'Untagged' : 'All in \u201c' + here + '\u201d', res.total, path, null, 200, null, inPapers(path)));
+        res.folders.forEach(function (f) {
+          shelves.push(shelfNode(f.tag, f.count, path, f.tag, SHELF_BOOKS, function () { go(path.concat([f.tag])); }, inPapers(path.concat([f.tag]))));
+        });
+      }
+      shelves.forEach(function (n) { body.appendChild(n); });
+      body.appendChild(h('div.bookcase-foot'));
+      // fill shelves as they come near the screen
+      if (root.IntersectionObserver) {
+        observer = new root.IntersectionObserver(function (entries) {
+          entries.forEach(function (e) { if (e.isIntersecting && e.target.__shelf) { fill(e.target.__shelf); observer.unobserve(e.target); } });
+        }, { root: body, rootMargin: '600px 0px' });
+        shelves.forEach(function (n) { observer.observe(n); });
+        shelves.slice(0, 4).forEach(function (n) { fill(n.__shelf); });
+      } else {
+        shelves.forEach(function (n) { fill(n.__shelf); });
       }
     }
 
@@ -2014,6 +2100,7 @@
     };
     return view;
   }
+
 
   // =====================================================================
   // Theme

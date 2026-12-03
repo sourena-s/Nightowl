@@ -340,12 +340,26 @@
    */
   var UNTAGGED = '\u0000untagged';
 
-  function browse(path, limit) {
-    path = path || [];
+  /** WHERE clause for the papers carrying every tag of the path (or none at all, for [UNTAGGED]). */
+  function pathWhere(path) {
     var where = [], args = [];
     if (path.length === 1 && path[0] === UNTAGGED) where.push("tag_key = ''");
     else path.forEach(function (t) { where.push('tag_key' + LIKE); args.push('%\n' + likeArg(t).slice(1, -1) + '\n%'); });
-    var w = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    return { sql: where.length ? ' WHERE ' + where.join(' AND ') : '', args: args };
+  }
+
+  /** The books on one shelf of the bookcase: papers with all the path's tags (plus tag), newest first. */
+  function shelf(path, tag, limit) {
+    var full = (path || []).concat(tag === null || tag === undefined ? [] : [tag]);
+    var pw = pathWhere(full);
+    var total = Number(query('SELECT COUNT(*) AS n FROM refs' + pw.sql, pw.args)[0].n);
+    var rows = query('SELECT ' + LIGHT + ' FROM refs' + pw.sql + ' ORDER BY (year IS NULL), year DESC, sort_title LIMIT ' + Math.max(1, limit | 0), pw.args).map(lightRow);
+    return { rows: rows, total: total };
+  }
+
+  function browse(path, limit) {
+    path = path || [];
+    var pw = pathWhere(path), w = pw.sql, args = pw.args;
     var inPath = {};
     path.forEach(function (t) { inPath[U.fold(t)] = true; });
     var seen = {}, folders = [];
@@ -622,7 +636,7 @@
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
-    follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, setFollow: setFollow,
+    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, setFollow: setFollow,
     feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
     checkDuplicates: checkDuplicates, importRefs: importRefs,
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,

@@ -431,23 +431,33 @@ async function main() {
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .chip')).map(c => c.textContent + (c.classList.contains('is-on') ? '+' : '-'))), ['to read+', 'owls+'], 'a new reference gets suggestions without asking');
   await page.click('.sheet .btn-primary'); await settle();
   await back(); await settle();
-  // folders: tags as directories, narrowing down
+  // the bookcase: a shelf per tag, books newest first with year markers, narrowing down
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.tab-label')).map(e => e.textContent)), ['Papers', 'Library', 'New', 'Authors'], 'tabs: Papers, Library, New, Authors');
   await page.click('.tab[data-root=folders]'); await settle();
-  const folders = () => page.evaluate(() => Array.from(document.querySelectorAll('.view-folders:not(.is-hidden) .folder')).map(e => e.querySelector('.folder-name').textContent + ':' + e.querySelector('.folder-count').textContent));
-  eq((await folders()).slice(0, 2), ['to read:3', 'deep learning:1'], 'tags are folders with counts');
-  ok((await folders()).some(f => /^Untagged:/.test(f)), 'untagged papers have their own folder');
-  await page.locator('.folder', { hasText: 'to read' }).click(); await settle();
-  eq(await page.evaluate(() => document.querySelector('.crumbs').textContent), 'All tags/to read', 'breadcrumb path');
-  ok((await folders()).some(f => f === 'Quantum mechanics:1'), 'sub-folders are the tags that co-occur');
-  eq(await $count('.view-folders .row'), 3, 'papers in the folder');
-  await shot('22-folders');
-  await page.locator('.folder', { hasText: 'Quantum mechanics' }).click(); await settle();
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-folders .row-title')).map(e => e.textContent)), ['Die gegenw\u00e4rtige Situation in der Quantenmechanik'], 'narrowed to papers with both tags');
-  eq(await back(), true, 'back goes up one folder');
-  await settle();
-  eq(await page.evaluate(() => document.querySelector('.crumbs').textContent), 'All tags/to read', 'up one level');
+  const shelves = () => page.evaluate(() => Array.from(document.querySelectorAll('.view-folders:not(.is-hidden) .plate')).map(e => e.querySelector('.plate-name').textContent + ':' + e.querySelector('.plate-count').textContent));
+  eq((await shelves()).slice(0, 2), ['to read:3', 'deep learning:1'], 'tags are shelves with counts');
+  ok((await shelves()).some(f => /^Untagged:/.test(f)), 'untagged papers have their own shelf');
+  const firstShelf = await page.evaluate(() => Array.from(document.querySelector('.view-folders .shelf .shelf-books').children).map(e => e.classList.contains('year-tab') ? 'year ' + e.textContent : e.getAttribute('aria-label')));
+  ok(firstShelf[0].indexOf('year ') === 0 && firstShelf.length >= 4, 'a shelf starts with a year marker');
+  const years = firstShelf.filter(x => x.indexOf('year ') === 0).map(x => x.slice(5)).filter(y => y !== 'n.d.').map(Number);
+  eq(years.slice().sort((a, b) => b - a), years, 'years run newest first');
+  eq(await $count('.view-folders .shelf:first-child .book'), 3, 'the three papers tagged to read');
+  ok(await page.evaluate(() => { const b = document.querySelector('.view-folders .book'); return !!b.querySelector('.book-title') && !!b.querySelector('.book-band'); }), 'books have a title down the spine and gilt bands');
+  await shot('22-bookcase');
+  await page.locator('.plate', { hasText: 'to read' }).click(); await settle();
+  eq(await page.evaluate(() => document.querySelector('.view-folders .crumbs').textContent), 'All shelves/to read', 'breadcrumb path');
+  ok((await shelves()).some(f => f === 'Quantum mechanics:1'), 'inside a tag, shelves are the tags that co-occur');
+  eq((await shelves())[0], 'All in \u201cto read\u201d:3', 'first shelf holds everything in the tag');
+  await page.locator('.plate', { hasText: 'Quantum mechanics' }).click(); await settle();
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-folders .shelf:first-child .book')).map(e => e.getAttribute('title'))), ['Die gegenw\u00e4rtige Situation in der Quantenmechanik'], 'narrowed to papers with both tags');
+  await page.click('.view-folders .book'); await settle();
+  eq(await $text('.detail .d-title'), 'Die gegenw\u00e4rtige Situation in der Quantenmechanik', 'a book opens its reference');
   await back(); await settle();
-  eq(await back(), true, 'back from the top folder returns to the library');
+  eq(await back(), true, 'back goes up one shelf level');
+  await settle();
+  eq(await page.evaluate(() => document.querySelector('.view-folders .crumbs').textContent), 'All shelves/to read', 'up one level');
+  await back(); await settle();
+  eq(await back(), true, 'back from the top shelves returns to Papers');
   await settle();
   eq(await $count('.view-library:not(.is-hidden)'), 1, 'library again');
 
