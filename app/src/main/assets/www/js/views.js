@@ -176,7 +176,6 @@
   // =====================================================================
 
   var lib = { q: '', filter: '', sort: 'added', loaded: 0, total: 0, pageSize: 60, busy: false };
-  var FILTERS = [['', 'All'], ['pdf', 'With PDF'], ['nopdf', 'No PDF'], ['starred', 'Starred']];
 
   function buildLibrary() {
     var searchTimer = null;
@@ -195,11 +194,6 @@
     });
     lib.clear = D.iconButton('close', 'Clear search', guard(function () { setQuery(''); lib.input.focus(); }), 'search-clear');
     lib.clear.hidden = true;
-    lib.chips = h('div.filters');
-    FILTERS.forEach(function (f) {
-      lib.chips.appendChild(h('button.chip', { type: 'button', 'data-filter': f[0], 'class': f[0] === lib.filter ? 'is-on' : '',
-        onclick: guard(function () { lib.filter = f[0]; syncChips(); refreshLibrary(true); }) }, f[1]));
-    });
     lib.select = h('select', { 'aria-label': 'Sort order', onchange: guard(function () {
       lib.sort = lib.select.value;
       S.setMeta('sort', lib.sort);
@@ -218,14 +212,13 @@
       h('header.lib-head',
         h('div.brand-row', h('div.brand', D.owlEyes(34), h('span.brand-name', 'Nightowl')), D.iconButton('more', 'Library tools', guard(openTools))),
         h('div.search', icon('search', 20), lib.input, lib.clear),
-        lib.chips, lib.meta),
+        lib.meta),
       lib.body,
       h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28)));
     return {
       el: el, body: lib.body,
       onBack: function () {
         if (lib.q) { setQuery(''); return true; }
-        if (lib.filter) { lib.filter = ''; syncChips(); refreshLibrary(true); return true; }
         return false;
       }
     };
@@ -246,13 +239,7 @@
     entry = D.sheet({ title: 'Your tags' }, list);
   }
 
-  function syncChips() {
-    var chips = lib.chips.children;
-    for (var i = 0; i < chips.length; i++) {
-      if (chips[i].getAttribute('data-filter') === lib.filter) chips[i].classList.add('is-on');
-      else chips[i].classList.remove('is-on');
-    }
-  }
+
 
   function setQuery(q) {
     lib.q = q;
@@ -280,7 +267,6 @@
     var searching = !!(lib.q.trim() || lib.filter);
     lib.count.textContent = searching ? plural(res.total, 'match', 'matches') : plural(res.total, 'reference');
     lib.meta.style.display = (res.total || searching) ? '' : 'none';
-    lib.chips.style.display = (res.total || searching) ? '' : 'none';
     D.clear(lib.end);
     if (!res.total) {
       lib.end.appendChild(searching ? emptySearch() : emptyLibrary());
@@ -340,7 +326,7 @@
       h('h2.empty-title', 'No matches'),
       h('p.empty-text', lib.q.trim() ? 'Nothing in your library matches \u201c' + lib.q.trim() + '\u201d' + (lib.filter ? ' with this filter.' : '.') : 'No references fit this filter.'),
       onlineButton(),
-      h('div', h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { lib.filter = ''; syncChips(); setQuery(''); }) }, 'Show everything')));
+      h('div', h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { setQuery(''); }) }, 'Show everything')));
   }
 
   // =====================================================================

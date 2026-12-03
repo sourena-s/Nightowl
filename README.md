@@ -36,7 +36,7 @@ Needs Android 7.0 or newer.
 - **Scanning**: photograph a poster, slide or printed reference, or share a screenshot; the text is read on the phone (ML Kit) and the paper is looked up.
 - **AI** (optional, your own free keys): Google Gemini, Groq, OpenRouter, Mistral, Cerebras, GitHub Models or any OpenAI-compatible service, tried in order with automatic fallback. Used for tag suggestions and for *Summarize*, which is saved to the note only if you tap *Save to note*. Only Gemini reads the PDF itself; the others get its first pages' text or the abstract.
 - **Folders**: your tags work as directories; inside one, the other tags its papers carry appear as sub-folders.
-- **Tags, notes, stars**, sorting and filters (with PDF, without PDF, starred).
+- **Tags, notes, stars** and sorting.
 - **Tag suggestions** (optional): the AI proposes up to 20 tags per reference, offering the tags you already use first; you switch on the ones to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your tag list are sent; never notes. Keys are stored outside the database and never backed up.
 - **Export** the library as BibTeX or RIS. **Back up** everything, PDFs included, to one zip file and restore it
   on another phone.

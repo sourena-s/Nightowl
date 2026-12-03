@@ -222,13 +222,7 @@ async function main() {
   eq(await back(), true, 'back clears the search first');
   await settle();
   eq(await page.inputValue('.search-input'), '', 'search cleared');
-  await tapText('.chip', 'With PDF');
-  eq((await $visibleRows()).length, 1, 'With PDF filter');
-  await tapText('.chip', 'No PDF');
-  eq((await $visibleRows()).length, 3, 'No PDF filter');
-  await tapText('.chip', 'Starred');
-  eq((await $visibleRows()).length, 1, 'Starred filter');
-  await tapText('.chip', 'All');
+  eq(await $count('.view-library .chip'), 0, 'no filter chips under the search box');
   await page.selectOption('.sort select', 'year_asc'); await settle();
   eq((await $visibleRows())[0], 'Die gegenw\u00e4rtige Situation in der Quantenmechanik', 'sort by year');
   await page.selectOption('.sort select', 'title'); await settle();
