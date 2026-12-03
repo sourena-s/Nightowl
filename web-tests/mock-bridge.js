@@ -108,10 +108,22 @@
         var urls = JSON.parse(urlsJson), good = null;
         for (var i = 0; i < urls.length && !good; i++) if ((api.__pdfUrls || []).indexOf(urls[i]) >= 0) good = urls[i];
         setTimeout(function () {
-          if (!good) { push({ type: 'download', token: token, ok: false, message: 'No free copy could be downloaded.' }); return; }
+          if (!good) {
+            var check = urls.filter(function (u) { return /biorxiv\.org|medrxiv\.org/.test(u); })[0];
+            push({ type: 'download', token: token, ok: false, message: 'No free copy could be downloaded.', checkUrl: check });
+            return;
+          }
           var file = 'dl' + token + '.pdf';
           files[file] = { size: 5000, modified: Date.now() };
           push({ type: 'download', token: token, ok: true, file: file, size: 5000, savedTo: folder.label, from: good });
+        }, 40);
+      },
+      fetchInBrowser: function (token, url, name) {
+        calls.push(['fetchInBrowser', token, url, name]);
+        setTimeout(function () {
+          var file = 'br' + token + '.pdf';
+          files[file] = { size: 7000, modified: Date.now() };
+          push({ type: 'download', token: token, ok: true, file: file, size: 7000, savedTo: folder.label, from: 'www.biorxiv.org' });
         }, 40);
       },
       folderInfo: function () { return ok(folder); },

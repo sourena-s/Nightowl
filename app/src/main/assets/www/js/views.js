@@ -640,6 +640,20 @@
   function downloaded(ev) {
     var job = downloads[ev.token];
     if (!job) { if (ev.ok) bridge.deleteFile(ev.file); return; }
+    if (!ev.ok && ev.checkUrl && !job.viaBrowser) {
+      // the site wants a browser check (bioRxiv, medRxiv): fetch it through the in-app browser
+      job.viaBrowser = true;
+      job.busy.set('The site asks for a browser check\u2026');
+      root.clearTimeout(job.timer);
+      job.timer = root.setTimeout(function () {
+        if (!downloads[ev.token]) return;
+        delete downloads[ev.token];
+        job.busy.close();
+      }, 300000);
+      var r0 = S.get(job.id);
+      bridge.fetchInBrowser(ev.token, ev.checkUrl, r0 ? M.pdfDisplayName(r0) : 'article.pdf');
+      return;
+    }
     delete downloads[ev.token];
     root.clearTimeout(job.timer);
     job.busy.close();

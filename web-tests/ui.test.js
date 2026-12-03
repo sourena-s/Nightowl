@@ -45,6 +45,7 @@ const OA_WORK = (id, doi, title, date, extra) => Object.assign({ id: 'https://op
   publication_year: +date.slice(0, 4), publication_date: date, type: 'article', authorships: [{ author: { id: 'https://openalex.org/A1', display_name: 'Athene Noctua' } }],
   primary_location: { source: { display_name: 'Journal of Owl Studies' } }, biblio: {}, ids: {} }, extra || {});
 const HTTP = {
+  'api.biorxiv.org/details/biorxiv/10.1101/2024.06.06.000002': { status: 200, body: JSON.stringify({ collection: [{ version: '1', server: 'bioRxiv' }, { version: '3', server: 'bioRxiv' }] }) },
   'search=owls%20at%20night': { status: 200, body: JSON.stringify({ meta: { count: 3 }, results: [
     OA_WORK('W1', '10.7777/owls.night', 'Owls at night: a reading study', '2025-01-01', { ids: { pmid: 'https://pubmed.ncbi.nlm.nih.gov/35000001', pmcid: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9000001' },
       open_access: { is_oa: true }, best_oa_location: { pdf_url: 'https://owlpress.example/pdf/owls.night.pdf' } }),
@@ -498,6 +499,16 @@ async function main() {
   ok(await page.evaluate(() => !!document.querySelector('.pdf-box .btn-primary') && document.querySelector('.pdf-box .btn-primary').textContent === 'Find PDF online'), 'reference page offers Find PDF online');
   await back(); await settle(); await back(); await settle();
   await page.fill('.search-input', ''); await settle(300);
+
+  // bioRxiv: its bot check blocks plain downloads, so the PDF is fetched through the in-app browser
+  const brx = await page.evaluate(() => OWL.store.importRefs([OWL.model.normalizeRef({ type: 'preprint', title: 'A bioRxiv owl preprint', doi: '10.1101/2024.06.06.000002', journal: 'bioRxiv', authors: ['Noctua, Athene'], year: 2024 })]).ids[0]);
+  await page.evaluate(id => { window.Android.__pdfUrls = []; window.__openDetailForTest(id); }, brx);
+  await settle();
+  await tapText('.pdf-box .btn', 'Find PDF online');
+  await page.waitForFunction(() => /PDF attached/.test((document.querySelector('.toast-text') || {}).textContent || ''));
+  eq((await calls('fetchInBrowser')).pop().slice(2), ['https://www.biorxiv.org/content/10.1101/2024.06.06.000002v3.full.pdf', 'Noctua 2024 - A bioRxiv owl preprint.pdf'], 'latest bioRxiv version fetched through the in-app browser');
+  ok((await $text('.pdf-open')).indexOf('Open PDF') === 0, 'bioRxiv PDF attached');
+  await back(); await settle();
 
   // ---------------------------------------------------------------- an author's papers
   await page.fill('.search-input', 'owls at night'); await settle(400);

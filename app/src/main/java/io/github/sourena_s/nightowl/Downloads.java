@@ -153,39 +153,39 @@ final class Downloads {
 
     // ------------------------------------------------------------------ fetching
 
-    /** Tries each address in turn; posts a "download" event with the result. */
+    /** What one address gave: a PDF, a web page, or a bot check (Cloudflare) that a browser can pass. */
+    static final int GOT_PDF = 1, GOT_PAGE = 0, GOT_CHECK = 2;
+
+    /**
+     * Tries each address in turn and posts a "download" event. When a site answers with a bot check, the event
+     * carries checkUrl instead, so the page can fetch it through the in-app browser (FetchActivity).
+     */
     static void fetch(Context context, String token, JSONArray urls, String displayName, String userAgent) {
         Library lib = Library.get(context);
         JSONObject ev = Library.event("download");
-        File file = null;
         String why = "No free copy could be downloaded.";
+        String checkUrl = null;
         try {
             ev.put("token", token);
-            for (int i = 0; i < urls.length() && file == null; i++) {
+            for (int i = 0; i < urls.length(); i++) {
                 File part = lib.newPdfFile();
                 try {
-                    if (get(urls.getString(i), part, userAgent)) {
-                        file = part;
-                        ev.put("from", new URL(urls.getString(i)).getHost());
-                    } else {
-                        part.delete();
-                        why = "The article's sites offered a web page, not a PDF. It may need a subscription.";
+                    int got = get(urls.getString(i), part, userAgent, null);
+                    if (got == GOT_PDF) {
+                        succeed(context, ev, part, displayName, new URL(urls.getString(i)).getHost());
+                        lib.post(ev);
+                        return;
                     }
+                    part.delete();
+                    if (got == GOT_CHECK && checkUrl == null) checkUrl = urls.getString(i);
+                    else why = "The article's sites offered a web page, not a PDF. It may need a subscription.";
                 } catch (Throwable t) {
                     part.delete();
                 }
             }
-            if (file == null) {
-                ev.put("ok", false);
-                ev.put("message", why);
-            } else {
-                ev.put("ok", true);
-                ev.put("file", file.getName());
-                ev.put("size", file.length());
-                String problem = saveCopy(context, file, displayName);
-                ev.put("savedTo", problem == null ? folderLabel(context) : "");
-                if (problem != null) ev.put("saveProblem", problem);
-            }
+            ev.put("ok", false);
+            ev.put("message", why);
+            if (checkUrl != null) ev.put("checkUrl", checkUrl);
         } catch (Throwable t) {
             try {
                 ev.put("ok", false);
@@ -197,13 +197,27 @@ final class Downloads {
         lib.post(ev);
     }
 
-    /** Downloads one address to out, following redirects. True only if what arrived is a PDF. */
-    private static boolean get(String address, File out, String userAgent) throws IOException {
+    /** Fills a success event for a downloaded file and puts the copy in the save folder. */
+    static void succeed(Context context, JSONObject ev, File file, String displayName, String from) throws Exception {
+        ev.put("ok", true);
+        ev.put("file", file.getName());
+        ev.put("size", file.length());
+        ev.put("from", from);
+        String problem = saveCopy(context, file, displayName);
+        ev.put("savedTo", problem == null ? folderLabel(context) : "");
+        if (problem != null) ev.put("saveProblem", problem);
+    }
+
+    /**
+     * Downloads one address to out, following redirects. cookies: for a URL, the cookies to send (from the in-app
+     * browser after it passed a check), or null.
+     */
+    static int get(String address, File out, String userAgent, java.util.Map<String, String> cookies) throws IOException {
         String url = address;
         for (int hop = 0; hop < 8; hop++) {
             if (url.startsWith("http://")) url = "https://" + url.substring(7);
             URL u = new URL(url);
-            if (!"https".equals(u.getProtocol())) return false;
+            if (!"https".equals(u.getProtocol())) return GOT_PAGE;
             HttpURLConnection c = (HttpURLConnection) u.openConnection();
             InputStream in = null;
             try {
@@ -212,14 +226,22 @@ final class Downloads {
                 c.setReadTimeout(30000);
                 c.setRequestProperty("User-Agent", userAgent);
                 c.setRequestProperty("Accept", "application/pdf,*/*;q=0.8");
+                if (cookies != null) {
+                    String ck = android.webkit.CookieManager.getInstance().getCookie(url);
+                    if (ck != null && !ck.isEmpty()) c.setRequestProperty("Cookie", ck);
+                }
                 int status = c.getResponseCode();
                 if (status >= 300 && status < 400) {
                     String loc = c.getHeaderField("Location");
-                    if (loc == null) return false;
+                    if (loc == null) return GOT_PAGE;
                     url = new URL(u, loc).toString();
                     continue;
                 }
-                if (status != 200) return false;
+                if (status != 200) {
+                    boolean check = "challenge".equalsIgnoreCase(String.valueOf(c.getHeaderField("cf-mitigated")))
+                            || ((status == 403 || status == 503) && String.valueOf(c.getHeaderField("Server")).toLowerCase(java.util.Locale.ROOT).contains("cloudflare"));
+                    return check ? GOT_CHECK : GOT_PAGE;
+                }
                 in = new BufferedInputStream(c.getInputStream(), 1 << 16);
                 in.mark(2048);
                 byte[] head = new byte[1024];
@@ -230,13 +252,13 @@ final class Downloads {
                 for (int i = 0; i + 4 < n && !pdf; i++) {
                     pdf = head[i] == '%' && head[i + 1] == 'P' && head[i + 2] == 'D' && head[i + 3] == 'F' && head[i + 4] == '-';
                 }
-                if (!pdf) return false;
-                return Ingest.copy(in, out, MAX_BYTES) > 0;
+                if (!pdf) return GOT_PAGE;
+                return Ingest.copy(in, out, MAX_BYTES) > 0 ? GOT_PDF : GOT_PAGE;
             } finally {
                 Ingest.close(in);
                 c.disconnect();
             }
         }
-        return false;
+        return GOT_PAGE;
     }
 }

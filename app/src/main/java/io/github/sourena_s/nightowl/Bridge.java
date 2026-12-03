@@ -521,6 +521,14 @@ final class Bridge {
         });
     }
 
+    /** Fetch a PDF through the in-app browser, for sites that put a bot check in front of downloads. */
+    @JavascriptInterface
+    public void fetchInBrowser(String token, String url, String displayName) {
+        if (!isWebUrl(url)) return;
+        activity.startActivity(new android.content.Intent(activity, FetchActivity.class)
+                .putExtra(FetchActivity.EXTRA_URL, url).putExtra(FetchActivity.EXTRA_TOKEN, token).putExtra(FetchActivity.EXTRA_NAME, displayName));
+    }
+
     @JavascriptInterface
     public String folderInfo() {
         try {
