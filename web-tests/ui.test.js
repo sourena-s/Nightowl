@@ -42,6 +42,20 @@ const AUTH_ITEMS = [
   EPMC_HIT,
   { source: 'MED', pmid: '30000003', title: 'A different Noctua.', pubYear: '2018', authorList: { author: [{ lastName: 'Noctua', firstName: 'Bernard' }] }, journalInfo: { journal: { title: 'Other Birds' } } }];
 const HTTP = {
+  'api.crossref.org/works/10.7777/doomed': { status: 200, body: JSON.stringify({ message: { DOI: '10.7777/doomed', 'updated-by': [{ DOI: '10.7777/doomed.retraction', type: 'retraction', updated: { 'date-parts': [[2024, 3, 1]] }, source: 'retraction-watch' }] } }) },
+  'filter=updates:10.7777%2Fdoomed': { status: 200, body: JSON.stringify({ message: { items: [
+    { DOI: '10.7777/doomed.erratum', 'update-to': [{ DOI: '10.7777/doomed', type: 'erratum', updated: { 'date-parts': [[2021, 1, 5]] } }] },
+    { DOI: '10.7777/doomed.retraction', 'update-to': [{ DOI: '10.7777/doomed', type: 'retraction', updated: { 'date-parts': [[2024, 3, 1]] } }] }] } }) },
+  'api.biorxiv.org/details/biorxiv/10.1101/2024.05.05.000001': { status: 200, body: JSON.stringify({ collection: [{ version: '1', server: 'bioRxiv' }, { version: '2', server: 'bioRxiv', published: '10.7777/owl.genomes' }] }) },
+  'doi.org/10.7777/owl.genomes': { status: 200, body: JSON.stringify({ type: 'article-journal', title: 'Owl genomes in full', author: [{ family: 'Noctua', given: 'Athene' }], 'container-title': 'Journal of Owl Studies', issued: { 'date-parts': [[2025, 2]] }, DOI: '10.7777/owl.genomes', abstract: 'We sequence owl genomes.' }) },
+  'api.openalex.org/works/doi:10.7777/owl.genomes': { status: 200, body: JSON.stringify({ id: 'https://openalex.org/W100', cited_by_count: 2, referenced_works: ['https://openalex.org/W7'] }) },
+  'filter=cites:W100': { status: 200, body: JSON.stringify({ results: [
+    { id: 'W200', doi: 'https://doi.org/10.7777/newer', display_name: 'A newer owl paper', publication_year: 2026, publication_date: '2026-06-01', type: 'article',
+      authorships: [{ author: { display_name: 'Barbara Strix' } }], primary_location: { source: { display_name: 'Owl Letters' } }, biblio: {}, ids: {}, open_access: { is_oa: true }, best_oa_location: { pdf_url: 'https://owlpress.example/newer.pdf' } },
+    { id: 'W300', doi: 'https://doi.org/10.7777/owls.night', display_name: 'Owls at night: a reading study', publication_year: 2025, publication_date: '2025-01-01', type: 'article',
+      authorships: [{ author: { display_name: 'Athene Noctua' } }], primary_location: { source: { display_name: 'Journal of Owl Studies' } }, biblio: {}, ids: {} }] }) },
+  'filter=openalex:W7': { status: 200, body: JSON.stringify({ results: [
+    { id: 'W7', doi: null, display_name: 'An old owl reference', publication_year: 1990, type: 'article', authorships: [{ author: { display_name: 'Olde Owl' } }], biblio: {}, ids: {} }] }) },
   'AUTH%3A%22Noctua%20A%22': { status: 200, body: JSON.stringify({ resultList: { result: AUTH_ITEMS } }) },
   'query.author=Athene%20Noctua': { status: 200, body: JSON.stringify({ message: { items: [
     { DOI: '10.7777/owl.calls', title: ['Owl calls in cities'], type: 'journal-article', author: [{ given: 'Athene', family: 'Noctua' }], 'container-title': ['Urban Birds'], issued: { 'date-parts': [[2021, 5]] } }] } }) },
@@ -83,7 +97,7 @@ async function main() {
 
   // ---------------------------------------------------------------- add sheet + paste
   await page.click('.fab'); await settle();
-  eq(await $count('.sheet .action'), 4, 'add sheet has four ways in');
+  eq(await $count('.sheet .action'), 6, 'add sheet has six ways in');
   await shot('02-add-sheet');
   await tapText('.action', 'Paste a citation');
   await page.fill('.sheet textarea', fixture('scholar.ris'));
@@ -119,7 +133,7 @@ async function main() {
   await page.waitForSelector('.detail');
   eq(await toast(), 'Already in your library. Missing details were filled in.', 'duplicate is merged');
   eq(await $count('.id-row'), 2, 'DOI and PubMed rows appear after the merge');
-  ok((await $text('.d-keywords')).indexOf('Keywords: Algorithms; Artificial Intelligence') === 0, 'keywords line');
+  eq(await $count('.d-keywords'), 0, "the source's own keywords are not shown");
   await shot('05-detail-night');
 
   // ---------------------------------------------------------------- star, note, edit, tags
@@ -204,10 +218,7 @@ async function main() {
   await page.selectOption('.sort select', 'title'); await settle();
   eq((await $visibleRows())[0], 'Adam: A method for stochastic optimization', 'sort by title');
   await page.selectOption('.sort select', 'added'); await settle();
-  await tapText('.chip', 'Tags');
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .action-label')).map(e => e.textContent)), ['deep learning', 'to read'], 'tags sheet lists tags');
-  await tapText('.sheet .action', 'to read');
-  eq(await page.inputValue('.search-input'), 'tag:"to read"', 'choosing a tag filters the library');
+  await page.fill('.search-input', 'tag:"to read"'); await settle(400);
   eq((await $visibleRows()).length, 1, 'tag filter result');
   await back(); await settle();
 
@@ -378,9 +389,25 @@ async function main() {
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .chip')).map(c => c.textContent + (c.classList.contains('is-on') ? '+' : '-'))), ['to read+', 'owls+'], 'a new reference gets suggestions without asking');
   await page.click('.sheet .btn-primary'); await settle();
   await back(); await settle();
-  await tapText('.chip', 'Tags');
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .action')).map(e => e.textContent)).then(x => x.slice(0, 2)), ['to read3', 'deep learning1'], 'tags screen counts across the library');
+  // folders: tags as directories, narrowing down
+  await page.click('.tab[data-root=folders]'); await settle();
+  const folders = () => page.evaluate(() => Array.from(document.querySelectorAll('.view-folders:not(.is-hidden) .folder')).map(e => e.querySelector('.folder-name').textContent + ':' + e.querySelector('.folder-count').textContent));
+  eq((await folders()).slice(0, 2), ['to read:3', 'deep learning:1'], 'tags are folders with counts');
+  ok((await folders()).some(f => /^Untagged:/.test(f)), 'untagged papers have their own folder');
+  await page.locator('.folder', { hasText: 'to read' }).click(); await settle();
+  eq(await page.evaluate(() => document.querySelector('.crumbs').textContent), 'All tags/to read', 'breadcrumb path');
+  ok((await folders()).some(f => f === 'Quantum mechanics:1'), 'sub-folders are the tags that co-occur');
+  eq(await $count('.view-folders .row'), 3, 'papers in the folder');
+  await shot('22-folders');
+  await page.locator('.folder', { hasText: 'Quantum mechanics' }).click(); await settle();
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-folders .row-title')).map(e => e.textContent)), ['Die gegenw\u00e4rtige Situation in der Quantenmechanik'], 'narrowed to papers with both tags');
+  eq(await back(), true, 'back goes up one folder');
+  await settle();
+  eq(await page.evaluate(() => document.querySelector('.crumbs').textContent), 'All tags/to read', 'up one level');
   await back(); await settle();
+  eq(await back(), true, 'back from the top folder returns to the library');
+  await settle();
+  eq(await $count('.view-library:not(.is-hidden)'), 1, 'library again');
 
   // ---------------------------------------------------------------- online search and PDF download
   await page.evaluate(() => OWL.store.setMeta('gemini_auto', '0'));
@@ -454,6 +481,123 @@ async function main() {
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-state')).map(e => e.textContent)), ['In your library', 'In your library', 'In your library'], 'now all marked as saved');
   await back(); await settle(); await back(); await settle();
   await page.fill('.search-input', ''); await settle(300);
+
+  // ---------------------------------------------------------------- following and the New feed
+  await page.fill('.search-input', 'owls at night'); await settle(400);
+  await page.locator('.view-library .row', { hasText: 'Owls at night: a reading study' }).click(); await settle();
+  await page.click('.d-author');
+  await page.waitForSelector('.online-status p');
+  await page.evaluate(EPMC_HIT => { window.Android.__feedRows = [
+    { key: 'doi:10.7777/owls.dusk', kind: 'epmc', date: '2026-11-30', raw: JSON.stringify({ source: 'MED', pmid: '37000009', doi: '10.7777/owls.dusk', title: 'Owls at dusk.', pubYear: '2026',
+      authorList: { author: [{ lastName: 'Noctua', firstName: 'Athene' }] }, journalInfo: { journal: { title: 'Journal of Owl Studies' } } }) },
+    { key: 'doi:10.7777/owls.night', kind: 'epmc', date: '2025-01-01', raw: JSON.stringify(EPMC_HIT) },
+    { key: 'doi:10.48550/arxiv.2601.00002', kind: 'arxiv', date: '2026-11-29', raw: '<entry><id>http://arxiv.org/abs/2601.00002v1</id><published>2026-11-29T00:00:00Z</published><title>Owl vision preprint</title><summary>S</summary><author><name>Athene Noctua</name></author></entry>' }]; }, EPMC_HIT);
+  await tapText('.follow-btn', 'Follow');
+  eq(await $text('.follow-btn'), 'Following', 'author followed');
+  ok((await calls('scheduleFeed')).pop()[1] === true, 'daily check scheduled');
+  await settle(300);
+  eq(await page.evaluate(() => document.body.classList.contains('has-tabs')), false, 'tab bar hidden behind the author page');
+  await back(); await settle(); await back(); await settle();
+  await page.fill('.search-input', ''); await settle(300);
+  eq(await page.evaluate(() => [document.querySelector('.tab-badge').hidden, document.querySelector('.tab-badge').textContent]), [false, '2'], 'New tab counts new papers not already in the library');
+  await page.click('.tab[data-root=feed]'); await settle();
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .row-title')).map(e => e.textContent)), ['Owls at dusk', 'Owl vision preprint'], 'feed lists new papers newest first, skipping ones already in the library');
+  eq(await page.evaluate(() => document.querySelector('.view-feed .row-via').textContent), 'via Athene Noctua', 'shows why it is there');
+  await shot('23-feed');
+  await page.locator('.view-feed .row', { hasText: 'Owl vision' }).click(); await settle();
+  await tapText('.action', 'Add without PDF');
+  eq(await $text('.detail .d-title'), 'Owl vision preprint', 'feed paper added');
+  await back(); await settle();
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .row-title')).map(e => e.textContent)), ['Owls at dusk'], 'added paper leaves the feed');
+  await page.click('.tab[data-root=library]'); await settle();
+  eq(await page.evaluate(() => document.querySelector('.tab-badge').hidden), true, 'leaving New marks the rest as seen');
+
+  // ---------------------------------------------------------------- warnings: retraction and a published preprint
+  await page.evaluate(() => {
+    window.Android.__setHttp = true;
+  });
+  const notices = await page.evaluate(() => new Promise(res => {
+    const ref = OWL.model.normalizeRef({ title: 'A doomed study of owls', doi: '10.7777/doomed', authors: ['Noctua, Athene'], year: 2020 });
+    const id = OWL.store.importRefs([ref]).ids[0];
+    OWL.notices.checkOne(id, () => res([id, OWL.store.get(id).notices]));
+  }));
+  eq(notices[1].map(n => n.label + ':' + n.doi), ['Retracted:10.7777/doomed.retraction', 'Corrected:10.7777/doomed.erratum'], 'retraction and correction found (record and notice search)');
+  await page.fill('.search-input', 'doomed'); await settle(400);
+  eq(await page.evaluate(() => document.querySelector('.view-library .badge-notice').textContent), 'Retracted', 'row shows the warning');
+  await page.locator('.view-library .row').first().click(); await settle();
+  ok((await $text('.notice.is-severe')).indexOf('Retracted (2024-03-01).') === 0, 'reference page shows the notice');
+  await shot('24-retracted');
+  await back(); await settle();
+  await page.fill('.search-input', ''); await settle(300);
+  const pre = await page.evaluate(() => new Promise(res => {
+    const ref = OWL.model.normalizeRef({ type: 'preprint', title: 'Owl genomes, a preprint', doi: '10.1101/2024.05.05.000001', journal: 'bioRxiv', authors: ['Noctua, Athene'], year: 2024 });
+    const id = OWL.store.importRefs([ref]).ids[0];
+    OWL.store.setStar(id, true);
+    OWL.notices.checkOne(id, () => res(id));
+  }));
+  await page.evaluate(id => { window.__openDetailForTest(id); }, pre);
+  await settle();
+  ok((await $text('.notice.is-info')).indexOf('A journal version of this preprint exists. 10.7777/owl.genomes') === 0, 'published version found via bioRxiv');
+  await tapText('.notice .btn', 'Switch to the journal version');
+  await page.waitForFunction(() => /journal version/.test((document.querySelector('.toast-text') || {}).textContent || ''));
+  eq([await $text('.detail .d-title'), await $text('.d-type')], ['Owl genomes in full', 'Journal article'], 'switched to the journal version');
+  ok((await $text('.d-note-text')).indexOf('Preprint: 10.1101/2024.05.05.000001') >= 0, 'preprint DOI kept in the note');
+  ok(await page.evaluate(id => OWL.store.get(id).starred, pre), 'star kept');
+
+  // ---------------------------------------------------------------- citations
+  await tapText('.d-tools .btn', 'Cited by');
+  await page.waitForSelector('.online-status p');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)), ['A newer owl paper', 'Owls at night: a reading study'], 'citing papers, newest first');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-state')).map(e => e.textContent)), ['Free PDF available', 'In your library'], 'marks');
+  await shot('25-cited-by');
+  await page.locator('.view:not(.is-hidden) .pick').first().click(); await settle(100);
+  await page.click('.footer-bar .btn'); await settle();
+  eq(await toast(), 'Added 1 reference', 'citing paper added');
+  ok(await page.evaluate(() => OWL.store.list({ q: 'newer owl paper' }).rows[0].authors[0]) === 'Strix, Barbara', 'OpenAlex author names stored family-first');
+  await back(); await settle();
+  await tapText('.d-tools .btn', 'References');
+  await page.waitForSelector('.online-status p');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)), ['An old owl reference'], 'reference list');
+  ok(await page.evaluate(() => /An old owl reference is cited/.test(OWL.store.list({}).rows.map(r => r.title).join()) === false), 'nothing added unasked');
+  await back(); await settle();
+
+  // ---------------------------------------------------------------- summary on request, saved only if asked
+  await page.evaluate(() => { window.Android.__ai = { status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Owl genomes were sequenced.\n\nThey are large.' }] } }] }) }; });
+  await tapText('.d-tools .btn', 'Summarize');
+  await page.waitForSelector('.summary-text');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.summary-text p')).map(p => p.textContent)), ['Owl genomes were sequenced.', 'They are large.'], 'summary shown');
+  eq(await $text('.sheet-note'), 'Made from the abstract only by Gemini. Check it against the paper.', 'says what it was made from');
+  ok((await page.evaluate(id => OWL.store.get(id).notes, pre)).indexOf('Summary (Gemini') < 0, 'not saved until asked');
+  await shot('26-summary');
+  await tapText('.sheet .btn', 'Save to note');
+  ok((await $text('.d-note-text')).indexOf('Summary (Gemini, ') >= 0, 'saved to the note on request');
+  await back(); await settle();
+  // with a PDF, the PDF itself is sent
+  await page.locator('.view-library .row', { hasText: 'Owls at night: a reading study' }).click(); await settle();
+  await tapText('.d-tools .btn', 'Summarize');
+  await page.waitForSelector('.summary-text');
+  ok(/^dl/.test((await calls('aiPostPdf')).pop()[5]), 'the PDF is sent when there is one');
+  eq(await $text('.sheet-note'), 'Made from the PDF by Gemini. Check it against the paper.', 'says it read the PDF');
+  await tapText('.sheet .btn', 'Close');
+  await back(); await settle();
+
+  // ---------------------------------------------------------------- scanning a poster or screenshot
+  await page.click('.fab'); await settle();
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .action-label')).map(e => e.textContent)).then(x => x.slice(3, 5)), ['Scan a poster, slide or printed reference', 'Read a screenshot'], 'scan entries');
+  await tapText('.action', 'Scan a poster');
+  ok((await calls('takePhoto')).length === 1, 'camera asked for');
+  await push(page, { type: 'ocr', ok: true, text: 'POSTER 42\nowls at night: a reading study, with notes\nA. Noctua, University of Owls\nathene@owls.example' });
+  await page.waitForSelector('.sheet textarea');
+  eq(await page.inputValue('.sheet textarea'), 'owls at night: a reading study, with notes', 'title guessed from the photo text');
+  await shot('27-scan');
+  await tapText('.sheet .btn-primary', 'Search online');
+  await page.waitForSelector('.online-status p');
+  eq((await $visibleRows())[0], 'Owls at night: a reading study', 'and found online');
+  await back(); await settle();
+  await push(page, { type: 'ocr', ok: true, text: 'Smith J. Nature 2015. https://doi.org/10.5555/owl.2024.1' });
+  await page.waitForSelector('.detail');
+  eq(await $text('.detail .d-title'), 'A looked-up paper about owls', 'a DOI in the image is looked up directly');
+  await back(); await settle();
 
   // ---------------------------------------------------------------- tools: export, backup, restore, theme
   await page.click('.brand-row .icon-btn'); await settle();

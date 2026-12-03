@@ -51,6 +51,7 @@ android {
 }
 
 dependencies {
-    // The app itself has no dependencies. These are for the JVM unit tests only.
+    // Reads text in photos and screenshots on the phone, without network (bundled Latin model).
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
     testImplementation 'junit:junit:4.13.2'
 }

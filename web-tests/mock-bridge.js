@@ -118,6 +118,30 @@
       pickFolder: function () { calls.push(['pickFolder']); folder = { label: 'Documents/Papers', custom: true }; setTimeout(function () { push({ type: 'folder' }); }, 20); },
       resetFolder: function () { folder = { label: 'Download/Nightowl', custom: false }; },
       requestStorage: function () { calls.push(['requestStorage']); },
+      aiPostPdf: function (id, url, key, prompt, file) {
+        calls.push(['aiPostPdf', id, url, key, prompt, file]);
+        if (!files[file]) return JSON.stringify({ error: 'missing' });
+        var reply = (typeof api.__ai === 'function' ? api.__ai(url, prompt) : api.__ai) || { status: 0, error: 'no network' };
+        setTimeout(function () { push({ type: 'http', id: id, status: reply.status, body: reply.body, error: reply.error }); }, 30);
+        return ok({ ok: true });
+      },
+      checkFeed: function (force) {
+        calls.push(['checkFeed', force]);
+        var added = 0;
+        var follows = db.exec('SELECT id FROM follows');
+        (follows.length ? follows[0].values : []).forEach(function (row) {
+          (api.__feedRows || []).forEach(function (it) {
+            if (it.follow && it.follow !== row[0]) return;
+            db.run('INSERT OR IGNORE INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, ?, 0)', [row[0], it.key, it.kind, it.raw, it.date, Date.now()]);
+            added += db.getRowsModified();
+          });
+          db.run('UPDATE follows SET checked = ? WHERE id = ?', [Date.now(), row[0]]);
+        });
+        setTimeout(function () { push({ type: 'feed', added: added }); }, 30);
+      },
+      scheduleFeed: function (on) { calls.push(['scheduleFeed', on]); },
+      takePhoto: function () { calls.push(['takePhoto']); },
+      pickImage: function () { calls.push(['pickImage']); },
       pdfText: function (file) { calls.push(['pdfText', file]); return ok({ text: api.__pdfText || '' }); },
       backup: function (name, json) {
         calls.push(['backup', name, json]);

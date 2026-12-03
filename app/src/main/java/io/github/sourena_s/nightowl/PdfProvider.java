@@ -27,6 +27,17 @@ public final class PdfProvider extends ContentProvider {
                 .appendPath("pdf").appendPath(storedName).appendPath(shown).build();
     }
 
+    /** Where the camera app writes the photo to be read for a reference. */
+    static File captureFile(android.content.Context c) {
+        File dir = new File(c.getCacheDir(), "capture");
+        if (!dir.isDirectory()) dir.mkdirs();
+        return new File(dir, "photo.jpg");
+    }
+
+    static Uri captureUri(String authority) {
+        return new Uri.Builder().scheme("content").authority(authority).appendPath("capture").appendPath("photo.jpg").build();
+    }
+
     private File resolve(Uri uri) {
         List<String> parts = uri.getPathSegments();
         if (parts == null || parts.size() < 2 || !"pdf".equals(parts.get(0)) || getContext() == null) return null;
@@ -47,11 +58,17 @@ public final class PdfProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
+        List<String> parts = uri.getPathSegments();
+        if (parts != null && !parts.isEmpty() && "capture".equals(parts.get(0))) return "image/jpeg";
         return "application/pdf";
     }
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        List<String> parts = uri.getPathSegments();
+        if (parts != null && parts.size() == 2 && "capture".equals(parts.get(0)) && "photo.jpg".equals(parts.get(1)) && getContext() != null) {
+            return ParcelFileDescriptor.open(captureFile(getContext()), ParcelFileDescriptor.parseMode(mode == null ? "r" : mode));
+        }
         if (mode != null && !"r".equals(mode)) throw new FileNotFoundException("read-only");
         File f = resolve(uri);
         if (f == null) throw new FileNotFoundException(String.valueOf(uri));

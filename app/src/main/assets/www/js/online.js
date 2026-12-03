@@ -219,6 +219,137 @@
     });
   }
 
+  /** The Europe PMC and arXiv queries the feed runs for a followed author. */
+  function authorFollow(name) {
+    var p = M.nameParts(name), key = authorKey(name);
+    var initials = p.literal ? '' : M.shortName(name).slice(p.family.length).trim();
+    return {
+      kind: 'author', label: name,
+      epmc: 'AUTH:"' + (p.literal ? name : p.family + (initials ? ' ' + initials : '')) + '"',
+      arxiv: p.literal ? '' : 'au:' + U.fold(p.family).replace(/[^a-z0-9]+/g, '_') + (key.initial ? '_' + key.initial : '')
+    };
+  }
+
+  /** The same for a search: every word must match. */
+  function searchFollow(q) {
+    var words = U.fold(q).split(/[^a-z0-9]+/).filter(function (w) { return w.length > 1; }).slice(0, 12);
+    return { kind: 'search', label: q, epmc: q, arxiv: words.map(function (w) { return 'all:' + w; }).join('+AND+') };
+  }
+
+  /** A stored feed entry back to a reference. */
+  function feedRef(item) {
+    try {
+      if (item.kind === 'epmc') return epmcToRef(JSON.parse(item.raw));
+      var list = arxivEntries('<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">' + item.raw + '</feed>');
+      return list[0] || null;
+    } catch (e) { return null; }
+  }
+
+  // ---------------------------------------------------------------- citations (OpenAlex, Europe PMC as fallback)
+
+  var OA = 'https://api.openalex.org/';
+  var OA_FIELDS = 'id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,biblio,ids,abstract_inverted_index,best_oa_location,open_access';
+
+  function oaKey() {
+    var k = S.getMeta('openalex_key', '');
+    return k ? '&api_key=' + encodeURIComponent(k) : '';
+  }
+
+  function invertedAbstract(inv) {
+    if (!inv) return '';
+    var words = [];
+    Object.keys(inv).forEach(function (w) { inv[w].forEach(function (i) { words[i] = w; }); });
+    return words.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function oaToRef(w) {
+    var src = (w.primary_location && w.primary_location.source) || {};
+    var b = w.biblio || {}, ids = w.ids || {};
+    var TYPE = { article: 'article', preprint: 'preprint', 'book-chapter': 'chapter', book: 'book', dataset: 'dataset', dissertation: 'thesis', report: 'report', review: 'article' };
+    var ref = M.normalizeRef({
+      type: TYPE[w.type] || 'article', title: w.display_name,
+      authors: (w.authorships || []).map(function (a) { return M.normalizeName((a.author && a.author.display_name) || '', true); }),
+      year: w.publication_year, date: w.publication_date, journal: src.display_name || '',
+      volume: b.volume, issue: b.issue, pages: b.first_page ? b.first_page + (b.last_page && b.last_page !== b.first_page ? '-' + b.last_page : '') : '',
+      doi: w.doi, pmid: ids.pmid, pmcid: ids.pmcid, abstract: invertedAbstract(w.abstract_inverted_index), source: 'doi'
+    });
+    var pdf = w.best_oa_location && w.best_oa_location.pdf_url;
+    ref._pdf = pdf ? [pdf] : [];
+    ref._free = !!(w.open_access && w.open_access.is_oa);
+    return ref;
+  }
+
+  function oaList(filter, sort, cb) {
+    L.get(OA + 'works?per-page=100&select=' + OA_FIELDS + '&filter=' + filter + (sort ? '&sort=' + sort : '') + oaKey(), 'application/json', function (ev) {
+      if (ev.status !== 200) { cb(null, ev.status); return; }
+      try { cb(JSON.parse(ev.body).results.map(oaToRef)); } catch (e) { cb(null, 0); }
+    });
+  }
+
+  function epmcCitationList(ref, which, cb) {
+    if (!ref.pmid) { cb(null); return; }
+    L.get('https://www.ebi.ac.uk/europepmc/webservices/rest/MED/' + ref.pmid + '/' + which + '?format=json&pageSize=200', 'application/json', function (ev) {
+      try {
+        var d = JSON.parse(ev.body);
+        var list = which === 'references' ? d.referenceList.reference : d.citationList.citation;
+        cb((list || []).filter(function (x) { return x.title; }).map(function (x) {
+          var r = M.normalizeRef({
+            title: /[^.]\.$/.test(x.title) ? x.title.slice(0, -1) : x.title,
+            authors: String(x.authorString || '').replace(/\.$/, '').split(/,\s*/),
+            journal: x.journalAbbreviation || '', year: x.pubYear, volume: x.volume, issue: x.issue, pages: x.pageInfo,
+            doi: x.doi, pmid: x.source === 'MED' ? x.id : '', source: 'pubmed'
+          });
+          r._pdf = []; r._free = false;
+          return r;
+        }));
+      } catch (e) { cb(null); }
+    });
+  }
+
+  function newestFirst(list) {
+    return list.slice().sort(function (a, b) { var x = sortDate(a), y = sortDate(b); return x < y ? 1 : x > y ? -1 : 0; });
+  }
+
+  function marked(list) {
+    var dups = S.checkDuplicates(list);
+    list.forEach(function (r, i) { r._inLibrary = dups[i]; });
+    return list;
+  }
+
+  /** which: 'references' (what this paper cites) or 'citations' (what cites it). cb({ results, failed, note }) */
+  function citations(ref, which, cb) {
+    function fallback(note) {
+      epmcCitationList(ref, which, function (list) {
+        if (list === null) { cb({ results: [], failed: 1, note: note }); return; }
+        cb({ results: marked(which === 'citations' ? newestFirst(list) : list), failed: 0, note: 'From Europe PMC.' });
+      });
+    }
+    var id = ref.doi ? 'doi:' + ref.doi : (ref.pmid ? 'pmid:' + ref.pmid : '');
+    if (!id) { cb({ results: [], failed: 0, note: 'This reference has no DOI or PubMed ID to look it up by.' }); return; }
+    L.get(OA + 'works/' + encodeURIComponent(id).replace(/%3A/i, ':').replace(/%2F/gi, '/') + '?select=id,referenced_works,cited_by_count' + oaKey(), 'application/json', function (ev) {
+      var work = null;
+      try { work = ev.status === 200 ? JSON.parse(ev.body) : null; } catch (e) { work = null; }
+      if (!work) { fallback(ev.status === 429 || ev.status === 401 || ev.status === 403 ? 'OpenAlex refused the request; its free allowance without a key is small. Add a free OpenAlex key in Library tools, Downloads.' : 'OpenAlex does not know this paper.'); return; }
+      var wid = String(work.id || '').replace(/^.*\//, '');
+      if (which === 'citations') {
+        oaList('cites:' + wid, 'publication_date:desc', function (list, status) {
+          if (list === null) { fallback('OpenAlex did not answer (' + status + ').'); return; }
+          cb({ results: marked(list), failed: 0, note: (work.cited_by_count > list.length ? 'The ' + list.length + ' newest of ' + work.cited_by_count + '. ' : '') + 'From OpenAlex.' });
+        });
+        return;
+      }
+      var refs = (work.referenced_works || []).map(function (u) { return String(u).replace(/^.*\//, ''); });
+      if (!refs.length) { fallback('OpenAlex lists no references for this paper.'); return; }
+      var chunks = [], out = [];
+      for (var i = 0; i < refs.length; i += 50) chunks.push(refs.slice(i, i + 50));
+      var c = 0;
+      (function next() {
+        if (c >= chunks.length) { cb({ results: marked(newestFirst(out)), failed: 0, note: 'From OpenAlex.' }); return; }
+        oaList('openalex:' + chunks[c++].join('|'), '', function (list) { out = out.concat(list || []); next(); });
+      })();
+    });
+  }
+
   // ---------------------------------------------------------------- finding a free PDF
 
   function arxivId(ref) {
@@ -326,5 +457,5 @@
     })();
   }
 
-  OWL.online = { search: search, searchAuthor: searchAuthor, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
+  OWL.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, feedRef: feedRef, search: search, searchAuthor: searchAuthor, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
 })(typeof window !== 'undefined' ? window : global);

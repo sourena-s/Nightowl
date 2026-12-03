@@ -192,7 +192,44 @@
     });
   }
 
-  OWL.tagger = {
+  // ---------------------------------------------------------------- summaries
+
+  var SUMMARY_PROMPT = 'Summarise this scientific paper for a researcher in the field, in about 150 words of plain text ' +
+    '(no headings, no markdown): the question, the approach, the main findings with key numbers, and the most important limitation. ' +
+    'Do not add anything the paper does not say.';
+
+  /** cb(err, text, from) where from is 'pdf' or 'abstract'. The whole PDF is sent when the reference has one. */
+  function summarize(ref, cb) {
+    var st = settings();
+    if (!st.key) { cb({ message: 'No API key is set.' }); return; }
+    function answer(from) {
+      return function (ev) {
+        if (ev.status !== 200) { cb({ message: explain(ev) }); return; }
+        var text = '';
+        try { text = extractText(ev.body).replace(/\*\*?|^#+\s*/gm, '').trim(); } catch (e) { text = ''; }
+        if (!text) { cb({ message: 'Gemini gave no summary. Try again.' }); return; }
+        cb(null, text, from);
+      };
+    }
+    var url = API + 'models/' + encodeURIComponent(st.model) + ':generateContent';
+    if (ref.pdf) {
+      var id = 'g' + (++seq);
+      waiting[id] = { done: answer('pdf'), timer: root.setTimeout(function () {
+        if (!waiting[id]) return;
+        var w = waiting[id]; delete waiting[id]; w.done({ status: 0, error: 'timeout' });
+      }, 150000) };
+      var res = {};
+      try { res = JSON.parse(bridge.aiPostPdf(id, url, st.key, SUMMARY_PROMPT, ref.pdf)); } catch (e) { res = { error: 'failed' }; }
+      if (!res.error) return;
+      root.clearTimeout(waiting[id].timer);
+      delete waiting[id];
+    }
+    if (!ref.abstract) { cb({ message: ref.pdf ? 'The PDF is too large to send, and there is no abstract to summarise instead.' : 'There is no PDF or abstract to summarise.' }); return; }
+    var prompt = SUMMARY_PROMPT + '\n\nOnly the abstract is available:\nTitle: ' + clip(ref.title, 500) + '\nAbstract: ' + clip(ref.abstract, 8000);
+    call('POST', url, st.key, JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }), answer('abstract'));
+  }
+
+  OWL.tagger = { summarize: summarize,
     init: init, onHttpEvent: onHttpEvent, settings: settings, configured: configured, save: save, suggest: suggest,
     buildPrompt: buildPrompt, parseTags: parseTags, extractText: extractText, explain: explain, DEFAULT_MODEL: DEFAULT_MODEL
   };

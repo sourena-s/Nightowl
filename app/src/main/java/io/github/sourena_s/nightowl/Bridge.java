@@ -33,7 +33,8 @@ import java.util.concurrent.Executors;
 final class Bridge {
 
     private static final String[] LOOKUP_HOSTS = { "doi.org", "dx.doi.org", "api.crossref.org", "api.datacite.org", "eutils.ncbi.nlm.nih.gov",
-        "www.ebi.ac.uk", "export.arxiv.org", "api.unpaywall.org", "api.biorxiv.org" };
+        "www.ebi.ac.uk", "export.arxiv.org", "api.unpaywall.org", "api.biorxiv.org", "api.openalex.org" };
+    private static final long MAX_AI_PDF = 15L * 1024 * 1024;
     private static final String AI_HOST = "generativelanguage.googleapis.com";
     private static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
@@ -353,6 +354,73 @@ final class Bridge {
         android.content.SharedPreferences.Editor e = activity.getSharedPreferences("secrets", android.content.Context.MODE_PRIVATE).edit();
         if (value == null || value.isEmpty()) e.remove("s_" + name); else e.putString("s_" + name, value);
         e.apply();
+    }
+
+    /**
+     * Sends a stored PDF itself to Gemini with a prompt (summaries). Returns an error at once if the file is too
+     * large to send, so the page can fall back to the abstract; otherwise the answer arrives as an "http" event.
+     */
+    @JavascriptInterface
+    public String aiPostPdf(String id, String url, String key, String prompt, String file) {
+        try {
+            File f = lib.pdfFile(file);
+            if (f == null || !f.isFile()) return fail(new IOException("missing"));
+            if (f.length() > MAX_AI_PDF) return fail(new IOException("too large"));
+            byte[] data = new byte[(int) f.length()];
+            java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(f));
+            try {
+                in.readFully(data);
+            } finally {
+                Ingest.close(in);
+            }
+            String b64 = android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP);
+            JSONObject pdf = new JSONObject().put("inlineData", new JSONObject().put("mimeType", "application/pdf").put("data", b64));
+            JSONObject text = new JSONObject().put("text", prompt);
+            String body = new JSONObject().put("contents", new JSONArray().put(new JSONObject().put("parts", new JSONArray().put(pdf).put(text)))).toString();
+            request(id, "POST", url, "application/json", key, body, true);
+            return OK;
+        } catch (Throwable t) {
+            return fail(t);
+        }
+    }
+
+    // ------------------------------------------------------------------ following, scanning
+
+    @JavascriptInterface
+    public void checkFeed(final boolean force) {
+        final String agent = "Nightowl/" + activity.versionName() + " (Android reference manager)";
+        network.execute(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject ev = Library.event("feed");
+                try {
+                    ev.put("added", Feed.check(activity.getApplicationContext(), force, agent));
+                } catch (Throwable t) {
+                    try {
+                        ev.put("added", 0).put("error", true);
+                    } catch (JSONException ignored) {
+                        // constant keys
+                    }
+                }
+                lib.post(ev);
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void scheduleFeed(boolean on) {
+        FeedJob.schedule(activity.getApplicationContext(), on);
+        if (on) activity.requestNotifications();
+    }
+
+    @JavascriptInterface
+    public void takePhoto() {
+        activity.takePhoto();
+    }
+
+    @JavascriptInterface
+    public void pickImage() {
+        activity.pick(MainActivity.REQ_IMAGE, null);
     }
 
     /** Text of a stored PDF's first pages, where the phone can provide it (see PdfPages); otherwise empty. */

@@ -52,7 +52,9 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
 
-    static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15, REQ_FOLDER = 16, REQ_STORAGE = 17;
+    static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15, REQ_FOLDER = 16, REQ_STORAGE = 17,
+            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20;
+    static final String EXTRA_OPEN = "nightowl.open";
 
     private static final String TAG = "Nightowl";
     private static final String PAGE = "file:///android_asset/www/index.html";
@@ -268,6 +270,16 @@ public class MainActivity extends Activity {
         if (intent == null) return;
         // Re-opened from the recents list: the share that started it must not be imported a second time.
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        String open = intent.getStringExtra(EXTRA_OPEN);
+        if (open != null) {
+            try {
+                lib.post(Library.event("open").put("what", open));
+            } catch (Exception ignored) {
+                // constant keys
+            }
+            intent.removeExtra(EXTRA_OPEN);
+            return;
+        }
         String action = intent.getAction();
         ArrayList<Uri> uris = new ArrayList<Uri>();
         try {
@@ -333,7 +345,9 @@ public class MainActivity extends Activity {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("*/*");
-                if (request == REQ_PDF) {
+                if (request == REQ_IMAGE) {
+                    i.setType("image/*");
+                } else if (request == REQ_PDF) {
                     pdfToken = token;
                     i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/pdf", "application/octet-stream" });
                 } else if (request == REQ_RESTORE) {
@@ -432,6 +446,29 @@ public class MainActivity extends Activity {
                 });
                 return;
             }
+            case REQ_CAMERA: {
+                final File photo = PdfProvider.captureFile(this);
+                if (result != RESULT_OK || !photo.isFile() || photo.length() == 0) return;
+                io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        Ocr.read(app, Uri.fromFile(photo));
+                        photo.delete();
+                    }
+                });
+                return;
+            }
+            case REQ_IMAGE: {
+                if (!ok || data.getData() == null) return;
+                final Uri image = data.getData();
+                io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        Ocr.read(app, image);
+                    }
+                });
+                return;
+            }
             case REQ_FOLDER: {
                 if (!ok || data.getData() == null) return;
                 Uri tree = data.getData();
@@ -500,6 +537,37 @@ public class MainActivity extends Activity {
                     startActivityForResult(i, REQ_FOLDER);
                 } catch (ActivityNotFoundException e) {
                     toast("This phone cannot choose folders.");
+                }
+            }
+        });
+    }
+
+    void takePhoto() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                PdfProvider.captureFile(MainActivity.this).delete();
+                Uri out = PdfProvider.captureUri(authority());
+                Intent i = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, out);
+                i.setClipData(ClipData.newRawUri("photo", out));
+                i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    startActivityForResult(i, REQ_CAMERA);
+                } catch (ActivityNotFoundException e) {
+                    toast("This phone has no camera app.");
+                }
+            }
+        });
+    }
+
+    void requestNotifications() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, REQ_NOTIFY);
                 }
             }
         });

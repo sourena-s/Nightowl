@@ -52,12 +52,28 @@
     'CREATE INDEX IF NOT EXISTS refs_pmid ON refs(pmid)',
     'CREATE INDEX IF NOT EXISTS refs_title ON refs(title_key)',
     'CREATE INDEX IF NOT EXISTS refs_added ON refs(added)',
-    "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL DEFAULT '')"
+    "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL DEFAULT '')",
+    // keep these two identical to Feed.java, which also creates them
+    "CREATE TABLE IF NOT EXISTS follows (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL DEFAULT '', " +
+      "label TEXT NOT NULL DEFAULT '', q_epmc TEXT NOT NULL DEFAULT '', q_arxiv TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, " +
+      "checked INTEGER NOT NULL DEFAULT 0)",
+    "CREATE TABLE IF NOT EXISTS feed (follow_id INTEGER NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '', " +
+      "raw TEXT NOT NULL DEFAULT '', pubdate TEXT NOT NULL DEFAULT '', found INTEGER NOT NULL DEFAULT 0, state INTEGER NOT NULL DEFAULT 0, " +
+      "PRIMARY KEY (follow_id, key))"
+  ];
+
+  /** Columns added after the first release; older databases get them on start. */
+  var ADDED_COLUMNS = [
+    ['notices', "notices TEXT NOT NULL DEFAULT ''"],
+    ['checked', 'checked INTEGER NOT NULL DEFAULT 0']
   ];
 
   function init(b) {
     bridge = b;
     for (var i = 0; i < SCHEMA.length; i++) exec(SCHEMA[i]);
+    var have = {};
+    query('PRAGMA table_info(refs)').forEach(function (c) { have[c.name] = true; });
+    ADDED_COLUMNS.forEach(function (c) { if (!have[c[0]]) exec('ALTER TABLE refs ADD COLUMN ' + c[1]); });
     if (!getMeta('schema', '')) setMeta('schema', '1');
   }
 
@@ -78,7 +94,14 @@
     r.pdfSize = Number(row.pdf_size) || 0;
     r.added = Number(row.added) || 0;
     r.modified = Number(row.modified) || 0;
+    r.notices = parseNotices(row.notices);
+    r.checked = Number(row.checked) || 0;
     return r;
+  }
+
+  function parseNotices(v) {
+    if (!v) return [];
+    try { var a = JSON.parse(v); return Array.isArray(a) ? a : []; } catch (e) { return []; }
   }
 
   function columnValues(ref) {
@@ -216,7 +239,7 @@
     ['added', 'Recently added'], ['year_desc', 'Newest publication'], ['year_asc', 'Oldest publication'],
     ['title', 'Title A\u2013Z'], ['author', 'First author A\u2013Z']
   ];
-  var LIGHT = 'id, type, title, authors, editors, year, journal, journal_abbr, volume, issue, pages, publisher, starred, pdf, added';
+  var LIGHT = 'id, type, title, authors, editors, year, journal, journal_abbr, volume, issue, pages, publisher, starred, pdf, added, notices';
 
   function lightRow(row) {
     return {
@@ -225,7 +248,8 @@
       editors: row.editors ? String(row.editors).split('\n') : [],
       year: (row.year === null || row.year === undefined || row.year === '') ? null : Number(row.year),
       journal: row.journal, journalAbbr: row.journal_abbr, volume: row.volume, issue: row.issue, pages: row.pages,
-      publisher: row.publisher, starred: Number(row.starred) === 1, pdf: row.pdf || '', added: Number(row.added) || 0
+      publisher: row.publisher, starred: Number(row.starred) === 1, pdf: row.pdf || '', added: Number(row.added) || 0,
+      notices: parseNotices(row.notices)
     };
   }
 
@@ -277,6 +301,94 @@
     });
     out.sort(function (a, b) { return b.count - a.count || (U.fold(a.tag) < U.fold(b.tag) ? -1 : 1); });
     return out;
+  }
+
+  /**
+   * Folder-style browsing by tag. path is a list of tags (or ['\u0000untagged']).
+   * Returns the papers carrying every tag in the path, and as sub-folders the other tags those papers carry.
+   */
+  var UNTAGGED = '\u0000untagged';
+
+  function browse(path, limit) {
+    path = path || [];
+    var where = [], args = [];
+    if (path.length === 1 && path[0] === UNTAGGED) where.push("tag_key = ''");
+    else path.forEach(function (t) { where.push('tag_key' + LIKE); args.push('%\n' + likeArg(t).slice(1, -1) + '\n%'); });
+    var w = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    var inPath = {};
+    path.forEach(function (t) { inPath[U.fold(t)] = true; });
+    var seen = {}, folders = [];
+    if (path[0] !== UNTAGGED) {
+      query('SELECT tags FROM refs' + w, args).forEach(function (row) {
+        String(row.tags || '').split('\n').forEach(function (t) {
+          var k = U.fold(t);
+          if (!k || inPath[k]) return;
+          if (!has(seen, k)) { seen[k] = { tag: t, count: 0 }; folders.push(seen[k]); }
+          seen[k].count++;
+        });
+      });
+      folders.sort(function (a, b) { return b.count - a.count || (U.fold(a.tag) < U.fold(b.tag) ? -1 : 1); });
+    }
+    var total = Number(query('SELECT COUNT(*) AS n FROM refs' + w, args)[0].n);
+    var untagged = path.length ? 0 : Number(query("SELECT COUNT(*) AS n FROM refs WHERE tag_key = ''")[0].n);
+    var rows = path.length ? query('SELECT ' + LIGHT + ' FROM refs' + w + ' ORDER BY (year IS NULL), year DESC, sort_title LIMIT ' + (limit || 300), args).map(lightRow) : [];
+    return { folders: folders, rows: rows, total: total, untagged: untagged };
+  }
+
+  // ---------------------------------------------------------------- retractions, corrections, published versions
+
+  function setNotices(id, list) {
+    exec('UPDATE refs SET notices = ?, checked = ? WHERE id = ?', [list && list.length ? JSON.stringify(list) : '', Date.now(), Number(id)]);
+  }
+
+  /** References with a DOI or arXiv link whose notices were last looked at before `before`, oldest first. */
+  function dueForCheck(before, limit) {
+    return query("SELECT id FROM refs WHERE (doi <> '' OR pmid <> '') AND checked < ? ORDER BY checked, id LIMIT " + Math.max(1, limit | 0), [before])
+      .map(function (r) { return Number(r.id); });
+  }
+
+  // ---------------------------------------------------------------- following
+
+  function follows() {
+    return query('SELECT f.id, f.kind, f.label, f.created, f.checked, (SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state = 0) AS fresh FROM follows f ORDER BY f.label')
+      .map(function (r) { return { id: Number(r.id), kind: r.kind, label: r.label, created: Number(r.created), checked: Number(r.checked), fresh: Number(r.fresh) }; });
+  }
+
+  function findFollow(kind, label) {
+    var rows = query('SELECT id FROM follows WHERE kind = ? AND label = ?', [kind, label]);
+    return rows.length ? Number(rows[0].id) : null;
+  }
+
+  function addFollow(f) {
+    var id = findFollow(f.kind, f.label);
+    if (id !== null) return id;
+    return Number(exec('INSERT INTO follows (kind, label, q_epmc, q_arxiv, created) VALUES (?, ?, ?, ?, ?)', [f.kind, f.label, f.epmc || '', f.arxiv || '', Date.now()]).lastId);
+  }
+
+  function removeFollow(id) {
+    batch([{ sql: 'DELETE FROM feed WHERE follow_id = ?', args: [Number(id)] }, { sql: 'DELETE FROM follows WHERE id = ?', args: [Number(id)] }]);
+  }
+
+  /** Feed entries to show (new and seen), newest first, one per paper. */
+  function feedItems(limit) {
+    var rows = query('SELECT feed.key, feed.kind, feed.raw, feed.pubdate, feed.state, follows.label, follows.kind AS fkind FROM feed ' +
+      'JOIN follows ON follows.id = feed.follow_id WHERE feed.state IN (0, 1) ORDER BY feed.pubdate DESC, feed.found DESC LIMIT ' + (limit || 300));
+    var seen = {}, out = [];
+    rows.forEach(function (r) {
+      if (has(seen, r.key)) { seen[r.key].via.push(r.label); if (Number(r.state) === 0) seen[r.key].fresh = true; return; }
+      seen[r.key] = { key: r.key, kind: r.kind, raw: r.raw, date: r.pubdate, fresh: Number(r.state) === 0, via: [r.label] };
+      out.push(seen[r.key]);
+    });
+    return out;
+  }
+
+  function feedUnseen() {
+    return Number(query('SELECT COUNT(DISTINCT key) AS n FROM feed WHERE state = 0')[0].n);
+  }
+
+  function setFeedState(key, state, onlyFrom) {
+    if (key === null) exec('UPDATE feed SET state = ? WHERE state = ?', [state, onlyFrom]);
+    else exec('UPDATE feed SET state = ? WHERE key = ?', [state, key]);
   }
 
   // ---------------------------------------------------------------- duplicates and import
@@ -452,7 +564,10 @@
 
   OWL.store = {
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
-    list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts,
+    list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, browse: browse, UNTAGGED: UNTAGGED,
+    setNotices: setNotices, dueForCheck: dueForCheck,
+    follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow,
+    feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
     checkDuplicates: checkDuplicates, importRefs: importRefs,
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,
     unreferencedFiles: unreferencedFiles, SORT_LABELS: SORT_LABELS

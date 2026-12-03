@@ -78,6 +78,13 @@ final class Ingest {
                 lib.post(Library.error("That file is not a PDF."));
                 return;
             }
+            if (isImage(head, n)) {
+                // a screenshot or photo of a reference: read its text on the phone
+                File img = new File(context.getCacheDir(), "shared-image");
+                if (copy(in, img, 40L * 1024 * 1024) > 0) Ocr.read(context, Uri.fromFile(img));
+                img.delete();
+                return;
+            }
             byte[] data = readAll(in, MAX_TEXT_BYTES);
             if (data == null) {
                 lib.post(Library.error("That file is too large to be a citation export."));
@@ -127,6 +134,12 @@ final class Ingest {
             if (head[i] == '%' && head[i + 1] == 'P' && head[i + 2] == 'D' && head[i + 3] == 'F' && head[i + 4] == '-') return true;
         }
         return false;
+    }
+
+    private static boolean isImage(byte[] h, int n) {
+        if (n >= 3 && (h[0] & 0xFF) == 0xFF && (h[1] & 0xFF) == 0xD8 && (h[2] & 0xFF) == 0xFF) return true;
+        if (n >= 4 && (h[0] & 0xFF) == 0x89 && h[1] == 'P' && h[2] == 'N' && h[3] == 'G') return true;
+        return n >= 12 && h[0] == 'R' && h[1] == 'I' && h[2] == 'F' && h[3] == 'F' && h[8] == 'W' && h[9] == 'E' && h[10] == 'B' && h[11] == 'P';
     }
 
     private static int fill(InputStream in, byte[] buf) throws IOException {
