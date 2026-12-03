@@ -2046,6 +2046,71 @@
   }
 
   var PILE = 4;   // books lying flat, stacked this high
+  var BOOK_H = 60, DEPTH_X = 13, DEPTH_Y = 8;   // spine height; how far the end of the book recedes (oblique view)
+  var SVGNS = 'http://www.w3.org/2000/svg';
+
+  function svgEl(name, attrs) {
+    var el = doc.createElementNS(SVGNS, name);
+    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) el.setAttribute(k, attrs[k]);
+    return el;
+  }
+
+  /** The near end of the spine: its curved edge and two gilt fillets that follow it (the far end draws its own). */
+  function bookStart() {
+    var H = BOOK_H;
+    var svg = svgEl('svg', { 'class': 'book-start', width: '16', height: String(H), viewBox: '-4 0 16 ' + H, 'aria-hidden': 'true' });
+    // the spine's curve shows at this end too (seen from the same angle, every cross-section has the same shape)
+    svg.appendChild(svgEl('path', { 'class': 'book-end-cover', d: 'M0 0 C -4 ' + (H * 0.3) + ' -4 ' + (H * 0.7) + ' 0 ' + H + ' Z' }));
+    [5, 8.5].forEach(function (o) {
+      svg.appendChild(svgEl('path', { 'class': 'book-fillet', d: 'M' + o + ' 0 C ' + (o - 4) + ' ' + (H * 0.3) + ' ' + (o - 4) + ' ' + (H * 0.7) + ' ' + o + ' ' + H }));
+    });
+    return svg;
+  }
+
+  /** Shared paint for the book ends: ruled page edges and the shading of a surface turned away from the light. */
+  function ensureBookDefs() {
+    if (doc.getElementById('owl-book-defs')) return;
+    var svg = svgEl('svg', { id: 'owl-book-defs', width: '0', height: '0', 'aria-hidden': 'true', style: 'position:absolute;width:0;height:0' });
+    var defs = svgEl('defs', {});
+    var pat = svgEl('pattern', { id: 'owl-pages', width: '4', height: '2', patternUnits: 'userSpaceOnUse' });
+    pat.appendChild(svgEl('rect', { width: '4', height: '2', fill: '#E4D5AF' }));
+    pat.appendChild(svgEl('rect', { width: '4', height: '0.7', fill: '#C9B88F' }));
+    defs.appendChild(pat);
+    var shade = svgEl('linearGradient', { id: 'owl-end-shade', x1: '0', y1: '0', x2: '1', y2: '0' });
+    shade.appendChild(svgEl('stop', { offset: '0', 'stop-color': '#000', 'stop-opacity': '0.15' }));
+    shade.appendChild(svgEl('stop', { offset: '1', 'stop-color': '#000', 'stop-opacity': '0.45' }));
+    defs.appendChild(shade);
+    svg.appendChild(defs);
+    doc.body.appendChild(svg);
+  }
+
+  /**
+   * The end of a book lying flat, seen slightly from the right and above: it recedes up and to the right. The spine's
+   * rounded back shows as a curve at the front, the cover boards run along top and bottom, and the page block sits
+   * between them, its front edge following the curve of the spine.
+   */
+  function bookEnd() {
+    ensureBookDefs();
+    var H = BOOK_H, X = DEPTH_X, Y = DEPTH_Y, b = 2.2;   // b: thickness of a cover board
+    var svg = svgEl('svg', { 'class': 'book-end', width: String(X + 14), height: String(H + Y), viewBox: '-14 0 ' + (X + 14) + ' ' + (H + Y), 'aria-hidden': 'true' });
+    // gilt fillets near the end of the spine, following the curve of its edge
+    [-6.5, -10].forEach(function (o) {
+      svg.appendChild(svgEl('path', { 'class': 'book-fillet', d: 'M' + o + ' ' + Y + ' C ' + (o - 4) + ' ' + (Y + H * 0.3) + ' ' + (o - 4) + ' ' + (Y + H * 0.7) + ' ' + o + ' ' + (Y + H) }));
+    });
+    // the whole end in leather: front edge bulges with the spine, top and bottom recede in parallel
+    svg.appendChild(svgEl('path', { 'class': 'book-end-cover',
+      d: 'M0 ' + Y + ' C -4 ' + (Y + H * 0.3) + ' -4 ' + (Y + H * 0.7) + ' 0 ' + (Y + H) + ' L ' + X + ' ' + H + ' L ' + X + ' 0 Z' }));
+    // the page block, inset from the boards; its front edge is the hollow of the rounded spine
+    var t = Y + b, bt = Y + H - b, sx = 3.2;
+    svg.appendChild(svgEl('path', { fill: 'url(#owl-pages)',
+      d: 'M' + sx + ' ' + t + ' C ' + (sx - 2.4) + ' ' + (t + (bt - t) * 0.3) + ' ' + (sx - 2.4) + ' ' + (t + (bt - t) * 0.7) + ' ' + sx + ' ' + bt +
+        ' L ' + X + ' ' + (bt - Y) + ' L ' + X + ' ' + (t - Y) + ' Z' }));
+    // turned away from the light
+    svg.appendChild(svgEl('path', { fill: 'url(#owl-end-shade)',
+      d: 'M0 ' + Y + ' C -4 ' + (Y + H * 0.3) + ' -4 ' + (Y + H * 0.7) + ' 0 ' + (Y + H) + ' L ' + X + ' ' + H + ' L ' + X + ' 0 Z' }));
+    return svg;
+  }
+
 
   /**
    * A book lying flat, spine out: the title across the spine (one or two lines, using all its width), then the first
@@ -2058,7 +2123,8 @@
     return h('button.book', { type: 'button', onclick: onclick, title: title, 'class': fresh ? 'is-fresh' : '',
       'aria-label': title + (author ? ', ' + author : '') + (r.year ? ', ' + r.year : ''),
       style: '--leather:' + bind },
-      h('span.book-side', { 'aria-hidden': 'true' }, h('span.book-pages')),
+      bookStart(),
+      bookEnd(),
       h('span.book-title', title),
       h('span.book-meta', [author, r.year ? String(r.year) : ''].filter(function (x) { return x; }).join(', ')),
       r.starred ? h('span.book-ribbon', { 'aria-hidden': 'true' }) : null);

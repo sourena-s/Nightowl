@@ -578,43 +578,43 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .shelf { position: relative; padding-top: 26px; }
 /* shadow cast by the shelf above onto the back panel */
 .shelf::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 26px; background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent); pointer-events: none; }
-.shelf-books { display: flex; align-items: flex-end; gap: 16px; min-height: 64px; padding: 0 18px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.shelf-books { display: flex; align-items: flex-end; gap: 10px; min-height: 64px; padding: 0 18px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .shelf-books::-webkit-scrollbar { display: none; }
-.pile { flex: none; display: flex; flex-direction: column; justify-content: flex-end; }
-.book-title, .book-meta { position: relative; }
+.pile { flex: none; display: flex; flex-direction: column; justify-content: flex-end; padding-top: 8px; }
 .plank { position: relative; height: 22px; margin: 0 -12px; background: linear-gradient(180deg, var(--wood-lip) 0, #503420 18%, var(--wood) 45%, var(--wood-dark) 100%);
   box-shadow: 0 10px 16px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 220, 170, 0.18), inset 0 -2px 0 rgba(0, 0, 0, 0.35); }
 .plate { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); display: flex; align-items: baseline; gap: 9px; max-width: 76%; height: 22px; padding: 0 14px; border-radius: 2px;
   background: linear-gradient(180deg, var(--brass-hi), #C29A47 50%, var(--brass-lo)); color: #2B1B08;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -1px 0 rgba(0, 0, 0, 0.25); white-space: nowrap; }
 .plate[disabled] { opacity: 1; }
-.plate-name { overflow: hidden; text-overflow: ellipsis; font-family: var(--serif); font-size: 14px; font-weight: 600; font-variant: small-caps; letter-spacing: 0.05em; line-height: 22px; text-shadow: 0 1px 0 rgba(255, 236, 190, 0.45); }
-.plate-count { font-family: var(--serif); font-size: 12px; font-variant-numeric: oldstyle-nums; opacity: 0.7; line-height: 22px; text-shadow: 0 1px 0 rgba(255, 236, 190, 0.4); }
+.plate-name { overflow: hidden; text-overflow: ellipsis; font-family: var(--serif); font-size: 14px; font-weight: 600; font-variant: small-caps; letter-spacing: 0.05em; line-height: 22px; }
+.plate-count { font-family: var(--serif); font-size: 12px; font-variant-numeric: oldstyle-nums; opacity: 0.7; line-height: 22px; }
 .plate:focus-visible { outline: 2px solid var(--gilt-hi); outline-offset: 2px; }
-/* a book lying flat, spine towards you: gilt bands at head and tail, title across; the spine is rounded, so it is
-   lit along its middle and falls into shadow at top and bottom */
-.book { position: relative; flex: none; display: flex; flex-direction: column; justify-content: center; width: 214px; height: 56px; margin: -1px 14px 0 0; padding: 5px 16px; text-align: left;
-  border-radius: 3px 6px 6px 3px / 3px 14px 14px 3px; color: var(--gilt);
+/* a book lying flat, spine towards you, title across. The spine is rounded, so it is lit along its middle and darker
+   towards top and bottom; its end and (for the top book) its cover recede up and to the right, so a pile reads as one
+   solid stack. Gilt fillets near each end follow the curve of the spine's edge (drawn in SVG). */
+.book { position: relative; flex: none; display: flex; flex-direction: column; justify-content: center; width: 214px; height: 60px; margin-right: 13px; padding: 5px 18px 5px 16px; text-align: left;
+  border-radius: 2px; color: var(--gilt);
   background:
-    linear-gradient(90deg, rgba(221, 187, 114, 0.75) 0 1px, transparent 1px 4px, rgba(221, 187, 114, 0.75) 4px 5px, transparent 5px calc(100% - 5px), rgba(221, 187, 114, 0.75) calc(100% - 5px) calc(100% - 4px), transparent calc(100% - 4px) calc(100% - 1px), rgba(221, 187, 114, 0.75) calc(100% - 1px)) no-repeat,
-    linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0, rgba(0, 0, 0, 0.12) 9%, rgba(255, 240, 210, 0.20) 24%, rgba(255, 240, 210, 0.07) 42%, rgba(0, 0, 0, 0.04) 62%, rgba(0, 0, 0, 0.30) 86%, rgba(0, 0, 0, 0.62) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.5) 0, rgba(0, 0, 0, 0.1) 10%, rgba(255, 240, 210, 0.2) 26%, rgba(255, 240, 210, 0.07) 44%, rgba(0, 0, 0, 0.04) 62%, rgba(0, 0, 0, 0.3) 86%, rgba(0, 0, 0, 0.6) 100%),
     repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.016) 0 1px, transparent 1px 3px),
     var(--leather);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 2px 2px rgba(0, 0, 0, 0.55); transition: transform 0.18s ease-out; }
-/* the end of the book seen at an angle: the cover boards with the page block between them, going back into the shelf */
-.book-side { position: absolute; top: 1px; bottom: 1px; right: -14px; width: 16px; background: var(--leather);
-  clip-path: polygon(0 0, 100% 7%, 100% 90%, 0 100%); }
-.book-side::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.25)); }
-.book-pages { position: absolute; z-index: 1; top: 4px; bottom: 4px; left: 2px; right: 0;
-  background: repeating-linear-gradient(180deg, #EFE4C8 0 1px, #D9CAA5 1px 2px), #E6D8B4;
-  clip-path: polygon(0 0, 100% 6%, 100% 91%, 0 100%); box-shadow: inset 3px 0 3px rgba(0, 0, 0, 0.35); }
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); transition: transform 0.18s ease-out; }
+.book-end { position: absolute; top: -8px; right: -13px; overflow: visible; pointer-events: none; }
+.book-end-cover { fill: var(--leather); }
+.book-start { position: absolute; left: -4px; top: 0; overflow: visible; pointer-events: none; }
+.book-fillet { fill: none; stroke: #D9B66B; stroke-width: 1; opacity: 0.85; }
+/* the top book's cover, seen from just above */
+.pile .book:first-child::before { content: ''; position: absolute; left: 0; right: -1px; top: -8px; height: 8px; transform-origin: 0 100%; transform: skewX(-58deg);
+  background: linear-gradient(180deg, rgba(255, 240, 210, 0.08), rgba(0, 0, 0, 0.28)), var(--leather); box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.12); }
+.pile .book:nth-child(1) { z-index: 4; } .pile .book:nth-child(2) { z-index: 3; } .pile .book:nth-child(3) { z-index: 2; } .pile .book:nth-child(4) { z-index: 1; }
 .book:active { transform: translateX(10px); }
 .book.is-fresh::after { content: ''; position: absolute; right: 9px; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 6px rgba(243, 182, 63, 0.8); }
-.book:focus-visible { outline: 2px solid var(--gilt-hi); outline-offset: 1px; z-index: 1; }
-.book-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-family: var(--serif); font-size: 14px; font-weight: 600; line-height: 16px;
-  color: var(--gilt-hi); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.65), 0 0 6px rgba(244, 223, 166, 0.12); overflow-wrap: break-word; }
-.book-meta { display: block; margin-top: 1px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--serif); font-size: 11px; font-variant: small-caps; letter-spacing: 0.06em;
-  color: var(--gilt); opacity: 0.9; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
+.book:focus-visible { outline: 2px solid var(--gilt-hi); outline-offset: 1px; }
+.book-title, .book-meta { position: relative; }
+.book-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-family: var(--sans); font-size: 14px; font-weight: 600; line-height: 17px;
+  letter-spacing: 0.005em; color: #F6E7BE; overflow-wrap: break-word; -webkit-font-smoothing: antialiased; }
+.book-meta { display: block; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--sans); font-size: 11.5px; font-weight: 500; letter-spacing: 0.02em; color: #DCC48C; }
 .book-ribbon { position: absolute; right: 18px; bottom: -14px; width: 6px; height: 16px; background: linear-gradient(90deg, #7E1A26, #B02C3A, #7E1A26); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
 .book-more { flex: none; align-self: flex-end; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 58px; height: 104px; margin-left: 10px; border: 1px solid rgba(221, 187, 114, 0.45); border-radius: 3px;
   background: rgba(0, 0, 0, 0.25); color: var(--gilt); font-family: var(--serif); font-size: 16px; }
