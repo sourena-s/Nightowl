@@ -36,7 +36,15 @@ const CR_ITEMS = [
   { DOI: '10.7777/day.owls', title: ['Day-active owls'], type: 'journal-article', author: [{ given: 'B', family: 'Bubo' }], 'container-title': ['Owl Letters'], issued: { 'date-parts': [[2019]] } }];
 const ATOM = '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom"><entry><id>http://arxiv.org/abs/2501.00001v2</id>' +
   '<published>2025-01-02T00:00:00Z</published><title>A model of owls\n  at night</title><summary>We model owls.</summary><author><name>Strix Varia</name></author></entry></feed>';
+const AUTH_ITEMS = [
+  { source: 'MED', pmid: '36000002', doi: '10.7777/owls.dawn', title: 'Owls at dawn.', firstPublicationDate: '2026-02-01', pubYear: '2026',
+    authorList: { author: [{ lastName: 'Noctua', firstName: 'Athene' }, { lastName: 'Otus', firstName: 'Scops' }] }, journalInfo: { journal: { title: 'Journal of Owl Studies' }, volume: '4' } },
+  EPMC_HIT,
+  { source: 'MED', pmid: '30000003', title: 'A different Noctua.', pubYear: '2018', authorList: { author: [{ lastName: 'Noctua', firstName: 'Bernard' }] }, journalInfo: { journal: { title: 'Other Birds' } } }];
 const HTTP = {
+  'AUTH%3A%22Noctua%20A%22': { status: 200, body: JSON.stringify({ resultList: { result: AUTH_ITEMS } }) },
+  'query.author=Athene%20Noctua': { status: 200, body: JSON.stringify({ message: { items: [
+    { DOI: '10.7777/owl.calls', title: ['Owl calls in cities'], type: 'journal-article', author: [{ given: 'Athene', family: 'Noctua' }], 'container-title': ['Urban Birds'], issued: { 'date-parts': [[2021, 5]] } }] } }) },
   'pageSize=20&query=owls': { status: 200, body: JSON.stringify({ resultList: { result: [EPMC_HIT] } }) },
   'query=DOI%3A': { status: 200, body: JSON.stringify({ resultList: { result: [] } }) },
   'query.bibliographic=owls': { status: 200, body: JSON.stringify({ message: { items: CR_ITEMS } }) },
@@ -424,6 +432,26 @@ async function main() {
   await shot('20-no-pdf');
   await tapText('.dialog .btn', 'Close');
   ok(await page.evaluate(() => !!document.querySelector('.pdf-box .btn-primary') && document.querySelector('.pdf-box .btn-primary').textContent === 'Find PDF online'), 'reference page offers Find PDF online');
+  await back(); await settle(); await back(); await settle();
+  await page.fill('.search-input', ''); await settle(300);
+
+  // ---------------------------------------------------------------- an author's papers
+  await page.fill('.search-input', 'owls at night'); await settle(400);
+  await page.locator('.view-library .row', { hasText: 'Owls at night: a reading study' }).click(); await settle();
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.d-author')).map(e => e.textContent)), ['Athene Noctua'], 'author names are links');
+  await page.click('.d-author');
+  await page.waitForSelector('.online-status p');
+  eq(await topTitle(), 'Athene Noctua', 'author page opens');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)),
+    ['Owls at dawn', 'Owls at night: a reading study', 'Owl calls in cities'], 'exact author only (not B. Noctua, not arXiv namesakes), newest first');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-state')).map(e => e.textContent)), ['', 'In your library', ''], 'papers already saved are marked');
+  await page.locator('.view:not(.is-hidden) .pick').nth(0).click(); await settle(100);
+  await page.locator('.view:not(.is-hidden) .pick').nth(2).click(); await settle(100);
+  eq(await $text('.footer-bar .btn'), 'Add 2 references', 'ticked papers counted');
+  await shot('21-author-page');
+  await page.click('.footer-bar .btn'); await settle();
+  eq(await toast(), 'Added 2 references', 'ticked papers added');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-state')).map(e => e.textContent)), ['In your library', 'In your library', 'In your library'], 'now all marked as saved');
   await back(); await settle(); await back(); await settle();
   await page.fill('.search-input', ''); await settle(300);
 

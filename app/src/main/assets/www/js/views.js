@@ -335,6 +335,72 @@
     ]);
   }
 
+  /** One author's papers found online, newest first, each with a box to tick for adding. */
+  function openAuthor(name) {
+    var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding papers by ' + displayName(name) + '\u2026'));
+    var list = h('div', { role: 'list' });
+    var add = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Tick papers to add');
+    var toggle = h('button.btn.btn-quiet', { type: 'button', hidden: true });
+    var view = frame(displayName(name), toggle, [status, list], add);
+    push(view);
+    var rows = [];
+    function sync() {
+      var n = rows.filter(function (x) { return x.on; }).length;
+      rows.forEach(function (x) {
+        x.node.classList[x.on ? 'add' : 'remove']('is-on');
+        x.node.setAttribute('aria-checked', x.on ? 'true' : 'false');
+      });
+      add.textContent = n ? 'Add ' + plural(n, 'reference') : 'Tick papers to add';
+      add.disabled = !n;
+      var open = rows.filter(function (x) { return !x.have; });
+      toggle.hidden = !open.length;
+      toggle.textContent = open.length && open.every(function (x) { return x.on; }) ? 'Select none' : 'Select all';
+    }
+    toggle.addEventListener('click', function () {
+      var open = rows.filter(function (x) { return !x.have; });
+      var all = open.every(function (x) { return x.on; });
+      open.forEach(function (x) { x.on = !all; });
+      sync();
+    });
+    add.addEventListener('click', guard(function () {
+      var chosen = rows.filter(function (x) { return x.on; }).map(function (x) { return x.ref; });
+      if (!chosen.length) return;
+      var res = S.importRefs(chosen);
+      refreshLibrary(false);
+      res.ids.forEach(function (rid, i) { var x = rows.filter(function (y) { return y.ref === chosen[i]; })[0]; x.have = rid; x.on = false; x.node.classList.add('is-have'); x.state.textContent = 'In your library'; });
+      sync();
+      D.toast(res.added.length ? 'Added ' + plural(res.added.length, 'reference') : 'Already in your library');
+    }));
+    O.searchAuthor(name, guard(function (res) {
+      if (top() !== view) return;
+      D.clear(status);
+      if (!res.results.length) {
+        status.appendChild(h('p', res.failed === 3 ? 'The search services could not be reached. Check the internet connection.' : 'No papers by ' + displayName(name) + ' were found online.'));
+        return;
+      }
+      status.appendChild(h('p', plural(res.results.length, 'paper') + ' found, newest first' + (res.failed ? ' (one service did not answer)' : '') + '. Name matches can include other people with the same name.'));
+      res.results.forEach(function (r) {
+        var x = { ref: r, on: false, have: r._inLibrary };
+        var names = r.authors.length ? r.authors : r.editors;
+        x.state = h('span.pick-state', x.have !== null ? 'In your library' : (r._free ? 'Free PDF available' : ''));
+        x.node = h('button.pick', { type: 'button', role: 'checkbox', 'class': x.have !== null ? 'is-have' : '', onclick: guard(function () {
+          if (x.have !== null) { openDetail(x.have); return; }
+          x.on = !x.on;
+          sync();
+        }) },
+          h('span.pick-box', h('span.check', icon('check', 16))),
+          h('span.pick-main',
+            h('span.pick-title', r.title),
+            h('span.pick-sub', M.authorsLine(names, 3)),
+            sourceNode(r, 'span.pick-sub.pick-source', true),
+            x.state));
+        rows.push(x);
+        list.appendChild(x.node);
+      });
+      sync();
+    }));
+  }
+
   // =====================================================================
   // Downloading PDFs
   // =====================================================================
@@ -834,7 +900,11 @@
       function fill(all) {
         D.clear(p);
         var shown = all ? names : names.slice(0, LIMIT);
-        p.appendChild(doc.createTextNode(shown.map(displayName).join(', ') + (editors ? (names.length > 1 ? ' (editors)' : ' (editor)') : '')));
+        shown.forEach(function (n, i) {
+          if (i) p.appendChild(doc.createTextNode(', '));
+          p.appendChild(h('button.d-author', { type: 'button', onclick: guard(function () { openAuthor(n); }) }, displayName(n)));
+        });
+        if (editors) p.appendChild(doc.createTextNode(names.length > 1 ? ' (editors)' : ' (editor)'));
         if (!all && names.length > LIMIT) {
           p.appendChild(doc.createTextNode(' '));
           p.appendChild(h('button.d-more', { type: 'button', onclick: function () { fill(true); } }, 'and ' + (names.length - LIMIT) + ' more'));

@@ -21,6 +21,7 @@ Needs Android 7.0 or newer.
 - **Looks up** a DOI or PubMed ID online (doi.org, Crossref, NCBI). A shared PubMed, journal, bioRxiv or arXiv
   link is resolved the same way.
 - **Online search**: after searching your library, *Search online* looks the words up in PubMed (Europe PMC), Crossref and arXiv; tap a result to add it.
+- **Author pages**: on a reference, each author is a link to their papers found online (PubMed, Crossref, arXiv; same family name and first initial), newest first, with boxes to tick the ones to add.
 - **PDF download**: *Find PDF online* fetches a free, legal copy, trying the publisher's own free PDF first (Unpaywall with your email, then Crossref's publisher links), then PubMed Central, then preprint servers. Downloaded PDFs are attached and a copy goes to `Download/Nightowl`, or a folder you choose once in Library tools.
 - **PDFs**: attach one to each reference. A PDF shared to the app is checked for its DOI (embedded metadata, link
   targets, first-page text) and matched to a reference you have, or looked up after you confirm the match.

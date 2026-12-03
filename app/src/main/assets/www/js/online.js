@@ -48,10 +48,10 @@
 
   // ---------------------------------------------------------------- Crossref (all publishers)
 
-  function searchCrossref(q, cb) {
-    var url = 'https://api.crossref.org/works?rows=15&query.bibliographic=' + encodeURIComponent(q) +
-      '&select=DOI,title,author,editor,container-title,short-container-title,issued,published-print,published-online,type,volume,issue,page,publisher,ISSN,ISBN,abstract,URL,link';
-    L.get(url, 'application/json', function (ev) {
+  var CR_SELECT = '&select=DOI,title,author,editor,container-title,short-container-title,issued,published-print,published-online,type,volume,issue,page,publisher,ISSN,ISBN,abstract,URL,link';
+
+  function crossrefItems(url, cb) {
+    L.get(url + CR_SELECT, 'application/json', function (ev) {
       if (ev.status !== 200) { cb(null); return; }
       try {
         var items = JSON.parse(ev.body).message.items || [];
@@ -64,6 +64,10 @@
         }));
       } catch (e) { cb(null); }
     });
+  }
+
+  function searchCrossref(q, cb) {
+    crossrefItems('https://api.crossref.org/works?rows=15&query.bibliographic=' + encodeURIComponent(q), cb);
   }
 
   // ---------------------------------------------------------------- arXiv
@@ -118,15 +122,9 @@
     return words.length ? hit / words.length : 0;
   }
 
-  /** cb({ results, failed }) where failed counts services that did not answer. Results are ordered by how well the title matches. */
-  function search(q, cb) {
-    var lists = [null, null, null], pending = 3, failed = 0;
-    function done(i) {
-      return function (list) {
-        if (list === null) failed++;
-        lists[i] = list || [];
-        if (--pending) return;
-        var seen = {}, out = [];
+  /** Joins result lists from several services, dropping repeats (their PDF hints are pooled). */
+  function merge(lists) {
+    var seen = {}, out = [];
         lists.forEach(function (list2, src) {
           list2.forEach(function (r, pos) {
             if (!r.title) return;
@@ -143,6 +141,18 @@
             out.push(r);
           });
         });
+    return out;
+  }
+
+  /** cb({ results, failed }) where failed counts services that did not answer. Results are ordered by how well the title matches. */
+  function search(q, cb) {
+    var lists = [null, null, null], pending = 3, failed = 0;
+    function done(i) {
+      return function (list) {
+        if (list === null) failed++;
+        lists[i] = list || [];
+        if (--pending) return;
+        var out = merge(lists);
         var words = U.fold(q).split(/[^a-z0-9]+/).filter(function (w) { return w.length > 1; });
         out.forEach(function (r) { r._score = score(r, words); });
         out.sort(function (a, b) { return (b._score - a._score) || (a._rank - b._rank); });
@@ -154,6 +164,59 @@
     searchEpmc(q, done(0));
     searchCrossref(q, done(1));
     searchArxiv(q, done(2));
+  }
+
+  // ---------------------------------------------------------------- one author's papers
+
+  function authorKey(name) {
+    var p = M.nameParts(name);
+    if (p.literal) return { family: U.fold(name), initial: '', literal: true };
+    return { family: U.fold(p.family), initial: U.fold(p.given).charAt(0), literal: false };
+  }
+
+  /** Same family name and, where both have one, the same first initial. */
+  function sameAuthor(key, name) {
+    var other = authorKey(name);
+    if (key.literal || other.literal) return U.fold(name) === key.family || (!key.literal && other.family === key.family && !key.initial);
+    return other.family === key.family && (!key.initial || !other.initial || other.initial === key.initial);
+  }
+
+  function sortDate(r) {
+    return r.date || (r.year ? String(r.year) : '');
+  }
+
+  /** Papers by this author, newest first. cb({ results, failed }) */
+  function searchAuthor(name, cb) {
+    var key = authorKey(name), p = M.nameParts(name);
+    var given = p.literal ? '' : p.given;
+    var initials = p.literal ? '' : M.shortName(name).slice(p.family.length).trim();
+    var lists = [null, null, null], pending = 3, failed = 0;
+    function done(i) {
+      return function (list) {
+        if (list === null) failed++;
+        lists[i] = list || [];
+        if (--pending) return;
+        var out = merge(lists).filter(function (r) {
+          return r.authors.some(function (a) { return sameAuthor(key, a); });
+        });
+        out.sort(function (a, b) { var x = sortDate(a), y = sortDate(b); return x < y ? 1 : x > y ? -1 : a._rank - b._rank; });
+        var dups = S.checkDuplicates(out);
+        out.forEach(function (r, i) { r._inLibrary = dups[i]; });
+        cb({ results: out.slice(0, 100), failed: failed });
+      };
+    }
+    var epmcName = p.literal ? name : p.family + (initials ? ' ' + initials : '');
+    L.get(EPMC.replace('pageSize=20', 'pageSize=60') + encodeURIComponent('AUTH:"' + epmcName + '"') + '&sort=' + encodeURIComponent('P_PDATE_D desc'), 'application/json', function (ev) {
+      if (ev.status !== 200) { done(0)(null); return; }
+      try { done(0)(JSON.parse(ev.body).resultList.result.map(epmcToRef)); } catch (e) { done(0)(null); }
+    });
+    crossrefItems('https://api.crossref.org/works?rows=60&sort=published&order=desc&query.author=' + encodeURIComponent((given + ' ' + p.family).trim()), done(1));
+    if (p.literal) { done(2)([]); return; }
+    var au = U.fold(p.family).replace(/[^a-z0-9]+/g, '_') + (key.initial ? '_' + key.initial : '');
+    L.get('https://export.arxiv.org/api/query?max_results=30&sortBy=submittedDate&sortOrder=descending&search_query=au:' + au, 'application/atom+xml', function (ev) {
+      if (ev.status !== 200) { done(2)(null); return; }
+      try { done(2)(arxivEntries(ev.body)); } catch (e) { done(2)(null); }
+    });
   }
 
   // ---------------------------------------------------------------- finding a free PDF
@@ -263,5 +326,5 @@
     })();
   }
 
-  OWL.online = { search: search, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
+  OWL.online = { search: search, searchAuthor: searchAuthor, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
 })(typeof window !== 'undefined' ? window : global);

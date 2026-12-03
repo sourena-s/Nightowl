@@ -192,6 +192,10 @@ select.input { background-image: none; padding-right: 30px; }
 .d-title { margin-top: 6px; font-family: var(--serif); font-size: 25px; line-height: 1.2; font-weight: 600; }
 .d-authors { margin-top: 12px; font-size: 15.5px; line-height: 1.45; color: var(--text); }
 .d-more { color: var(--link); font-size: 15px; padding: 2px 0; }
+.d-author { display: inline; font-size: 15.5px; line-height: 1.45; color: var(--text); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.d-author:active { color: var(--amber); }
+.pick.is-have .check { border-style: dashed; opacity: 0.5; }
+.pick-source { font-family: var(--serif); font-size: 14.5px; }
 .d-source { margin-top: 8px; font-family: var(--serif); font-size: 16.5px; line-height: 1.4; color: var(--text-2); }
 .d-source em { font-style: italic; color: var(--text); }
 .d-source strong { font-weight: 600; }
