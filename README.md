@@ -37,15 +37,48 @@ Needs Android 7.0 or newer.
 - **Scanning**: photograph a poster, slide or printed reference, or share a screenshot; the text is read on the phone (ML Kit) and the paper is looked up.
 - **AI** (optional, your own free keys): Google Gemini, Groq, OpenRouter, Mistral, Cerebras, GitHub Models or any OpenAI-compatible service, tried in order with automatic fallback. Used for tag suggestions and for *Summarize*, which is saved to the note only if you tap *Save to note*. Only Gemini reads the PDF itself; the others get its first pages' text or the abstract.
 - **Private library** (the home tab, a bookcase): each tag is a shelf with a brass nameplate; shelves scroll up and down, and each shelf scrolls sideways on its own. Papers lie flat in neat piles of equal-sized books, spines out, newest on top: the title across the spine in one or two lines, then the first author and the year. A journal always gets the same binding; starred papers carry a ribbon. Open a shelf to see the tags that go with it as shelves of their own.
-- **Public library** (same bookcase): a shelf for each author you follow on the network with the papers they shared, and a shelf for each author or search you read with their new papers. New ones carry an amber dot.
+- **Public library** (same bookcase): the papers shared by authors you follow on the network and the new papers of authors and searches you read. You choose topics; each topic is a shelf holding every such paper whose title or abstract mentions it, and whatever matches no topic goes on one pooled shelf. New ones carry an amber dot.
 - Tabs, in order: Private library, Public library, Paper search, Author search.
-- **Authors**: search published authors (OpenAlex), optionally only those with papers on given topics. **Read** an author privately: their new papers (all, or only as senior or corresponding author) come to *New*, and nobody is told. On the optional network, verified researchers can also **follow** each other: they are told, followers get the papers someone shares (one tap, no text) under *New*, and people who follow each other can exchange short private messages (500 characters) once both switch messages on (off when joining). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or an owl with a quill).
+- **Author search**: search published authors (OpenAlex), optionally only those with papers on given topics. An author's page shows their profile first, with **Read** and **Follow**, then their papers. **Read** is private: their new papers (all, or only as senior or corresponding author) come to the Public library, and nobody is told. On the optional network, verified researchers can also **Follow** each other: the followed author is told and can follow back, and followers get the papers that author shares (one tap, no text). Any two authors who have both switched messages on can exchange private messages of up to 500 characters (off when joining; following not needed). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or an owl with a quill).
 - **Tags, notes, stars** and sorting.
 - **Tag suggestions** (optional): the AI proposes up to 20 tags per reference, offering the tags you already use first; you switch on the ones to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your tag list are sent; never notes. Keys are stored outside the database and never backed up.
 - **Export** the library as BibTeX or RIS. **Back up** everything, PDFs included, to one zip file and restore it
   on another phone.
 
 Everything stays on the phone. The internet permission is used only for the DOI / PubMed lookups you ask for.
+
+## Setting up the network (Author search: follow, share, message)
+
+The app works without it; these steps switch on accounts, following, sharing and messages. Details are in
+[docs/SOCIAL_SETUP.md](docs/SOCIAL_SETUP.md).
+
+1. **Supabase project** (free): create one, keep the database password, note the project reference and the publishable key.
+2. **Repository settings** (*Settings > Secrets and variables > Actions*):
+   - secrets `SUPABASE_ACCESS_TOKEN` (from supabase.com/dashboard/account/tokens) and `SUPABASE_DB_PASSWORD`;
+   - variables `SUPABASE_PROJECT_REF`, `NIGHTOWL_SUPABASE_URL` (`https://<reference>.supabase.co`) and `NIGHTOWL_SUPABASE_KEY` (the publishable key).
+3. **Deploy**: *Actions > Deploy the network > Run workflow*. This creates the tables and rules and deploys the two server functions. Then build the app again (*Actions > Build APK*).
+4. **Email for sign-in codes**: Supabase's own email reaches only your Supabase team, so connect a free email service as custom SMTP
+   (*Authentication > Emails > SMTP Settings*), and edit the **Magic Link** template to show the code: `{{ .Token }}`.
+5. **Coauthor endorsements** (optional): secret `BREVO_API_KEY`, variable `MAIL_FROM`, and GitHub Pages on for the `/docs` folder
+   (the corresponding author's approve page lives there).
+
+Who can join: anyone whose sign-in address is the corresponding-author email on a PubMed journal paper, and coauthors at the
+same institution whom that corresponding author approves.
+
+### Free email services
+
+Any of these works as custom SMTP for the sign-in codes. Endorsement emails currently use Brevo's API.
+
+| Service | Free allowance | Note |
+|---|---|---|
+| Brevo | 300 emails a day | can send from a verified single address; a domain helps delivery |
+| Mailjet | 6,000 a month, 200 a day | |
+| Resend | 3,000 a month, 100 a day | needs a domain you own |
+| MailerSend | 3,000 a month | needs a domain you own |
+| SMTP2GO | 1,000 a month | |
+| Mailgun | 100 a day | |
+
+Free allowances change; check the provider's pricing page.
 
 ## Getting references in
 

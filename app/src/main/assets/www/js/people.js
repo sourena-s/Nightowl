@@ -1,7 +1,7 @@
 /*
  * Nightowl - People: joining the members' network, finding and following members, and short private messages.
- * No posting: members follow each other, get told when someone follows them (or follows back), and message people
- * who follow them back. Membership is verified on the server (see supabase/functions).
+ * No posting: members follow each other (and are told), share papers with their followers, and exchange messages
+ * with anyone who has messages switched on. Membership is verified on the server (see supabase/functions).
  */
 (function (root) {
   'use strict';
@@ -236,7 +236,7 @@
 
     body.appendChild(h('div.join',
       h('h2.join-title', 'Join the Nightowl network'),
-      h('p.join-text', 'Follow other researchers, see the papers they share, and send them short private messages. There is no posting.'),
+      h('p.join-text', 'Follow other researchers, see the papers they share, and exchange short private messages. There is no posting.'),
       h('p.join-text', 'Authors are verified. Sign in with the email address you gave as corresponding author on a PubMed journal paper. ' +
         'Coauthors can sign in with their institutional address and ask their corresponding author to confirm them.'),
       h('label.field', h('span.field-label', 'Email address'), email),
@@ -439,7 +439,7 @@
       D.clear(convHost);
       if (err) { if (!signedOutBy(err)) convHost.appendChild(h('p.note-line', err.message)); return; }
       if (!list || !list.length) {
-        convHost.appendChild(h('p.note-line', 'No messages yet. You can message authors you follow who follow you back.'));
+        convHost.appendChild(h('p.note-line', 'No messages yet. You can message any author who has messages switched on.'));
         return;
       }
       list.forEach(function (c) {
@@ -729,7 +729,7 @@
           }) }, h('span.switch-knob'));
         head.appendChild(h('div.setting',
           h('span.setting-text', h('span.setting-title', 'Messages'),
-            h('span.setting-sub', on ? 'On: authors you follow who follow you back can message you.' : 'Off: nobody can message you, and you cannot send messages.')),
+            h('span.setting-sub', on ? 'On: any author with messages on can message you, and you them.' : 'Off: nobody can message you, and you cannot send messages.')),
           sw));
         var edits = [];
         if (p.orcid) edits.push({ icon: 'edit', label: 'Change ORCID', action: ui.guard(function () { editField('ORCID', 'Leave empty to remove it.', p.orcid, cleanOrcid, 'orcid', '0000-0002-1825-0097'); }) });
@@ -745,13 +745,11 @@
         p.i_follow ? 'Following' : (p.follows_me ? 'Follow back' : 'Follow'));
       var reading = !!paperFollowOf(p);
       var readBtn = h('button.btn.btn-outline', { type: 'button', 'class': reading ? 'is-on' : '', onclick: ui.guard(function () { readAuthor(p, paint); }) }, reading ? 'Reading' : 'Read');
-      var mutual = p.i_follow && p.follows_me;
-      var canMessage = mutual && myMessagesOn() && p.messages_on;
+      var canMessage = myMessagesOn() && p.messages_on;
       var msgBtn = h('button.btn.btn-outline', { type: 'button', disabled: !canMessage, onclick: ui.guard(function () { openThread(p); }) }, 'Message');
       head.appendChild(h('div.profile-actions', followBtn, readBtn, msgBtn));
-      head.appendChild(h('p.note-line.flush.profile-explain', 'Follow: they see it, and you get the papers they share. Read: private; their new papers come to New.'));
-      if (!mutual) head.appendChild(h('p.note-line.flush', 'You can send messages once you follow each other.'));
-      else if (!myMessagesOn()) head.appendChild(h('p.note-line.flush', 'Your messages are off. ', h('button.inline-link', { type: 'button', onclick: ui.guard(openOwnProfile) }, 'Turn them on in your profile.')));
+      head.appendChild(h('p.note-line.flush.profile-explain', 'Follow: they see it, and you get the papers they share. Read: private; their new papers come to your Public library.'));
+      if (!myMessagesOn()) head.appendChild(h('p.note-line.flush', 'Your messages are off. ', h('button.inline-link', { type: 'button', onclick: ui.guard(openOwnProfile) }, 'Turn them on in your profile.')));
       else if (!p.messages_on) head.appendChild(h('p.note-line.flush', p.name + ' does not take messages.'));
     }
 

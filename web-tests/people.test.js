@@ -260,9 +260,8 @@ async function makePhoto(page) {
   await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
   await page.click('.tab[data-root=feed]');
   await settle(page, 400);
-  eq(await text(page, '.view-feed .case-sign'), 'Shared by authors you follow', 'public library: shared papers');
-  eq(await page.getAttribute('.view-feed .book', 'title'), 'A paper Ann shared', 'shared paper on the shelf');
-  eq(await text(page, '.view-feed .plate-name'), 'Ann M\u00fcller', 'on a shelf for who shared it');
+  eq(await page.getAttribute('.view-feed .book', 'title'), 'A paper Ann shared', 'public library: the shared paper');
+  eq(await text(page, '.view-feed .plate-name'), 'From authors you follow and read', 'on the pooled shelf (no topics yet)');
   ok(await page.$('.view-feed .book.is-fresh'), 'marked as new');
   await shot(page, 'timeline');
   eq(await page.evaluate(() => document.querySelector('.tab-badge[data-for=feed]').hidden), true, 'seen once shown');
@@ -288,6 +287,7 @@ async function makePhoto(page) {
   await settle(page);
   eq(await page.evaluate(() => window.Android.__net.follows.filter((f) => f[0] === 'u-me' && f[1] === 'u-ann').length), 0, 'unfollowed');
   eq(await text(page, visible('.profile-actions .btn:nth-child(1)')), 'Follow back', 'she still follows me: follow back');
+  ok(!(await page.isDisabled(visible('.profile-actions .btn:nth-child(3)'))), 'messaging needs no follow, only both switches on');
 
   // ------------------------------------------------------------------ block
   await page.click(visible('.bar .icon-btn[aria-label=More]'));

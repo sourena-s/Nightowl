@@ -613,6 +613,9 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .bookcase-foot { height: 40px; }
 .case-sign { margin: 22px 0 0; padding: 0 20px; font-family: var(--serif); font-size: 15px; font-weight: 600; font-variant: small-caps; letter-spacing: 0.06em; color: var(--gilt); text-align: center; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7); }
 .case-status { color: #CDB98C; }
+.shelf-empty { align-self: center; margin: 0 auto; padding: 18px 0; font-family: var(--serif); font-style: italic; font-size: 14px; color: #A8916A; }
+.case-hint { padding: 26px 28px 0; text-align: center; font-family: var(--serif); font-size: 15px; color: #CDB98C; }
+.case-btn { margin-top: 12px; border-color: rgba(221, 187, 114, 0.6); color: var(--gilt-hi); }
 .bookcase-empty .empty-title { color: var(--gilt-hi); }
 .bookcase-empty .empty-text { color: #CDB98C; }
 @media (prefers-reduced-motion: reduce) { .book { transition: none; } .book:active { transform: none; } }

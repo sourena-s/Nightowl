@@ -84,7 +84,7 @@ select public.t_eq(jsonb_array_length(public.members_for_pmids('{111,999}')), 1,
 -- follow, follow back
 insert into public.follows (follower, followee) values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002');
 select public.t_err($$insert into public.follows values ('bbbbbbbb-0000-0000-0000-000000000002','cccccccc-0000-0000-0000-000000000003')$$, 'row-level', 'cannot follow on behalf of someone else');
-select public.t_err($$select public.send_message('bbbbbbbb-0000-0000-0000-000000000002','hello')$$, 'follow each other', 'one-way follow cannot message');
+select public.t_err($$select public.send_message('bbbbbbbb-0000-0000-0000-000000000002','hello')$$, 'Turn on messages', 'messages need the switch on, following is not enough');
 
 select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
 select public.t_eq(jsonb_array_length(public.inbox(null) -> 'followers'), 1, 'B sees new follower');
@@ -163,5 +163,13 @@ select public.t_eq((select body from public.reports), 'Have you seen PMID 333?',
 delete from auth.users where id = 'bbbbbbbb-0000-0000-0000-000000000002';
 select public.t_eq((select count(*) from public.messages), 0::bigint, 'account deletion removes their messages');
 select public.t_eq((select count(*) from public.members), 2::bigint, 'account deletion removes membership');
+
+-- messaging needs no follow: any two members with messages on
+set role authenticated;
+select public.t_as('cccccccc-0000-0000-0000-000000000003');
+select public.set_profile('{"messages_on": true}');
+select public.t_eq(public.send_message('aaaaaaaa-0000-0000-0000-000000000001', 'Hello from a stranger') ->> 'body', 'Hello from a stranger', 'message without following');
+select public.t_err($$select public.send_message('cccccccc-0000-0000-0000-000000000003', 'me')$$, 'yourself', 'no messages to yourself');
+reset role;
 
 \echo ALL SOCIAL SQL TESTS PASSED

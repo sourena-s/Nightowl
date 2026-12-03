@@ -388,7 +388,7 @@
   }
 
   /** Keywords for a follow: only papers mentioning any of them come through. suggestions are offered as chips. */
-  function keywordSheet(title, current, suggestions, confirmLabel, onSave) {
+  function keywordSheet(title, current, suggestions, confirmLabel, onSave, note) {
     var entry;
     var input = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'e.g. glia, single-cell, epilepsy', 'aria-label': 'Keywords' });
     input.value = (current || []).join(', ');
@@ -401,7 +401,7 @@
       } }, '+ ' + t));
     });
     entry = D.sheet({ title: title }, h('div.sheet-pad',
-      h('p.sheet-note.flush', 'Only papers whose title or abstract mentions at least one of these words will come through. Leave empty to get everything.'),
+      h('p.sheet-note.flush', note || 'Only papers whose title or abstract mentions at least one of these words will come through. Leave empty to get everything.'),
       input,
       suggestions && suggestions.length ? h('div', h('p.sheet-note.flush.chips-label', 'Your tags:'), chips) : null,
       h('div.sheet-buttons',
@@ -1549,7 +1549,7 @@
         p('On an author page or an online search, tap ', ['b', 'Follow'], '. You can give keywords: then only papers mentioning at least one of them come through. Nightowl checks twice a day and lists new papers under ', ['b', 'New'], '.')),
       sec('Authors',
         p('On the ', ['b', 'Authors'], ' tab you find authors and ', ['b', 'Read'], ' them: privately, their new papers (all, or only as senior or corresponding author) come to New. Nobody is told.'),
-        p('Authors on the Nightowl network can also be ', ['b', 'followed'], ': they are told, and the papers they share come to your New tab. You can message people you follow who follow you back, up to 500 characters, once both have switched messages on. Sign in with the email address you gave as corresponding author on a PubMed paper; coauthors ask their corresponding author to confirm them.')),
+        p('Authors on the Nightowl network can also be ', ['b', 'followed'], ': they are told, and the papers they share come to your New tab. Any two authors who have both switched messages on can exchange private messages of up to 500 characters; following is not needed. Sign in with the email address you gave as corresponding author on a PubMed paper; coauthors ask their corresponding author to confirm them.')),
       sec('Warnings',
         p('Nightowl checks Crossref (which includes the Retraction Watch database) for retractions, corrections and expressions of concern, and whether a preprint has come out in a journal. A label appears on the reference.')),
       sec('Library',
@@ -1837,90 +1837,115 @@
   // New: papers from followed authors and searches
   // =====================================================================
 
+  /** The topics the public library is sorted by. */
+  function publicTopics() {
+    try { return JSON.parse(S.getMeta('public_topics', '[]')) || []; } catch (e) { return []; }
+  }
+
   /**
-   * The public library: a bookcase of what comes to you from others. Shelves for the authors you follow (the papers
-   * they share) and for the authors and searches you read (their new papers), newest first.
+   * The public library: a bookcase of what comes to you from others, the papers shared by authors you follow and the
+   * new papers of authors and searches you read. One shelf per topic you choose (a paper goes on every topic its
+   * title or abstract mentions); whatever matches no topic goes on one shelf of its own.
    */
   function buildFeed() {
     var body = h('div.view-body.bookcase');
     var el = h('section.view.view-feed',
       h('header.bar.root-bar', h('h1.bar-title.root-title', 'Public library'),
         D.iconButton('refresh', 'Check now', guard(function () { refreshing = true; render(); bridge.checkFeed(true); })),
-        D.iconButton('more', 'What you read', guard(openFollows))),
+        D.iconButton('more', 'Topics and what you read', guard(openMenu))),
       body);
     var refreshing = false;
     var view = { el: el, body: body };
+    var renderSeq = 0;
 
-    function sign(text) { return h('h2.case-sign', text); }
+    function openMenu() {
+      D.actionSheet('Public library', [
+        { icon: 'tag', label: 'Your topics', hint: publicTopics().length ? publicTopics().join(', ') : 'One shelf for each', action: guard(editTopics) },
+        { icon: 'person', label: 'What you read', hint: 'Authors and searches', action: guard(openFollows) }
+      ]);
+    }
 
-    function render() {
-      D.clear(body);
-      var follows = S.follows();
-      var sharedHost = h('div');
-      body.appendChild(sharedHost);
-      // authors you follow on the network: one shelf per person, with what they shared
-      if (OWL.people && OWL.people.canShare()) {
-        OWL.people.timeline(guard(function (list) {
-          if (!list || !list.length) return;
-          var empty = body.querySelector('.bookcase-empty.is-nothing');
-          if (empty) empty.parentNode.removeChild(empty);
-          var refs = list.map(OWL.people.shareRef);
-          var have = S.checkDuplicates(refs);
-          var bySharer = {}, order = [];
-          list.forEach(function (sh, i) {
-            var k = sh.by.id;
-            if (!bySharer[k]) { bySharer[k] = { name: sh.by.name, items: [] }; order.push(k); }
-            bySharer[k].items.push({ ref: refs[i], share: sh, have: have[i] });
-          });
-          sharedHost.appendChild(sign('Shared by authors you follow'));
-          order.forEach(function (k) {
-            var g = bySharer[k];
-            var shelf = bookShelf(g.name, g.items.length, null);
-            pileUp(shelf.books, g.items, function (x) {
-              return spine(x.ref, guard(function () { chooseShared(x.ref, x.share, x.have); }), x.share.fresh);
-            });
-            sharedHost.appendChild(shelf.node);
-          });
-          syncTabs();
-        }));
-      }
-      // authors and searches you read: one shelf each, with their new papers
-      if (!follows.length) {
-        body.appendChild(h('div.empty.bookcase-empty.is-nothing',
-          h('h2.empty-title', 'Nothing here yet'),
-          h('p.empty-text', 'Read authors from Author search (privately) and their new papers arrive here on their own shelf. Follow authors on the Nightowl network and the papers they share arrive here too.')));
-        return;
-      }
-      if (refreshing) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Checking ' + plural(follows.length, 'author or search', 'authors and searches') + '\u2026')));
+    function editTopics() {
+      keywordSheet('Your topics', publicTopics(), tagSuggestions(), 'Save', function (list) {
+        S.setMeta('public_topics', JSON.stringify(U.uniq(list.map(function (t) { return t.trim(); }).filter(function (t) { return t.length > 1; }))));
+        render();
+      }, 'Each topic becomes a shelf. Papers from authors you follow or read go on every shelf whose topic their title or abstract mentions; the rest go on one shelf of their own.');
+    }
+
+    /** Papers from authors and searches you read, not yet in your library. */
+    function readItems() {
       var refs = [];
       S.feedItems(300).forEach(function (it) {
         var r = O.feedRef(it);
         if (r && r.title) { r._item = it; refs.push(r); }
       });
       var dups = S.checkDuplicates(refs);
-      refs = refs.filter(function (r, i) {
+      return refs.filter(function (r, i) {
         if (dups[i] === null) return true;
         S.setFeedState(r._item.key, 2);
         return false;
+      }).map(function (r) {
+        return { ref: r, at: r._item.date || '', fresh: r._item.fresh, text: U.fold([r.title, r.abstract, r.journal].join(' ')),
+          open: function () { chooseFeed(r); } };
       });
-      if (!refs.length) {
-        if (!refreshing) body.appendChild(h('div.empty.bookcase-empty', h('h2.empty-title', 'No new papers'), h('p.empty-text', 'Reading ' + plural(follows.length, 'author or search', 'authors and searches') + '. Papers published from now on will appear here.')));
+    }
+
+    function render() {
+      var seq = ++renderSeq;
+      var items = readItems();
+      if (OWL.people && OWL.people.canShare()) {
+        draw(items, true);   // what we have now; shares follow
+        OWL.people.timeline(guard(function (list) {
+          if (seq !== renderSeq || !list || !list.length) return;
+          var refs = list.map(OWL.people.shareRef);
+          var have = S.checkDuplicates(refs);
+          list.forEach(function (sh, i) {
+            items.push({ ref: refs[i], at: sh.at, fresh: sh.fresh, text: U.fold([sh.title, sh.journal].join(' ')),
+              by: sh.by.name, open: function () { chooseShared(refs[i], sh, have[i]); } });
+          });
+          draw(items, false);
+          syncTabs();
+        }));
+      } else {
+        draw(items, false);
+      }
+    }
+
+    function draw(items, waiting) {
+      var scroll = body.scrollTop;
+      D.clear(body);
+      var topics = publicTopics();
+      if (refreshing) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Checking what you read\u2026')));
+      if (!items.length) {
+        if (!waiting && !refreshing) {
+          body.appendChild(h('div.empty.bookcase-empty',
+            h('h2.empty-title', 'Nothing here yet'),
+            h('p.empty-text', 'Read authors from Author search (privately) and their new papers arrive here. Follow authors on the Nightowl network and the papers they share arrive too. Choose topics to sort them onto shelves.'),
+            topics.length ? null : h('button.btn.btn-outline.case-btn', { type: 'button', onclick: guard(editTopics) }, 'Choose topics')));
+        }
         return;
       }
-      var byVia = {}, order = [];
-      refs.forEach(function (r) {
-        var k = r._item.via[0];
-        if (!byVia[k]) { byVia[k] = []; order.push(k); }
-        byVia[k].push(r);
-      });
-      body.appendChild(sign('New from authors you read'));
-      order.forEach(function (k) {
-        var label = /,/.test(k) ? displayName(k) : k;
-        var shelf = bookShelf(label, byVia[k].length, null);
-        pileUp(shelf.books, byVia[k], function (r) { return spine(r, guard(function () { chooseFeed(r); }), r._item.fresh); });
+      items.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
+      var used = items.map(function () { return false; });
+      topics.forEach(function (t) {
+        var k = U.fold(t);
+        var on = [];
+        items.forEach(function (x, i) { if (k && x.text.indexOf(k) >= 0) { on.push(x); used[i] = true; } });
+        var shelf = bookShelf(t, on.length, null);
+        if (on.length) pileUp(shelf.books, on, function (x) { return spine(x.ref, guard(x.open), x.fresh); });
+        else shelf.books.appendChild(h('p.shelf-empty', 'Nothing on ' + t + ' yet'));
         body.appendChild(shelf.node);
       });
+      var rest = items.filter(function (x, i) { return !used[i]; });
+      if (rest.length) {
+        var shelf = bookShelf(topics.length ? 'Everything else you follow and read' : 'From authors you follow and read', rest.length, null);
+        pileUp(shelf.books, rest, function (x) { return spine(x.ref, guard(x.open), x.fresh); });
+        body.appendChild(shelf.node);
+      }
+      if (!topics.length) body.appendChild(h('div.case-hint', h('p', 'Sort this library by topic: each topic gets its own shelf.'),
+        h('button.btn.btn-outline.case-btn', { type: 'button', onclick: guard(editTopics) }, 'Choose topics')));
       body.appendChild(h('div.bookcase-foot'));
+      body.scrollTop = scroll;
     }
 
     function chooseFeed(r) {

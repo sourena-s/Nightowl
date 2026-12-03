@@ -14,10 +14,10 @@ set up, the app works as before and the Authors tab says the network is not set 
   corresponding author whose PubMed address shares their institution's domain. That person gets an email with an
   approve/decline link, valid for 14 days. On approval they become a member, shown as "endorsed by" that author.
 * **Members** can search each other by name and **follow** each other: the followed person is told (and can follow
-  back), and followers get the papers that person shares (one tap, no text) in their New tab. Messages need both
-  people to follow each other and both to have switched messages on in their profile (off when joining). Profiles
-  show the domain of the verified address, ORCID, Google Scholar and a photo. Messages are capped at 500 characters
-  and 60 an hour; follows at 200 a day. Members can block, report, remove followers and delete their account.
+  back), and followers get the papers that person shares (one tap, no text) in their New tab. Any two members who
+  have both switched messages on in their profile can message each other (off when joining); following is not needed. Profiles
+  show the domain of the verified address, ORCID, Google Scholar and a photo. Messages are capped at 500 characters,
+  60 an hour and 20 new conversations a day; follows at 200 a day. Members can block, report, remove followers and delete their account.
 * **Reading** an author is private and stays on the phone: their new papers come from OpenAlex, and nobody is told.
 * Email addresses are never visible to other members. The only person who sees one is the corresponding author
   asked to endorse a coauthor.
@@ -34,7 +34,10 @@ set up, the app works as before and the Authors tab says the network is not set 
 
 Free projects pause after a week without activity. Once real people rely on the network, upgrade to Pro ($25/month).
 
-## 2. Email: Brevo (free, 300 emails a day)
+## 2. Email: Brevo (free, 300 emails a day), or another free service
+
+Mailjet (6,000 a month), Resend or MailerSend (3,000 a month, need your own domain), SMTP2GO (1,000 a month) and Mailgun
+(100 a day) also work as custom SMTP for the sign-in codes; endorsement emails currently use Brevo's API.
 
 Supabase's built-in email only reaches members of your own Supabase team, so sign-in codes need your own sender.
 
