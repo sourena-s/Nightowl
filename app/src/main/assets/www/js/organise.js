@@ -165,7 +165,7 @@
     var head = 'You help a researcher tidy the shelves (tags) of their reference library.\n' +
       'Return only JSON like {"merge":[{"from":["shelf a","shelf b"],"into":"name"}],"rename":[{"from":"shelf","to":"better name"}],"shelve":[{"paper":1,"shelf":"name"}]}.\n' +
       'merge: only shelves that mean the same topic (synonyms, spellings, abbreviations). rename: only names that are unclear or inconsistent with the others. ' +
-      (opt.only === 'shelves' ? 'Only merge and rename are wanted now; leave shelve empty. ' : 'shelve: for each numbered paper, the best existing shelf, or else a new short topic name (1 to 3 words, lowercase). Leave lists empty when nothing is needed. ') +
+      (opt.only === 'shelves' ? 'Only merge and rename are wanted now; leave shelve empty. ' : opt.loose ? 'Only shelve is wanted now; leave merge and rename empty. ' : 'shelve: for each numbered paper, the best existing shelf, or else a new short topic name (1 to 3 words, lowercase). Leave lists empty when nothing is needed. ') +
       '\n\nShelves:\n';
     var text = head, used = 0;
     for (var i = 0; i < list.length; i++) {
@@ -185,7 +185,7 @@
         used++;
       }
     }
-    return { text: text, papers: papers, refs: refs };
+    return { text: text, papers: papers, refs: refs, only: opt.only || (opt.loose ? 'papers' : '') };
   }
 
   /**
@@ -228,7 +228,7 @@
     list.forEach(function (s) { by[U.fold(s.tag)] = s; });
     function real(t) { var s = by[U.fold(t)]; return s ? s.tag : ''; }
     var used = {};
-    (Array.isArray(o.merge) ? o.merge : []).forEach(function (m) {
+    (p.only === 'papers' || !Array.isArray(o.merge) ? [] : o.merge).forEach(function (m) {
       if (!m || !Array.isArray(m.from)) return;
       var from = [], n = {};
       m.from.forEach(function (t) { var r = real(t); if (r && !used[U.fold(r)]) { used[U.fold(r)] = true; from.push(r); Object.keys(by[U.fold(r)].ids).forEach(function (id) { n[id] = 1; }); } });
@@ -236,7 +236,7 @@
       if (from.length < 2 && !(from.length === 1 && U.fold(into) !== U.fold(from[0]))) return;
       out.push(make({ kind: 'merge', from: from, into: real(into) || into, papers: Object.keys(n).length, why: 'Suggested by AI', ai: true }));
     });
-    (Array.isArray(o.rename) ? o.rename : []).forEach(function (m) {
+    (p.only === 'papers' || !Array.isArray(o.rename) ? [] : o.rename).forEach(function (m) {
       var r = m && real(m.from), to = m && shortName(m.to);
       if (!r || !to || used[U.fold(r)] || U.fold(r) === U.fold(to) && r === to) return;
       used[U.fold(r)] = true;
@@ -244,7 +244,7 @@
     });
     var refsById = {}, groups = {}, order = [];
     p.refs.forEach(function (r) { refsById[r.id] = r; });
-    (Array.isArray(o.shelve) ? o.shelve : []).forEach(function (m) {
+    (p.only === 'shelves' || !Array.isArray(o.shelve) ? [] : o.shelve).forEach(function (m) {
       var id = m && p.papers[(m.paper | 0) - 1], name = m && shortName(m.shelf);
       if (!id || !name) return;
       var shelf = real(name) || name, k = U.fold(shelf);
