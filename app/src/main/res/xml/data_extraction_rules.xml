@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 and newer. Cloud backup carries the reference database; a direct phone-to-phone transfer also carries the PDFs. -->
+<!-- Android 12 and newer. Cloud backup carries the reference database and the account (email and session); a direct
+     phone-to-phone transfer also carries the PDFs. AI keys ("secrets") never leave the phone. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="database" path="." />
+        <include domain="sharedpref" path="account.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="." />
+        <include domain="sharedpref" path="account.xml" />
         <include domain="file" path="pdfs" />
     </device-transfer>
 </data-extraction-rules>

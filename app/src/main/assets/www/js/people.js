@@ -197,6 +197,7 @@
     var body = view.main;
     var email = h('input.input', { type: 'email', inputmode: 'email', autocomplete: 'email', autocapitalize: 'none', spellcheck: 'false',
       placeholder: 'you@university.edu', 'aria-label': 'Email address' });
+    if (!join.email) { try { join.email = C.state().lastEmail || ''; } catch (e) { /* no saved address */ } }
     email.value = join.email;
     var send = h('button.btn.btn-primary.btn-block', { type: 'button' }, join.sent ? 'Send a new code' : 'Email me a code');
     var code = h('input.input.code-input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '10',

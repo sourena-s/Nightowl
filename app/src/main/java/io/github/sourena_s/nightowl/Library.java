@@ -41,6 +41,21 @@ final class Library {
         return db;
     }
 
+    synchronized void closeDb() {
+        if (db != null && db.isOpen()) db.close();
+        db = null;
+    }
+
+    /** How many references the library holds (0 when it has none or no table yet). */
+    synchronized int count() {
+        try {
+            android.database.Cursor cur = db().rawQuery("SELECT count(*) FROM refs", null);
+            try { return cur.moveToFirst() ? cur.getInt(0) : 0; } finally { cur.close(); }
+        } catch (RuntimeException noTable) {
+            return 0;
+        }
+    }
+
     // ------------------------------------------------------------------ PDF files
 
     File pdfDir() {

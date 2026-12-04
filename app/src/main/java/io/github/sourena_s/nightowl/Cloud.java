@@ -51,7 +51,19 @@ final class Cloud {
     }
 
     private static SharedPreferences prefs(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        // after a reinstall, Android's backup brings back the account copy (secrets are never backed up): use it once
+        if (p.getString("s_cloud_refresh", "").isEmpty() && !p.getBoolean("s_cloud_restored", false)) {
+            SharedPreferences a = Keeper.account(c);
+            String refresh = a.getString("refresh", "");
+            SharedPreferences.Editor e = p.edit().putBoolean("s_cloud_restored", true);
+            if (!refresh.isEmpty()) {
+                e.putString("s_cloud_refresh", refresh).putString("s_cloud_email", a.getString("email", "")).putString("s_cloud_user", a.getString("user", ""))
+                        .putString("s_cloud_access", "").putLong("s_cloud_expires", 0);
+            }
+            e.commit();
+        }
+        return p;
     }
 
     /** Project address and public key: a setting on this phone, else the one built into the app (assets/www/cloud.json). */
@@ -94,12 +106,14 @@ final class Cloud {
     static JSONObject state(Context c) throws JSONException {
         SharedPreferences p = prefs(c);
         return new JSONObject().put("configured", configured(c)).put("signedIn", !p.getString("s_cloud_refresh", "").isEmpty())
-                .put("email", p.getString("s_cloud_email", "")).put("user", p.getString("s_cloud_user", ""));
+                .put("email", p.getString("s_cloud_email", "")).put("user", p.getString("s_cloud_user", ""))
+                .put("lastEmail", Keeper.account(c).getString("email", ""));
     }
 
     static void clearSession(Context c) {
         prefs(c).edit().remove("s_cloud_access").remove("s_cloud_refresh").remove("s_cloud_expires").remove("s_cloud_email")
                 .remove("s_cloud_user").remove("s_cloud_since").apply();
+        Keeper.account(c).edit().remove("refresh").remove("user").apply();   // the email stays, to fill in next time
     }
 
     private static Reply http(String method, String url, String apiKey, String bearer, String body) {
@@ -151,6 +165,9 @@ final class Cloud {
                 .putLong("s_cloud_expires", System.currentTimeMillis() + expiresIn * 1000L);
         if (user != null) e.putString("s_cloud_email", user.optString("email", "")).putString("s_cloud_user", user.optString("id", ""));
         e.apply();
+        SharedPreferences.Editor a = Keeper.account(c).edit().putString("refresh", s.optString("refresh_token", ""));
+        if (user != null) a.putString("email", user.optString("email", "")).putString("user", user.optString("id", ""));
+        a.apply();
     }
 
     /** A valid access token, refreshed when it is about to run out; null when signed out. */
@@ -235,6 +252,7 @@ final class Cloud {
         String token = prefs(c).getString("s_cloud_access", "");
         if (!cfg[0].isEmpty() && !token.isEmpty()) http("POST", cfg[0] + "/auth/v1/logout", cfg[1], token, "{}");
         clearSession(c);
+        Keeper.account(c).edit().remove("email").apply();   // signing out on purpose forgets the address too
     }
 
     /** Marks everything up to the given server time as seen, so it is not notified again. */

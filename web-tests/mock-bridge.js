@@ -173,7 +173,7 @@
       // ---- the members' network: a small in-memory stand-in for the Supabase project and its rules
       cloudState: function () {
         if (!net) return ok({ configured: false, signedIn: false });
-        return ok({ configured: true, signedIn: !!net.session, email: net.session ? net.session.email : '', user: net.session ? net.session.user : '' });
+        return ok({ configured: true, signedIn: !!net.session, email: net.session ? net.session.email : '', user: net.session ? net.session.user : '', lastEmail: net.lastEmail || '' });
       },
       cloudCall: function (id, method, path, body, auth) {
         calls.push(['cloudCall', method, path, body ? JSON.parse(body) : null]);
@@ -214,6 +214,7 @@
         calls.push(['localAiRun', model, prompt]);
         setTimeout(function () { push({ type: 'localai', kind: 'result', id: reqId, ok: true, text: local.answer || 'ready' }); }, 40);
       },
+      pickLibraryCopy: function () { calls.push(['pickLibraryCopy']); },
       pickPhoto: function () {
         calls.push(['pickPhoto']);
         var data = api.__photo;
@@ -373,6 +374,7 @@
     api.__files = files;
     api.__db = db;
     api.__net = net;
+    api.__push = push;
     api.__local = local;
     api.__addFile = function (name, size, modified) { files[name] = { size: size || 1000, modified: modified || Date.now() }; };
     return api;

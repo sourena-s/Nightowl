@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android's automatic cloud backup (Android 11 and older): the reference database only.
-     PDFs would exceed its 25 MB limit; use "Back up library and PDFs" in the app for those. -->
+<!-- Android's automatic cloud backup (Android 11 and older): the reference database and the account (email and session,
+     so a reinstall stays signed in). AI keys stay out. PDFs would exceed the 25 MB limit; use "Back up library and PDFs". -->
 <full-backup-content>
     <include domain="database" path="." />
+    <include domain="sharedpref" path="account.xml" />
 </full-backup-content>

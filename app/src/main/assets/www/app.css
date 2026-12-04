@@ -690,3 +690,10 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .person-row.is-off { opacity: .55; }
 .summary-list { margin: 10px 0 0; padding-left: 20px; }
 .summary-list li { margin: 6px 0; line-height: 1.4; }
+
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 90; max-width: 240px; padding: 10px 14px; border-radius: 8px; pointer-events: none;
+  background: #3a2c14; color: #fff; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.6); border: 1px solid var(--amber); opacity: .96; }
+.drag-ghost.is-over { background: #5a4310; }
+.drag-ghost-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view.is-dragging .view-body { touch-action: none; user-select: none; -webkit-user-select: none; }
+.shelf.is-drop { outline: 2px solid var(--amber); outline-offset: -2px; background: rgba(244,176,52,.08); }

@@ -187,37 +187,146 @@
 
   function picking(view) { return !!pick && pick.view === view; }
 
-  /** Makes a paper's node choosable: hold to start choosing (with it), tap while choosing to add or remove it. */
+  var DRAG_HOLD_MS = 260;
+  var drag = null;
+
+  /**
+   * Makes a paper's node choosable: hold to start choosing (with it), tap while choosing to add or remove it.
+   * While choosing, hold a chosen book (or keep holding after it was chosen) and drag to carry every chosen paper to another shelf.
+   */
   function choosable(node, id, view, open, shelf) {
-    var timer = null, from = null, held = false;
+    var timer = null, dragTimer = null, from = null, held = false, armed = false, moved = false;
     node.setAttribute('data-ref', String(id));
     if (picking(view) && pick.ids[id]) node.classList.add('is-picked');
     function cancel() { if (timer) { root.clearTimeout(timer); timer = null; } }
+    function cancelArm() { if (dragTimer) { root.clearTimeout(dragTimer); dragTimer = null; } }
+    function buzz() { if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* no vibration */ } } }
     node.addEventListener('pointerdown', function (e) {
-      held = false;
+      held = false; armed = false; moved = false;
       from = [e.clientX, e.clientY];
-      cancel();
-      if (picking(view)) return;
+      cancel(); cancelArm();
+      if (picking(view)) {
+        if (view.canMove && pick.ids[id]) dragTimer = root.setTimeout(guard(function () { dragTimer = null; armed = true; buzz(); }), DRAG_HOLD_MS);
+        return;
+      }
       timer = root.setTimeout(guard(function () {
         timer = null;
         held = true;
-        if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* no vibration */ } }
+        buzz();
         startPick(view, id, shelf);
+        if (view.canMove) armed = true;   // still holding: moving now carries the paper
       }), HOLD_MS);
     });
     node.addEventListener('pointermove', function (e) {
-      if (timer && from && (Math.abs(e.clientX - from[0]) > 8 || Math.abs(e.clientY - from[1]) > 8)) cancel();
+      var far = from && (Math.abs(e.clientX - from[0]) > 8 || Math.abs(e.clientY - from[1]) > 8);
+      if (!far) return;
+      if (armed && !drag && picking(view)) { moved = true; beginDrag(view, node, e); return; }
+      cancel(); cancelArm();
     });
-    node.addEventListener('pointerup', cancel);
-    node.addEventListener('pointercancel', cancel);
-    node.addEventListener('pointerleave', cancel);
+    // a held, armed book must not scroll the shelf under the finger
+    node.addEventListener('touchmove', function (e) { if ((armed || drag) && e.cancelable) e.preventDefault(); }, { passive: false });
+    function release() { cancel(); cancelArm(); armed = false; }
+    node.addEventListener('pointerup', release);
+    node.addEventListener('pointercancel', function () { release(); });
+    node.addEventListener('pointerleave', function () { cancel(); cancelArm(); });
     node.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     node.addEventListener('click', guard(function () {
       if (held) { held = false; return; }   // the click that ends the hold
+      if (moved) { moved = false; return; } // the click that ends a drag
       if (picking(view)) { togglePick(id, shelf); return; }
       open();
     }));
     return node;
+  }
+
+  /** The shelf under a point and whether the chosen papers may be dropped on it. */
+  function shelfAt(view, x, y) {
+    var el = root.document.elementFromPoint(x, y);
+    var node = el && el.closest ? el.closest('.shelf') : null;
+    if (!node || !view.el.contains(node) || !node.__shelf) return null;
+    return node;
+  }
+
+  function dropTagOf(node) {
+    var sh = node && node.__shelf;
+    return sh && sh.dropTag !== undefined ? sh.dropTag : null;
+  }
+
+  function beginDrag(view, node, e) {
+    var title = node.getAttribute('title') || '';
+    var ghost = h('div.drag-ghost', h('span.drag-ghost-title', pick.n > 1 ? pick.n + ' papers' : title || '1 paper'));
+    root.document.body.appendChild(ghost);
+    view.el.classList.add('is-dragging');
+    drag = { view: view, ghost: ghost, over: null, x: e.clientX, y: e.clientY, pid: e.pointerId, node: node, scroller: null };
+    try { node.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
+    function mark(x, y) {
+      var n = shelfAt(view, x, y);
+      var tag = dropTagOf(n);
+      var from = pick.from, ok = false;
+      if (n && tag !== null) {
+        // dropping onto the shelf every chosen paper already stands on does nothing
+        ok = Object.keys(pick.ids).some(function (id) { return tag === '' ? !!from[id] : U.fold(from[id] || '\u0000') !== U.fold(tag); });
+      }
+      if (drag.over && drag.over !== n) drag.over.classList.remove('is-drop');
+      drag.over = ok ? n : null;
+      if (ok) n.classList.add('is-drop');
+      ghost.classList.toggle('is-over', ok);
+    }
+    function place() { ghost.style.transform = 'translate(' + Math.round(drag.x + 10) + 'px,' + Math.round(drag.y - 28) + 'px)'; }
+    function onMove(ev) { drag.x = ev.clientX; drag.y = ev.clientY; place(); mark(drag.x, drag.y); }
+    function finish(ev, drop) {
+      root.document.removeEventListener('pointermove', onMove, true);
+      root.document.removeEventListener('pointerup', onUp, true);
+      root.document.removeEventListener('pointercancel', onCancel, true);
+      root.clearInterval(drag.scroller);
+      var d = drag, target = d.over;
+      drag = null;
+      view.el.classList.remove('is-dragging');
+      if (target) target.classList.remove('is-drop');
+      if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+      try { node.releasePointerCapture(d.pid); } catch (err) { /* already released */ }
+      if (drop && target) dropPicked(view, dropTagOf(target));
+    }
+    function onUp(ev) { finish(ev, true); }
+    function onCancel(ev) { finish(ev, false); }
+    root.document.addEventListener('pointermove', onMove, true);
+    root.document.addEventListener('pointerup', onUp, true);
+    root.document.addEventListener('pointercancel', onCancel, true);
+    // the bookcase scrolls up and down while a paper is carried near its top or bottom
+    drag.scroller = root.setInterval(function () {
+      var r = view.body.getBoundingClientRect(), edge = 70, step = 0;
+      if (drag.y < r.top + edge) step = -Math.ceil((r.top + edge - drag.y) / 5);
+      else if (drag.y > r.bottom - edge) step = Math.ceil((drag.y - (r.bottom - edge)) / 5);
+      if (step) { view.body.scrollTop += step; mark(drag.x, drag.y); }
+    }, 16);
+    place();
+    mark(drag.x, drag.y);
+  }
+
+  /** Puts the chosen papers on a shelf (a tag), taking them off the shelf each was chosen on; '' only takes them off. Can be undone. */
+  function dropPicked(view, tag) {
+    var ids = Object.keys(pick.ids).map(Number), from = pick.from, before = {}, changed = 0;
+    ids.forEach(function (id) {
+      var ref = S.get(id);
+      if (!ref) return;
+      var old = (ref.tags || []).slice();
+      var tags = tag === '' ? old.filter(function (t) { return !from[id] || U.fold(t) !== U.fold(from[id]); }) : G.move(old, from[id], tag);
+      if (tags.join('\n') === old.join('\n')) return;
+      before[id] = old;
+      ref.tags = tags;
+      S.update(id, ref);
+      changed++;
+    });
+    endPick();
+    refreshLibrary(false);
+    if (roots.folders && roots.folders.render) roots.folders.render();
+    var what = tag === '' ? 'taken off their shelf' : 'moved to \u201c' + tag + '\u201d';
+    if (!changed) { D.toast('Nothing to move'); return; }
+    D.toast(plural(changed, 'paper') + ' ' + what, 'Undo', guard(function () {
+      Object.keys(before).forEach(function (id) { var r = S.get(Number(id)); if (r) { r.tags = before[id]; S.update(Number(id), r); } });
+      refreshLibrary(false);
+      if (roots.folders && roots.folders.render) roots.folders.render();
+    }));
   }
 
   function startPick(view, id, from) {
@@ -235,6 +344,7 @@
       h('button.btn.btn-quiet.pick-delete', { type: 'button', onclick: guard(deletePicked) }, icon('trash', 20), h('span', 'Delete')));
     view.el.appendChild(pick.bar);
     view.el.classList.add('is-picking');
+    if (view.canMove && S.getMeta('drag_hint', '') !== '1') { S.setMeta('drag_hint', '1'); D.toast('Hold a chosen book, then drag it onto a shelf'); }
     pick.from[id] = from;
     setPicked(id, true);
     showCount();
@@ -2453,14 +2563,19 @@
       if (!path.length) {
         if (!res.folders.length && !res.untagged) {
           body.appendChild(h('div.empty.bookcase-empty', h('h2.empty-title', 'The shelves are empty'),
-            h('p.empty-text', 'Every tag becomes a shelf here. Add papers, then tap Suggest tags on a reference or add tags when you edit one.')));
+            h('p.empty-text', 'Every tag becomes a shelf here. Add papers, then tap Suggest tags on a reference or add tags when you edit one.'),
+            bridge.pickLibraryCopy ? h('div.keeper',
+              h('p.empty-text', 'Reinstalled Nightowl? Your library was copied to Documents/Nightowl on this phone. Pick nightowl-library.db there to bring it back.'),
+              h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { bridge.pickLibraryCopy(); }) }, 'Restore your library')) : null));
           return;
         }
         res.folders.forEach(function (f) {
           shelves.push(shelfNode(f.tag, f.count, [], f.tag, SHELF_BOOKS, function () { go([f.tag]); }));
+          shelves[shelves.length - 1].__shelf.dropTag = f.tag;   // papers dropped here get this tag
         });
         if (res.untagged) {
           shelves.push(shelfNode(res.folders.length ? 'Untagged' : 'All papers', res.untagged, [S.UNTAGGED], null, SHELF_BOOKS * 2, null, function () { go([S.UNTAGGED]); }));
+          if (res.folders.length) shelves[shelves.length - 1].__shelf.dropTag = '';   // dropped here, they only leave their shelf
         }
       } else {
         var here = path[path.length - 1];
@@ -2712,6 +2827,7 @@
         else if (ev.type === 'localai') T.onLocalEvent(ev);
         else if (ev.type === 'photo') { if (OWL.people) OWL.people.onPhoto(ev); }
         else if (ev.type === 'error') D.toast(ev.message || 'Something went wrong.');
+        else if (ev.type === 'restored') { D.toast('Library restored'); root.setTimeout(function () { root.location.reload(); }, 600); }
         else if (ev.type === 'saved') {
           if (!ev.ok) D.toast(ev.message || 'The file could not be saved.');
           else if (ev.what === 'backup') D.toast('Backup saved' + (ev.pdfs ? ' with ' + plural(ev.pdfs, 'PDF') : ''));
