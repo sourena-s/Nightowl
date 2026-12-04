@@ -42,7 +42,7 @@ async function seed(page) {
   await page.click('.tab[data-root=folders]'); await settle(page);
 
   // ---- Organise without AI
-  await page.click('.organise-btn');
+  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise shelves' }).click();
   await settle(page);
   eq(await texts(page, '.org-head'), [
     'Merge \u201cMicroglia\u201d and \u201cmicroglia_\u201d',
@@ -74,7 +74,7 @@ async function seed(page) {
   });
   await page.evaluate(() => { window.Android.secretSet('gemini_key', 'K'); });
   if (await page.evaluate(() => OWL.tagger.configured())) {
-    await page.click('.organise-btn');
+    await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise shelves' }).click();
     await page.waitForSelector('.org-item', { timeout: 3000 });
     await settle(page, 400);
     eq((await texts(page, '.org-head')).slice(0, 2), ['Merge \u201cglia\u201d and \u201cMicroglia\u201d', 'Shelve 1 untagged paper'], 'AI proposals');

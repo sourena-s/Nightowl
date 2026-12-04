@@ -220,21 +220,21 @@ async function main() {
   }), [true, true], 'row shows PDF badge and star');
 
   // ---------------------------------------------------------------- search, filters, sort, tags
-  await page.fill('.search-input', 'schrodinger'); await settle(400);
+  await page.fill('.view-library .search-input', 'schrodinger'); await settle(400);
   eq(await $visibleRows(), ['Die gegenw\u00e4rtige Situation in der Quantenmechanik'], 'search ignores accents');
   eq(await $text('.list-count'), '1 match', 'match count');
-  await page.fill('.search-input', 'nothing-like-this'); await settle(400);
+  await page.fill('.view-library .search-input', 'nothing-like-this'); await settle(400);
   eq(await $text('.view-library .empty-title'), 'No matches', 'no-match state');
   eq(await back(), true, 'back clears the search first');
   await settle();
-  eq(await page.inputValue('.search-input'), '', 'search cleared');
+  eq(await page.inputValue('.view-library .search-input'), '', 'search cleared');
   eq(await $count('.view-library .chip'), 0, 'no chips under the search box');
   await page.selectOption('.sort select', 'year_asc'); await settle();
   eq((await $visibleRows())[0], 'Die gegenw\u00e4rtige Situation in der Quantenmechanik', 'sort by year');
   await page.selectOption('.sort select', 'title'); await settle();
   eq((await $visibleRows())[0], 'Adam: A method for stochastic optimization', 'sort by title');
   await page.selectOption('.sort select', 'added'); await settle();
-  await page.fill('.search-input', 'tag:"to read"'); await settle(400);
+  await page.fill('.view-library .search-input', 'tag:"to read"'); await settle(400);
   eq((await $visibleRows()).length, 1, 'tag filter result');
   await back(); await settle();
 
@@ -407,9 +407,9 @@ async function main() {
       : { status: 200, body: JSON.stringify({ choices: [{ message: { content: '<think>hmm</think>["wave function", "entanglement"]' } }] }) };
     window.Android.__aiModels = { status: 200, body: JSON.stringify({ data: [{ id: 'whisper-large-v3' }, { id: 'llama-3.3-70b-versatile' }, { id: 'openai/gpt-oss-120b' }] }) };
   });
-  await page.click('.brand-row .icon-btn').catch(() => {});
+  await page.click('.view-library .ribbon-menu').catch(() => {});
   await back(); await settle();
-  await page.click('.brand-row .icon-btn'); await settle();
+  await page.click('.view-library .ribbon-menu'); await settle();
   await tapText('.tool', 'AI');
   await page.locator('.ai-head', { hasText: 'Groq' }).click();
   await page.fill('input[aria-label="Groq API key"]', 'GROQ-KEY');
@@ -466,7 +466,7 @@ async function main() {
 
   // ---------------------------------------------------------------- online search and PDF download
   await page.evaluate(() => OWL.store.setMeta('gemini_auto', '0'));
-  await page.fill('.search-input', 'owls at night'); await settle(400);
+  await page.fill('.view-library .search-input', 'owls at night'); await settle(400);
   await tapText('.online-btn', 'Search online');
   await page.waitForSelector('.online-status p');
   eq(await $visibleRows(), ['Owls at night: a reading study', 'A model of owls at night', 'Day-active owls'], 'results from OpenAlex in its order');
@@ -491,9 +491,9 @@ async function main() {
   eq((await calls('downloadPdf')).pop()[2], ['https://arxiv.org/pdf/2501.00001'], 'arXiv PDF');
   await back(); await settle();
   await back(); await settle();
-  await page.fill('.search-input', ''); await settle(300);
+  await page.fill('.view-library .search-input', ''); await settle(300);
   // Unpaywall: with an email set, the publisher location comes before the repository one; nothing downloadable -> explained
-  await page.click('.brand-row .icon-btn'); await settle();
+  await page.click('.view-library .ribbon-menu'); await settle();
   await tapText('.tool', 'Downloads');
   await page.fill('.form input[type=email]', 'reader@example.org');
   await tapText('.form .btn', 'Choose another folder');
@@ -503,7 +503,7 @@ async function main() {
   await tapText('.footer-bar .btn', 'Save');
   await back(); await settle();
   await page.evaluate(() => { window.Android.__pdfUrls = []; });
-  await page.fill('.search-input', 'owls at night'); await settle(400);
+  await page.fill('.view-library .search-input', 'owls at night'); await settle(400);
   await tapText('.online-btn', 'Search online');
   await page.waitForSelector('.online-status p');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .row')).map(r => !!r.querySelector('.badge-have'))), [true, true, false], 'papers already added are marked');
@@ -516,7 +516,7 @@ async function main() {
   await tapText('.dialog .btn', 'Close');
   ok(await page.evaluate(() => !!document.querySelector('.pdf-box .btn-primary') && document.querySelector('.pdf-box .btn-primary').textContent === 'Find PDF online'), 'reference page offers Find PDF online');
   await back(); await settle(); await back(); await settle();
-  await page.fill('.search-input', ''); await settle(300);
+  await page.fill('.view-library .search-input', ''); await settle(300);
 
   // bioRxiv: its bot check blocks plain downloads, so the PDF is fetched through the in-app browser
   const brx = await page.evaluate(() => OWL.store.importRefs([OWL.model.normalizeRef({ type: 'preprint', title: 'A bioRxiv owl preprint', doi: '10.1101/2024.06.06.000002', journal: 'bioRxiv', authors: ['Noctua, Athene'], year: 2024 })]).ids[0]);
@@ -552,7 +552,7 @@ async function main() {
   await goSearch(page, 'library'); await settle();
 
   // ---------------------------------------------------------------- an author's papers
-  await page.fill('.search-input', 'owls at night'); await settle(400);
+  await page.fill('.view-library .search-input', 'owls at night'); await settle(400);
   await page.locator('.view-library .row', { hasText: 'Owls at night: a reading study' }).click(); await settle();
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.d-author')).map(e => e.textContent)), ['Athene Noctua'], 'author names are links');
   await page.click('.d-author');
@@ -575,10 +575,10 @@ async function main() {
   eq(await toast(), 'Added 2 references', 'ticked papers added');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-state')).map(e => e.textContent)), ['In your library', 'In your library', 'In your library'], 'now all marked as saved');
   await back(); await settle(); await back(); await settle();
-  await page.fill('.search-input', ''); await settle(300);
+  await page.fill('.view-library .search-input', ''); await settle(300);
 
   // ---------------------------------------------------------------- following and the New feed
-  await page.fill('.search-input', 'owls at night'); await settle(400);
+  await page.fill('.view-library .search-input', 'owls at night'); await settle(400);
   await page.locator('.view-library .row', { hasText: 'Owls at night: a reading study' }).click(); await settle();
   await page.click('.d-author');
   await page.waitForSelector('.online-status p');
@@ -599,7 +599,7 @@ async function main() {
   await settle(300);
   eq(await page.evaluate(() => document.body.classList.contains('has-tabs')), false, 'tab bar hidden behind the author page');
   await back(); await settle(); await back(); await settle();
-  await page.fill('.search-input', ''); await settle(300);
+  await page.fill('.view-library .search-input', ''); await settle(300);
   eq(await page.evaluate(() => [document.querySelector('.tab-badge').hidden, document.querySelector('.tab-badge').textContent]), [false, '2'], 'New tab counts new papers not already in the library');
   await page.click('.tab[data-root=feed]'); await settle();
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .book')).map(e => e.getAttribute('title'))), ['Owls at dusk', 'Owl vision preprint'], 'public library: new papers newest first, skipping ones already in the library');
@@ -635,13 +635,13 @@ async function main() {
     OWL.notices.checkOne(id, () => res([id, OWL.store.get(id).notices]));
   }));
   eq(notices[1].map(n => n.label + ':' + n.doi), ['Retracted:10.7777/doomed.retraction', 'Corrected:10.7777/doomed.erratum'], 'retraction and correction found (record and notice search)');
-  await page.fill('.search-input', 'doomed'); await settle(400);
+  await page.fill('.view-library .search-input', 'doomed'); await settle(400);
   eq(await page.evaluate(() => document.querySelector('.view-library .badge-notice').textContent), 'Retracted', 'row shows the warning');
   await page.locator('.view-library .row').first().click(); await settle();
   ok((await $text('.notice.is-severe')).indexOf('Retracted (2024-03-01).') === 0, 'reference page shows the notice');
   await shot('24-retracted');
   await back(); await settle();
-  await page.fill('.search-input', ''); await settle(300);
+  await page.fill('.view-library .search-input', ''); await settle(300);
   const pre = await page.evaluate(() => new Promise(res => {
     const ref = OWL.model.normalizeRef({ type: 'preprint', title: 'Owl genomes, a preprint', doi: '10.1101/2024.05.05.000001', journal: 'bioRxiv', authors: ['Noctua, Athene'], year: 2024 });
     const id = OWL.store.importRefs([ref]).ids[0];
@@ -727,7 +727,7 @@ async function main() {
   await back(); await settle();
 
   // ---------------------------------------------------------------- tools: export, backup, restore, theme
-  await page.click('.brand-row .icon-btn'); await settle();
+  await page.click('.view-library .ribbon-menu'); await settle();
   eq(await topTitle(), 'Library tools', 'tools open');
   ok(/^\d+ references$/.test(await $text('.summary-big')), 'summary');
   await shot('10-tools-night');
@@ -763,7 +763,7 @@ async function main() {
   await push(page, { type: 'restore', ok: true, json: restoreJson, renamed: { 'old.pdf': 'old-1.pdf' }, files: ['old-1.pdf'] });
   await settle();
   eq(await toast(), 'Backup restored: added 1', 'restore merges');
-  await page.fill('.search-input', 'only exists in the backup'); await settle(400);
+  await page.fill('.view-library .search-input', 'only exists in the backup'); await settle(400);
   eq(await page.evaluate(() => { const r = document.querySelector('.view-library .row'); return [!!r.querySelector('.badge-pdf'), !!r.querySelector('.row-flags .icon')]; }), [true, true], 'restored record has its PDF and star');
   await back(); await settle();
   await push(page, { type: 'restore', ok: false, message: 'That file is not a Nightowl backup.' });
@@ -795,7 +795,7 @@ async function main() {
   await settle(500);
   eq(await $count('.view-library .row'), 120, 'scrolling loads the next page');
   const t1 = Date.now();
-  await page.fill('.search-input', 'number 2999 reading'); await settle(500);
+  await page.fill('.view-library .search-input', 'number 2999 reading'); await settle(500);
   eq(await $visibleRows(), ['Synthetic study number 2999 of nocturnal reading habits'], 'search in a 3000-record library');
   console.log('   (3000-record import ' + tImport + ' ms, search round trip ' + (Date.now() - t1) + ' ms incl. waits)');
   await shot('15-search-day');

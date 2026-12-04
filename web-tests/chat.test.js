@@ -10,9 +10,11 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   const app = await openApp({ stayHome: true });
   const page = app.page;
   // the AI models button on the Private library
-  await page.click('.view-folders .icon-btn[aria-label="AI models"]');
+  await page.click('.view-folders .ribbon-menu');
+  await page.waitForTimeout(150);
+  await page.locator('.sheet .action', { hasText: 'AI models and services' }).click();
   await page.waitForTimeout(300);
-  ok(await page.isVisible('.local-card'), 'AI models open from the Private library');
+  ok(await page.isVisible('.local-card'), 'AI models open from the Private library menu');
   // a model on the phone
   await page.evaluate(() => { window.Android.__local.have['gemma3-1b'] = true; OWL.store.setMeta('local_model', 'gemma3-1b'); window.Android.__local.answer = 'Tau is a protein.'; window.Android.__local.runDelay = 700; });
   await page.click('.bar .icon-btn[aria-label=Back]').catch(() => page.evaluate(() => window.__owlBack()));

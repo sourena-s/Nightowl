@@ -284,6 +284,22 @@
     };
   }
 
+  /**
+   * Finding papers in the library for the Private library's search box: title, author and the other record fields
+   * first; when nothing matches, the abstracts. -> { rows, total, inAbstract }
+   */
+  function find(q, limit) {
+    var res = list({ q: q, sort: 'added', limit: limit || 60 });
+    if (res.total || !U.fold(q)) return { rows: res.rows, total: res.total, inAbstract: false };
+    var terms = parseQuery(q).filter(function (t) { return !t.neg && t.text; });
+    if (!terms.length) return { rows: [], total: 0, inAbstract: false };
+    var w = terms.map(function () { return 'abstract' + LIKE; }).join(' AND ');
+    var args = terms.map(function (t) { return likeArg(t.text); });
+    var total = Number(query('SELECT COUNT(*) AS n FROM refs WHERE ' + w, args)[0].n);
+    var rows = query('SELECT ' + LIGHT + ' FROM refs WHERE ' + w + ' ORDER BY added DESC, id DESC LIMIT ' + (limit || 60), args).map(lightRow);
+    return { rows: rows, total: total, inAbstract: true };
+  }
+
   /** opts: { q, filter: ''|'pdf'|'nopdf'|'starred', sort, limit, offset } -> { rows, total } */
   function list(opts) {
     opts = opts || {};
@@ -632,7 +648,7 @@
     return files.filter(function (f) { return !has(used, f.name); });
   }
 
-  OWL.store = {
+  OWL.store = { find: find,
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,

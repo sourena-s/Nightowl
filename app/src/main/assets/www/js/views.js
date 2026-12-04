@@ -112,6 +112,25 @@
     return { el: el, body: body };
   }
 
+  /**
+   * The top of each tab: a search box for that tab's records and, on the right, the menu (three stripes).
+   * onSearch(text) runs a moment after typing stops. Returns { node, input, set(text) }.
+   */
+  function ribbon(placeholder, onSearch, onMenu, menuLabel) {
+    var input = h('input.search-input', { type: 'search', placeholder: placeholder, 'aria-label': placeholder, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'search' });
+    var timer = null;
+    var clear = D.iconButton('close', 'Clear search', guard(function () { input.value = ''; clear.hidden = true; onSearch(''); input.focus(); }), 'search-clear');
+    clear.hidden = true;
+    input.addEventListener('input', function () {
+      clear.hidden = !input.value;
+      root.clearTimeout(timer);
+      timer = root.setTimeout(guard(function () { onSearch(input.value.trim()); }), 220);
+    });
+    var node = h('header.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), input, clear),
+      D.iconButton('menu', menuLabel || 'Menu', guard(onMenu), 'ribbon-menu'));
+    return { node: node, input: input, set: function (t) { input.value = t; clear.hidden = !t; } };
+  }
+
   function guard(fn) {
     return function () {
       try { return fn.apply(this, arguments); } catch (e) { reportError(e); }
@@ -476,8 +495,8 @@
     lib.meta = h('div.list-meta', lib.count, h('label.sort', lib.select));
     var el = h('section.view.view-library',
       h('header.lib-head',
-        h('div.brand-row', h('div.brand', D.owlEyes(34), h('span.brand-name', 'Nightowl')), D.iconButton('more', 'Library tools', guard(openTools))),
-        h('div.search', icon('search', 20), lib.input, lib.clear),
+        h('div.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), lib.input, lib.clear),
+          D.iconButton('menu', 'Library tools', guard(openTools), 'ribbon-menu')),
         lib.meta),
       lib.body,
       h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28)));
@@ -2238,17 +2257,16 @@
    */
   function buildFeed() {
     var body = h('div.view-body.bookcase');
-    var el = h('section.view.view-feed',
-      h('header.bar.root-bar', h('h1.bar-title.root-title', 'Public library'),
-        D.iconButton('refresh', 'Check now', guard(function () { refreshing = true; render(); bridge.checkFeed(true); })),
-        D.iconButton('more', 'Topics and what you read', guard(openMenu))),
-      body);
+    var feedQuery = '';
+    var top = ribbon('Search the Public library', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu');
+    var el = h('section.view.view-feed', top.node, body);
     var refreshing = false;
     var view = { el: el, body: body };
     var renderSeq = 0;
 
     function openMenu() {
       D.actionSheet('Public library', [
+        { icon: 'refresh', label: 'Check for new papers now', action: guard(function () { refreshing = true; render(); bridge.checkFeed(true); }) },
         { icon: 'tag', label: 'Your topics', hint: publicTopics().length ? publicTopics().join(', ') : 'One shelf for each', action: guard(editTopics) },
         { icon: 'person', label: 'What you read', hint: 'Authors and searches', action: guard(openFollows) }
       ]);
@@ -2310,9 +2328,33 @@
       }
     }
 
+    /** The search box: title, authors, journal or who sent it; when nothing matches, the abstracts. */
+    function filtered(items) {
+      var q = U.fold(feedQuery);
+      if (!q) return items;
+      var words = q.split(/\s+/).filter(function (w) { return w; });
+      function has(text) { return words.every(function (w) { return text.indexOf(w) >= 0; }); }
+      var hit = items.filter(function (x) {
+        var r = x.ref || {};
+        return has(U.fold([r.title, (r.authors || []).join(' '), r.journal, x.by].join(' ')));
+      });
+      if (hit.length) return hit;
+      hit = items.filter(function (x) { return x.ref && x.ref.abstract && has(U.fold(x.ref.abstract)); });
+      hit.inAbstract = true;
+      return hit;
+    }
+
     function draw(items, waiting) {
       var scroll = body.scrollTop;
       D.clear(body);
+      if (feedQuery) {
+        var found = filtered(items);
+        body.appendChild(h('p.case-status.search-note', found.length
+          ? plural(found.length, 'paper') + ' match \u201c' + feedQuery + '\u201d' + (found.inAbstract ? ' in their abstracts' : '')
+          : 'Nothing here matches \u201c' + feedQuery + '\u201d' + (waiting ? ' yet' : '')));
+        items = found;
+        if (!items.length) return;
+      }
       var topics = publicTopics();
       if (refreshing) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Checking what you read\u2026')));
       if (!items.length) {
@@ -2463,14 +2505,8 @@
   // ---------------------------------------------------------------- the bookcase: one shelf per tag
 
   // Quiet, muted bindings with light lettering (each at least 5:1 contrast); a journal always gets the same colour.
-  var BINDINGS = ['#34495E', '#365246', '#7A3B3B', '#54466E', '#5E4A22', '#2A555B', '#6A3E5B', '#454C3B', '#3F4A72', '#6E4330'];
   var SHELF_BOOKS = 40;
 
-  function hashOf(str) {
-    var x = 7;
-    for (var i = 0; i < str.length; i++) x = (x * 31 + str.charCodeAt(i)) | 0;
-    return Math.abs(x);
-  }
 
   function firstSurname(r) {
     var names = r.authors.length ? r.authors : r.editors;
@@ -2509,11 +2545,9 @@
     var title = r.title || 'Untitled';
     var author = firstSurname(r);
     var meta = [author, when || (r.year ? String(r.year) : '')].filter(function (x) { return x; }).join(' \u00b7 ');
-    var colour = BINDINGS[hashOf(U.fold(r.journal || r.publisher || r.type || '')) % BINDINGS.length];
     return h('button.book', { type: 'button', onclick: onclick, title: title,
       'class': (fresh ? 'is-fresh ' : '') + (r.starred ? 'is-starred' : ''),
-      'aria-label': title + (author ? ', ' + author : '') + (when ? ', ' + when : r.year ? ', ' + r.year : ''),
-      style: '--leather:' + colour },
+      'aria-label': title + (author ? ', ' + author : '') + (when ? ', ' + when : r.year ? ', ' + r.year : '') },
       h('span.book-title', title),
       meta ? h('span.book-meta', meta) : null);
   }
@@ -2539,9 +2573,16 @@
     var path = [];
     var crumbs = h('div.crumbs');
     var body = h('div.view-body.bookcase');
-    var el = h('section.view.view-folders', h('header.bar.root-bar', h('h1.bar-title.root-title', 'Private library'),
-      h('button.btn.btn-quiet.organise-btn', { type: 'button', onclick: guard(function () { openOrganise(); }) }, icon('shelf', 18), h('span', 'Organise')),
-      D.iconButton('sparkle', 'AI models', guard(openTagSetup))), crumbs, body);
+    var folderQuery = '';
+    var top = ribbon('Search the Private library', function (q) { folderQuery = q; render(); body.scrollTop = 0; }, function () {
+      D.actionSheet('Private library', [
+        { icon: 'shelf', label: 'Organise shelves', hint: 'Merge, rename and fill shelves, with AI if set up', action: guard(openOrganise) },
+        { icon: 'sparkle', label: 'AI models and services', hint: T.configured() ? T.chain()[0].name : 'Not set up yet', action: guard(openTagSetup) },
+        { icon: 'send', label: 'AI chat', action: guard(openAiChat) },
+        { icon: 'more', label: 'Import, back up and more', action: guard(openTools) }
+      ]);
+    }, 'Private library menu');
+    var el = h('section.view.view-folders', top.node, crumbs, body);
     var view = { el: el, body: body, canMove: true };
     var observer = null;
 
@@ -2570,10 +2611,26 @@
       return node;
     }
 
+    /** What the search box found: one shelf of results (by title, author and other fields; else by abstract). */
+    function renderFound() {
+      crumbs.hidden = true;
+      var res = S.find(folderQuery, 120);
+      if (!res.total) {
+        body.appendChild(h('p.case-status.search-note', 'No paper in your library matches \u201c' + folderQuery + '\u201d, not even in the abstracts.'));
+        return;
+      }
+      var label = plural(res.total, 'paper') + (res.inAbstract ? ' with \u201c' + folderQuery + '\u201d in the abstract' : ' found');
+      var box = bookShelf(label, null, null);
+      pileUp(box.books, res.rows, function (r) { return choosable(spine(r, null), r.id, view, function () { openDetail(r.id); }, null); });
+      body.appendChild(box.node);
+      if (res.total > res.rows.length) body.appendChild(h('p.case-status.search-note', 'Showing the newest ' + res.rows.length + '. Type more to narrow it down.'));
+    }
+
     function render() {
       D.clear(crumbs);
       D.clear(body);
       if (observer) { observer.disconnect(); observer = null; }
+      if (folderQuery) { renderFound(); return; }
       crumbs.hidden = !path.length;
       if (path.length) {
         crumbs.appendChild(h('button.crumb', { type: 'button', onclick: guard(function () { go([]); }) }, 'All shelves'));

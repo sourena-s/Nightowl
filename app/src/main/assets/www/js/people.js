@@ -94,7 +94,8 @@
       icon('sparkle', 22), h('span', h('b', 'AI chat'), h('span.ai-chat-sub', 'Talk to the AI model on your phone')), icon('next', 18));
     var body = h('div.view-body', buildSearch(), aiEntry, main);
     var el = h('section.view.view-network',
-      h('header.bar.root-bar', h('h1.bar-title.root-title', 'My network'), D.iconButton('more', 'Account', ui.guard(openAccount))),
+      h('header.bar.ribbon', h('div.search.people-search.ribbon-search', icon('search', 20), finder.input, finder.clear),
+        D.iconButton('menu', 'Account', ui.guard(openAccount), 'ribbon-menu')),
       body);
     view = { el: el, body: body, main: main, onShow: function () { render(); }, onReselect: function () { render(); },
       onHide: function () { shownFollowers = []; },
@@ -138,7 +139,7 @@
       oninput: function () { searchSoon(700); } });
     finder.kwRow = h('div.kw-row', { hidden: true }, finder.kw);
     finder.results = h('div.author-results');
-    return [h('div.search.people-search', icon('search', 20), finder.input, finder.clear), finder.kwRow, finder.results];
+    return [finder.kwRow, finder.results];
   }
 
   function setSearch(text, focus) {
@@ -1248,6 +1249,8 @@
     var st = C.state();
     var m = member();
     var items = [];
+    items.push({ icon: 'send', label: 'AI chat', hint: 'Talk to the AI model on your phone', action: ui.guard(function () { ui.openAiChat(); }) });
+    items.push({ icon: 'sparkle', label: 'AI models and services', action: ui.guard(function () { ui.openTagSetup(); }) });
     if (st.signedIn && m) items.push({ icon: 'person', label: 'Your profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
     var blocked = S.getMeta('people_blocked', '');
     if (st.signedIn && blocked && JSON.parse(blocked).length) items.push({ icon: 'close', label: 'Blocked people', action: ui.guard(openBlocked) });
@@ -1256,7 +1259,7 @@
       items.push({ icon: 'trash', label: 'Delete my account', hint: 'Removes your membership, follows and messages', action: ui.guard(deleteAccount) });
     }
     items.push({ icon: 'link', label: 'Network server', hint: 'For testing your own setup', action: ui.guard(openServer) });
-    D.actionSheet(st.signedIn ? 'Account' : 'Network', items);
+    D.actionSheet('My network', items);
   }
 
   function openBlocked() {

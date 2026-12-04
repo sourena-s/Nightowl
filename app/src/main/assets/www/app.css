@@ -721,3 +721,19 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .msg.is-thinking { opacity: .7; font-style: italic; }
 .msg.is-error { border: 1px solid #a33; }
 .bar-actions { display: flex; }
+
+/* ---------------------------------------------------------------- the ribbon: a search box and the menu on every tab */
+.ribbon { gap: 4px; padding: 8px 4px 8px 12px; min-height: 60px; }
+.ribbon .ribbon-search { flex: 1 1 auto; min-width: 0; margin: 0; }
+.ribbon .ribbon-menu { flex: none; }
+.lib-head .ribbon { padding-left: 12px; }
+.search-note { padding: 14px 20px 0; font-size: 14px; }
+
+/* plain books: very dark grey on black, nearly the screen's width, one pile in view at a time */
+.view-folders .book, .view-feed .book { background: #1d1d20; width: calc(95vw - 2px); max-width: 640px; height: 50px; padding: 5px 12px 4px 12px; border: 1px solid #2a2a2e; }
+.view-folders .book-title, .view-feed .book-title { line-height: 13.5px; font-size: 12.5px; }
+.view-folders .book-meta, .view-feed .book-meta { line-height: 11px; }
+.shelf-books { padding-left: 2.5vw; padding-right: 2.5vw; scroll-snap-type: x mandatory; scroll-padding: 0 2.5vw; }
+.pile { margin-right: 2.5vw; scroll-snap-align: start; }
+.book-more { height: 50px; scroll-snap-align: start; }
+.plank { padding-left: 2.5vw; padding-right: 2.5vw; }
