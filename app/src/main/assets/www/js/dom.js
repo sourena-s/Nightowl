@@ -114,6 +114,8 @@
     moon: [['path', { d: 'M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z' }]],
     copy: [['path', { d: 'M9 9h10v11H9zM6 15H5V4h10v2' }]],
     folder: [['path', { d: 'M3.5 6.5h6l2 2h9v10h-17z' }]],
+    // a public library: a building with columns
+    hall: [['path', { d: 'M3.5 9L12 4.2 20.5 9zM6 11.5v6M10 11.5v6M14 11.5v6M18 11.5v6M3.5 20h17' }]],
     bell: [['path', { d: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4' }]],
     refresh: [['path', { d: 'M19 12a7 7 0 1 1-2.1-5M19 4.5V8h-3.5' }]],
     camera: [['path', { d: 'M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z' }], ['circle', { cx: 12, cy: 13.3, r: 3.4 }]],

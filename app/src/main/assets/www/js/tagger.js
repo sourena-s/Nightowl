@@ -23,7 +23,7 @@
     { id: 'custom', name: 'Another OpenAI-compatible service', base: '', keyUrl: '' }
   ];
   // Gemma on the phone itself (LocalAi.java): no key, a downloaded model; tried first or last (meta local_order)
-  var LOCAL = { id: 'local', name: 'On this phone (Gemma)', kind: 'local' };
+  var LOCAL = { id: 'local', name: 'On this phone (Gemma or Qwen)', kind: 'local' };
   var BY_ID = {};
   PROVIDERS.forEach(function (p) { BY_ID[p.id] = p; });
 

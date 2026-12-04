@@ -26,15 +26,23 @@ const text = (page, sel) => page.evaluate((s) => { const n = document.querySelec
   await settle(page);
   eq(await texts(page, '.view:not(.is-hidden) .form-section'), ['On this phone', 'Online services', 'What is sent'], 'phone first, then the online services');
   eq(await text(page, '.local-card .ai-state'), 'Not set up', 'nothing downloaded yet');
-  eq(await texts(page, '.local-name'), ['Gemma 3 270Mabout 300 MB', 'Gemma 3 1Babout 550 MB', 'Gemma 3n E2Babout 3 GB'], 'three Gemma sizes');
+  eq(await texts(page, '.local-name'), ['Gemma 3 270Mabout 300 MB', 'Gemma 3 1Babout 550 MB', 'Gemma 3n E2Babout 3 GB', 'Qwen 3 1.7Babout 980 MB'], 'Gemma and Qwen sizes');
+  eq(await texts(page, '.local-family'), ['Gemma (needs a Hugging Face token)', 'Qwen (no sign-in needed)'], 'grouped by family');
   ok((await texts(page, '.view:not(.is-hidden) .ai-name')).indexOf('Groq') > 0, 'online services still listed');
   await page.screenshot({ path: path.join(__dirname, 'out', 'local-ai.png'), fullPage: false });
 
+  // Qwen downloads without a token
+  await page.locator('.local-model', { hasText: 'Qwen 3 1.7B' }).locator('.btn', { hasText: 'Download' }).click();
+  await page.waitForTimeout(500);
+  eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'localAiDownload').map((c) => c[1])), ['qwen3-1.7b'], 'Qwen downloads without a token');
+  eq(await text(page, '.local-card .ai-state'), 'Ready: Qwen 3 1.7B', 'and is put to use');
+  await page.locator('.local-model', { hasText: 'Qwen 3 1.7B' }).locator('.btn', { hasText: 'In use' }).click();
+  await page.waitForTimeout(150);
   // without a token, the download explains what is needed
   await page.locator('.local-model', { hasText: 'Gemma 3 1B' }).locator('.btn', { hasText: 'Download' }).click();
   await settle(page, 200);
-  ok((await text(page, '#toasts')).indexOf('Hugging Face token') >= 0, 'asks for the token first');
-  eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'localAiDownload').length), 0, 'no download without a token');
+  ok((await text(page, '#toasts')).indexOf('Hugging Face token') >= 0, 'Gemma asks for the token first');
+  eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'localAiDownload').length), 1, 'no Gemma download without a token');
 
   await page.fill('.local-card input[type=password]', 'hf_test123');
   await page.locator('.local-card .btn', { hasText: 'Download about 550 MB' }).click();
@@ -58,7 +66,7 @@ const text = (page, sel) => page.evaluate((s) => { const n = document.querySelec
   await page.fill('.ai-card:nth-of-type(1) input', '').catch(() => {});
   eq(await page.evaluate(() => OWL.store.getMeta('local_order', '')), 'last', 'order can be switched');
 
-  await page.locator('.local-card .btn', { hasText: 'Delete' }).click();
+  await page.locator('.local-model', { hasText: 'Gemma 3 1B' }).locator('.btn', { hasText: 'Delete' }).click();
   await settle(page, 150);
   await page.click('.dialog .btn-danger');
   await settle(page);

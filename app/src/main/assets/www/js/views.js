@@ -63,7 +63,7 @@
       return h('button.tab', { type: 'button', role: 'tab', 'data-root': name, onclick: guard(function () { showRoot(name); }) },
         h('span.tab-icon', icon(ic, 22), name === 'feed' || name === 'people' ? h('span.tab-badge', { hidden: true, 'data-for': name }) : null), h('span.tab-label', label));
     }
-    tabbar = h('nav.tabbar', { role: 'tablist' }, tab('folders', 'shelf', 'Private library'), tab('feed', 'bell', 'Public library'),
+    tabbar = h('nav.tabbar', { role: 'tablist' }, tab('folders', 'shelf', 'Private library'), tab('feed', 'hall', 'Public library'),
       tab('library', 'search', 'Paper search'), roots.people ? tab('people', 'person', 'Author search') : null);
     doc.getElementById('app').appendChild(tabbar);
   }
@@ -1979,7 +1979,7 @@
         var st = T.localStatus();
         var using = S.getMeta('local_model', '');
         var ready = st.models.filter(function (m) { return m.downloaded && m.id === using; })[0];
-        box.appendChild(h('div.ai-head.is-static', h('span.ai-name', 'Gemma'), h('span.ai-state', ready ? 'Ready: ' + ready.name : 'Not set up')));
+        box.appendChild(h('div.ai-head.is-static', h('span.ai-name', 'Gemma and Qwen'), h('span.ai-state', ready ? 'Ready: ' + ready.name : 'Not set up')));
         if (!st.supported) {
           box.appendChild(h('p.local-note', 'This phone cannot run the on-phone models (they need a 64-bit phone). Use an online service below.'));
           return;
@@ -1991,7 +1991,12 @@
             h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () { bridge.localAiFindFolder(); }) }, 'Find models you downloaded before'),
             h('span.local-pct', 'Reinstalled? Allow ' + st.folder + ' once.')));
         }
+        var family = null;
         st.models.forEach(function (m) {
+          if (m.family && m.family !== family) {
+            family = m.family;
+            box.appendChild(h('h3.local-family', family === 'Qwen' ? 'Qwen (no sign-in needed)' : 'Gemma (needs a Hugging Face token)'));
+          }
           var p = progress[m.id];
           var tooBig = st.ramGb && st.ramGb < m.ramGb;
           var actions = h('div.local-actions');
@@ -2010,20 +2015,20 @@
           } else {
             actions.appendChild(h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () {
               bridge.secretSet('hf_token', hfToken.value.trim());
-              if (!hfToken.value.trim()) { D.toast('Add your Hugging Face token first (see below).'); hfToken.focus(); return; }
+              if (m.gated !== false && !hfToken.value.trim()) { D.toast('Gemma needs your Hugging Face token first (see below). Qwen models need none.'); hfToken.focus(); return; }
               progress[m.id] = { done: m.partial || 0, total: m.bytes };
               bridge.localAiDownload(m.id);
               draw();
             }) }, m.partial ? 'Resume download' : 'Download ' + m.size));
-            actions.appendChild(h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () { bridge.openUrl(m.page); }) }, 'Licence page'));
+            actions.appendChild(h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () { bridge.openUrl(m.page); }) }, m.gated === false ? 'Model page' : 'Licence page'));
           }
           box.appendChild(h('div.local-model',
             h('span.local-name', m.name, h('span.local-size', m.size)),
             h('span.local-desc', m.note + (tooBig ? ' This phone may not have enough memory for it.' : '')),
             actions));
         });
-        box.appendChild(h('label.field', h('span.field-label', 'Hugging Face access token (for downloading)'), hfToken));
-        box.appendChild(h('p.local-note', 'Gemma is free, but Google asks you to accept its licence first: sign in at huggingface.co, open the model\u2019s licence page and accept, then create a read token and paste it here. The token is only used for downloads and stays on this phone.'));
+        box.appendChild(h('label.field', h('span.field-label', 'Hugging Face access token (only for Gemma)'), hfToken));
+        box.appendChild(h('p.local-note', 'Qwen downloads straight away. Gemma is free, but Google asks you to accept its licence first: sign in at huggingface.co, open the model\u2019s licence page and accept, then create a read token and paste it here. The token is only used for downloads and stays on this phone.'));
         box.appendChild(h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.openUrl('https://huggingface.co/settings/tokens'); }) }, icon('open', 16), 'Create a token'));
         var order = S.getMeta('local_order', 'first');
         var seg2 = h('div.segment.segment-inline');

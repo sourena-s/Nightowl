@@ -36,8 +36,12 @@ final class LocalAi {
         final String id, name, file, url, page, size, note;
         final long bytes;
         final int ramGb;
+        final boolean gated;    // Hugging Face asks for the licence to be accepted and a token
+        final boolean litertlm; // a .litertlm file, run by LiteRT-LM; otherwise a .task file, run by MediaPipe
 
         Model(String id, String name, String repo, String file, long bytes, String size, int ramGb, String note) {
+            this.gated = repo.toLowerCase(java.util.Locale.ROOT).contains("gemma");
+            this.litertlm = file.endsWith(".litertlm");
             this.id = id;
             this.name = name;
             this.file = file;
@@ -57,6 +61,21 @@ final class LocalAi {
                 555L * 1024 * 1024, "about 550 MB", 4, "Recommended: tags and short summaries of abstracts."),
         new Model("gemma3n-e2b", "Gemma 3n E2B", "google/gemma-3n-E2B-it-litert-preview", "gemma-3n-E2B-it-int4.task",
                 3136L * 1024 * 1024, "about 3 GB", 8, "Best quality. Needs a phone with plenty of memory."),
+            // Qwen: no licence step and no token
+        new Model("qwen25-0.5b", "Qwen 2.5 0.5B", "litert-community/Qwen2.5-0.5B-Instruct", "Qwen2.5-0.5B-Instruct_multi-prefill-seq_q8_ekv1280.task",
+                546660344L, "about 550 MB", 3, "Small and quick. Fine for tags."),
+        new Model("qwen25-1.5b", "Qwen 2.5 1.5B", "litert-community/Qwen2.5-1.5B-Instruct", "Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.task",
+                1598556720L, "about 1.6 GB", 4, "Better tags and summaries; slower."),
+        new Model("qwen3-0.6b", "Qwen 3 0.6B", "litert-community/Qwen3-0.6B", "Qwen3-0.6B.litertlm",
+                613722264L, "about 610 MB", 3, "Newer small Qwen. Good for tags."),
+        new Model("qwen3-1.7b", "Qwen 3 1.7B", "litert-community/Qwen3-1.7B", "Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm",
+                977184032L, "about 980 MB", 4, "Good balance of quality and speed."),
+        new Model("qwen35-0.8b", "Qwen 3.5 0.8B", "litert-community/Qwen3.5-0.8B", "Qwen3.5-0.8B_int8.litertlm",
+                963184864L, "about 960 MB", 4, "Newest small Qwen."),
+        new Model("qwen35-2b", "Qwen 3.5 2B", "litert-community/Qwen3.5-2B", "Qwen3.5-2B_int8.litertlm",
+                2116592816L, "about 2.1 GB", 6, "Newest Qwen; strong summaries on a recent phone."),
+        new Model("qwen3-4b", "Qwen 3 4B Instruct", "litert-community/Qwen3-4B-Instruct-2507", "qwen3_4b_instruct_2507_mixed_int4.litertlm",
+                2659057664L, "about 2.7 GB", 8, "Best quality here; needs a phone with 8 GB of memory and is slow."),
     };
 
     /** Prompt plus answer, in tokens. */
@@ -65,7 +84,8 @@ final class LocalAi {
     private static volatile String downloading = null;
     private static volatile long done = 0, total = 0;
     private static volatile boolean cancel = false;
-    private static LlmInference engine = null;
+    private static LlmInference engine = null;                                    // .task models
+    private static com.google.ai.edge.litertlm.Engine lmEngine = null;            // .litertlm models
     private static String engineModel = null;
 
     private LocalAi() {
@@ -166,7 +186,8 @@ final class LocalAi {
             File f = file(c, m);
             File part = new File(f.getPath() + ".part");
             list.put(new JSONObject().put("id", m.id).put("name", m.name).put("size", m.size).put("bytes", m.bytes)
-                    .put("ramGb", m.ramGb).put("note", m.note).put("page", m.page)
+                    .put("ramGb", m.ramGb).put("note", m.note).put("page", m.page).put("gated", m.gated)
+                    .put("family", m.id.startsWith("qwen") ? "Qwen" : "Gemma")
                     .put("downloaded", present(c, m))
                     .put("partial", part.isFile() ? part.length() : 0)
                     .put("downloading", m.id.equals(downloading)));
@@ -236,7 +257,7 @@ final class LocalAi {
                 conn.setConnectTimeout(20000);
                 conn.setReadTimeout(60000);
                 conn.setRequestProperty("User-Agent", "Nightowl (Android)");
-                if (!token.isEmpty() && "huggingface.co".equals(new URL(url).getHost())) conn.setRequestProperty("Authorization", "Bearer " + token);
+                if (m.gated && !token.isEmpty() && "huggingface.co".equals(new URL(url).getHost())) conn.setRequestProperty("Authorization", "Bearer " + token);
                 if (have > 0) conn.setRequestProperty("Range", "bytes=" + have + "-");
                 int code = conn.getResponseCode();
                 if (code >= 300 && code < 400) {
@@ -311,6 +332,7 @@ final class LocalAi {
         Model m = find(id);
         if (m == null) throw new Exception("Unknown model");
         if (!supported()) throw new Exception("On-phone models need a 64-bit phone.");
+        if (m.litertlm) return runLm(c, m, prompt);
         if (engine == null || !id.equals(engineModel)) {
             close();
             File f = file(c, m);
@@ -343,7 +365,79 @@ final class LocalAi {
             }
             engineModel = id;
         }
-        return engine.generateResponse(prompt);
+        return stripThinking(engine.generateResponse(prompt));
+    }
+
+    /** A path the engines can open: the file itself, or (after a reinstall) a descriptor of it from the allowed folder. */
+    private static String pathFor(Context c, Model m) throws Exception {
+        File f = file(c, m);
+        if (readable(f)) return f.getAbsolutePath();
+        Uri doc = foundDoc(c, m);
+        if (doc == null) throw new Exception(m.name + " is not downloaded yet.");
+        closeFd();
+        openFd = c.getContentResolver().openFileDescriptor(doc, "r");
+        return "/proc/self/fd/" + openFd.getFd();
+    }
+
+    /** Runs a prompt on a .litertlm model with LiteRT-LM (on the CPU, which every phone has), each prompt a fresh conversation. */
+    private static String runLm(Context c, Model m, String prompt) throws Exception {
+        if (lmEngine == null || !m.id.equals(engineModel)) {
+            close();
+            String path = pathFor(c, m);
+            com.google.ai.edge.litertlm.Engine e = new com.google.ai.edge.litertlm.Engine(new com.google.ai.edge.litertlm.EngineConfig(
+                    path, new com.google.ai.edge.litertlm.Backend.CPU(), null, null, MAX_TOKENS, null, c.getCacheDir().getPath()));
+            try {
+                e.initialize();
+            } catch (Throwable notThisWay) {
+                try { e.close(); } catch (Throwable ignored) { /* never started */ }
+                if (openFd == null) throw notThisWay;
+                // could not load through the folder: copy it into the app once and load the copy
+                closeFd();
+                File copy = copyIn(c, m);
+                e = new com.google.ai.edge.litertlm.Engine(new com.google.ai.edge.litertlm.EngineConfig(
+                        copy.getAbsolutePath(), new com.google.ai.edge.litertlm.Backend.CPU(), null, null, MAX_TOKENS, null, c.getCacheDir().getPath()));
+                e.initialize();
+            }
+            lmEngine = e;
+            engineModel = m.id;
+        }
+        com.google.ai.edge.litertlm.ConversationConfig cfg = new com.google.ai.edge.litertlm.ConversationConfig(
+                null, java.util.Collections.<com.google.ai.edge.litertlm.Message>emptyList(), java.util.Collections.emptyList(), null, true, null,
+                java.util.Collections.<String, Object>emptyMap(), null, false, null, new com.google.ai.edge.litertlm.ThinkingConfig(false));
+        com.google.ai.edge.litertlm.Conversation conv = lmEngine.createConversation(cfg);
+        try {
+            String out = conv.sendMessage(com.google.ai.edge.litertlm.Message.Companion.user(prompt)).toString();
+            return stripThinking(out);
+        } finally {
+            conv.close();
+        }
+    }
+
+    /** Qwen may still write its reasoning in <think> tags: keep only the answer. */
+    static String stripThinking(String s) {
+        if (s == null) return "";
+        String out = s.replaceAll("(?s)<think>.*?</think>", "");
+        int open = out.indexOf("<think>");
+        if (open >= 0) out = out.substring(0, open);
+        return out.trim();
+    }
+
+    private static File copyIn(Context c, Model m) throws Exception {
+        Uri doc = foundDoc(c, m);
+        if (doc == null) throw new Exception(m.name + " is not downloaded yet.");
+        File copy = new File(privateDir(c), m.file);
+        InputStream in = c.getContentResolver().openInputStream(doc);
+        if (in == null) throw new Exception("Could not read " + m.name + ".");
+        FileOutputStream out = new FileOutputStream(copy);
+        try {
+            byte[] buf = new byte[1 << 20];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        } finally {
+            Ingest.close(out);
+            Ingest.close(in);
+        }
+        return copy;
     }
 
     private static LlmInference load(Context c, String path) {
@@ -362,6 +456,14 @@ final class LocalAi {
     }
 
     static synchronized void close() {
+        if (lmEngine != null) {
+            try {
+                lmEngine.close();
+            } catch (Throwable ignored) {
+                // already gone
+            }
+            lmEngine = null;
+        }
         if (engine != null) {
             try {
                 engine.close();

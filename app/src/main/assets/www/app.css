@@ -697,3 +697,4 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .drag-ghost-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view.is-dragging .view-body { touch-action: none; user-select: none; -webkit-user-select: none; }
 .shelf.is-drop { outline: 2px solid var(--amber); outline-offset: -2px; background: rgba(244,176,52,.08); }
+.local-family { margin: 18px 16px 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
