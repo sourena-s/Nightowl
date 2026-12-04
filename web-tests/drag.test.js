@@ -4,7 +4,7 @@
  */
 'use strict';
 const path = require('path');
-const { openApp } = require('./harness');
+const { openApp, goSearch } = require('./harness');
 
 let passed = 0, failed = 0;
 function eq(a, e, label) {
@@ -23,7 +23,7 @@ const tagsOf = (page, title) => page.evaluate((t) => OWL.store.all({}).filter((r
     const add = (title, tags) => OWL.store.insert({ type: 'article', title: title, authors: ['Noctua, Athene'], year: 2024, tags: tags, keywords: [], abstract: '' });
     add('Alpha one', ['alpha']); add('Alpha two', ['alpha']); add('Beta one', ['beta']); add('Loose one', []); add('Loose two', []);
   });
-  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await settle(page);
+  await goSearch(page, 'library'); await page.click('.tab[data-root=folders]'); await settle(page);
 
   const shelf = (name) => page.locator('.view-folders .shelf', { has: page.locator('.plate-name', { hasText: new RegExp('^' + name + '$') }) });
   const book = (title) => page.locator('.view-folders .book', { hasText: title }).first();
@@ -86,7 +86,7 @@ const tagsOf = (page, title) => page.evaluate((t) => OWL.store.all({}).filter((r
   await page.keyboard.press('Escape');
   await page.evaluate(() => { while (window.__owlBack()) { /* leave choosing */ } });
   await settle(page, 200);
-  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await settle(page, 300);
+  await goSearch(page, 'library'); await page.click('.tab[data-root=folders]'); await settle(page, 300);
   await holdAndDrag('Loose one', 'beta');
   await page.mouse.up();
   await settle(page, 300);

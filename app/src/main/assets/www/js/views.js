@@ -23,11 +23,12 @@
     doc.body.classList[show ? 'add' : 'remove']('has-tabs');
     var btns = tabbar.querySelectorAll('.tab');
     for (var i = 0; i < btns.length; i++) {
-      var on = btns[i].getAttribute('data-root') === rootName;
+      var r = btns[i].getAttribute('data-root');
+      var on = r === rootName || (r === 'search' && (rootName === 'library' || rootName === 'people'));
       btns[i].classList[on ? 'add' : 'remove']('is-on');
       btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
     }
-    var counts = { feed: S.feedUnseen() + (OWL.people ? OWL.people.sharedUnseen() : 0), people: OWL.people ? OWL.people.badge() : 0 };
+    var counts = { feed: S.feedUnseen() + (OWL.people ? OWL.people.sharedUnseen() : 0), network: OWL.people ? OWL.people.badge() : 0 };
     var badges = tabbar.querySelectorAll('.tab-badge');
     for (var j = 0; j < badges.length; j++) {
       var n = counts[badges[j].getAttribute('data-for')] || 0;
@@ -58,13 +59,34 @@
     syncTabs();
   }
 
+  // ---- one Search tab: one box, with Papers and Authors under it (two views behind it, the text carried across)
+  function searchMode() { var m = S.getMeta('search_mode', 'library'); return m === 'people' && roots.people ? 'people' : 'library'; }
+
+  function searchSwitch(mode) {
+    var seg = h('div.segment.search-mode', { role: 'tablist', 'aria-label': 'Search for' });
+    [['library', 'Papers'], ['people', 'Authors']].forEach(function (o) {
+      seg.appendChild(h('button', { type: 'button', role: 'tab', 'class': o[0] === mode ? 'is-on' : '', 'aria-selected': o[0] === mode ? 'true' : 'false',
+        'data-mode': o[0], onclick: guard(function () { if (o[0] !== mode) setSearchMode(o[0]); }) }, o[1]));
+    });
+    return seg;
+  }
+
+  function setSearchMode(mode) {
+    if (mode === 'people' && !roots.people) return;
+    var text = rootName === 'people' ? OWL.people.searchText() : lib.input.value;
+    S.setMeta('search_mode', mode);
+    showRoot(mode);
+    if (mode === 'library') { if (lib.input.value !== text) setQuery(text); lib.input.focus(); }
+    else OWL.people.setSearch(text, true);
+  }
+
   function buildTabbar() {
     function tab(name, ic, label) {
-      return h('button.tab', { type: 'button', role: 'tab', 'data-root': name, onclick: guard(function () { showRoot(name); }) },
-        h('span.tab-icon', icon(ic, 22), name === 'feed' || name === 'people' ? h('span.tab-badge', { hidden: true, 'data-for': name }) : null), h('span.tab-label', label));
+      return h('button.tab', { type: 'button', role: 'tab', 'data-root': name, onclick: guard(function () { showRoot(name === 'search' ? searchMode() : name); }) },
+        h('span.tab-icon', icon(ic, 22), name === 'feed' || name === 'network' ? h('span.tab-badge', { hidden: true, 'data-for': name }) : null), h('span.tab-label', label));
     }
     tabbar = h('nav.tabbar', { role: 'tablist' }, tab('folders', 'shelf', 'Private library'), tab('feed', 'hall', 'Public library'),
-      tab('library', 'search', 'Paper search'), roots.people ? tab('people', 'person', 'Author search') : null);
+      tab('search', 'search', 'Search'), roots.network ? tab('network', 'network', 'My network') : null);
     doc.getElementById('app').appendChild(tabbar);
   }
 
@@ -478,6 +500,7 @@
       h('header.lib-head',
         h('div.brand-row', h('div.brand', D.owlEyes(34), h('span.brand-name', 'Nightowl')), D.iconButton('more', 'Library tools', guard(openTools))),
         h('div.search', icon('search', 20), lib.input, lib.clear),
+        searchSwitch('library'),
         lib.meta),
       lib.body,
       h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28)));
@@ -2441,11 +2464,13 @@
                 S.removeFollow(f.id);
                 if (!S.follows().length) bridge.scheduleFeed(false);
                 render(); syncTabs();
+                if (roots.network && rootName === 'network' && roots.network.onShow) roots.network.onShow();
               }) });
         }) }
       ]);
     }
 
+    view.manageFollow = manageFollow;
     view.onShow = guard(function () { render(); });
     view.onHide = function () { S.setFeedState(null, 1, 0); syncTabs(); };
     view.refresh = function (done) { refreshing = !done ? refreshing : false; render(); };
@@ -2869,7 +2894,7 @@
           if (roots.feed) roots.feed.doneRefreshing();
           syncTabs();
           if (rootName === 'feed' && stack.length === 1 && ev.added) D.toast(plural(ev.added, 'new paper'));
-        } else if (ev.type === 'open' && (ev.what === 'feed' || (ev.what === 'people' && roots.people))) showRoot(ev.what);
+        } else if (ev.type === 'open' && (ev.what === 'feed' || ((ev.what === 'people' || ev.what === 'network') && roots.network))) showRoot(ev.what === 'people' ? 'network' : ev.what);
         else if (ev.type === 'folder') {
           var cur = top();
           if (cur && cur.refreshFolder) { pop(); openDownloadSettings(); }
@@ -2902,11 +2927,14 @@
     roots.folders = buildFolders();
     roots.feed = buildFeed();
     if (OWL.people) {
-      roots.people = OWL.people.build({
+      var built = OWL.people.build({
         push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
-        depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; }
+        depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
+        displayName: displayName, searchSwitch: searchSwitch, manageFollow: function (f) { roots.feed.manageFollow(f); }
       });
+      roots.people = built.search;
+      roots.network = built.network;
     }
     buildTabbar();
     push(roots.folders);

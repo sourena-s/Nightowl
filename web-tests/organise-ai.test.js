@@ -3,7 +3,7 @@
  * several steps for one shelf are combined. Run: node web-tests/organise-ai.test.js
  */
 'use strict';
-const { openApp } = require('./harness');
+const { openApp, goSearch } = require('./harness');
 
 let passed = 0, failed = 0;
 function eq(a, e, label) {
@@ -33,7 +33,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
     window.Android.secretSet('gemini_key', 'K');
   });
   ok(await page.evaluate(() => OWL.tagger.configured()), 'AI is configured');
-  await page.click('.tab[data-root=library]'); await page.waitForTimeout(200);
+  await goSearch(page, 'library'); await page.waitForTimeout(200);
   await page.click('.tab[data-root=folders]'); await page.waitForTimeout(200);
   await page.click('.organise-btn');
   await page.waitForSelector('.org-log li', { timeout: 5000 });

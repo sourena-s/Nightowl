@@ -4,7 +4,7 @@
  */
 'use strict';
 const path = require('path');
-const { openApp } = require('./harness');
+const { openApp, goSearch } = require('./harness');
 const OUT = path.join(__dirname, 'out');
 
 let passed = 0, failed = 0;
@@ -59,7 +59,7 @@ const FN_GMAIL = `window.__netFn = {
 };`;
 
 async function openAuthors(page) {
-  await page.click('.tab[data-root=people]');
+  await page.click('.tab[data-root=network]');
   await settle(page);
 }
 
@@ -79,17 +79,29 @@ async function makePhoto(page) {
   // ------------------------------------------------------------------ not set up: author search still works
   let app = await openApp();
   let page = app.page;
-  eq((await texts(page, '.tab-label')).length, 4, 'four tabs');
+  eq(await texts(page, '.tab-label'), ['Private library', 'Public library', 'Search', 'My network'], 'four tabs: one Search, and My network');
   ok(!(await page.$('.view-library .modes')), 'no search modes in the library any more');
   await openAuthors(page);
-  eq(await text(page, '.view-people .empty-title'), 'The network is not set up', 'without a project the network part says so');
-  ok(await page.isVisible('.view-people .owl-quill'), 'owl with a quill shown');
-  ok(!(await page.$('.view-people .empty .btn')), 'no sample data any more');
-  ok(await page.isVisible('.people-search input'), 'author search at the top of the Authors tab');
-  await page.fill('.people-search input', 'noctua');
+  eq(await text(page, '.view-network .empty-title'), 'The network is not set up', 'without a project the network part says so');
+  ok(await page.isVisible('.view-network .owl-quill'), 'owl with a quill shown');
+  ok(!(await page.$('.view-network .empty .btn')), 'no sample data any more');
+  eq(await texts(page, '.view-network .section-title'), ['Reading'], 'the authors you read are still listed');
+  // Search: one box, Papers and Authors under it; the text is carried across
+  await goSearch(page, 'library');
+  await page.fill('.view-library .search-input', 'noctua');
   await settle(page, 300);
+  await page.click('.view-library .search-mode button[data-mode=people]');
+  await settle(page, 300);
+  eq(await page.inputValue('.people-search input'), 'noctua', 'the text moves to Authors');
   ok(await page.isVisible('.view-people .kw-row'), 'topic field appears while searching');
-  ok(!(await page.isVisible('.people-main')), 'network part hidden while searching');
+  ok(!(await page.isVisible('.people-hint')), 'hint hidden while searching');
+  await page.click('.view-people .search-mode button[data-mode=library]');
+  await settle(page, 300);
+  eq(await page.inputValue('.view-library .search-input'), 'noctua', 'and back to Papers');
+  await page.click('.tab[data-root=folders]'); await settle(page);
+  await page.click('.tab[data-root=search]'); await settle(page);
+  ok(await page.isVisible('.view-library'), 'the Search tab remembers Papers');
+  await page.click('.view-library .search-mode button[data-mode=people]'); await settle(page, 300);
   eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudCall').length), 0, 'no network calls when not set up');
   await back(page);
   await settle(page);
@@ -119,6 +131,7 @@ async function makePhoto(page) {
   ok(await page.isVisible('.msg-off'), 'home says messages are off');
 
   // ------------------------------------------------------------------ search, profile, read
+  await goSearch(page, 'people');
   await page.fill('.people-search input', 'mul');
   await page.waitForSelector('.author-results .person-row.has-avatar');
   eq(await texts(page, '.author-results .person-row.has-avatar .person-name'), ['Ann M\u00fcller'], 'network search folds accents');
@@ -159,13 +172,27 @@ async function makePhoto(page) {
   await page.evaluate(() => { window.Android.__net.follows.push(['u-ann', 'u-me', '2026-12-03T10:05:00Z', true]); window.Android.__net.now = '2026-12-03T10:06:00Z'; });
   await page.evaluate(() => window.OWL.people.poll());
   await settle(page);
-  eq(await page.evaluate(() => { const b = document.querySelector('.tab-badge[data-for=people]'); return [b.hidden, b.textContent]; }), [false, '1'], 'badge counts the new follower');
+  eq(await page.evaluate(() => { const b = document.querySelector('.tab-badge[data-for=network]'); return [b.hidden, b.textContent]; }), [false, '1'], 'badge counts the new follower');
   await back(page);
   await settle(page);
   await page.fill('.people-search input', '');
+  await openAuthors(page);
   await settle(page, 300);
   eq(await text(page, '.people-home .section-title'), 'New follower', 'new follower listed');
   eq(await text(page, '.new-follower .person-sub:last-child'), 'Followed you back', 'says they followed back');
+  eq((await texts(page, '.net-tabs button')).map((t) => t.replace(/\d+$/, '')), ['Messages', 'Following', 'Followers', 'Reading'], 'My network: messages, following, followers, reading');
+  await page.click('.net-tabs button[data-section=following]');
+  await settle(page, 300);
+  ok((await texts(page, '.net-pane .person-name')).indexOf('Ann M\u00fcller') >= 0, 'the people I follow are listed');
+  await page.click('.net-tabs button[data-section=followers]');
+  await settle(page, 300);
+  ok((await texts(page, '.net-pane .person-name')).indexOf('Ann M\u00fcller') >= 0, 'my followers are listed');
+  await page.click('.net-tabs button[data-section=reading]');
+  await settle(page, 200);
+  ok((await texts(page, '.net-pane .person-name, .net-pane .note-line')).length >= 1, 'the authors I read (or how to start)');
+  await shot(page, 'my-network');
+  await page.click('.net-tabs button[data-section=messages]');
+  await settle(page, 300);
 
   // ------------------------------------------------------------------ messages are off until switched on
   await page.click('.new-follower .person-row');
@@ -275,7 +302,7 @@ async function makePhoto(page) {
   eq(await page.evaluate(() => document.querySelector('.tab-badge[data-for=feed]').hidden), true, 'seen once shown');
   // a server without the newer functions still shows what was shared
   await page.evaluate(() => { window.Android.__net.oldServer = true; });
-  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=feed]');
+  await goSearch(page, 'library'); await page.click('.tab[data-root=feed]');
   await settle(page, 600);
   eq(await page.$$eval('.view-feed .book', (n) => n.length), 1, 'works with a server that lacks papers sent to you');
   eq(app.errors, [], 'no errors with the older server');
@@ -305,7 +332,7 @@ async function makePhoto(page) {
   // another paper, then add it
   await page.evaluate(() => window.Android.__net.shares.push({ id: 8, sharer: 'u-ann', doi: '10.5555/shared.2', title: 'A second paper Ann shared', journal: 'Brain', year: 2026, at: new Date().toISOString() }));
   await page.evaluate(() => window.__owlRenderFeed && window.__owlRenderFeed());
-  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=feed]');
+  await goSearch(page, 'library'); await page.click('.tab[data-root=feed]');
   await settle(page, 500);
   await page.click('.view-feed .book');
   await settle(page, 200);
@@ -339,7 +366,7 @@ async function makePhoto(page) {
   await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
   // a paper sent to me shows on its own shelf with the sender
   await page.evaluate(() => window.Android.__net.sends.push({ id: 31, sender: 'u-ann', recipient: 'u-me', doi: '10.5555/sent.1', title: 'A paper sent to me', journal: 'Brain', year: 2026, note: 'Thought of you', at: new Date().toISOString() }));
-  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=feed]');
+  await goSearch(page, 'library'); await page.click('.tab[data-root=feed]');
   await settle(page, 600);
   ok((await texts(page, '.view-feed .plate-name'))[0].indexOf('Sent to you') === 0, 'a Sent to you shelf comes first');
   await page.locator('.view-feed .book', { hasText: 'A paper sent to me' }).click();
@@ -352,7 +379,7 @@ async function makePhoto(page) {
   await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
 
   // unfollowing
-  await openAuthors(page);
+  await goSearch(page, 'people');
   await page.fill('.people-search input', 'ann');
   await page.waitForSelector('.author-results .person-row.has-avatar');
   await page.click('.author-results .person-row.has-avatar');

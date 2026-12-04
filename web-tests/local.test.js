@@ -4,7 +4,7 @@
  */
 'use strict';
 const path = require('path');
-const { openApp } = require('./harness');
+const { openApp, goSearch } = require('./harness');
 
 let passed = 0, failed = 0;
 function eq(a, e, label) {

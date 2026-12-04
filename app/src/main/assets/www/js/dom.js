@@ -114,6 +114,11 @@
     moon: [['path', { d: 'M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z' }]],
     copy: [['path', { d: 'M9 9h10v11H9zM6 15H5V4h10v2' }]],
     folder: [['path', { d: 'M3.5 6.5h6l2 2h9v10h-17z' }]],
+    // a page with a magnifier (finding papers) and a person with a magnifier (finding authors)
+    paperSearch: [['path', { d: 'M13.5 20.5H6.5a1.5 1.5 0 0 1-1.5-1.5V5a1.5 1.5 0 0 1 1.5-1.5h7l4 4v3.5M8 8h5M8 11.5h3' }], ['circle', { cx: 16, cy: 16, r: 3.2 }], ['path', { d: 'M18.4 18.4l2.3 2.3' }]],
+    personSearch: [['circle', { cx: 9.5, cy: 7.8, r: 3.3 }], ['path', { d: 'M3.5 19.5c.7-3.5 3.2-5.4 6-5.4 1 0 1.9.2 2.7.6' }], ['circle', { cx: 17, cy: 15.5, r: 3 }], ['path', { d: 'M19.2 17.7l2.2 2.3' }]],
+    // people linked to each other
+    network: [['circle', { cx: 12, cy: 5.5, r: 2.4 }], ['circle', { cx: 5.5, cy: 17.5, r: 2.4 }], ['circle', { cx: 18.5, cy: 17.5, r: 2.4 }], ['path', { d: 'M10.8 7.6l-4.1 7.8M13.2 7.6l4.1 7.8M8 17.5h8' }]],
     // a public library: a building with columns
     hall: [['path', { d: 'M3.5 9L12 4.2 20.5 9zM6 11.5v6M10 11.5v6M14 11.5v6M18 11.5v6M3.5 20h17' }]],
     bell: [['path', { d: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4' }]],

@@ -28,7 +28,7 @@ async function openApp(options) {
   await page.goto(INDEX);
   await page.waitForSelector('.view-folders', { timeout: 15000 });   // the app opens on the Private library
   if (!options.stayHome) {
-    await page.click('.tab[data-root=library]');   // most tests start from Paper search
+    await goSearch(page, 'library');   // most tests start from Search, Papers
     await page.waitForSelector('.view-library:not(.is-hidden)', { timeout: 15000 });
   }
   return { browser, context, page, errors };
@@ -39,4 +39,12 @@ function fixture(name) { return fs.readFileSync(path.join(__dirname, 'fixtures',
 /** Simulate the native side delivering an event (a shared file, a picked PDF, ...). */
 async function push(page, ev) { await page.evaluate(e => window.Android.__push(e), ev); }
 
-module.exports = { openApp, fixture, push, ROOT };
+/** The Search tab, set to Papers ('library') or Authors ('people'). */
+async function goSearch(page, mode) {
+  await page.click('.tab[data-root=search]');
+  const b = await page.$('.view:not(.is-hidden) .search-mode button[data-mode=' + mode + ']:not(.is-on)');
+  if (b) await b.click();
+  await page.waitForSelector('.view-' + mode + ':not(.is-hidden)', { timeout: 5000 });
+}
+
+module.exports = { goSearch, openApp, fixture, push, ROOT };

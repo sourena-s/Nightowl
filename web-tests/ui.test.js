@@ -6,7 +6,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { openApp, fixture, push } = require('./harness');
+const { openApp, fixture, push, goSearch } = require('./harness');
 
 const OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
@@ -432,7 +432,7 @@ async function main() {
   await page.click('.sheet .btn-primary'); await settle();
   await back(); await settle();
   // the bookcase: a shelf per tag, books newest first with year markers, narrowing down
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.tab-label')).map(e => e.textContent)), ['Private library', 'Public library', 'Paper search', 'Author search'], 'tabs in order');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.tab-label')).map(e => e.textContent)), ['Private library', 'Public library', 'Search', 'My network'], 'tabs in order');
   await page.click('.tab[data-root=folders]'); await settle();
   const shelves = () => page.evaluate(() => Array.from(document.querySelectorAll('.view-folders:not(.is-hidden) .plate')).map(e => e.querySelector('.plate-name').textContent + ':' + e.querySelector('.plate-count').textContent));
   eq((await shelves()).slice(0, 2), ['to read:3', 'deep learning:1'], 'tags are shelves with counts');
@@ -461,7 +461,7 @@ async function main() {
   eq(await page.evaluate(() => document.querySelector('.view-folders .crumbs').textContent), 'All shelves/to read', 'up one level');
   await back(); await settle();
   eq(await back(), false, 'the Private library is the home screen');
-  await page.click('.tab[data-root=library]'); await settle();
+  await goSearch(page, 'library'); await settle();
   eq(await $count('.view-library:not(.is-hidden)'), 1, 'paper search again');
 
   // ---------------------------------------------------------------- online search and PDF download
@@ -530,7 +530,7 @@ async function main() {
 
   // ---------------------------------------------------------------- searching by author
   ok(!(await page.$('.view-library .modes')), 'the library search has no author mode any more');
-  await page.click('.tab[data-root=people]'); await settle();
+  await goSearch(page, 'people'); await settle();
   await page.fill('.people-search input', 'noctua');
   await page.fill('.view-people .kw-input', "Alzheimer's, tau");
   await page.waitForSelector('.author-results .online-status p');
@@ -549,7 +549,7 @@ async function main() {
   await tapText('.sheet .btn', 'Cancel');
   await back(); await settle();
   await page.fill('.people-search input', ''); await settle(300);
-  await page.click('.tab[data-root=library]'); await settle();
+  await goSearch(page, 'library'); await settle();
 
   // ---------------------------------------------------------------- an author's papers
   await page.fill('.search-input', 'owls at night'); await settle(400);
@@ -622,7 +622,7 @@ async function main() {
   eq(await $text('.detail .d-title'), 'Owl vision preprint', 'feed paper added');
   await back(); await settle();
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .book')).map(e => e.getAttribute('title'))), ['Owls at dusk'], 'added paper leaves the public library');
-  await page.click('.tab[data-root=library]'); await settle();
+  await goSearch(page, 'library'); await settle();
   eq(await page.evaluate(() => document.querySelector('.tab-badge').hidden), true, 'leaving New marks the rest as seen');
 
   // ---------------------------------------------------------------- warnings: retraction and a published preprint
@@ -777,7 +777,7 @@ async function main() {
   eq(await back(), true, 'back from Paper search goes to the Private library');
   await settle();
   eq(await back(), false, 'back on the Private library lets the app close');
-  await page.click('.tab[data-root=library]'); await settle();
+  await goSearch(page, 'library'); await settle();
   let ris = '';
   for (let i = 0; i < 3000; i++) {
     ris += 'TY  - JOUR\nTI  - Synthetic study number ' + i + ' of nocturnal reading habits\nAU  - Author' + (i % 97) + ', Test\nPY  - ' + (1990 + (i % 35)) +
