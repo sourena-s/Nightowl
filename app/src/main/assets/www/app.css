@@ -419,7 +419,8 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .join-note { margin-top: 16px; font-size: 14px; color: var(--text-2); }
 .join .btn-block { margin-top: 14px; }
 .join .field { margin-top: 20px; }
-.code-input { font-size: 22px; letter-spacing: 0.3em; text-align: center; font-variant-numeric: tabular-nums; }
+.code-input { width: 100%; min-width: 0; font-size: 19px; letter-spacing: 0.12em; text-align: center; font-variant-numeric: tabular-nums; }
+.code-input::placeholder { font-size: 15px; letter-spacing: normal; }
 .join-code[hidden] { display: none; }
 .endorse { padding: 8px 20px 24px; }
 .endorse .btn-block { margin-top: 12px; }
