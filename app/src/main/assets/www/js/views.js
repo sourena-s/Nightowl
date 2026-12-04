@@ -1479,7 +1479,8 @@
   function openShare(r) {
     var citation = M.formatCitation(r);
     D.actionSheet('Share this reference', [
-      OWL.people && OWL.people.canShare() ? { icon: 'person', label: 'Share with your followers', hint: 'It appears under New for those who follow you', action: guard(function () { OWL.people.sharePaper(r); }) } : null,
+      OWL.people && OWL.people.canShare() ? { icon: 'person', label: 'Share with your followers', hint: 'In their Public library, with a short note if you like', action: guard(function () { OWL.people.askShare(r); }) } : null,
+      OWL.people && OWL.people.canShare() ? { icon: 'send', label: 'Send to one person', hint: 'Privately, to an author who takes messages', action: guard(function () { OWL.people.askSend(r); }) } : null,
       { icon: 'copy', label: 'Copy citation', action: guard(function () { bridge.copyText(citation); D.toast('Citation copied'); }) },
       { icon: 'share', label: 'Share citation text', action: guard(function () { bridge.shareText(r.title, citation); }) },
       { icon: 'export', label: 'Share as BibTeX', action: guard(function () { bridge.shareText(r.title, X.toBibtex(r)); }) },
@@ -1967,7 +1968,7 @@
     drawSeg();
     form.appendChild(h('div.field', h('span.field-label', 'When a reference is added'), seg));
     form.appendChild(h('h2.form-section', 'What is sent'));
-    form.appendChild(h('p.form-lead', 'For the one reference: title, journal, year, keywords and abstract, plus your list of tags; for a summary, Gemini gets the PDF itself and the others the text of its first pages. Never your notes, and nothing else from the library. Keys stay on this phone and are never in exports or backups.'));
+    form.appendChild(h('p.form-lead', 'For the one reference: title, journal, year, keywords and abstract, plus your list of tags; for a summary, Gemini gets the PDF itself and the others the text of its first pages (summaries never use the abstract). Never your notes, and nothing else from the library. Keys stay on this phone and are never in exports or backups.'));
     form.appendChild(h('div.stack-inline', h('button.btn.btn-outline', { type: 'button', onclick: guard(test) }, 'Test')));
     var view = frame('AI', null, form,
       h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
@@ -1983,18 +1984,33 @@
   // Summaries (Gemini): shown on request, saved only if asked
   // =====================================================================
 
+  /** Paragraphs, and lines starting with "- " as a list. */
+  function summaryNodes(text) {
+    var out = [], list = null;
+    text.split(/\n+/).forEach(function (line) {
+      var m = /^\s*-\s+(.*)$/.exec(line);
+      if (m) {
+        if (!list) { list = h('ul.summary-list'); out.push(list); }
+        var k = /^([^:]{3,60}):\s*(.*)$/.exec(m[1]);
+        list.appendChild(k ? h('li', h('b', k[1] + ': '), k[2]) : h('li', m[1]));
+      } else { list = null; if (line.trim()) out.push(h('p', line)); }
+    });
+    return out;
+  }
+
   function openSummary(id) {
     var ref = S.get(id);
     if (!ref) return;
     if (!T.configured()) { openTagSetup(); return; }
-    var b = D.busy(ref.pdf ? 'The AI is reading the PDF\u2026' : 'The AI is reading the abstract\u2026');
+    if (!ref.pdf) { D.dialog({ title: 'No PDF', body: 'Summaries are made from the PDF, not the abstract. Attach the PDF to this reference first.', cancel: 'Close' }); return; }
+    var b = D.busy('The AI is reading the PDF\u2026');
     T.summarize(ref, guard(function (err, text, info) {
       b.close();
       if (err) { D.dialog({ title: 'No summary', body: err.message, cancel: 'Close' }); return; }
       var entry;
       entry = D.sheet({ title: 'Summary' }, [
-        h('div.summary-text.selectable', text.split(/\n+/).map(function (p) { return h('p', p); })),
-        h('p.sheet-note', ({ pdf: 'Made from the PDF', pages: 'Made from the PDF\u2019s first pages', abstract: 'Made from the abstract only' }[info.from] || 'Made') + ' by ' + info.name + '. Check it against the paper.'),
+        h('div.summary-text.selectable', summaryNodes(text)),
+        h('p.sheet-note', ({ pdf: 'Made from the PDF', pages: 'Made from the PDF\u2019s first pages'}[info.from] || 'Made') + ' by ' + info.name + '. Check it against the paper.'),
         h('div.sheet-pad', h('div.sheet-buttons',
           h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Close'),
           h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
@@ -2106,6 +2122,13 @@
       }, 'Each topic becomes a shelf. Papers from authors you follow or read go on every shelf whose topic their title or abstract mentions; the rest go on one shelf of their own.');
     }
 
+    function hiddenKeys() { try { return JSON.parse(S.getMeta('public_hidden', '[]')) || []; } catch (e) { return []; } }
+    function hide(key) {
+      var k = hiddenKeys();
+      if (k.indexOf(key) < 0) k.push(key);
+      S.setMeta('public_hidden', JSON.stringify(k.slice(-1000)));
+    }
+
     /** Papers from authors and searches you read, not yet in your library. */
     function readItems() {
       var refs = [];
@@ -2131,12 +2154,14 @@
         draw(items, true);   // what we have now; shares follow
         OWL.people.timeline(guard(function (list) {
           if (seq !== renderSeq || !list || !list.length) return;
+          var gone = hiddenKeys();
+          list = list.filter(function (sh) { return gone.indexOf(sh.key) < 0; });
           var refs = list.map(OWL.people.shareRef);
           var have = S.checkDuplicates(refs);
           list.forEach(function (sh, i) {
-            // dated by when the paper was published, not when it was shared
-            items.push({ ref: refs[i], at: sh.published || (sh.year ? String(sh.year) : ''), fresh: sh.fresh, text: U.fold([sh.title, sh.journal].join(' ')),
-              by: sh.by.name, open: function () { chooseShared(refs[i], sh, have[i]); } });
+            // shared papers are dated by when they were published, papers sent to you by when they were sent
+            items.push({ ref: refs[i], at: sh.private ? sh.at : (sh.published || (sh.year ? String(sh.year) : '')), fresh: sh.fresh, text: U.fold([sh.title, sh.journal].join(' ')),
+              by: sh.by.name, sent: !!sh.private, open: function () { openPaper(refs[i], { share: sh, have: have[i] }); } });
           });
           draw(items, false);
           syncTabs();
@@ -2161,6 +2186,13 @@
         return;
       }
       items.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
+      var sent = items.filter(function (x) { return x.sent; });
+      if (sent.length) {
+        var box = bookShelf('Sent to you', sent.length, null);
+        pileUp(box.books, sent, function (x) { return spine(x.ref, guard(x.open), x.fresh, agoText(x.at)); });
+        body.appendChild(box.node);
+        items = items.filter(function (x) { return !x.sent; });
+      }
       var used = items.map(function () { return false; });
       topics.forEach(function (t) {
         var k = U.fold(t);
@@ -2183,41 +2215,64 @@
       body.scrollTop = scroll;
     }
 
-    function chooseFeed(r) {
+    function chooseFeed(r) { openPaper(r, { feed: true }); }
+
+    /**
+     * A paper in the Public library: who sent it and their note (when someone shared or sent it), then what to do with it.
+     * o: { share, have, feed }.
+     */
+    function openPaper(r, o) {
+      var share = o.share, entry;
       var url = M.bestUrl(r);
       function add(withPdf) {
+        entry.close();
         var res = S.importRefs([r]);
-        S.setFeedState(r._item.key, 2);
+        if (o.feed && r._item) S.setFeedState(r._item.key, 2);
         refreshLibrary(false);
         openDetail(res.ids[0]);
         D.toast('Added to your library');
         if (withPdf) getPdf(res.ids[0], r._pdf); else autoSuggest(res.ids[0]);
       }
-      D.actionSheet(r.title, [
-        { icon: 'file', label: 'Add and download the PDF', action: guard(function () { add(true); }) },
-        { icon: 'plus', label: 'Add without PDF', action: guard(function () { add(false); }) },
-        url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null,
-        { icon: 'close', label: 'Not interested', action: guard(function () { S.setFeedState(r._item.key, 2); render(); }) }
-      ]);
-    }
-
-    /** A paper shared by someone you read: open it if you have it, else add it. */
-    function chooseShared(r, share, have) {
-      if (have !== null && have !== undefined) { openDetail(have); return; }
-      var url = M.bestUrl(r);
-      function add(withPdf) {
-        var res = S.importRefs([r]);
-        refreshLibrary(false);
-        openDetail(res.ids[0]);
-        D.toast('Added to your library');
-        if (withPdf) getPdf(res.ids[0]); else autoSuggest(res.ids[0]);
+      function remove() {
+        entry.close();
+        if (o.feed) { S.setFeedState(r._item.key, 2); render(); return; }
+        if (share && share.private) {
+          OWL.people.dropReceived(share.id, guard(function (err) { if (err) { D.toast(err.message || 'Could not remove it'); return; } hide(share.key); render(); D.toast('Removed'); }));
+          return;
+        }
+        hide(share.key);
+        render();
+        D.toast('Removed from your Public library');
       }
-      D.actionSheet(r.title, [
-        { icon: 'file', label: 'Add and download the PDF', action: guard(function () { add(true); }) },
-        { icon: 'plus', label: 'Add without PDF', action: guard(function () { add(false); }) },
-        url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null,
-        share && share.by && OWL.people ? { icon: 'person', label: 'Shared by ' + share.by.name, hint: 'Open their profile', action: guard(function () { OWL.people.openMember(share.by); }) } : null
-      ]);
+      function action(ic, label, hint, fn, danger) {
+        return h('button.action', { type: 'button', 'class': danger ? 'is-danger' : '', onclick: guard(fn) }, icon(ic),
+          h('span.action-text', h('span.action-label', label), hint ? h('span.action-hint', hint) : null));
+      }
+      var meta = [r.journal, r.year].filter(function (x) { return x; }).join(', ');
+      var head = h('div.sheet-pad.paper-head', h('h3.paper-title.selectable', r.title), meta ? h('p.paper-meta', meta) : null);
+      var from = null;
+      if (share && share.by) {
+        var by = share.by;
+        from = h('div.sheet-pad',
+          h('button.sender-card', { type: 'button', onclick: guard(function () { entry.close(); OWL.people.openMember(by); }) },
+            D.avatar(by.photo, 48),
+            h('span.sender-text',
+              h('span.sender-line', share.private ? 'Sent to you by' : 'Shared by'),
+              h('span.sender-name', by.name),
+              by.affiliation ? h('span.sender-sub', by.affiliation) : null,
+              by.domain ? h('span.sender-sub', 'Verified address at ' + by.domain) : null,
+              h('span.sender-sub', agoText(share.at)))),
+          share.note ? h('blockquote.sender-note.selectable', share.note) : null);
+      } else if (o.feed) {
+        from = h('div.sheet-pad', h('p.sheet-note', 'From an author or search you read.'));
+      }
+      var acts = h('div.actions',
+        o.have !== null && o.have !== undefined ? action('shelf', 'Open in your library', 'You already have it', function () { entry.close(); openDetail(o.have); }) : null,
+        o.have === null || o.have === undefined ? action('file', 'Add and download the PDF', null, function () { add(true); }) : null,
+        o.have === null || o.have === undefined ? action('plus', 'Add without PDF', null, function () { add(false); }) : null,
+        url ? action('open', 'Open the article page', null, function () { bridge.openUrl(url); }) : null,
+        action('close', 'Remove from Public library', share && share.private ? 'Deletes your copy; the sender is not told' : 'Only from your view', remove, true));
+      entry = D.sheet({}, h('div', head, from, acts));
     }
 
     function openFollows() {

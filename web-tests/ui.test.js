@@ -675,15 +675,13 @@ async function main() {
   await back(); await settle();
 
   // ---------------------------------------------------------------- summary on request, saved only if asked
-  await page.evaluate(() => { window.Android.__ai = { status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Owl genomes were sequenced.\n\nThey are large.' }] } }] }) }; });
+  await page.evaluate(() => { window.Android.__ai = { status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Owl genomes were sequenced.\n\nThey are large.\n\n- Sample size: 12 owls\n- Main conclusion: Owls are large.' }] } }] }) }; });
+  const pdfCallsBefore = (await calls('aiPostPdf')).length;
   await tapText('.d-tools .btn', 'Summarize');
-  await page.waitForSelector('.summary-text');
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.summary-text p')).map(p => p.textContent)), ['Owl genomes were sequenced.', 'They are large.'], 'summary shown');
-  eq(await $text('.sheet-note'), 'Made from the abstract only by Google Gemini. Check it against the paper.', 'says what it was made from');
-  ok((await page.evaluate(id => OWL.store.get(id).notes, pre)).indexOf('Summary (') < 0, 'not saved until asked');
-  await shot('26-summary');
-  await tapText('.sheet .btn', 'Save to note');
-  ok((await $text('.d-note-text')).indexOf('Summary (Google Gemini, ') >= 0, 'saved to the note on request');
+  await settle();
+  eq(await $text('.dialog-title'), 'No PDF', 'without a PDF there is no summary, the abstract is never summarised');
+  eq((await calls('aiPostPdf')).length, pdfCallsBefore, 'nothing was sent');
+  await tapText('.dialog .btn', 'Close');
   await back(); await settle();
   // with a PDF, the PDF itself is sent
   await page.locator('.view-library .row', { hasText: 'Owls at night: a reading study' }).click(); await settle();
@@ -691,6 +689,22 @@ async function main() {
   await page.waitForSelector('.summary-text');
   ok(/^dl/.test((await calls('aiPostPdf')).pop()[5]), 'the PDF is sent when there is one');
   eq(await $text('.sheet-note'), 'Made from the PDF by Google Gemini. Check it against the paper.', 'says it read the PDF');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.summary-text p')).map(p => p.textContent)), ['Owl genomes were sequenced.', 'They are large.'], 'summary shown');
+  eq(await $text('.summary-list li:nth-child(1)'), 'Sample size: 12 owls', 'bullet points shown as a list');
+  const asked = (await calls('aiPostPdf')).pop().join(' ');
+  ['Sample size', 'Effect size range', 'Multiple comparisons correctly applied', 'Main methods', 'Closest related work and its method', 'Main conclusion'].forEach((k, i, all) => {
+    ok(asked.indexOf('- ' + k + ':') >= 0, 'the request asks for the bullet: ' + k);
+    if (i) ok(asked.indexOf('- ' + all[i - 1] + ':') < asked.indexOf('- ' + k + ':'), 'in order: ' + k);
+  });
+  const pdfId = await page.evaluate(() => OWL.store.list({}).rows.filter(r => /Owls at night: a reading study/.test(r.title))[0].id);
+  ok((await page.evaluate(id => OWL.store.get(id).notes || '', pdfId)).indexOf('Summary (') < 0, 'not saved until asked');
+  await shot('26-summary');
+  await tapText('.sheet .btn', 'Save to note');
+  ok((await $text('.d-note-text')).indexOf('Summary (Google Gemini, ') >= 0, 'saved to the note on request');
+  await back(); await settle();
+  await page.locator('.view-library .row', { hasText: 'Owls at night: a reading study' }).click(); await settle();
+  await tapText('.d-tools .btn', 'Summarize');
+  await page.waitForSelector('.summary-text');
   await tapText('.sheet .btn', 'Close');
   await back(); await settle();
 

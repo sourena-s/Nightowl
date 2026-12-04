@@ -607,14 +607,100 @@
 
   function canShare() { return !!(member() && C.state().signedIn); }
 
-  /** One tap: the paper goes to your followers' New tab. No text is attached. */
-  function sharePaper(r) {
+  var NOTE_MAX = 280;
+
+  function paperOf(r, note) {
+    return { doi: r.doi || null, pmid: r.pmid || null, title: r.title, journal: r.journal || null, year: r.year || null, published: r.date || null, note: note || null };
+  }
+
+  function noteBox(placeholder) {
+    var area = h('textarea.msg-input.note-input', { rows: '3', maxlength: String(NOTE_MAX), placeholder: placeholder, 'aria-label': 'Note' });
+    var count = h('span.msg-count', { 'aria-live': 'polite' });
+    area.addEventListener('input', function () { count.textContent = area.value.length ? area.value.length + ' / ' + NOTE_MAX : ''; });
+    return { node: h('div.note-box', area, count), value: function () { return area.value.trim(); }, focus: function () { root.setTimeout(function () { area.focus(); }, 250); } };
+  }
+
+  /** Share with your followers: the paper goes to their Public library, with a short note if you write one. */
+  function sharePaper(r, note) {
     if (!r.doi && !r.pmid) { D.toast('Only papers with a DOI or PubMed ID can be shared'); return; }
-    var paper = { doi: r.doi || null, pmid: r.pmid || null, title: r.title, journal: r.journal || null, year: r.year || null, published: r.date || null };
-    C.rpc('share_paper', { paper: paper }, ui.guard(function (err, res) {
+    C.rpc('share_paper', { paper: paperOf(r, note) }, ui.guard(function (err, res) {
       if (err) { fail(err); return; }
-      D.toast(res && res.again ? 'You have already shared this paper' : 'Shared with your followers');
+      D.toast(res && res.again ? (note ? 'Note updated on your shared paper' : 'You have already shared this paper') : 'Shared with your followers');
     }));
+  }
+
+  function askShare(r) {
+    if (!r.doi && !r.pmid) { D.toast('Only papers with a DOI or PubMed ID can be shared'); return; }
+    var nb = noteBox('A short note (optional)');
+    var entry = D.sheet({ title: 'Share with your followers' }, h('div.sheet-pad',
+      h('p.sheet-note', 'Your followers see it in their Public library. The note is shown only to someone who opens this paper there.'),
+      nb.node,
+      h('div.sheet-buttons',
+        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
+        h('button.btn.btn-primary', { type: 'button', onclick: ui.guard(function () { entry.close(); sharePaper(r, nb.value()); }) }, 'Share'))));
+    nb.focus();
+  }
+
+  /** Send a paper privately to one author who has messages switched on; they find it on their Public library's Sent to you shelf. */
+  function askSend(r) {
+    if (!r.doi && !r.pmid) { D.toast('Only papers with a DOI or PubMed ID can be sent'); return; }
+    if (!myMessagesOn()) { D.toast('Turn on your messages in your profile first. Sending follows the message rules.'); return; }
+    var input = h('input.search-input', { type: 'search', placeholder: 'Find an author on Nightowl', 'aria-label': 'Find an author on Nightowl' });
+    var list = h('div.actions.send-list', { role: 'list' });
+    var entry, seq = 0, timer = null;
+    function row(p) {
+      var off = p.messages_on === false;
+      return h('button.person-row.has-avatar', { type: 'button', role: 'listitem', 'class': off ? 'is-off' : '', onclick: ui.guard(function () {
+        if (off) { D.toast(p.name + ' does not take messages, so you cannot send them papers.'); return; }
+        entry.close();
+        askSendNote(r, p);
+      }) }, D.avatar(p.photo, 44), h('span.person-text', h('span.person-name', p.name),
+        p.affiliation ? h('span.person-sub', p.affiliation) : null, off ? h('span.person-rel', 'Messages off') : null));
+    }
+    function show(people, empty) {
+      D.clear(list);
+      if (!people.length) { list.appendChild(h('p.note-line', empty)); return; }
+      people.forEach(function (p) { list.appendChild(row(p)); });
+    }
+    function recent() {
+      list.appendChild(h('p.note-line', 'Loading\u2026'));
+      C.rpc('conversations', {}, ui.guard(function (err, people) {
+        if (input.value.trim()) return;
+        show(err || !people ? [] : people.filter(function (p) { return p.messages_on !== false; }), 'Search for the author by name. People you have messaged appear here.');
+      }));
+    }
+    input.addEventListener('input', function () {
+      root.clearTimeout(timer);
+      var q = input.value.trim();
+      if (q.length < 2) { if (!q) recent(); return; }
+      var mine = ++seq;
+      timer = root.setTimeout(ui.guard(function () {
+        C.rpc('search_members', { q: C.fold(q) }, ui.guard(function (err, people) {
+          if (mine !== seq) return;
+          show(err || !people ? [] : people, 'Nobody on Nightowl with that name.');
+        }));
+      }), 300);
+    });
+    entry = D.sheet({ title: 'Send to one person' }, h('div.sheet-pad', input, list));
+    recent();
+  }
+
+  function askSendNote(r, p) {
+    var nb = noteBox('A short note (optional)');
+    var entry = D.sheet({ title: 'Send to ' + p.name }, h('div.sheet-pad',
+      h('p.sheet-note', r.title),
+      h('p.sheet-note', 'Only ' + p.name + ' sees it, on the Sent to you shelf of their Public library, with your note.'),
+      nb.node,
+      h('div.sheet-buttons',
+        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
+        h('button.btn.btn-primary', { type: 'button', onclick: ui.guard(function () {
+          entry.close();
+          C.rpc('send_paper', { to_member: p.id, paper: paperOf(r, nb.value()) }, ui.guard(function (err, res) {
+            if (err) { fail(err); return; }
+            D.toast(res && res.again ? 'You already sent this paper to ' + p.name : 'Sent to ' + p.name);
+          }));
+        }) }, 'Send'))));
+    nb.focus();
   }
 
   function shareRef(sh) {
@@ -628,11 +714,16 @@
     if (!canShare()) { cb([]); return; }
     C.rpc('timeline', { lim: 100 }, ui.guard(function (err, list) {
       if (err || !list) { cb([]); return; }
-      var seen = S.getMeta('shares_seen', '');
-      list.forEach(function (sh) { sh.fresh = sh.at > seen; });
-      if (list.length) S.setMeta('shares_seen', list[0].at);
-      sharedUnseen = 0;
-      cb(list);
+      C.rpc('received_papers', { lim: 100 }, ui.guard(function (e2, sent) {
+        list.forEach(function (sh) { sh.key = 's' + sh.id; });
+        (sent || []).forEach(function (sh) { sh.key = 'p' + sh.id; sh.private = true; });
+        list = list.concat(e2 || !sent ? [] : sent).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
+        var seen = S.getMeta('shares_seen', '');
+        list.forEach(function (sh) { sh.fresh = sh.at > seen; });
+        if (list.length) S.setMeta('shares_seen', list[0].at);
+        sharedUnseen = 0;
+        cb(list);
+      }));
     }));
   }
 
@@ -672,7 +763,7 @@
         if (!items || !items.length) { list.appendChild(h('p.note-line', 'Nothing yet. On a reference, tap Share, then Share with your followers.')); return; }
         items.forEach(function (sh) {
           list.appendChild(h('div.share-row.is-static',
-            h('span.share-text', h('span.share-title', sh.title), h('span.share-sub', [sh.journal, sh.year, when(sh.at)].filter(function (x) { return x; }).join(', '))),
+            h('span.share-text', h('span.share-title', sh.title), h('span.share-sub', [sh.journal, sh.year, when(sh.at)].filter(function (x) { return x; }).join(', ')), sh.note ? h('span.share-by', '\u201c' + sh.note + '\u201d') : null),
             D.iconButton('trash', 'Stop sharing', ui.guard(function () {
               C.rpc('unshare', { share_id: sh.id }, ui.guard(function (e) { if (e) { fail(e); return; } D.toast('No longer shared'); load(); }));
             }))));
@@ -1208,5 +1299,5 @@
   }
 
   OWL.people = { build: build, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
-    openMember: openMember, canShare: canShare, sharePaper: sharePaper, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
+    openMember: openMember, canShare: canShare, sharePaper: sharePaper, askShare: askShare, askSend: askSend, dropReceived: function (id, cb) { C.rpc('drop_received', { send_id: id }, ui.guard(function (err) { cb(err); })); }, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
 })(window);

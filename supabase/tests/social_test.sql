@@ -139,6 +139,37 @@ select public.t_as('cccccccc-0000-0000-0000-000000000003');
 select public.t_eq(public.timeline(), '[]'::jsonb, 'non-readers do not see shares');
 select public.t_eq(public.unshare(1), false, 'cannot unshare someone else''s');
 
+-- notes with shares, sender details, papers sent to one person
+select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
+select public.t_eq(public.share_paper('{"doi": "10.1000/abc", "title": "Microglia and ageing", "note": "Figure 3 is the key one"}') ->> 'again', 'true', 'sharing again with a note');
+select public.t_eq(public.my_shares() -> 1 ->> 'note', 'Figure 3 is the key one', 'the note was kept');
+select public.t_err($$select public.share_paper(jsonb_build_object('doi','10.1000/long','title','x','note',repeat('n',281)))$$, 'limited to 280', 'notes are short');
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.t_eq(public.timeline() -> 1 ->> 'note', 'Figure 3 is the key one', 'readers see the note');
+select public.t_eq(public.timeline() -> 0 -> 'by' ->> 'name', 'Bob de Vries', 'sender details come with the paper');
+select public.t_eq(public.timeline() -> 0 -> 'by' ? 'domain', true, 'with their institution domain');
+select public.t_as('cccccccc-0000-0000-0000-000000000003');
+select public.t_eq(public.timeline(), '[]'::jsonb, 'non-readers see no notes');
+select public.t_err('select * from public.sends', 'permission denied', 'sends only through the functions');
+
+-- both switch messages on, then Ann sends Bob a paper
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.t_eq(public.send_paper('bbbbbbbb-0000-0000-0000-000000000002', '{"doi": "10.1000/xyz", "title": "A sent paper", "note": "For your grant"}') ->> 'again', 'false', 'send a paper');
+select public.t_eq(public.send_paper('bbbbbbbb-0000-0000-0000-000000000002', '{"doi": "10.1000/XYZ", "title": "A sent paper"}') ->> 'again', 'true', 'sending twice does nothing');
+select public.t_err($$select public.send_paper('aaaaaaaa-0000-0000-0000-000000000001', '{"doi": "10.1000/xyz", "title": "x"}')$$, 'yourself', 'not to yourself');
+select public.t_err($$select public.send_paper('bbbbbbbb-0000-0000-0000-000000000002', '{"title": "x"}')$$, 'DOI or PubMed', 'needs an identifier');
+select public.t_as('cccccccc-0000-0000-0000-000000000003');
+select public.t_eq(public.received_papers(), '[]'::jsonb, 'others receive nothing');
+select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
+select public.t_eq(public.received_papers() -> 0 ->> 'note', 'For your grant', 'recipient sees the paper and note');
+select public.t_eq(public.received_papers() -> 0 -> 'by' ->> 'name', 'Ann Müller', 'and who sent it');
+select public.t_eq((public.inbox(now() - interval '1 minute') ->> 'sent')::int, 1, 'inbox counts papers sent to me');
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.t_eq(public.drop_received(1), false, 'cannot remove someone else''s copy');
+select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
+select public.t_eq(public.drop_received(1), true, 'remove a received paper');
+select public.t_eq(public.received_papers(), '[]'::jsonb, 'gone from my list');
+
 -- third parties see nothing of it
 select public.t_as('cccccccc-0000-0000-0000-000000000003');
 select public.t_eq((select count(*) from public.messages), 0::bigint, 'others cannot read the messages');

@@ -251,7 +251,9 @@ final class Cloud {
         if (r.status != 200 || r.body.trim().equals("null")) return;
         JSONObject inbox = new JSONObject(r.body);
         if (since.isEmpty()) {   // first check after signing in: start from now, without notifying the past
-            seen(c, inbox.optString("now", ""));
+            int sent = inbox.optInt("sent", 0);
+        if (sent > 0) notify(c, 5, sent == 1 ? "A paper was sent to you" : sent + " papers were sent to you", "Open the Public library", sent);
+        seen(c, inbox.optString("now", ""));
             return;
         }
         JSONArray followers = inbox.optJSONArray("followers");

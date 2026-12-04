@@ -384,19 +384,26 @@
 
   var SUMMARY_PROMPT = 'Summarise this scientific paper for a researcher in the field, in about 150 words of plain text ' +
     '(no headings, no markdown): the question, the approach, the main findings with key numbers, and the most important limitation. ' +
-    'Do not add anything the paper does not say.';
+    'Then, after a blank line, end with exactly these six bullet points, each one line starting with "- " and the label shown:\n' +
+    '- Sample size: \n' +
+    '- Effect size range: \n' +
+    '- Multiple comparisons correctly applied: (yes, no or unclear, with the correction used, if any)\n' +
+    '- Main methods: \n' +
+    '- Closest related work and its method: (the closest earlier work the paper itself cites or compares with, and how that work did it)\n' +
+    '- Main conclusion: \n' +
+    'Take everything from the paper text only. Where the paper does not say, write "not stated". Do not add anything the paper does not say.';
 
-  /** cb(err, text, info) with info.from 'pdf' | 'pages' | 'abstract' and info.name of the service. */
+  /** cb(err, text, info) with info.from 'pdf' | 'pages' and info.name of the service. Only ever from the PDF. */
   function summarize(ref, cb) {
     var pages = '';
     if (ref.pdf) { try { pages = JSON.parse(bridge.pdfText(ref.pdf)).text || ''; } catch (e) { pages = ''; } }
     var prompt = '', from = '';
-    if (pages.length > 800) { prompt = SUMMARY_PROMPT + '\n\nThe first pages of the paper:\n' + clip(pages, 12000); from = 'pages'; }
-    else if (ref.abstract) { prompt = SUMMARY_PROMPT + '\n\nOnly the abstract is available:\nTitle: ' + clip(ref.title, 500) + '\nAbstract: ' + clip(ref.abstract, 8000); from = 'abstract'; }
-    if (!ref.pdf && !prompt) { cb({ message: 'There is no PDF or abstract to summarise.' }); return; }
+    if (pages.length > 800) { prompt = SUMMARY_PROMPT + '\n\nThe first pages of the paper:\n' + clip(pages, 30000); from = 'pages'; }
+    // Summaries come from the paper itself, never from its abstract.
+    if (!ref.pdf) { cb({ message: 'Summaries are made from the PDF. Attach the PDF to this reference first.' }); return; }
     generate({ prompt: prompt, pdfFile: ref.pdf || '', pdfPrompt: SUMMARY_PROMPT }, function (err, text, info) {
       if (err) { cb(err); return; }
-      cb(null, text.replace(/\*\*?|^#+\s*/gm, '').trim(), { from: info.fromPdf ? 'pdf' : from, name: info.name });
+      cb(null, text.replace(/^\s*[\u2022*]\s+/gm, '- ').replace(/\*\*?|^#+\s*/gm, '').trim(), { from: info.fromPdf ? 'pdf' : from, name: info.name });
     });
   }
 

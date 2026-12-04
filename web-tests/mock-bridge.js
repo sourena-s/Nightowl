@@ -269,9 +269,14 @@
       var a = body || {};
       var others = Object.keys(net.members).filter(function (id) { return id !== me && !blockedBetween(me, id); });
       function msgsWith(o) { return net.messages.filter(function (x) { return (x.sender === me && x.recipient === o) || (x.sender === o && x.recipient === me); }); }
+      function senderRow(id) {
+        var m = net.members[id];
+        return { id: id, name: m.name, photo: m.photo || null, affiliation: m.affiliation || null, domain: m.domain || null, orcid: m.orcid || null, messages_on: !!m.messages_on };
+      }
+      net.sends = net.sends || [];
       function timeline() {
         return net.shares.filter(function (x) { return net.follows.some(function (f) { return f[0] === me && f[1] === x.sharer && f[3] !== false; }) && !blockedBetween(me, x.sharer); })
-          .map(function (x) { return { id: x.id, doi: x.doi, pmid: x.pmid || null, title: x.title, journal: x.journal || null, year: x.year || null, published: x.published || null, at: x.at, by: { id: x.sharer, name: net.members[x.sharer].name, photo: net.members[x.sharer].photo || null } }; })
+          .map(function (x) { return { id: x.id, doi: x.doi, pmid: x.pmid || null, title: x.title, journal: x.journal || null, year: x.year || null, published: x.published || null, note: x.note || null, at: x.at, by: senderRow(x.sharer) }; })
           .sort(function (x, y) { return x.at < y.at ? 1 : -1; });
       }
       if (!mem && name !== 'me') return [200, name === 'inbox' || name === 'my_network' || name === 'member' ? null : []];
@@ -290,9 +295,27 @@
         case 'timeline': return [200, timeline().slice(0, a.lim || 50)];
         case 'share_paper': {
           var pp = a.paper || {};
+          if (pp.note && pp.note.length > 280) return [400, { code: 'P0001', message: 'Notes are limited to 280 characters' }];
           var again = net.shares.some(function (x) { return x.sharer === me && x.doi === pp.doi; });
-          if (!again) net.shares.push({ id: ++msgSeq, sharer: me, doi: pp.doi, pmid: pp.pmid, title: pp.title, journal: pp.journal, year: pp.year, published: pp.published || null, at: new Date().toISOString() });
+          if (!again) net.shares.push({ id: ++msgSeq, sharer: me, doi: pp.doi, pmid: pp.pmid, title: pp.title, journal: pp.journal, year: pp.year, published: pp.published || null, note: pp.note || null, at: new Date().toISOString() });
+          else if (pp.note) net.shares.forEach(function (x) { if (x.sharer === me && x.doi === pp.doi) x.note = pp.note; });
           return [200, { shared: true, again: again }];
+        }
+        case 'send_paper': {
+          var sp = a.paper || {};
+          if (!net.members[me].messages_on) return [400, { code: 'P0001', message: 'Turn on messages in your profile first' }];
+          if (!net.members[a.to_member] || !net.members[a.to_member].messages_on) return [400, { code: 'P0001', message: 'This author does not take messages' }];
+          net.sends.push({ id: ++msgSeq, sender: me, recipient: a.to_member, doi: sp.doi, pmid: sp.pmid, title: sp.title, journal: sp.journal, year: sp.year, published: sp.published || null, note: sp.note || null, at: net.now || new Date().toISOString() });
+          return [200, { sent: true, again: false }];
+        }
+        case 'received_papers':
+          return [200, net.sends.filter(function (x) { return x.recipient === me; }).map(function (x) {
+            return { id: x.id, doi: x.doi, pmid: x.pmid || null, title: x.title, journal: x.journal || null, year: x.year || null, published: x.published || null, note: x.note || null, at: x.at, by: senderRow(x.sender), private: true };
+          })];
+        case 'drop_received': {
+          var had = net.sends.length;
+          net.sends = net.sends.filter(function (x) { return !(x.recipient === me && x.id === a.send_id); });
+          return [200, net.sends.length < had];
         }
         case 'my_shares': return [200, net.shares.filter(function (x) { return x.sharer === me; })];
         case 'unshare': net.shares = net.shares.filter(function (x) { return !(x.sharer === me && x.id === a.share_id); }); return [200, true];

@@ -673,3 +673,20 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .org-timing { margin: 2px 0 0; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .org-log { margin: 8px 0; padding: 0 0 0 18px; font-size: 13px; color: var(--text-2); }
 .org-log li { margin: 2px 0; }
+
+.paper-head { padding-bottom: 4px; }
+.paper-title { margin: 0; font-size: 17px; line-height: 1.35; font-weight: 600; }
+.paper-meta { margin: 4px 0 0; font-size: 13.5px; color: var(--text-2); }
+.sender-card { display: flex; gap: 12px; width: 100%; padding: 12px 0; text-align: left; align-items: center; background: none; border: 0; border-top: 1px solid var(--line); color: inherit; font: inherit; }
+.sender-text { display: block; min-width: 0; }
+.sender-line { display: block; font-size: 12.5px; color: var(--text-3); }
+.sender-name { display: block; font-size: 16px; font-weight: 600; }
+.sender-sub { display: block; font-size: 13px; color: var(--text-2); }
+.sender-note { margin: 0 0 8px; padding: 8px 12px; border-left: 3px solid var(--amber); background: var(--raised); border-radius: 0 8px 8px 0; font-size: 15px; line-height: 1.45; white-space: pre-wrap; }
+.note-box { position: relative; margin: 8px 0; }
+.note-input { width: 100%; min-height: 76px; resize: vertical; }
+.note-box .msg-count { position: absolute; right: 10px; bottom: 6px; }
+.send-list { max-height: 45vh; overflow-y: auto; margin-top: 8px; }
+.person-row.is-off { opacity: .55; }
+.summary-list { margin: 10px 0 0; padding-left: 20px; }
+.summary-list li { margin: 6px 0; line-height: 1.4; }
