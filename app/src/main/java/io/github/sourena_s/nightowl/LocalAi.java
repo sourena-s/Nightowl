@@ -2,7 +2,12 @@ package io.github.sourena_s.nightowl;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
+import android.os.ParcelFileDescriptor;
+import android.provider.DocumentsContract;
+import android.database.Cursor;
 import android.os.StatFs;
 
 import com.google.mediapipe.tasks.genai.llminference.LlmInference;
@@ -21,7 +26,7 @@ import java.util.Arrays;
 
 /**
  * Language models that run on the phone itself (Gemma, through MediaPipe's LLM Inference). A model is downloaded
- * once from Hugging Face into app-private storage (not backed up), then used offline for tags and summaries.
+ * once from Hugging Face into Download/Nightowl (so it survives deleting the app), then used offline for tags and summaries.
  * Gemma's files are gated behind its licence: the user accepts it on Hugging Face and gives the app an access
  * token, which is sent to huggingface.co only (never to the download servers it redirects to).
  */
@@ -71,14 +76,73 @@ final class LocalAi {
         return null;
     }
 
-    private static File dir(Context c) {
+    static final String FOLDER = "Download/Nightowl";
+    private static ParcelFileDescriptor openFd = null;   // a model found through the folder the person allowed
+
+    private static File privateDir(Context c) {
         File d = new File(c.getFilesDir(), "models");
         if (!d.isDirectory() && !d.mkdirs()) return c.getFilesDir();
         return d;
     }
 
+    /**
+     * Where new models go: Download/Nightowl, so they stay on the phone when the app is deleted (Android 11 and newer
+     * let an app write there without a permission). Older Android: the app's own storage.
+     */
+    private static File dir(Context c) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            File d = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Nightowl");
+            if (d.isDirectory() || d.mkdirs()) return d;
+        }
+        return privateDir(c);
+    }
+
+    /** The model file: an older download in the app's own storage, else the one in Download/Nightowl. */
     static File file(Context c, Model m) {
+        File old = new File(privateDir(c), m.file);
+        if (old.isFile() && old.length() > 0) return old;
         return new File(dir(c), m.file);
+    }
+
+    private static boolean readable(File f) {
+        return f.isFile() && f.length() > 0 && f.canRead();
+    }
+
+    // ---- after a reinstall the files in Download/Nightowl belong to the old install; the person allows the folder once
+
+    static String folderGrant(Context c) {
+        return c.getSharedPreferences("localai", Context.MODE_PRIVATE).getString("tree", "");
+    }
+
+    static void setFolderGrant(Context c, Uri tree) {
+        c.getSharedPreferences("localai", Context.MODE_PRIVATE).edit().putString("tree", tree.toString()).apply();
+    }
+
+    /** The document for this model in the allowed folder, or null. */
+    private static Uri foundDoc(Context c, Model m) {
+        String t = folderGrant(c);
+        if (t.isEmpty() || Build.VERSION.SDK_INT < 21) return null;
+        try {
+            Uri tree = Uri.parse(t);
+            Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+            Cursor cur = c.getContentResolver().query(kids, new String[] { DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE }, null, null, null);
+            if (cur == null) return null;
+            try {
+                while (cur.moveToNext()) {
+                    if (m.file.equals(cur.getString(1)) && cur.getLong(2) > 0) return DocumentsContract.buildDocumentUriUsingTree(tree, cur.getString(0));
+                }
+            } finally {
+                cur.close();
+            }
+        } catch (RuntimeException e) {
+            // the permission was taken back or the folder is gone
+        }
+        return null;
+    }
+
+    static boolean present(Context c, Model m) {
+        return readable(file(c, m)) || foundDoc(c, m) != null;
     }
 
     /** The engine ships for 64-bit ARM (nearly all phones) and x86_64 (emulators). */
@@ -96,20 +160,24 @@ final class LocalAi {
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         if (am != null) am.getMemoryInfo(mi);
         long free = new StatFs(dir(c).getAbsolutePath()).getAvailableBytes();
+        boolean anyMissing = false;
         JSONArray list = new JSONArray();
         for (Model m : MODELS) {
             File f = file(c, m);
             File part = new File(f.getPath() + ".part");
             list.put(new JSONObject().put("id", m.id).put("name", m.name).put("size", m.size).put("bytes", m.bytes)
                     .put("ramGb", m.ramGb).put("note", m.note).put("page", m.page)
-                    .put("downloaded", f.isFile() && f.length() > 0)
+                    .put("downloaded", present(c, m))
                     .put("partial", part.isFile() ? part.length() : 0)
                     .put("downloading", m.id.equals(downloading)));
+            if (!present(c, m)) anyMissing = true;
         }
         return new JSONObject().put("models", list).put("supported", supported())
                 .put("ramGb", Math.round(mi.totalMem / (1024.0 * 1024 * 1024) * 10) / 10.0)
                 .put("freeBytes", free).put("token", !token(c).isEmpty())
-                .put("downloading", downloading == null ? JSONObject.NULL : downloading).put("done", done).put("total", total);
+                .put("downloading", downloading == null ? JSONObject.NULL : downloading).put("done", done).put("total", total)
+                .put("folder", dir(c).equals(privateDir(c)) ? JSONObject.NULL : FOLDER)
+                .put("canFind", Build.VERSION.SDK_INT >= 30 && anyMissing && folderGrant(c).isEmpty());
     }
 
     private static void post(Context c, JSONObject ev) {
@@ -132,7 +200,12 @@ final class LocalAi {
         }
         File f = file(c, m);
         new File(f.getPath() + ".part").delete();
-        return !f.exists() || f.delete();
+        if (f.exists() && f.delete()) return true;
+        Uri doc = foundDoc(c, m);
+        if (doc != null) {
+            try { return DocumentsContract.deleteDocument(c.getContentResolver(), doc); } catch (Exception e) { return false; }
+        }
+        return !f.exists();
     }
 
     /** Downloads a model, resuming a partial file; reports "progress", then "done" or "failed" events. */
@@ -146,6 +219,9 @@ final class LocalAi {
             File target = file(c, m);
             File part = new File(target.getPath() + ".part");
             long have = part.isFile() ? part.length() : 0;
+            if (part.exists() && !part.canWrite()) {
+                throw new IOException(FOLDER + " has an unfinished download from before a reinstall. Delete it with a file manager, then try again.");
+            }
             long free = new StatFs(dir(c).getAbsolutePath()).getAvailableBytes();
             if (free < m.bytes - have + 200L * 1024 * 1024) {
                 throw new IOException("Not enough free space: " + m.name + " needs " + m.size + ".");
@@ -215,7 +291,9 @@ final class LocalAi {
                     conn.disconnect();
                 }
             }
-            if (!part.renameTo(target)) throw new IOException("The model could not be saved.");
+            if (!part.renameTo(target)) {
+                throw new IOException("The model could not be saved in " + FOLDER + ". If a copy from before a reinstall is there, tap \u201cFind models you downloaded before\u201d.");
+            }
             downloading = null;
             post(c, event("done", id));
         } catch (Throwable t) {
@@ -233,18 +311,54 @@ final class LocalAi {
         Model m = find(id);
         if (m == null) throw new Exception("Unknown model");
         if (!supported()) throw new Exception("On-phone models need a 64-bit phone.");
-        File f = file(c, m);
-        if (!f.isFile()) throw new Exception(m.name + " is not downloaded yet.");
         if (engine == null || !id.equals(engineModel)) {
             close();
-            LlmInference.LlmInferenceOptions options = LlmInference.LlmInferenceOptions.builder()
-                    .setModelPath(f.getAbsolutePath())
-                    .setMaxTokens(MAX_TOKENS)
-                    .build();
-            engine = LlmInference.createFromOptions(c.getApplicationContext(), options);
+            File f = file(c, m);
+            if (readable(f)) {
+                engine = load(c, f.getAbsolutePath());
+            } else {
+                Uri doc = foundDoc(c, m);
+                if (doc == null) throw new Exception(m.name + " is not downloaded yet.");
+                // a file from before a reinstall: read it through the folder the person allowed
+                openFd = c.getContentResolver().openFileDescriptor(doc, "r");
+                try {
+                    engine = load(c, "/proc/self/fd/" + openFd.getFd());
+                } catch (Throwable notThisWay) {
+                    // some phones will not load a model that way: copy it into the app once and use the copy
+                    closeFd();
+                    File copy = new File(privateDir(c), m.file);
+                    InputStream in = c.getContentResolver().openInputStream(doc);
+                    if (in == null) throw new Exception("Could not read " + m.name + ".");
+                    FileOutputStream out = new FileOutputStream(copy);
+                    try {
+                        byte[] buf = new byte[1 << 20];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    } finally {
+                        Ingest.close(out);
+                        Ingest.close(in);
+                    }
+                    engine = load(c, copy.getAbsolutePath());
+                }
+            }
             engineModel = id;
         }
         return engine.generateResponse(prompt);
+    }
+
+    private static LlmInference load(Context c, String path) {
+        LlmInference.LlmInferenceOptions options = LlmInference.LlmInferenceOptions.builder()
+                .setModelPath(path)
+                .setMaxTokens(MAX_TOKENS)
+                .build();
+        return LlmInference.createFromOptions(c.getApplicationContext(), options);
+    }
+
+    private static void closeFd() {
+        if (openFd != null) {
+            try { openFd.close(); } catch (IOException ignored) { /* closing */ }
+        }
+        openFd = null;
     }
 
     static synchronized void close() {
@@ -257,5 +371,6 @@ final class LocalAi {
         }
         engine = null;
         engineModel = null;
+        closeFd();
     }
 }

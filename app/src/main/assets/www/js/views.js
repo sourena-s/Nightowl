@@ -1984,7 +1984,13 @@
           box.appendChild(h('p.local-note', 'This phone cannot run the on-phone models (they need a 64-bit phone). Use an online service below.'));
           return;
         }
-        box.appendChild(h('p.local-note', 'Download a model once; it then works offline and nothing leaves the phone. This phone has ' + st.ramGb + ' GB of memory and ' + mb(st.freeBytes) + ' free.'));
+        box.appendChild(h('p.local-note', 'Download a model once; it then works offline and nothing leaves the phone. This phone has ' + st.ramGb + ' GB of memory and ' + mb(st.freeBytes) + ' free.' +
+          (st.folder ? ' Models are saved in ' + st.folder + ', so they stay when you delete or reinstall the app.' : '')));
+        if (st.canFind && bridge.localAiFindFolder) {
+          box.appendChild(h('div.local-actions.local-find',
+            h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () { bridge.localAiFindFolder(); }) }, 'Find models you downloaded before'),
+            h('span.local-pct', 'Reinstalled? Allow ' + st.folder + ' once.')));
+        }
         st.models.forEach(function (m) {
           var p = progress[m.id];
           var tooBig = st.ramGb && st.ramGb < m.ramGb;
@@ -2031,6 +2037,11 @@
       stopListening = T.onLocal(function (ev) {
         if (ev.kind === 'progress') progress[ev.model] = { done: ev.done, total: ev.total };
         if (ev.kind === 'done') { delete progress[ev.model]; if (!S.getMeta('local_model', '')) S.setMeta('local_model', ev.model); D.toast('Downloaded. The model is ready.'); }
+        if (ev.kind === 'found') {
+          var got = T.localStatus().models.filter(function (m) { return m.downloaded; });
+          if (got.length && !S.getMeta('local_model', '')) S.setMeta('local_model', got[0].id);
+          D.toast(got.length ? 'Found ' + got.map(function (m) { return m.name; }).join(', ') : 'No models in that folder');
+        }
         if (ev.kind === 'failed') { delete progress[ev.model]; D.dialog({ title: 'Download stopped', body: ev.message, cancel: 'Close' }); }
         if (box.isConnected) draw();
       });

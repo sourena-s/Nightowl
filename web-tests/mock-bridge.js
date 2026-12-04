@@ -192,7 +192,7 @@
       cloudConfig: function (url, key) { calls.push(['cloudConfig', url, key]); },
       // ---- language models on the phone: a fake download and a fake model
       localAiStatus: function () {
-        return ok({ supported: local.supported, ramGb: 8, freeBytes: 20e9, token: !!(secrets.hf_token), downloading: local.downloading,
+        return ok({ supported: local.supported, ramGb: 8, freeBytes: 20e9, folder: 'Download/Nightowl', canFind: !!local.canFind, token: !!(secrets.hf_token), downloading: local.downloading,
           models: local.models.map(function (m) { return { id: m.id, name: m.name, size: m.size, bytes: m.bytes, ramGb: m.ramGb, note: 'note', page: 'https://huggingface.co/x/' + m.id,
             downloaded: !!local.have[m.id], partial: 0, downloading: local.downloading === m.id }; }) });
       },
@@ -207,6 +207,12 @@
           local.have[id] = true;
           push({ type: 'localai', kind: 'done', model: id });
         }, local.delay || 300);
+      },
+      localAiFindFolder: function () {
+        calls.push(['localAiFindFolder']);
+        local.canFind = false;
+        (local.inFolder || []).forEach(function (id) { local.have[id] = true; });
+        setTimeout(function () { push({ type: 'localai', kind: 'found' }); }, 30);
       },
       localAiCancel: function () { calls.push(['localAiCancel']); },
       localAiDelete: function (id) { calls.push(['localAiDelete', id]); delete local.have[id]; return true; },

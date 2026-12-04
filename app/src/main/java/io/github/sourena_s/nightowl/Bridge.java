@@ -237,6 +237,11 @@ final class Bridge {
     }
 
     @JavascriptInterface
+    public void localAiFindFolder() {
+        activity.pickModelFolder();
+    }
+
+    @JavascriptInterface
     public void pickLibraryCopy() {
         activity.pick(MainActivity.REQ_KEEPER, null);
     }

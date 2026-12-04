@@ -53,7 +53,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15, REQ_FOLDER = 16, REQ_STORAGE = 17,
-            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_KEEPER = 22;
+            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_KEEPER = 22, REQ_MODELS = 23;
     static final String EXTRA_OPEN = "nightowl.open";
 
     private static final String TAG = "Nightowl";
@@ -349,6 +349,25 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ file pickers
 
+    /** Asks the person to allow Download/Nightowl, where models from before a reinstall are. */
+    void pickModelFolder() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                if (Build.VERSION.SDK_INT >= 26) {
+                    i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                            Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FNightowl"));
+                }
+                try {
+                    startActivityForResult(i, REQ_MODELS);
+                } catch (ActivityNotFoundException e) {
+                    toast("This phone has no folder picker.");
+                }
+            }
+        });
+    }
+
     void pick(final int request, final String token) {
         runOnUiThread(new Runnable() {
             @Override
@@ -446,6 +465,18 @@ public class MainActivity extends Activity {
                 ArrayList<Uri> one = new ArrayList<Uri>();
                 one.add(data.getData());
                 ingest(one, token);
+                return;
+            }
+            case REQ_MODELS: {
+                if (!ok || data.getData() == null) return;
+                Uri tree = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (SecurityException e) {
+                    try { getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (SecurityException ignored) { /* this session only */ }
+                }
+                LocalAi.setFolderGrant(app, tree);
+                try { Library.get(app).post(Library.event("localai").put("kind", "found")); } catch (org.json.JSONException ignored) { /* constant keys */ }
                 return;
             }
             case REQ_KEEPER: {

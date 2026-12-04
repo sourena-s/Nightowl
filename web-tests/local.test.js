@@ -63,6 +63,15 @@ const text = (page, sel) => page.evaluate((s) => { const n = document.querySelec
   await page.click('.dialog .btn-danger');
   await settle(page);
   eq(await text(page, '.local-card .ai-state'), 'Not set up', 'deleting the model in use turns it off');
+  ok((await text(page, '.local-card .local-note')).indexOf('Download/Nightowl') > 0, 'says where models are kept');
+  // after a reinstall: find the models in Download/Nightowl
+  await page.evaluate(() => { window.Android.__local.canFind = true; window.Android.__local.inFolder = ['gemma3-270m']; });
+  await page.evaluate(() => window.Android.__push({ type: 'localai', kind: 'status' }));
+  await settle(page);
+  await page.click('.local-find .btn');
+  await settle(page, 300);
+  eq(await text(page, '.local-card .ai-state'), 'Ready: Gemma 3 270M', 'a model from before the reinstall is found and used');
+  ok(!(await page.$('.local-find')), 'the find button goes away');
   eq(app.errors, [], 'no page errors');
   await app.browser.close();
   console.log('local AI: ' + passed + ' passed, ' + failed + ' failed');
