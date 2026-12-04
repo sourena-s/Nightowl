@@ -316,6 +316,7 @@
           return [200, { sent: true, again: false }];
         }
         case 'received_papers':
+          if (net.oldServer) return [404, { code: 'PGRST202', message: 'Could not find the function public.received_papers' }];
           return [200, net.sends.filter(function (x) { return x.recipient === me; }).map(function (x) {
             return { id: x.id, doi: x.doi, pmid: x.pmid || null, title: x.title, journal: x.journal || null, year: x.year || null, published: x.published || null, note: x.note || null, at: x.at, by: senderRow(x.sender), private: true };
           })];

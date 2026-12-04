@@ -714,11 +714,13 @@
   function timeline(cb) {
     if (!canShare()) { cb([]); return; }
     C.rpc('timeline', { lim: 100 }, ui.guard(function (err, list) {
-      if (err || !list) { cb([]); return; }
+      if (err || !Array.isArray(list)) { cb([]); return; }
+      list = list.filter(function (sh) { return sh && sh.by; });
       C.rpc('received_papers', { lim: 100 }, ui.guard(function (e2, sent) {
+        sent = !e2 && Array.isArray(sent) ? sent.filter(function (sh) { return sh && sh.by; }) : [];
         list.forEach(function (sh) { sh.key = 's' + sh.id; });
-        (sent || []).forEach(function (sh) { sh.key = 'p' + sh.id; sh.private = true; });
-        list = list.concat(e2 || !sent ? [] : sent).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
+        sent.forEach(function (sh) { sh.key = 'p' + sh.id; sh.private = true; });
+        list = list.concat(sent).sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
         var seen = S.getMeta('shares_seen', '');
         list.forEach(function (sh) { sh.fresh = sh.at > seen; });
         if (list.length) S.setMeta('shares_seen', list[0].at);

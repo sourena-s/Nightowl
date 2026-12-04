@@ -273,6 +273,13 @@ async function makePhoto(page) {
   ok(await page.$('.view-feed .book.is-fresh'), 'marked as new');
   await shot(page, 'timeline');
   eq(await page.evaluate(() => document.querySelector('.tab-badge[data-for=feed]').hidden), true, 'seen once shown');
+  // a server without the newer functions still shows what was shared
+  await page.evaluate(() => { window.Android.__net.oldServer = true; });
+  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=feed]');
+  await settle(page, 600);
+  eq(await page.$$eval('.view-feed .book', (n) => n.length), 1, 'works with a server that lacks papers sent to you');
+  eq(app.errors, [], 'no errors with the older server');
+  await page.evaluate(() => { window.Android.__net.oldServer = false; });
   // a paper opens with who shared it and their note
   await page.click('.view-feed .book');
   await settle(page, 200);

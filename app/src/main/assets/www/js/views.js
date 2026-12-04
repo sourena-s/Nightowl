@@ -2210,7 +2210,7 @@
 
   /** The topics the public library is sorted by. */
   function publicTopics() {
-    try { return JSON.parse(S.getMeta('public_topics', '[]')) || []; } catch (e) { return []; }
+    try { var t = JSON.parse(S.getMeta('public_topics', '[]')); return Array.isArray(t) ? t.filter(function (x) { return typeof x === 'string'; }) : []; } catch (e) { return []; }
   }
 
   /**
@@ -2243,7 +2243,7 @@
       }, 'Each topic becomes a shelf. Papers from authors you follow or read go on every shelf whose topic their title or abstract mentions; the rest go on one shelf of their own.');
     }
 
-    function hiddenKeys() { try { return JSON.parse(S.getMeta('public_hidden', '[]')) || []; } catch (e) { return []; } }
+    function hiddenKeys() { try { var k = JSON.parse(S.getMeta('public_hidden', '[]')); return Array.isArray(k) ? k : []; } catch (e) { return []; } }
     function hide(key) {
       var k = hiddenKeys();
       if (k.indexOf(key) < 0) k.push(key);
