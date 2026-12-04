@@ -39,12 +39,11 @@ function fixture(name) { return fs.readFileSync(path.join(__dirname, 'fixtures',
 /** Simulate the native side delivering an event (a shared file, a picked PDF, ...). */
 async function push(page, ev) { await page.evaluate(e => window.Android.__push(e), ev); }
 
-/** The Search tab, set to Papers ('library') or Authors ('people'). */
+/** Paper search ('library', the Search tab) or author search ('people', at the top of My network). */
 async function goSearch(page, mode) {
-  await page.click('.tab[data-root=search]');
-  const b = await page.$('.view:not(.is-hidden) .search-mode button[data-mode=' + mode + ']:not(.is-on)');
-  if (b) await b.click();
-  await page.waitForSelector('.view-' + mode + ':not(.is-hidden)', { timeout: 5000 });
+  const root = mode === 'people' ? 'network' : 'library';
+  await page.click('.tab[data-root=' + root + ']');
+  await page.waitForSelector('.view-' + root + ':not(.is-hidden)', { timeout: 5000 });
 }
 
 module.exports = { goSearch, openApp, fixture, push, ROOT };

@@ -23,8 +23,7 @@
     doc.body.classList[show ? 'add' : 'remove']('has-tabs');
     var btns = tabbar.querySelectorAll('.tab');
     for (var i = 0; i < btns.length; i++) {
-      var r = btns[i].getAttribute('data-root');
-      var on = r === rootName || (r === 'search' && (rootName === 'library' || rootName === 'people'));
+      var on = btns[i].getAttribute('data-root') === rootName;
       btns[i].classList[on ? 'add' : 'remove']('is-on');
       btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
     }
@@ -59,34 +58,13 @@
     syncTabs();
   }
 
-  // ---- one Search tab: one box, with Papers and Authors under it (two views behind it, the text carried across)
-  function searchMode() { var m = S.getMeta('search_mode', 'library'); return m === 'people' && roots.people ? 'people' : 'library'; }
-
-  function searchSwitch(mode) {
-    var seg = h('div.segment.search-mode', { role: 'tablist', 'aria-label': 'Search for' });
-    [['library', 'Papers'], ['people', 'Authors']].forEach(function (o) {
-      seg.appendChild(h('button', { type: 'button', role: 'tab', 'class': o[0] === mode ? 'is-on' : '', 'aria-selected': o[0] === mode ? 'true' : 'false',
-        'data-mode': o[0], onclick: guard(function () { if (o[0] !== mode) setSearchMode(o[0]); }) }, o[1]));
-    });
-    return seg;
-  }
-
-  function setSearchMode(mode) {
-    if (mode === 'people' && !roots.people) return;
-    var text = rootName === 'people' ? OWL.people.searchText() : lib.input.value;
-    S.setMeta('search_mode', mode);
-    showRoot(mode);
-    if (mode === 'library') { if (lib.input.value !== text) setQuery(text); lib.input.focus(); }
-    else OWL.people.setSearch(text, true);
-  }
-
   function buildTabbar() {
     function tab(name, ic, label) {
-      return h('button.tab', { type: 'button', role: 'tab', 'data-root': name, onclick: guard(function () { showRoot(name === 'search' ? searchMode() : name); }) },
+      return h('button.tab', { type: 'button', role: 'tab', 'data-root': name, onclick: guard(function () { showRoot(name); }) },
         h('span.tab-icon', icon(ic, 22), name === 'feed' || name === 'network' ? h('span.tab-badge', { hidden: true, 'data-for': name }) : null), h('span.tab-label', label));
     }
     tabbar = h('nav.tabbar', { role: 'tablist' }, tab('folders', 'shelf', 'Private library'), tab('feed', 'hall', 'Public library'),
-      tab('search', 'search', 'Search'), roots.network ? tab('network', 'network', 'My network') : null);
+      tab('library', 'search', 'Search'), roots.network ? tab('network', 'network', 'My network') : null);
     doc.getElementById('app').appendChild(tabbar);
   }
 
@@ -469,7 +447,7 @@
     var searchTimer = null;
     lib.sort = S.getMeta('sort', 'added');
     lib.input = h('input.search-input', {
-      type: 'search', placeholder: 'Search title, author, journal, year', 'aria-label': 'Search your library',
+      type: 'search', placeholder: 'Search papers: title, author, journal, year', 'aria-label': 'Search your library',
       autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
       oninput: function () {
         root.clearTimeout(searchTimer);
@@ -500,7 +478,6 @@
       h('header.lib-head',
         h('div.brand-row', h('div.brand', D.owlEyes(34), h('span.brand-name', 'Nightowl')), D.iconButton('more', 'Library tools', guard(openTools))),
         h('div.search', icon('search', 20), lib.input, lib.clear),
-        searchSwitch('library'),
         lib.meta),
       lib.body,
       h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28)));
@@ -2931,10 +2908,9 @@
         push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
-        displayName: displayName, searchSwitch: searchSwitch, manageFollow: function (f) { roots.feed.manageFollow(f); }
+        displayName: displayName, manageFollow: function (f) { roots.feed.manageFollow(f); }
       });
-      roots.people = built.search;
-      roots.network = built.network;
+      roots.network = built;
     }
     buildTabbar();
     push(roots.folders);

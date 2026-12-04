@@ -86,22 +86,13 @@ async function makePhoto(page) {
   ok(await page.isVisible('.view-network .owl-quill'), 'owl with a quill shown');
   ok(!(await page.$('.view-network .empty .btn')), 'no sample data any more');
   eq(await texts(page, '.view-network .section-title'), ['Reading'], 'the authors you read are still listed');
-  // Search: one box, Papers and Authors under it; the text is carried across
-  await goSearch(page, 'library');
-  await page.fill('.view-library .search-input', 'noctua');
+  // author search sits at the top of My network
+  ok(await page.isVisible('.view-network .people-search input'), 'author search at the top of My network');
+  ok(!(await page.$('.search-mode')), 'Search is for papers only');
+  await page.fill('.people-search input', 'noctua');
   await settle(page, 300);
-  await page.click('.view-library .search-mode button[data-mode=people]');
-  await settle(page, 300);
-  eq(await page.inputValue('.people-search input'), 'noctua', 'the text moves to Authors');
-  ok(await page.isVisible('.view-people .kw-row'), 'topic field appears while searching');
-  ok(!(await page.isVisible('.people-hint')), 'hint hidden while searching');
-  await page.click('.view-people .search-mode button[data-mode=library]');
-  await settle(page, 300);
-  eq(await page.inputValue('.view-library .search-input'), 'noctua', 'and back to Papers');
-  await page.click('.tab[data-root=folders]'); await settle(page);
-  await page.click('.tab[data-root=search]'); await settle(page);
-  ok(await page.isVisible('.view-library'), 'the Search tab remembers Papers');
-  await page.click('.view-library .search-mode button[data-mode=people]'); await settle(page, 300);
+  ok(await page.isVisible('.view-network .kw-row'), 'topic field appears while searching');
+  ok(!(await page.isVisible('.people-main')), 'the rest of My network is hidden while searching');
   eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudCall').length), 0, 'no network calls when not set up');
   await back(page);
   await settle(page);

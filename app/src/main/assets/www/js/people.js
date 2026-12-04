@@ -88,34 +88,28 @@
     if (S.getMeta('people_demo', '') === '1') {   // left over from the sample data of earlier versions
       ['people_demo', 'people_member', 'people_seen', 'shares_seen', 'people_blocked'].forEach(function (k) { S.setMeta(k, ''); });
     }
-    // Author search: only the search
-    var hint = h('div.people-hint', h('p.note-line', 'Find authors by name: those on the Nightowl network and everyone who has published. Your followers, the people you follow and read, and your messages are in My network.'));
-    var sbody = h('div.view-body', buildSearch(), hint);
-    var search = { el: h('section.view.view-people', h('header.bar.root-bar', h('h1.bar-title.root-title', 'Search')), sbody), body: sbody, hint: hint,
-      onBack: function () { if (finder.input.value) { setSearch(''); return true; } return false; } };
-    searchView = search;
     // My network: joining, then followers, following, reading and messages
     var main = h('div.people-main');
-    var body = h('div.view-body', main);
+    var body = h('div.view-body', buildSearch(), main);
     var el = h('section.view.view-network',
       h('header.bar.root-bar', h('h1.bar-title.root-title', 'My network'), D.iconButton('more', 'Account', ui.guard(openAccount))),
       body);
     view = { el: el, body: body, main: main, onShow: function () { render(); }, onReselect: function () { render(); },
-      onHide: function () { shownFollowers = []; } };
+      onHide: function () { shownFollowers = []; },
+      onBack: function () { if (finder.input.value) { setSearch(''); return true; } return false; } };
     if (C.state().signedIn && member()) C.schedule(true);
     pollTimer = root.setInterval(ui.guard(poll), POLL_MS);
     root.setTimeout(ui.guard(poll), 2500);
-    return { search: search, network: view };
+    return view;
   }
 
-  var searchView = null;
   var section = 'messages';   // the part of My network on show
 
   /** The authors you read (privately, on this phone): their new papers come to your Public library. */
   function readingList(host) {
     var reads = S.follows().filter(function (f) { return f.kind === 'author'; });
     if (!reads.length) {
-      host.appendChild(h('p.note-line', 'You do not read anyone yet. Find an author in Search (Authors) and tap Read: nobody is told, and their new papers come to your Public library.'));
+      host.appendChild(h('p.note-line', 'You do not read anyone yet. Search for an author above and tap Read: nobody is told, and their new papers come to your Public library.'));
       return;
     }
     reads.forEach(function (f) {
@@ -141,7 +135,7 @@
       oninput: function () { searchSoon(700); } });
     finder.kwRow = h('div.kw-row', { hidden: true }, finder.kw);
     finder.results = h('div.author-results');
-    return [h('div.search.people-search', icon('search', 20), finder.input, finder.clear), ui.searchSwitch('people'), finder.kwRow, finder.results];
+    return [h('div.search.people-search', icon('search', 20), finder.input, finder.clear), finder.kwRow, finder.results];
   }
 
   function setSearch(text, focus) {
@@ -159,7 +153,7 @@
     var text = finder.input.value.trim();
     finder.clear.hidden = !text;
     finder.kwRow.hidden = !text;
-    if (searchView && searchView.hint) searchView.hint.hidden = !!text;
+    if (view && view.main) view.main.hidden = !!text;
     if (finder.timer) root.clearTimeout(finder.timer);
     if (!text) { finder.seq++; D.clear(finder.results); return; }
     finder.timer = root.setTimeout(ui.guard(runSearch), ms);
@@ -530,7 +524,7 @@
       var list = net[which];
       if (!list.length) {
         host.appendChild(h('p.note-line', which === 'following'
-          ? 'You do not follow anyone yet. Following is public: the author is told, and the papers they share come to your Public library. Find colleagues in Search (Authors).'
+          ? 'You do not follow anyone yet. Following is public: the author is told, and the papers they share come to your Public library. Search for colleagues above.'
           : 'Nobody follows you yet.'));
         return;
       }
@@ -551,7 +545,7 @@
         D.clear(convHost);
         if (err) { if (!signedOutBy(err)) convHost.appendChild(h('p.note-line', err.message)); return; }
         if (!list || !list.length) {
-          convHost.appendChild(h('p.note-line', 'No messages yet. You can message any author who has messages switched on: open their page and tap Message.'));
+          convHost.appendChild(h('p.note-line', 'No messages yet. You can message any author who has messages switched on: search for them above, open their page and tap Message.'));
           return;
         }
         list.forEach(function (c) {

@@ -532,7 +532,7 @@ async function main() {
   ok(!(await page.$('.view-library .modes')), 'the library search has no author mode any more');
   await goSearch(page, 'people'); await settle();
   await page.fill('.people-search input', 'noctua');
-  await page.fill('.view-people .kw-input', "Alzheimer's, tau");
+  await page.fill('.view-network .kw-input', "Alzheimer's, tau");
   await page.waitForSelector('.author-results .online-status p');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.author-results .person-row .person-name')).map(e => e.textContent)), ['Athene Noctua'], 'only the namesake with matching papers remains');
   eq(await $text('.author-results .online-status p'), "1 person with papers mentioning Alzheimer's or tau. Open one to see their papers and read them.", 'summary');
