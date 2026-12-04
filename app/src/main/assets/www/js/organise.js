@@ -157,14 +157,16 @@
   // ---------------------------------------------------------------- AI proposals
 
   /** The request for an AI service: shelf names with counts, and numbered titles of untagged papers. Fits in max characters. */
-  function prompt(refs, max) {
+  function prompt(refs, max, opt) {
     max = max || 5500;
+    opt = opt || {};
     var list = shelves(refs);
-    var loose = refs.filter(function (r) { return !(r.tags || []).some(function (t) { return !!U.fold(t); }); });
+    var loose = opt.only === 'shelves' ? [] : (opt.loose || refs.filter(function (r) { return !(r.tags || []).some(function (t) { return !!U.fold(t); }); }));
     var head = 'You help a researcher tidy the shelves (tags) of their reference library.\n' +
       'Return only JSON like {"merge":[{"from":["shelf a","shelf b"],"into":"name"}],"rename":[{"from":"shelf","to":"better name"}],"shelve":[{"paper":1,"shelf":"name"}]}.\n' +
       'merge: only shelves that mean the same topic (synonyms, spellings, abbreviations). rename: only names that are unclear or inconsistent with the others. ' +
-      'shelve: for each numbered paper, the best existing shelf, or else a new short topic name (1 to 3 words, lowercase). Leave lists empty when nothing is needed.\n\nShelves:\n';
+      (opt.only === 'shelves' ? 'Only merge and rename are wanted now; leave shelve empty. ' : 'shelve: for each numbered paper, the best existing shelf, or else a new short topic name (1 to 3 words, lowercase). Leave lists empty when nothing is needed. ') +
+      '\n\nShelves:\n';
     var text = head, used = 0;
     for (var i = 0; i < list.length; i++) {
       var line = list[i].tag + ' (' + list[i].count + ')\n';
@@ -184,6 +186,26 @@
       }
     }
     return { text: text, papers: papers, refs: refs };
+  }
+
+  /**
+   * The AI work as steps, each a small request so progress can be shown and a slow on-phone model is not overloaded:
+   * one for shelf names (merge, rename), then the untagged papers the phone could not place, size at a time.
+   * Each step: { label, detail, prompt } where prompt is for parse().
+   */
+  function steps(refs, local, size) {
+    size = size || 20;
+    var out = [], placed = {};
+    (local || []).forEach(function (s) { if (s.kind === 'shelve') s.ids.forEach(function (id) { placed[id] = 1; }); });
+    var loose = refs.filter(function (r) { return !placed[r.id] && !(r.tags || []).some(function (t) { return !!U.fold(t); }); });
+    var n = shelves(refs).length;
+    if (n >= 2) out.push({ label: 'Checking ' + n + ' shelf names for synonyms and unclear names', prompt: prompt(refs, 3500, { only: 'shelves' }) });
+    for (var i = 0; i < loose.length; i += size) {
+      var part = loose.slice(i, i + size);
+      var last = Math.min(i + size, loose.length);
+      out.push({ label: 'Reading untagged papers ' + (i + 1) + ' to ' + last + ' of ' + loose.length, prompt: prompt(refs, 6000, { loose: part }) });
+    }
+    return out;
   }
 
   function jsonIn(text) {
@@ -287,5 +309,5 @@
     return out;
   }
 
-  OWL.organise = { propose: propose, prompt: prompt, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
+  OWL.organise = { propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
 })(typeof window !== 'undefined' ? window : global);

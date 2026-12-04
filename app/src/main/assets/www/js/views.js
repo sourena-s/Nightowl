@@ -2467,27 +2467,28 @@
       var target = p.kind === 'merge' ? p.into : p.kind === 'rename' ? p.to : p.shelf;
       it.input = h('input.input.org-name', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Shelf name' });
       it.input.value = target;
-      var head, detail = null;
-      if (p.kind === 'merge') {
-        head = 'Merge ' + p.from.map(quote).join(', ').replace(/, ([^,]*)$/, ' and $1');
-        detail = plural(p.papers, 'paper') + ' end up on one shelf named';
-      } else if (p.kind === 'rename') {
-        head = 'Rename ' + quote(p.from);
-        detail = plural(p.papers, 'paper') + '; the new name';
-      } else {
-        head = 'Shelve ' + plural(p.papers, 'untagged paper') + (p.fresh ? ' on a new shelf' : '');
-        detail = 'Shelf';
+      var detail = null;
+      if (p.kind === 'merge') detail = plural(p.papers, 'paper') + ' end up on one shelf named';
+      else if (p.kind === 'rename') detail = plural(p.papers, 'paper') + '; the new name';
+      else detail = 'Shelf';
+      var headEl = h('span.org-head'), titles = p.kind === 'shelve' ? h('ul.org-titles') : null;
+      function refresh() {
+        var head;
+        if (p.kind === 'merge') head = 'Merge ' + p.from.map(quote).join(', ').replace(/, ([^,]*)$/, ' and $1');
+        else if (p.kind === 'rename') head = 'Rename ' + quote(p.from);
+        else head = 'Shelve ' + plural(p.papers, 'untagged paper') + (p.fresh ? ' on a new shelf' : '');
+        headEl.textContent = head;
+        if (titles) {
+          D.clear(titles);
+          p.titles.slice(0, 4).forEach(function (t) { titles.appendChild(h('li', t)); });
+          if (p.titles.length > 4) titles.appendChild(h('li.org-more', 'and ' + (p.titles.length - 4) + ' more'));
+        }
       }
-      var titles = null;
-      if (p.kind === 'shelve') {
-        titles = h('ul.org-titles');
-        p.titles.slice(0, 4).forEach(function (t) { titles.appendChild(h('li', t)); });
-        if (p.titles.length > 4) titles.appendChild(h('li.org-more', 'and ' + (p.titles.length - 4) + ' more'));
-      }
+      refresh();
       var card = h('label.org-item',
         check,
         h('span.org-body',
-          h('span.org-head', head),
+          headEl,
           h('span.org-why', p.why),
           titles,
           h('span.org-field', h('span.org-label', detail), it.input)));
@@ -2495,34 +2496,106 @@
       items.push(it);
       list.appendChild(card);
       count();
+      it.refresh = refresh;
+      return it;
     }
     var local = G.propose(refs);
     local.forEach(add);
     function emptyNote() {
       if (!items.length) list.appendChild(h('p.org-empty', 'Your shelves look tidy: no spellings to merge and nothing for the untagged papers.'));
     }
-    // AI proposals, when a service is set up
+    // AI proposals, when a service is set up: small steps, with progress, a running log and a time estimate
     if (T.configured()) {
-      var pr = G.prompt(refs);
+      var plan = G.steps(refs, local, 20);
       var who = T.chain()[0].name;
-      aiRow.appendChild(h('p.org-wait', h('span.spinner.spinner-small', { 'aria-hidden': 'true' }), 'Asking ' + who + ' for more\u2026'));
-      T.generate({ prompt: pr.text }, guard(function (err, text, info) {
-        if (!view.el.isConnected) return;
-        D.clear(aiRow);
-        if (err) { aiRow.appendChild(h('p.org-note', 'AI: ' + err.message)); emptyNote(); return; }
-        var more = G.parse(text, pr);
-        if (!more) { aiRow.appendChild(h('p.org-note', info.name + ' did not answer in a form Nightowl understands. The proposals above are from the phone.')); emptyNote(); return; }
-        more = G.fresh(local, more);
-        var drop = list.querySelector('.org-empty');
-        if (drop) drop.parentNode.removeChild(drop);
-        more.forEach(add);
-        aiRow.appendChild(h('p.org-note', more.length ? 'Proposals marked \u201cSuggested by AI\u201d come from ' + info.name + '. It was sent your shelf names and the titles of untagged papers.' : info.name + ' had nothing to add.'));
-        emptyNote();
-      }));
-    } else {
+      if (!plan.length) { emptyNote(); }
+      else setTimeout(function () { runAi(plan, who); }, 0);
+        } else {
       emptyNote();
       aiRow.appendChild(h('p.org-note', 'With AI set up (on this phone or online), you also get proposals for synonyms and better names.'));
       aiRow.appendChild(h('button.btn.btn-quiet', { type: 'button', onclick: guard(openTagSetup) }, icon('sparkle', 16), 'Set up AI'));
+    }
+    function clock(ms) {
+      var t = Math.max(0, Math.round(ms / 1000));
+      return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2);
+    }
+    function runAi(plan, who) {
+      var started = Date.now(), done = 0, found = 0, stopping = false, timer = null, finished = false;
+      var shelfCards = {};   // AI shelve proposals by shelf, so batches add to one card
+      var bar = h('span', { style: 'width:0%' });
+      var barBox = h('div.local-bar.org-bar', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(plan.length), 'aria-valuenow': '0' }, bar);
+      var status = h('p.org-status');
+      var timing = h('p.org-timing');
+      var log = h('ul.org-log');
+      var stop = h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () {
+        stopping = true; stop.disabled = true; stop.textContent = 'Stopping after this step\u2026';
+      }) }, 'Stop');
+      aiRow.appendChild(h('div.org-progress',
+        h('p.org-wait', h('span.spinner.spinner-small', { 'aria-hidden': 'true' }), 'Asking ' + who + ' for more proposals'),
+        barBox, status, timing, log, stop));
+      function tick() {
+        if (!aiRow.isConnected) { clearInterval(timer); return; }
+        var el = Date.now() - started;
+        var share = done ? (done / plan.length) : 0;
+        var pct = Math.round(share * 100);
+        bar.style.width = pct + '%';
+        barBox.setAttribute('aria-valuenow', String(done));
+        if (finished) return;
+        timing.textContent = done
+          ? 'Elapsed ' + clock(el) + ' \u00b7 about ' + clock(el / done * (plan.length - done)) + ' left (' + done + ' of ' + plan.length + ' steps done)'
+          : 'Elapsed ' + clock(el) + ' \u00b7 estimate after the first step. A model on the phone can take a minute or more per step.';
+      }
+      timer = setInterval(tick, 1000);
+      function note(text) { log.appendChild(h('li', text)); }
+      function finish(msg) {
+        finished = true;
+        clearInterval(timer);
+        bar.style.width = '100%';
+        D.clear(aiRow);
+        aiRow.appendChild(h('ul.org-log', Array.prototype.map.call(log.children, function (li) { return h('li', li.textContent); })));
+        aiRow.appendChild(h('p.org-note', msg + ' Total time ' + clock(Date.now() - started) + '. Proposals marked \u201cSuggested by AI\u201d come from ' + who + ', which was sent your shelf names and the titles of untagged papers.'));
+        emptyNote();
+      }
+      function addAi(p) {
+        if (p.kind === 'shelve') {
+          var k = U.fold(p.shelf), ex = shelfCards[k];
+          if (ex) {
+            ex.p.ids = ex.p.ids.concat(p.ids); ex.p.titles = ex.p.titles.concat(p.titles); ex.p.papers = ex.p.ids.length;
+            ex.refresh();
+            return;
+          }
+          shelfCards[k] = add(p);
+        } else add(p);
+      }
+      function next(i) {
+        if (!aiRow.isConnected) { clearInterval(timer); return; }
+        if (i >= plan.length || stopping) { finish(stopping && i < plan.length ? 'Stopped after ' + done + ' of ' + plan.length + ' steps.' : (found ? 'Finished.' : 'Finished; the AI had nothing more to propose.')); return; }
+        var st = plan[i], t0 = Date.now();
+        status.textContent = 'Step ' + (i + 1) + ' of ' + plan.length + ': ' + st.label + '\u2026';
+        T.generate({ prompt: st.prompt.text }, guard(function (err, text, info) {
+          if (!aiRow.isConnected) { clearInterval(timer); return; }
+          var secs = Math.round((Date.now() - t0) / 1000);
+          done++;
+          if (err) {
+            note('Step ' + (i + 1) + ' failed after ' + secs + ' s: ' + err.message);
+            finish('Stopped: ' + err.message);
+            return;
+          }
+          var more = G.parse(text, st.prompt);
+          if (!more) { note('Step ' + (i + 1) + ': ' + info.name + ' did not answer in a form Nightowl understands (' + secs + ' s)'); }
+          else {
+            more = G.fresh(local, more);
+            var drop = list.querySelector('.org-empty');
+            if (drop) drop.parentNode.removeChild(drop);
+            more.forEach(addAi);
+            found += more.length;
+            note('Step ' + (i + 1) + ': ' + (more.length ? plural(more.length, 'proposal') + ' added' : 'nothing to add') + ' (' + secs + ' s)');
+          }
+          tick();
+          next(i + 1);
+        }));
+      }
+      setTimeout(function () { tick(); next(0); }, 0);   // after the screen is on show
     }
     function run() {
       var chosen = items.filter(function (it) { return it.on; }).map(function (it) {

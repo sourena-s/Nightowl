@@ -667,3 +667,9 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .view.is-picking .book, .view.is-picking .row { -webkit-user-select: none; user-select: none; }
 .row, .book { -webkit-touch-callout: none; }
 .spinner-small { width: 18px; height: 18px; border-width: 2px; }
+.org-progress { margin-top: 4px; }
+.org-bar { margin: 10px 0 6px; flex: none; height: 8px; }
+.org-status { margin: 4px 0 0; font-size: 14px; }
+.org-timing { margin: 2px 0 0; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.org-log { margin: 8px 0; padding: 0 0 0 18px; font-size: 13px; color: var(--text-2); }
+.org-log li { margin: 2px 0; }
