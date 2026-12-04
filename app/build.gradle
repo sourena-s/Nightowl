@@ -57,6 +57,6 @@ dependencies {
     // Language models on the phone (Gemma), downloaded on request; see LocalAi.
     implementation 'com.google.mediapipe:tasks-genai:0.10.27'
     // .litertlm models (Qwen 3 and 3.5) run on LiteRT-LM; .task models (Gemma, Qwen 2.5) on MediaPipe above
-    implementation 'com.google.ai.edge.litertlm:litertlm-android:latest.release'
+    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.16.1'   // newer releases are compiled for Java 25, which the Android build tools here cannot read yet
     testImplementation 'junit:junit:4.13.2'
 }
