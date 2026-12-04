@@ -1995,7 +1995,8 @@
         st.models.forEach(function (m) {
           if (m.family && m.family !== family) {
             family = m.family;
-            box.appendChild(h('h3.local-family', family === 'Qwen' ? 'Qwen (no sign-in needed)' : 'Gemma (needs a Hugging Face token)'));
+            box.appendChild(h('h3.local-family', ({ Qwen: 'Qwen (no sign-in needed)', Gemma: 'Gemma (needs a Hugging Face token)',
+              GGUF: 'GGUF models (run by llama.cpp)', Yours: 'Added by you' })[family] || family));
           }
           var p = progress[m.id];
           var tooBig = st.ramGb && st.ramGb < m.ramGb;
@@ -2027,6 +2028,17 @@
             h('span.local-desc', m.note + (tooBig ? ' This phone may not have enough memory for it.' : '')),
             actions));
         });
+        // any GGUF model, from its link on Hugging Face
+        var link = h('input.input', { type: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'https://huggingface.co/\u2026/model.gguf', 'aria-label': 'Link to a GGUF file' });
+        box.appendChild(h('div.field.local-add',
+          h('span.field-label', 'Add a GGUF model'),
+          h('div.local-add-row', link, h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () {
+            var v = link.value.trim();
+            if (!/^https:\/\/huggingface\.co\/.+\.gguf(\?.*)?$/i.test(v)) { D.toast('Paste the link of a .gguf file on huggingface.co'); link.focus(); return; }
+            bridge.localAiAdd(v);
+            D.toast('Adding\u2026');
+          }) }, 'Add')),
+          h('span.local-pct', 'Open the .gguf file on the model\u2019s Hugging Face page and copy its address. Pick a size your phone\u2019s memory can hold (a Q4 file of a 4B model is about 2.5 GB).')));
         box.appendChild(h('label.field', h('span.field-label', 'Hugging Face access token (only for Gemma)'), hfToken));
         box.appendChild(h('p.local-note', 'Qwen downloads straight away. Gemma is free, but Google asks you to accept its licence first: sign in at huggingface.co, open the model\u2019s licence page and accept, then create a read token and paste it here. The token is only used for downloads and stays on this phone.'));
         box.appendChild(h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.openUrl('https://huggingface.co/settings/tokens'); }) }, icon('open', 16), 'Create a token'));
@@ -2042,6 +2054,7 @@
       stopListening = T.onLocal(function (ev) {
         if (ev.kind === 'progress') progress[ev.model] = { done: ev.done, total: ev.total };
         if (ev.kind === 'done') { delete progress[ev.model]; if (!S.getMeta('local_model', '')) S.setMeta('local_model', ev.model); D.toast('Downloaded. The model is ready.'); }
+        if (ev.kind === 'added') D.toast('Added ' + ev.name + '. Tap Download to get it.');
         if (ev.kind === 'found') {
           var got = T.localStatus().models.filter(function (m) { return m.downloaded; });
           if (got.length && !S.getMeta('local_model', '')) S.setMeta('local_model', got[0].id);

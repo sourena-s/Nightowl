@@ -194,7 +194,7 @@
       // ---- language models on the phone: a fake download and a fake model
       localAiStatus: function () {
         return ok({ supported: local.supported, ramGb: 8, freeBytes: 20e9, folder: 'Download/Nightowl', canFind: !!local.canFind, token: !!(secrets.hf_token), downloading: local.downloading,
-          models: local.models.map(function (m) { return { id: m.id, name: m.name, size: m.size, bytes: m.bytes, ramGb: m.ramGb, note: 'note', page: 'https://huggingface.co/x/' + m.id, gated: m.id.indexOf('gemma') === 0, family: m.id.indexOf('qwen') === 0 ? 'Qwen' : 'Gemma',
+          models: local.models.map(function (m) { return { id: m.id, name: m.name, size: m.size, bytes: m.bytes, ramGb: m.ramGb, note: 'note', page: 'https://huggingface.co/x/' + m.id, gated: m.id.indexOf('gemma') === 0, family: m.custom ? 'Yours' : m.id.indexOf('qwen') === 0 ? 'Qwen' : 'Gemma', custom: !!m.custom,
             downloaded: !!local.have[m.id], partial: 0, downloading: local.downloading === m.id }; }) });
       },
       localAiDownload: function (id) {
@@ -214,6 +214,12 @@
         local.canFind = false;
         (local.inFolder || []).forEach(function (id) { local.have[id] = true; });
         setTimeout(function () { push({ type: 'localai', kind: 'found' }); }, 30);
+      },
+      localAiAdd: function (url) {
+        calls.push(['localAiAdd', url]);
+        var file = url.split('/').pop().split('?')[0];
+        local.models.push({ id: 'gguf-x', name: file.replace(/\.gguf$/i, ''), size: 'about 2.5 GB', bytes: 2.5e9, ramGb: 5, custom: true });
+        setTimeout(function () { push({ type: 'localai', kind: 'added', model: 'gguf-x', name: file.replace(/\.gguf$/i, '') }); }, 30);
       },
       localAiCancel: function () { calls.push(['localAiCancel']); },
       localAiDelete: function (id) { calls.push(['localAiDelete', id]); delete local.have[id]; return true; },

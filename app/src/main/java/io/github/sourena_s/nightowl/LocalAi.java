@@ -37,11 +37,14 @@ final class LocalAi {
         final long bytes;
         final int ramGb;
         final boolean gated;    // Hugging Face asks for the licence to be accepted and a token
-        final boolean litertlm; // a .litertlm file, run by LiteRT-LM; otherwise a .task file, run by MediaPipe
+        final boolean litertlm; // a .litertlm file, run by LiteRT-LM
+        final boolean gguf;     // a .gguf file, run by llama.cpp; otherwise a .task file, run by MediaPipe
+        boolean custom;         // added by the person from a link
 
         Model(String id, String name, String repo, String file, long bytes, String size, int ramGb, String note) {
             this.gated = repo.toLowerCase(java.util.Locale.ROOT).contains("gemma");
             this.litertlm = file.endsWith(".litertlm");
+            this.gguf = file.toLowerCase(java.util.Locale.ROOT).endsWith(".gguf");
             this.id = id;
             this.name = name;
             this.file = file;
@@ -74,6 +77,9 @@ final class LocalAi {
                 963184864L, "about 960 MB", 4, "Newest small Qwen."),
         new Model("qwen35-2b", "Qwen 3.5 2B", "litert-community/Qwen3.5-2B", "Qwen3.5-2B_int8.litertlm",
                 2116592816L, "about 2.1 GB", 6, "Newest Qwen; strong summaries on a recent phone."),
+        new Model("defiant-fable-9b", "Qwen 3.5 9B The Defiant Fable (uncensored)", "mradermacher/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-i1-GGUF",
+                "Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP.i1-IQ4_XS.gguf",
+                5326418624L, "about 5.3 GB", 12, "GGUF, run by llama.cpp. Needs a phone with 12 GB of memory; a few words a second."),
         new Model("qwen3-4b", "Qwen 3 4B Instruct", "litert-community/Qwen3-4B-Instruct-2507", "qwen3_4b_instruct_2507_mixed_int4.litertlm",
                 2659057664L, "about 2.7 GB", 8, "Best quality here; needs a phone with 8 GB of memory and is slow."),
     };
@@ -91,9 +97,100 @@ final class LocalAi {
     private LocalAi() {
     }
 
-    static Model find(String id) {
-        for (Model m : MODELS) if (m.id.equals(id)) return m;
+    private static volatile java.util.List<Model> custom = null;
+
+    /** Models added from a link (any GGUF file on Hugging Face), kept in preferences. */
+    static synchronized java.util.List<Model> custom(Context c) {
+        if (custom != null) return custom;
+        java.util.List<Model> out = new java.util.ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(c.getSharedPreferences("localai", Context.MODE_PRIVATE).getString("custom", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Model m = new Model(o.getString("id"), o.getString("name"), o.getString("repo"), o.getString("file"),
+                        o.optLong("bytes", 0), size(o.optLong("bytes", 0)), (int) Math.max(3, Math.ceil(o.optLong("bytes", 0) * 1.3 / 1073741824.0) + 1),
+                        "Added from a link. GGUF, run by llama.cpp.");
+                m.custom = true;
+                out.add(m);
+            }
+        } catch (JSONException e) {
+            // nothing stored
+        }
+        custom = out;
+        return out;
+    }
+
+    static java.util.List<Model> all(Context c) {
+        java.util.List<Model> out = new java.util.ArrayList<>(Arrays.asList(MODELS));
+        out.addAll(custom(c));
+        return out;
+    }
+
+    static Model find(Context c, String id) {
+        for (Model m : all(c)) if (m.id.equals(id)) return m;
         return null;
+    }
+
+    static String size(long bytes) {
+        if (bytes <= 0) return "size unknown";
+        return bytes >= 1073741824L ? String.format(java.util.Locale.ROOT, "about %.1f GB", bytes / 1073741824.0) : "about " + Math.round(bytes / 1048576.0) + " MB";
+    }
+
+    /**
+     * Adds a GGUF model from a Hugging Face link (a file page or a download link). Asks Hugging Face for the size.
+     * Returns the model as JSON, or throws with a readable message.
+     */
+    static JSONObject addCustom(Context c, String link) throws Exception {
+        java.util.regex.Matcher mt = java.util.regex.Pattern.compile("^https://huggingface\\.co/([\\w.-]+/[\\w.-]+)/(?:resolve|blob)/([\\w.-]+)/(.+\\.gguf)(?:\\?.*)?$",
+                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(link.trim());
+        if (!mt.find()) throw new Exception("Paste the link of a .gguf file on huggingface.co (open the file on the model's page and copy its address).");
+        String repo = mt.group(1), file = java.net.URLDecoder.decode(mt.group(3), "UTF-8");
+        if (!"main".equals(mt.group(2))) throw new Exception("Use a link to the main branch of the model.");
+        if (file.contains("/")) throw new Exception("Files inside folders are not supported yet.");
+        if (file.toLowerCase(java.util.Locale.ROOT).startsWith("mmproj")) throw new Exception("That is an image add-on, not a model. Pick the main .gguf file.");
+        long bytes = 0;
+        try {
+            HttpURLConnection h = (HttpURLConnection) new URL("https://huggingface.co/api/models/" + repo + "?blobs=true").openConnection();
+            h.setConnectTimeout(15000);
+            h.setReadTimeout(20000);
+            if (h.getResponseCode() == 200) {
+                java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                InputStream in = h.getInputStream();
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+                in.close();
+                JSONArray sib = new JSONObject(b.toString("UTF-8")).optJSONArray("siblings");
+                for (int i = 0; sib != null && i < sib.length(); i++) {
+                    JSONObject o = sib.getJSONObject(i);
+                    if (file.equals(o.optString("rfilename"))) bytes = o.optLong("size", 0);
+                }
+            }
+            h.disconnect();
+        } catch (Exception e) {
+            // the size stays unknown; the download still works
+        }
+        String id = "gguf-" + Integer.toHexString((repo + "/" + file).hashCode());
+        String name = file.replaceAll("(?i)\\.gguf$", "").replace('_', ' ');
+        JSONArray a = new JSONArray(c.getSharedPreferences("localai", Context.MODE_PRIVATE).getString("custom", "[]"));
+        for (int i = 0; i < a.length(); i++) if (id.equals(a.getJSONObject(i).optString("id"))) return a.getJSONObject(i);
+        JSONObject o = new JSONObject().put("id", id).put("name", name).put("repo", repo).put("file", file).put("bytes", bytes);
+        a.put(o);
+        c.getSharedPreferences("localai", Context.MODE_PRIVATE).edit().putString("custom", a.toString()).apply();
+        synchronized (LocalAi.class) { custom = null; }
+        return o;
+    }
+
+    static void removeCustom(Context c, String id) {
+        try {
+            JSONArray a = new JSONArray(c.getSharedPreferences("localai", Context.MODE_PRIVATE).getString("custom", "[]"));
+            JSONArray b = new JSONArray();
+            for (int i = 0; i < a.length(); i++) if (!id.equals(a.getJSONObject(i).optString("id"))) b.put(a.get(i));
+            c.getSharedPreferences("localai", Context.MODE_PRIVATE).edit().putString("custom", b.toString()).apply();
+        } catch (JSONException ignored) {
+            // nothing stored
+        }
+        synchronized (LocalAi.class) { custom = null; }
     }
 
     static final String FOLDER = "Download/Nightowl";
@@ -182,12 +279,13 @@ final class LocalAi {
         long free = new StatFs(dir(c).getAbsolutePath()).getAvailableBytes();
         boolean anyMissing = false;
         JSONArray list = new JSONArray();
-        for (Model m : MODELS) {
+        for (Model m : all(c)) {
             File f = file(c, m);
             File part = new File(f.getPath() + ".part");
             list.put(new JSONObject().put("id", m.id).put("name", m.name).put("size", m.size).put("bytes", m.bytes)
                     .put("ramGb", m.ramGb).put("note", m.note).put("page", m.page).put("gated", m.gated)
-                    .put("family", m.id.startsWith("qwen") ? "Qwen" : "Gemma")
+                    .put("family", m.custom ? "Yours" : m.gguf ? "GGUF" : m.id.startsWith("qwen") ? "Qwen" : "Gemma")
+                    .put("custom", m.custom).put("engine", m.gguf ? "llama.cpp" : m.litertlm ? "LiteRT-LM" : "MediaPipe")
                     .put("downloaded", present(c, m))
                     .put("partial", part.isFile() ? part.length() : 0)
                     .put("downloading", m.id.equals(downloading)));
@@ -214,14 +312,15 @@ final class LocalAi {
     }
 
     static boolean delete(Context c, String id) {
-        Model m = find(id);
+        Model m = find(c, id);
         if (m == null) return false;
         synchronized (LocalAi.class) {
             if (id.equals(engineModel)) close();
         }
         File f = file(c, m);
         new File(f.getPath() + ".part").delete();
-        if (f.exists() && f.delete()) return true;
+        if (m.custom && !f.exists() && foundDoc(c, m) == null) { removeCustom(c, id); return true; }
+        if (f.exists() && f.delete()) { if (m.custom) removeCustom(c, id); return true; }
         Uri doc = foundDoc(c, m);
         if (doc != null) {
             try { return DocumentsContract.deleteDocument(c.getContentResolver(), doc); } catch (Exception e) { return false; }
@@ -231,7 +330,7 @@ final class LocalAi {
 
     /** Downloads a model, resuming a partial file; reports "progress", then "done" or "failed" events. */
     static void download(Context c, String id) {
-        Model m = find(id);
+        Model m = find(c, id);
         try {
             if (m == null) throw new IOException("Unknown model");
             if (downloading != null) throw new IOException("Another model is downloading");
@@ -329,10 +428,11 @@ final class LocalAi {
 
     /** Runs one prompt on a downloaded model (kept loaded for the next request). */
     static synchronized String run(Context c, String id, String prompt) throws Exception {
-        Model m = find(id);
+        Model m = find(c, id);
         if (m == null) throw new Exception("Unknown model");
         if (!supported()) throw new Exception("On-phone models need a 64-bit phone.");
         if (m.litertlm) return runLm(c, m, prompt);
+        if (m.gguf) return runGguf(c, m, prompt);
         if (engine == null || !id.equals(engineModel)) {
             close();
             File f = file(c, m);
@@ -413,6 +513,31 @@ final class LocalAi {
         }
     }
 
+    private static long ggufHandle = 0;
+
+    /** Runs a prompt on a GGUF model with llama.cpp on the CPU. */
+    private static String runGguf(Context c, Model m, String prompt) throws Exception {
+        if (!Llama.available()) throw new Exception(Llama.why());
+        if (ggufHandle == 0 || !m.id.equals(engineModel)) {
+            close();
+            int threads = Math.max(2, Math.min(6, Runtime.getRuntime().availableProcessors() - 2));
+            String path = pathFor(c, m);
+            try {
+                ggufHandle = Llama.load(path, 4096, threads);
+            } catch (RuntimeException notThisWay) {
+                if (openFd == null) throw new Exception(notThisWay.getMessage());
+                closeFd();
+                ggufHandle = Llama.load(copyIn(c, m).getAbsolutePath(), 4096, threads);
+            }
+            engineModel = m.id;
+        }
+        try {
+            return stripThinking(Llama.generate(ggufHandle, prompt, 768));
+        } catch (RuntimeException e) {
+            throw new Exception(e.getMessage());
+        }
+    }
+
     /** Qwen may still write its reasoning in <think> tags: keep only the answer. */
     static String stripThinking(String s) {
         if (s == null) return "";
@@ -456,6 +581,10 @@ final class LocalAi {
     }
 
     static synchronized void close() {
+        if (ggufHandle != 0) {
+            try { Llama.free(ggufHandle); } catch (Throwable ignored) { /* already gone */ }
+            ggufHandle = 0;
+        }
         if (lmEngine != null) {
             try {
                 lmEngine.close();

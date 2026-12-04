@@ -539,6 +539,24 @@ final class Bridge {
         }, "model-download").start();
     }
 
+    /** Adds a GGUF model from a link; the result arrives as a "localai" event of kind "added" or "failed". */
+    @JavascriptInterface
+    public void localAiAdd(final String link) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject ev = Library.event("localai");
+                try {
+                    JSONObject m = LocalAi.addCustom(activity.getApplicationContext(), link);
+                    ev.put("kind", "added").put("model", m.optString("id")).put("name", m.optString("name"));
+                } catch (Throwable t) {
+                    try { ev.put("kind", "failed").put("model", "").put("message", t.getMessage() == null ? "Could not add that model." : t.getMessage()); } catch (Exception ignored) { /* constant keys */ }
+                }
+                Library.get(activity.getApplicationContext()).post(ev);
+            }
+        }, "model-add").start();
+    }
+
     @JavascriptInterface
     public void localAiCancel() {
         LocalAi.cancel();

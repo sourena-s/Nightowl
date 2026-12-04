@@ -698,3 +698,7 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .view.is-dragging .view-body { touch-action: none; user-select: none; -webkit-user-select: none; }
 .shelf.is-drop { outline: 2px solid var(--amber); outline-offset: -2px; background: rgba(244,176,52,.08); }
 .local-family { margin: 18px 16px 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.local-add { margin: 16px 16px 0; }
+.local-add-row { display: flex; gap: 8px; align-items: center; }
+.local-add-row .input { flex: 1; min-width: 0; }
+.local-add .local-pct { display: block; margin-top: 6px; }

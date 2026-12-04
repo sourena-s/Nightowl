@@ -80,6 +80,17 @@ const text = (page, sel) => page.evaluate((s) => { const n = document.querySelec
   await settle(page, 300);
   eq(await text(page, '.local-card .ai-state'), 'Ready: Gemma 3 270M', 'a model from before the reinstall is found and used');
   ok(!(await page.$('.local-find')), 'the find button goes away');
+  // any GGUF model from a link
+  await page.fill('.local-add input', 'https://example.com/x.gguf');
+  await page.click('.local-add .btn');
+  ok((await text(page, '#toasts')).indexOf('huggingface.co') >= 0, 'only Hugging Face GGUF links');
+  await page.fill('.local-add input', 'https://huggingface.co/someone/Some-4B-GGUF/blob/main/Some-4B.Q4_K_M.gguf');
+  await page.click('.local-add .btn');
+  await settle(page, 300);
+  eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'localAiAdd').map((c) => c[1])), ['https://huggingface.co/someone/Some-4B-GGUF/blob/main/Some-4B.Q4_K_M.gguf'], 'link passed on');
+  ok((await texts(page, '.local-family')).indexOf('Added by you') >= 0, 'listed under Added by you');
+  ok((await texts(page, '.local-name')).some((t) => t.indexOf('Some-4B.Q4_K_M') === 0), 'the added model is listed');
+  await page.screenshot({ path: path.join(__dirname, 'out', 'local-ai-gguf.png'), fullPage: true });
   eq(app.errors, [], 'no page errors');
   await app.browser.close();
   console.log('local AI: ' + passed + ' passed, ' + failed + ' failed');
