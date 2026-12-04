@@ -2565,7 +2565,7 @@
           body.appendChild(h('div.empty.bookcase-empty', h('h2.empty-title', 'The shelves are empty'),
             h('p.empty-text', 'Every tag becomes a shelf here. Add papers, then tap Suggest tags on a reference or add tags when you edit one.'),
             bridge.pickLibraryCopy ? h('div.keeper',
-              h('p.empty-text', 'Reinstalled Nightowl? Your library was copied to Documents/Nightowl on this phone. Pick nightowl-library.db there to bring it back.'),
+              h('p.empty-text', 'Reinstalled Nightowl? Your library and AI keys were copied to Documents/Nightowl on this phone. Pick nightowl-library.db there to bring them back.'),
               h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { bridge.pickLibraryCopy(); }) }, 'Restore your library')) : null));
           return;
         }

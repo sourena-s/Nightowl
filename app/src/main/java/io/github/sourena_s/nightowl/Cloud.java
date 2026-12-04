@@ -52,7 +52,7 @@ final class Cloud {
 
     private static SharedPreferences prefs(Context c) {
         SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        // after a reinstall, Android's backup brings back the account copy (secrets are never backed up): use it once
+        // after a reinstall, Android's backup brings back the account copy (also when the backup of secrets is older or missing): use it once
         if (p.getString("s_cloud_refresh", "").isEmpty() && !p.getBoolean("s_cloud_restored", false)) {
             SharedPreferences a = Keeper.account(c);
             String refresh = a.getString("refresh", "");
