@@ -1769,7 +1769,7 @@
         }));
       }
       body.appendChild(tool('import', 'Downloads', 'PDFs are saved in ' + folderInfo().label, openDownloadSettings));
-      body.appendChild(tool('sparkle', 'AI', T.configured() ? 'On: ' + T.chain().map(function (p) { return p.name; }).join(', ') : 'Tags and summaries with a free AI service', openTagSetup));
+      body.appendChild(tool('sparkle', 'AI models and services', T.configured() ? 'On: ' + T.chain().map(function (p) { return p.name; }).join(', ') : 'Tags and summaries with a free AI service', openTagSetup));
       body.appendChild(h('h2.section-title', 'Appearance'));
       var seg = h('div.segment');
       [['system', 'Follow phone'], ['night', 'Night'], ['day', 'Day']].forEach(function (t) {
@@ -2540,7 +2540,8 @@
     var crumbs = h('div.crumbs');
     var body = h('div.view-body.bookcase');
     var el = h('section.view.view-folders', h('header.bar.root-bar', h('h1.bar-title.root-title', 'Private library'),
-      h('button.btn.btn-quiet.organise-btn', { type: 'button', onclick: guard(function () { openOrganise(); }) }, icon('sparkle', 18), h('span', 'Organise'))), crumbs, body);
+      h('button.btn.btn-quiet.organise-btn', { type: 'button', onclick: guard(function () { openOrganise(); }) }, icon('shelf', 18), h('span', 'Organise')),
+      D.iconButton('sparkle', 'AI models', guard(openTagSetup))), crumbs, body);
     var view = { el: el, body: body, canMove: true };
     var observer = null;
 
@@ -2642,6 +2643,96 @@
 
 
   // =====================================================================
+  // AI chat: a conversation with the model on the phone (or the online service, when that comes first)
+  // =====================================================================
+
+  var CHAT_KEEP = 40;
+
+  function chatHistory() { try { var a = JSON.parse(S.getMeta('ai_chat', '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+
+  /** The conversation as one prompt, newest turns kept when it is too long for a small model. */
+  function chatPrompt(turns, max) {
+    var head = 'You are a helpful assistant for a researcher, inside their reference-manager app. Answer clearly and briefly. ' +
+      'If you are not sure, say so.\n\n';
+    var parts = [], used = head.length;
+    for (var i = turns.length - 1; i >= 0; i--) {
+      var t = (turns[i].role === 'user' ? 'User: ' : 'Assistant: ') + turns[i].text + '\n\n';
+      if (used + t.length > max && parts.length) break;
+      parts.unshift(t.length > max ? t.slice(0, max) : t);
+      used += t.length;
+    }
+    return head + parts.join('') + 'Assistant:';
+  }
+
+  function openAiChat() {
+    var turns = chatHistory();
+    var list = h('div.msgs.ai-chat', { role: 'log', 'aria-live': 'polite' });
+    var input = h('textarea.msg-input', { rows: '1', maxlength: '4000', placeholder: 'Ask the AI', 'aria-label': 'Message to the AI' });
+    var send = D.iconButton('send', 'Send', null, 'msg-send');
+    var who = h('p.ai-chat-who');
+    var busy = false, timer = null;
+    var v = frame('AI chat', h('span.bar-actions',
+      D.iconButton('sparkle', 'AI models', guard(openTagSetup)),
+      D.iconButton('close', 'Clear the chat', guard(function () {
+        if (!turns.length) return;
+        D.dialog({ title: 'Clear the chat?', body: 'The conversation is deleted from this phone.', confirm: 'Clear', danger: true,
+          onConfirm: guard(function () { turns = []; S.setMeta('ai_chat', '[]'); paint(); }) });
+      }))), h('div', who, list), h('div.composer', input, send));
+    function model() {
+      if (!T.configured()) return null;
+      return T.chain()[0];
+    }
+    function paint(pending) {
+      var m = model();
+      D.clear(who);
+      who.appendChild(document.createTextNode(m ? 'Talking to ' + m.name + (m.local ? '. Nothing leaves the phone.' : '. Your messages go to this online service.') : 'No AI is set up yet. '));
+      if (!m) who.appendChild(h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(openTagSetup) }, 'Set up AI'));
+      D.clear(list);
+      if (!turns.length && !pending) list.appendChild(h('p.note-line.msgs-empty', 'Ask anything: explain a method, draft an email, brainstorm. Small on-phone models are quick but make mistakes; check what matters.'));
+      turns.forEach(function (t) {
+        list.appendChild(h('div.msg', { 'class': t.role === 'user' ? 'is-mine' : (t.error ? 'is-error' : '') },
+          h('span.msg-body', t.text), t.role === 'user' ? null : h('span.msg-time', t.by || '')));
+      });
+      if (pending) list.appendChild(h('div.msg.is-thinking', h('span.msg-body', pending)));
+      v.body.scrollTop = v.body.scrollHeight;
+      send.disabled = busy || !input.value.trim();
+    }
+    function ask() {
+      var text = input.value.trim();
+      if (!text || busy) return;
+      var m = model();
+      if (!m) { openTagSetup(); return; }
+      turns.push({ role: 'user', text: text });
+      input.value = '';
+      input.style.height = 'auto';
+      busy = true;
+      var t0 = Date.now();
+      function waiting() { paint('Thinking\u2026 ' + Math.round((Date.now() - t0) / 1000) + ' s'); }
+      waiting();
+      timer = root.setInterval(function () { if (v.el.isConnected) waiting(); else root.clearInterval(timer); }, 1000);
+      T.generate({ prompt: chatPrompt(turns, 5200) }, guard(function (err, answer, info) {
+        root.clearInterval(timer);
+        busy = false;
+        var secs = Math.round((Date.now() - t0) / 1000);
+        if (err) turns.push({ role: 'ai', text: err.message || 'The AI did not answer.', error: true, by: secs + ' s' });
+        else turns.push({ role: 'ai', text: String(answer || '').replace(/^\s*Assistant:\s*/i, '').trim() || '(no answer)', by: (info && info.name ? info.name + ', ' : '') + secs + ' s' });
+        turns = turns.slice(-CHAT_KEEP);
+        S.setMeta('ai_chat', JSON.stringify(turns));
+        if (v.el.isConnected) paint();
+      }));
+    }
+    input.addEventListener('input', function () {
+      send.disabled = busy || !input.value.trim();
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+    });
+    send.addEventListener('click', guard(ask));
+    v.onShow = function () { paint(); };
+    push(v);
+    paint();
+  }
+
+  // =====================================================================
   // Organise: proposals to merge, rename and fill shelves, each accepted or skipped by the person
   // =====================================================================
 
@@ -2653,7 +2744,7 @@
     var aiRow = h('div.org-ai');
     var apply = h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(run) });
     var form = h('div.form',
-      h('p.form-lead', 'Proposals to tidy your shelves. Untick what you do not want and change any name before applying. Nothing changes until you tap Apply; no paper is deleted.'),
+      h('p.form-lead', 'Proposals to tidy your shelves: merge and rename shelves, shelve untagged papers and, with AI, move papers to a better or a new shelf. Untick what you do not want and change any name before applying. Nothing changes until you tap Apply; no paper is deleted.'),
       list, aiRow);
     function count() {
       var n = items.filter(function (it) { return it.on; }).length;
@@ -2671,12 +2762,13 @@
       var detail = null;
       if (p.kind === 'merge') detail = plural(p.papers, 'paper') + ' end up on one shelf named';
       else if (p.kind === 'rename') detail = plural(p.papers, 'paper') + '; the new name';
-      else detail = 'Shelf';
-      var headEl = h('span.org-head'), titles = p.kind === 'shelve' ? h('ul.org-titles') : null;
+      else detail = p.kind === 'move' ? 'To shelf' : 'Shelf';
+      var headEl = h('span.org-head'), titles = p.kind === 'shelve' || p.kind === 'move' ? h('ul.org-titles') : null;
       function refresh() {
         var head;
         if (p.kind === 'merge') head = 'Merge ' + p.from.map(quote).join(', ').replace(/, ([^,]*)$/, ' and $1');
         else if (p.kind === 'rename') head = 'Rename ' + quote(p.from);
+        else if (p.kind === 'move') head = 'Move ' + plural(p.papers, 'paper') + (p.fresh ? ' to a new shelf' : ' to another shelf');
         else head = 'Shelve ' + plural(p.papers, 'untagged paper') + (p.fresh ? ' on a new shelf' : '');
         headEl.textContent = head;
         if (titles) {
@@ -2758,10 +2850,11 @@
         emptyNote();
       }
       function addAi(p) {
-        if (p.kind === 'shelve') {
-          var k = U.fold(p.shelf), ex = shelfCards[k];
+        if (p.kind === 'shelve' || p.kind === 'move') {
+          var k = p.kind + ':' + U.fold(p.shelf), ex = shelfCards[k];
           if (ex) {
             ex.p.ids = ex.p.ids.concat(p.ids); ex.p.titles = ex.p.titles.concat(p.titles); ex.p.papers = ex.p.ids.length;
+            if (p.from) { ex.p.from = ex.p.from || {}; Object.keys(p.from).forEach(function (id) { ex.p.from[id] = p.from[id]; }); }
             ex.refresh();
             return;
           }
@@ -2783,7 +2876,12 @@
             return;
           }
           var more = G.parse(text, st.prompt);
-          if (!more) { note('Step ' + (i + 1) + ': ' + info.name + ' did not answer in a form Nightowl understands (' + secs + ' s)'); }
+          if (!more) {
+            var said = String(text || '').replace(/\s+/g, ' ').trim();
+            note('Step ' + (i + 1) + ': ' + info.name + ' answered in a form Nightowl could not read (' + secs + ' s)' +
+              (said ? ': \u201c' + said.slice(0, 140) + (said.length > 140 ? '\u2026' : '') + '\u201d' : ': an empty answer') +
+              '. A larger model gives better results.');
+          }
           else {
             more = G.fresh(local, more);
             var drop = list.querySelector('.org-empty');
@@ -2825,7 +2923,7 @@
       if (roots.folders && roots.folders.render) roots.folders.render();
       D.toast(changed ? 'Shelves tidied: ' + plural(changed, 'paper') + ' changed' : 'Nothing needed changing');
     }
-    var view = frame('Organise shelves', null, form, apply);
+    var view = frame('Organise shelves', D.iconButton('sparkle', 'AI models', guard(openTagSetup)), form, apply);
     push(view);
   }
 
@@ -2908,7 +3006,7 @@
         push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
-        displayName: displayName, manageFollow: function (f) { roots.feed.manageFollow(f); }
+        displayName: displayName, openAiChat: openAiChat, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }
       });
       roots.network = built;
     }

@@ -711,3 +711,13 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .tabbar .tab-label { font-size: 11.5px; }
 .search-mode { margin: 8px 16px 2px; }
 .search-mode button { min-height: 36px; font-size: 14px; }
+
+.ai-chat-entry { display: flex; align-items: center; gap: 12px; width: calc(100% - 32px); margin: 10px 16px 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; text-align: left; background: var(--surface); color: inherit; font: inherit; }
+.ai-chat-entry > .icon:first-child { color: var(--amber); flex: none; }
+.ai-chat-entry > span { flex: 1; min-width: 0; display: block; }
+.ai-chat-entry b { display: block; font-weight: 600; font-size: 15.5px; }
+.ai-chat-sub { display: block; font-size: 13px; color: var(--text-2); }
+.ai-chat-who { margin: 10px 16px 0; font-size: 13px; color: var(--text-2); }
+.msg.is-thinking { opacity: .7; font-style: italic; }
+.msg.is-error { border: 1px solid #a33; }
+.bar-actions { display: flex; }

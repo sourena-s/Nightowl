@@ -77,7 +77,7 @@ async function seed(page) {
     await page.click('.organise-btn');
     await page.waitForSelector('.org-item', { timeout: 3000 });
     await settle(page, 400);
-    eq(await texts(page, '.org-head'), ['Merge \u201cglia\u201d and \u201cMicroglia\u201d', 'Shelve 1 untagged paper'], 'AI proposals');
+    eq((await texts(page, '.org-head')).slice(0, 2), ['Merge \u201cglia\u201d and \u201cMicroglia\u201d', 'Shelve 1 untagged paper'], 'AI proposals');
     eq(await page.inputValue('.org-item:nth-child(2) .org-name'), 'sleep research', 'AI shelf matched to the existing spelling');
     ok((await texts(page, '.org-note'))[0].indexOf('Google Gemini') > 0, 'says which service proposed them');
     await page.screenshot({ path: path.join(__dirname, 'out', 'organise-ai.png') });

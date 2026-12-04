@@ -90,7 +90,9 @@
     }
     // My network: joining, then followers, following, reading and messages
     var main = h('div.people-main');
-    var body = h('div.view-body', buildSearch(), main);
+    aiEntry = h('button.ai-chat-entry', { type: 'button', onclick: ui.guard(function () { ui.openAiChat(); }) },
+      icon('sparkle', 22), h('span', h('b', 'AI chat'), h('span.ai-chat-sub', 'Talk to the AI model on your phone')), icon('next', 18));
+    var body = h('div.view-body', buildSearch(), aiEntry, main);
     var el = h('section.view.view-network',
       h('header.bar.root-bar', h('h1.bar-title.root-title', 'My network'), D.iconButton('more', 'Account', ui.guard(openAccount))),
       body);
@@ -103,7 +105,8 @@
     return view;
   }
 
-  var section = 'messages';   // the part of My network on show
+  var section = 'messages';
+  var aiEntry = null;   // the part of My network on show
 
   /** The authors you read (privately, on this phone): their new papers come to your Public library. */
   function readingList(host) {
@@ -154,6 +157,7 @@
     finder.clear.hidden = !text;
     finder.kwRow.hidden = !text;
     if (view && view.main) view.main.hidden = !!text;
+    if (aiEntry) aiEntry.hidden = !!text;
     if (finder.timer) root.clearTimeout(finder.timer);
     if (!text) { finder.seq++; D.clear(finder.results); return; }
     finder.timer = root.setTimeout(ui.guard(runSearch), ms);

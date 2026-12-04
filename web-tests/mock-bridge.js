@@ -225,7 +225,7 @@
       localAiDelete: function (id) { calls.push(['localAiDelete', id]); delete local.have[id]; return true; },
       localAiRun: function (reqId, model, prompt) {
         calls.push(['localAiRun', model, prompt]);
-        setTimeout(function () { push({ type: 'localai', kind: 'result', id: reqId, ok: true, text: local.answer || 'ready' }); }, 40);
+        setTimeout(function () { push({ type: 'localai', kind: 'result', id: reqId, ok: true, text: local.answer || 'ready' }); }, local.runDelay || 40);
       },
       pickLibraryCopy: function () { calls.push(['pickLibraryCopy']); },
       pickPhoto: function () {

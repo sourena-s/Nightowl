@@ -24,10 +24,12 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
     for (let i = 1; i <= 45; i++) add('Unrelated paper ' + i, []);
     window.__requests = [];
     window.Android.__ai = (url, body) => {
-      window.__requests.push(body.indexOf('Only merge and rename') >= 0 ? 'shelves' : 'papers');
-      const text = body.indexOf('Only merge and rename') >= 0
-        ? JSON.stringify({ merge: [{ from: ['ageing', 'aging'], into: 'ageing' }], rename: [], shelve: [] })
-        : JSON.stringify({ merge: [], rename: [], shelve: [{ paper: 1, shelf: 'odd topic' }, { paper: 2, shelf: 'odd topic' }] });
+      const kind = body.indexOf('MERGE: shelf a') >= 0 ? 'shelves' : body.indexOf('Papers on shelves') >= 0 ? 'moves' : 'papers';
+      window.__requests.push(kind);
+      // plain lines, as a small model writes them
+      const text = kind === 'shelves' ? '**MERGE**: ageing | aging -> ageing'
+        : kind === 'moves' ? 'Here you go:\n1: model organisms'
+        : '1: odd topic\n2. odd topic';
       return { status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: text }] } }] }) };
     };
     window.Android.secretSet('gemini_key', 'K');
@@ -38,10 +40,11 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   await page.click('.organise-btn');
   await page.waitForSelector('.org-log li', { timeout: 5000 });
   await page.waitForFunction(() => !document.querySelector('.org-progress'), null, { timeout: 8000 });
-  eq(await page.evaluate(() => window.__requests), ['shelves', 'papers', 'papers', 'papers'], 'one request for shelf names, then 45 papers in batches of 20');
+  eq(await page.evaluate(() => window.__requests), ['shelves', 'papers', 'papers', 'papers', 'moves'], 'shelf names, then 45 untagged papers in batches of 20, then the shelved papers');
   eq((await texts(page, '.org-log li')).map((t) => t.replace(/\(\d+ s\)/, '(n s)')), [
-    'Step 1: 1 proposal added (n s)', 'Step 2: 1 proposal added (n s)', 'Step 3: 1 proposal added (n s)', 'Step 4: 1 proposal added (n s)'], 'a log line per step');
+    'Step 1: 1 proposal added (n s)', 'Step 2: 1 proposal added (n s)', 'Step 3: 1 proposal added (n s)', 'Step 4: 1 proposal added (n s)', 'Step 5: 1 proposal added (n s)'], 'a log line per step');
   const heads = await texts(page, '.org-head');
+  ok(heads.indexOf('Move 1 paper to a new shelf') >= 0, 'a move to a new shelf is proposed');
   ok(heads.indexOf('Shelve 6 untagged papers on a new shelf') >= 0, 'proposals for one shelf from three steps are combined: ' + heads.join(' | '));
   ok(heads.some((h) => h.indexOf('Merge') === 0), 'merge from the shelf-names step');
   ok((await page.textContent('.org-note')).indexOf('Finished.') === 0, 'says it finished');

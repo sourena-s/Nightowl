@@ -156,54 +156,77 @@
 
   // ---------------------------------------------------------------- AI proposals
 
-  /** The request for an AI service: shelf names with counts, and numbered titles of untagged papers. Fits in max characters. */
+  function topical(r) { return (r.tags || []).filter(function (t) { return U.fold(t) && !STATUS[fold(t)]; }); }
+
+  /**
+   * The request for an AI service. It asks for plain lines (small models on the phone manage those far better than
+   * JSON; JSON is still understood). opt.only: 'shelves' (merge, rename), or opt.loose (untagged papers to shelve), or
+   * opt.tagged (shelved papers that may belong on another shelf). Fits in max characters.
+   */
   function prompt(refs, max, opt) {
     max = max || 5500;
     opt = opt || {};
     var list = shelves(refs);
-    var loose = opt.only === 'shelves' ? [] : (opt.loose || refs.filter(function (r) { return !(r.tags || []).some(function (t) { return !!U.fold(t); }); }));
-    var head = 'You help a researcher tidy the shelves (tags) of their reference library.\n' +
-      'Return only JSON like {"merge":[{"from":["shelf a","shelf b"],"into":"name"}],"rename":[{"from":"shelf","to":"better name"}],"shelve":[{"paper":1,"shelf":"name"}]}.\n' +
-      'merge: only shelves that mean the same topic (synonyms, spellings, abbreviations). rename: only names that are unclear or inconsistent with the others. ' +
-      (opt.only === 'shelves' ? 'Only merge and rename are wanted now; leave shelve empty. ' : opt.loose ? 'Only shelve is wanted now; leave merge and rename empty. ' : 'shelve: for each numbered paper, the best existing shelf, or else a new short topic name (1 to 3 words, lowercase). Leave lists empty when nothing is needed. ') +
-      '\n\nShelves:\n';
-    var text = head, used = 0;
+    var mode = opt.only === 'shelves' ? 'shelves' : opt.tagged ? 'moves' : 'papers';
+    var papers = mode === 'shelves' ? [] : (opt.tagged || opt.loose || refs.filter(function (r) { return !topical(r).length; }));
+    var head = 'You help a researcher tidy the shelves (topic labels) of their library of scientific papers.\n';
+    if (mode === 'shelves') {
+      head += 'Look at the shelf names below. Write one line per change and nothing else:\n' +
+        'MERGE: shelf a | shelf b -> name   (only for shelves that mean the same topic: synonyms, spellings, abbreviations)\n' +
+        'RENAME: shelf -> better name   (only for unclear names)\n' +
+        'Write NONE if nothing needs changing.\n';
+    } else if (mode === 'papers') {
+      head += 'For each numbered paper below, write one line: the number, a colon, and the best shelf. ' +
+        'Use an existing shelf when one fits; otherwise a new short topic of 1 to 3 lowercase words. Example:\n1: sleep\n2: tau\n';
+    } else {
+      head += 'Each numbered paper below shows its shelves in brackets. Only when another shelf fits clearly better ' +
+        '(an existing shelf, or a new short topic of 1 to 3 lowercase words), write one line: the number, a colon, and that shelf. ' +
+        'Skip papers that are on the right shelf. Write NONE if all are fine. Example:\n4: sleep\n';
+    }
+    head += '\nShelves:\n';
+    var text = head;
     for (var i = 0; i < list.length; i++) {
       var line = list[i].tag + ' (' + list[i].count + ')\n';
       if (text.length + line.length > max * 0.45) break;
       text += line;
     }
     if (!list.length) text += '(none yet)\n';
-    var papers = [];
-    if (loose.length) {
-      text += '\nUntagged papers:\n';
-      for (var j = 0; j < loose.length; j++) {
-        var t = (j + 1) + '. ' + String(loose[j].title || 'Untitled').slice(0, 160) + '\n';
+    var ids = [];
+    if (papers.length) {
+      text += mode === 'moves' ? '\nPapers on shelves:\n' : '\nUntagged papers:\n';
+      for (var j = 0; j < papers.length; j++) {
+        var t = (j + 1) + '. ' + String(papers[j].title || 'Untitled').slice(0, 160) + (mode === 'moves' ? ' [' + topical(papers[j]).join(', ') + ']' : '') + '\n';
         if (text.length + t.length > max) break;
         text += t;
-        papers.push(loose[j].id);
-        used++;
+        ids.push(papers[j].id);
       }
     }
-    return { text: text, papers: papers, refs: refs, only: opt.only || (opt.loose ? 'papers' : '') };
+    return { text: text, papers: ids, refs: refs, only: mode === 'shelves' ? 'shelves' : mode === 'moves' ? 'moves' : (opt.loose ? 'papers' : '') };
   }
 
   /**
    * The AI work as steps, each a small request so progress can be shown and a slow on-phone model is not overloaded:
-   * one for shelf names (merge, rename), then the untagged papers the phone could not place, size at a time.
-   * Each step: { label, detail, prompt } where prompt is for parse().
+   * shelf names (merge, rename); the untagged papers the phone could not place; then the shelved papers, to suggest
+   * a better or a new shelf (at most maxMoves of them). Each step: { label, prompt } where prompt is for parse().
    */
-  function steps(refs, local, size) {
+  function steps(refs, local, size, maxMoves) {
     size = size || 20;
+    maxMoves = maxMoves === undefined ? 200 : maxMoves;
     var out = [], placed = {};
     (local || []).forEach(function (s) { if (s.kind === 'shelve') s.ids.forEach(function (id) { placed[id] = 1; }); });
-    var loose = refs.filter(function (r) { return !placed[r.id] && !(r.tags || []).some(function (t) { return !!U.fold(t); }); });
+    var loose = refs.filter(function (r) { return !placed[r.id] && !topical(r).length; });
     var n = shelves(refs).length;
     if (n >= 2) out.push({ label: 'Checking ' + n + ' shelf names for synonyms and unclear names', prompt: prompt(refs, 3500, { only: 'shelves' }) });
     for (var i = 0; i < loose.length; i += size) {
       var part = loose.slice(i, i + size);
-      var last = Math.min(i + size, loose.length);
-      out.push({ label: 'Reading untagged papers ' + (i + 1) + ' to ' + last + ' of ' + loose.length, prompt: prompt(refs, 6000, { loose: part }) });
+      out.push({ label: 'Reading untagged papers ' + (i + 1) + ' to ' + Math.min(i + size, loose.length) + ' of ' + loose.length, prompt: prompt(refs, 6000, { loose: part }) });
+    }
+    if (n >= 1 && maxMoves > 0) {
+      var shelved = refs.filter(function (r) { return topical(r).length; }).slice(0, maxMoves);
+      for (var k = 0; k < shelved.length; k += size) {
+        out.push({ label: 'Checking shelved papers ' + (k + 1) + ' to ' + Math.min(k + size, shelved.length) + ' of ' + shelved.length + ' for a better shelf',
+          prompt: prompt(refs, 6000, { tagged: shelved.slice(k, k + size) }) });
+      }
     }
     return out;
   }
@@ -215,30 +238,54 @@
     try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { return null; }
   }
 
-  function shortName(s) {
-    s = String(s || '').replace(/\s+/g, ' ').trim();
-    return s && s.length <= 40 ? s : '';
+  function clean(s) {
+    return String(s || '').replace(/[*`"\u201c\u201d\u2018\u2019]/g, '').replace(/\s*\((?:new|existing)[^)]*\)\s*$/i, '')
+      .replace(/^(?:shelf|new shelf|existing shelf)\s*:\s*/i, '').replace(/[.;,]+$/, '').replace(/\s+/g, ' ').trim();
   }
 
-  /** The AI's answer as proposals, checked against the library; p is what prompt() returned. */
+  /** The plain-line answer as { merge, rename, shelve }, or null when no line could be read. */
+  function linesIn(text) {
+    var o = { merge: [], rename: [], shelve: [] }, any = false;
+    String(text || '').split(/\r?\n/).forEach(function (line) {
+      var l = line.replace(/\*\*?|`/g, '').replace(/^[\s>\-\u2022]+/, '').trim();
+      if (!l) return;
+      if (/^none\b/i.test(l)) { any = true; return; }
+      var m = /^merge\s*:?\s*(.+?)\s*(?:->|\u2192|=>|\binto\b)\s*(.+)$/i.exec(l);
+      if (m) { o.merge.push({ from: m[1].split(/\s*(?:\||,|;|\band\b|\+)\s*/i).map(clean).filter(Boolean), into: clean(m[2]) }); any = true; return; }
+      m = /^rename\s*:?\s*(.+?)\s*(?:->|\u2192|=>|\bto\b)\s*(.+)$/i.exec(l);
+      if (m) { o.rename.push({ from: clean(m[1]), to: clean(m[2]) }); any = true; return; }
+      m = /^(?:paper\s*)?(?:no\.?\s*)?#?(\d{1,3})\s*(?:[:.)\]=\u2013\->]|\u2192)+\s*(.+)$/i.exec(l);
+      if (m) { o.shelve.push({ paper: Number(m[1]), shelf: clean(m[2]) }); any = true; }
+    });
+    return any ? o : null;
+  }
+
+  function shortName(s) {
+    s = String(s || '').replace(/\s+/g, ' ').trim();
+    return s && s.length <= 40 && s.split(' ').length <= 6 ? s : '';
+  }
+
+  /** The AI's answer (lines or JSON) as proposals, checked against the library; p is what prompt() returned. */
   function parse(answer, p) {
     var o = jsonIn(answer);
-    if (!o || typeof o !== 'object') return null;
+    if (!o || typeof o !== 'object' || !(o.merge || o.rename || o.shelve)) o = linesIn(answer);
+    if (!o) return null;
     var list = shelves(p.refs), by = {}, out = [];
     list.forEach(function (s) { by[U.fold(s.tag)] = s; });
     function real(t) { var s = by[U.fold(t)]; return s ? s.tag : ''; }
     var used = {};
-    (p.only === 'papers' || !Array.isArray(o.merge) ? [] : o.merge).forEach(function (m) {
+    var onlyPapers = p.only === 'papers' || p.only === 'moves';
+    (onlyPapers || !Array.isArray(o.merge) ? [] : o.merge).forEach(function (m) {
       if (!m || !Array.isArray(m.from)) return;
       var from = [], n = {};
       m.from.forEach(function (t) { var r = real(t); if (r && !used[U.fold(r)]) { used[U.fold(r)] = true; from.push(r); Object.keys(by[U.fold(r)].ids).forEach(function (id) { n[id] = 1; }); } });
       var into = shortName(m.into) || from[0];
-      if (from.length < 2 && !(from.length === 1 && U.fold(into) !== U.fold(from[0]))) return;
+      if (!from.length || (from.length < 2 && U.fold(into) === U.fold(from[0]))) return;
       out.push(make({ kind: 'merge', from: from, into: real(into) || into, papers: Object.keys(n).length, why: 'Suggested by AI', ai: true }));
     });
-    (p.only === 'papers' || !Array.isArray(o.rename) ? [] : o.rename).forEach(function (m) {
+    (onlyPapers || !Array.isArray(o.rename) ? [] : o.rename).forEach(function (m) {
       var r = m && real(m.from), to = m && shortName(m.to);
-      if (!r || !to || used[U.fold(r)] || U.fold(r) === U.fold(to) && r === to) return;
+      if (!r || !to || used[U.fold(r)] || (U.fold(r) === U.fold(to) && r === to)) return;
       used[U.fold(r)] = true;
       out.push(make({ kind: 'rename', from: r, to: to, papers: by[U.fold(r)].count, why: 'Suggested by AI', ai: true }));
     });
@@ -246,17 +293,28 @@
     p.refs.forEach(function (r) { refsById[r.id] = r; });
     (p.only === 'shelves' || !Array.isArray(o.shelve) ? [] : o.shelve).forEach(function (m) {
       var id = m && p.papers[(m.paper | 0) - 1], name = m && shortName(m.shelf);
-      if (!id || !name) return;
-      var shelf = real(name) || name, k = U.fold(shelf);
+      if (!id || !name || /^(none|skip|ok|fine|same|keep|no change)$/i.test(name)) return;
+      var shelf = real(name) || name, k = U.fold(shelf), ref = refsById[id];
+      if (p.only === 'moves' && topical(ref).some(function (t) { return U.fold(t) === k; })) return;   // already there
       if (!groups[k]) { groups[k] = { shelf: shelf, refs: [], seen: {} }; order.push(k); }
-      if (!groups[k].seen[id]) { groups[k].seen[id] = 1; groups[k].refs.push(refsById[id]); }
+      if (!groups[k].seen[id]) { groups[k].seen[id] = 1; groups[k].refs.push(ref); }
     });
     order.forEach(function (k) {
-      var g = groups[k];
-      out.push(shelveProposal(g.shelf, g.refs, !by[k], 'Suggested by AI'));
-      out[out.length - 1].ai = true;
+      var g = groups[k], pr;
+      if (p.only === 'moves') pr = moveProposal(g.shelf, g.refs, !by[k], 'Suggested by AI');
+      else pr = shelveProposal(g.shelf, g.refs, !by[k], 'Suggested by AI');
+      pr.ai = true;
+      out.push(pr);
     });
     return out;
+  }
+
+  /** Papers to move to a shelf: each leaves its one shelf (with several, the new shelf is added and the rest kept). */
+  function moveProposal(shelf, refs, fresh, why) {
+    var from = {};
+    refs.forEach(function (r) { var t = topical(r); from[r.id] = t.length === 1 ? t[0] : null; });
+    return make({ kind: 'move', shelf: shelf, fresh: !!fresh, ids: refs.map(function (r) { return r.id; }), from: from,
+      titles: refs.map(function (r) { return (r.title || 'Untitled') + (from[r.id] ? ' (from \u201c' + from[r.id] + '\u201d)' : ''); }), papers: refs.length, why: why });
   }
 
   /** AI proposals not already made by the phone: the same shelves merged or renamed, or papers already placed. */
@@ -269,6 +327,7 @@
     return ai.map(function (s) {
       if (s.kind === 'merge' && (seen[s.from.map(U.fold).sort().join('|')])) return null;
       if (s.kind === 'rename' && seen[U.fold(s.from)]) return null;
+      if (s.kind === 'move') return s;
       if (s.kind === 'shelve') {
         var keep = [], titles = [];
         s.ids.forEach(function (id, i) { if (!placed[id]) { keep.push(id); titles.push(s.titles[i]); } });
@@ -290,6 +349,11 @@
       tags.push(s.shelf);
       return tags;
     }
+    if (s.kind === 'move') {
+      if (s.ids.indexOf(ref.id) < 0 || !s.shelf || has(s.shelf)) return null;
+      var from = s.from && s.from[ref.id];
+      return move(tags, from && has(from) ? from : null, s.shelf);
+    }
     var from = s.kind === 'merge' ? s.from : [s.from];
     var into = s.kind === 'merge' ? s.into : s.to;
     if (!into) return null;
@@ -309,5 +373,5 @@
     return out;
   }
 
-  OWL.organise = { propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
+  OWL.organise = { linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
 })(typeof window !== 'undefined' ? window : global);
