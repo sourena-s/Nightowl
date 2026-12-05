@@ -82,22 +82,16 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-Status on 5 December 2026: three migrations and the `nightowl` function are waiting to be deployed. Until they are,
-inviting researchers, sending reading lists and asking a corresponding author to confirm a co-author give an error
-in the app; everything else works.
+Status on 6 December 2026: the server is up to date with the app.
 
-- [ ] **Deploy the new database changes** (`supabase db push`):
-  - `20261206100000_invites.sql`: invites from corresponding authors (table `invites`);
-  - `20261206110000_reading_lists.sql`: reading lists sent as private messages (`messages.list`, `send_reading_list`,
-    `thread` returns the list);
-  - `20261206130000_invite_colleagues.sql`: invites to colleagues who are not co-authors (no paper).
-- [ ] **Deploy the `nightowl` function again** (`supabase functions deploy nightowl --no-verify-jwt`):
-  - invites: actions `my_papers` and `invite_coauthors`, seven invites per corresponding author in all, addresses fixed
-    to the inviter's own institutional domain, and joining by signing in with an invited address;
-  - asking a corresponding author: the person must be one of the paper's other authors, and the new request email
-    ("… has requested you approve their status as a co-author of the manuscript …");
-  - optional setting `APP_PAGE`: the web address put in invite emails (default: the GitHub Pages app).
-- [ ] **Try it after deploying**: invite a colleague and sign in with that address; send a reading list to another
+- [x] **Deploy the new database changes**: `20261206100000_invites.sql` (invites from corresponding authors),
+      `20261206110000_reading_lists.sql` (reading lists in messages) and `20261206130000_invite_colleagues.sql`
+      (invites to colleagues, no paper).
+- [x] **Deploy the `nightowl` function again**: invites (`my_papers`, `invite_coauthors`), the co-author check and the
+      new request email. It keeps `verify_jwt = true` from `supabase/config.toml` (the function also checks the
+      sign-in itself); `APP_PAGE` is not set, so invite emails link to the GitHub Pages app, which is online.
+- [x] **Test members renamed** from "Test member ..." to names made from their addresses, as new ones now get.
+- [ ] **Try it on phones**: invite a colleague and sign in with that address; send a reading list to another
       member and import it; ask a corresponding author to confirm a co-author and approve the email link.
 
 - [ ] **Add the deploy settings** in the GitHub repository (optional): secrets `SUPABASE_ACCESS_TOKEN` and
@@ -105,7 +99,7 @@ in the app; everything else works.
       step; deploys are done by hand with the Supabase CLI instead.
 - [x] **Deploy the database changes**: all migrations up to `20261205120000_thread_papers.sql` are on the server
       (shared papers' publication date, notes with shares, papers sent to one person, papers in message threads).
-- [x] **Deploy the functions** `nightowl` and `endorse` (with `--no-verify-jwt`).
+- [x] **Deploy the functions** `nightowl` and `endorse` (`endorse` with `--no-verify-jwt`).
 - [x] **Pilot accounts: not deployed, on purpose.** A fixed code in this public repository would let anyone who knows a
       pilot address sign in as that person. The app's pilot list (`cloud.js`) is empty, so every address gets an emailed
       code. Testers who should skip the PubMed check go in the server setting `TEST_MEMBERS` (comma-separated).
