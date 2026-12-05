@@ -1183,3 +1183,16 @@ p.kw-or { margin: 4px 0; }
 .view-feed .filter-panel.is-open .labels-inner { overflow-y: auto; max-height: 46vh; }
 @media (prefers-reduced-motion: reduce) { .view-feed .labels-top.filter-panel { transition: none; } }
 .pv-more { color: var(--text-3); }
+.oa-steps { margin: 0 0 14px 20px; padding: 0; color: var(--text-2); font-size: 14.5px; line-height: 1.5; }
+.oa-status .is-warn { color: #e0a96f; }
+/* Private library: an open paper folds the tags away */
+.view-folders .labels-top { transition: max-height .26s ease, padding .26s ease, opacity .2s ease, border-color .26s ease; }
+.view-folders.has-open .labels-top { max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; overflow: hidden; border-bottom-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .view-folders .labels-top { transition: none; } }
+/* the PDF button as a progress bar while its PDF is fetched */
+.pcard-pdf.is-busy { position: relative; overflow: hidden; min-width: 84px; justify-content: center; }
+.pcard-pdf.is-busy .pdf-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 34%; background: rgba(120, 160, 230, .35); animation: pdf-seek 1.3s ease-in-out infinite alternate; }
+.pcard-pdf.is-busy.has-pct .pdf-bar { width: var(--p); animation: none; transition: width .25s ease; }
+.pcard-pdf.is-busy .pdf-bar-text { position: relative; font-variant-numeric: tabular-nums; }
+@keyframes pdf-seek { from { transform: translateX(0); } to { transform: translateX(200%); } }
+@media (prefers-reduced-motion: reduce) { .pcard-pdf.is-busy .pdf-bar { animation: none; width: 100%; opacity: .5; } }

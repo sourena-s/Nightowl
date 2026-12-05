@@ -170,7 +170,7 @@ final class Downloads {
             for (int i = 0; i < urls.length(); i++) {
                 File part = lib.newPdfFile();
                 try {
-                    int got = get(urls.getString(i), part, userAgent, null);
+                    int got = get(urls.getString(i), part, userAgent, null, progress(lib, token));
                     if (got == GOT_PDF) {
                         succeed(context, ev, part, displayName, new URL(urls.getString(i)).getHost());
                         lib.post(ev);
@@ -213,6 +213,65 @@ final class Downloads {
      * browser after it passed a check), or null.
      */
     static int get(String address, File out, String userAgent, java.util.Map<String, String> cookies) throws IOException {
+        return get(address, out, userAgent, cookies, null);
+    }
+
+    /** Told how far a download has come: bytes so far, and the size when the server gives it (else -1). */
+    interface Progress {
+        void at(long done, long total);
+    }
+
+    /** Posts "dlprogress" events for a download, at most a few times a second, so its PDF button can fill up. */
+    static Progress progress(final Library lib, final String token) {
+        return new Progress() {
+            long last = 0;
+            @Override
+            public void at(long done, long total) {
+                long now = System.currentTimeMillis();
+                if (now - last < 250 && (total <= 0 || done < total)) return;
+                last = now;
+                try {
+                    lib.post(Library.event("dlprogress").put("token", token).put("done", done).put("total", total));
+                } catch (Exception ignored) {
+                    // progress is only a nicety
+                }
+            }
+        };
+    }
+
+    /** Counts the bytes read through it. */
+    static final class Counting extends java.io.FilterInputStream {
+        private final Progress progress;
+        private final long total;
+        private long done = 0;
+
+        Counting(InputStream in, Progress progress, long total) {
+            super(in);
+            this.progress = progress;
+            this.total = total;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int b = super.read();
+            if (b >= 0) tick(1);
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            int n = super.read(b, off, len);
+            if (n > 0) tick(n);
+            return n;
+        }
+
+        private void tick(long n) {
+            done += n;
+            if (progress != null) progress.at(done, total);
+        }
+    }
+
+    static int get(String address, File out, String userAgent, java.util.Map<String, String> cookies, Progress progress) throws IOException {
         String url = address;
         for (int hop = 0; hop < 8; hop++) {
             if (url.startsWith("http://")) url = "https://" + url.substring(7);
@@ -253,7 +312,8 @@ final class Downloads {
                     pdf = head[i] == '%' && head[i + 1] == 'P' && head[i + 2] == 'D' && head[i + 3] == 'F' && head[i + 4] == '-';
                 }
                 if (!pdf) return GOT_PAGE;
-                return Ingest.copy(in, out, MAX_BYTES) > 0 ? GOT_PDF : GOT_PAGE;
+                InputStream body = progress == null ? in : new Counting(in, progress, c.getContentLengthLong());
+                return Ingest.copy(body, out, MAX_BYTES) > 0 ? GOT_PDF : GOT_PAGE;
             } finally {
                 Ingest.close(in);
                 c.disconnect();

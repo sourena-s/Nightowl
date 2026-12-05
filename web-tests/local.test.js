@@ -24,7 +24,7 @@ const text = (page, sel) => page.evaluate((s) => { const n = document.querySelec
   await settle(page);
   await page.locator('.view:not(.is-hidden) button', { hasText: /^AI/ }).first().click();
   await settle(page);
-  eq(await texts(page, '.view:not(.is-hidden) .form-section'), ['On this phone', 'Online services', 'What is sent'], 'phone first, then the online services');
+  eq(await texts(page, '.view:not(.is-hidden) .form-section'), ['On this phone', 'Online services', 'Papers and authors', 'What is sent'], 'phone first, then the online services');
   eq(await text(page, '.local-card .ai-state'), 'Not set up', 'nothing downloaded yet');
   eq(await texts(page, '.local-name'), ['Gemma 3 270Mabout 300 MB', 'Gemma 3 1Babout 550 MB', 'Gemma 3n E2Babout 3 GB', 'Qwen 3 1.7Babout 980 MB'], 'Gemma and Qwen sizes');
   eq(await texts(page, '.local-family'), ['Gemma (needs a Hugging Face token)', 'Qwen (no sign-in needed)'], 'grouped by family');

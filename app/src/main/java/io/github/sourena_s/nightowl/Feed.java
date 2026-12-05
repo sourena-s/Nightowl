@@ -46,6 +46,9 @@ final class Feed {
     private static final Pattern ARXIV_ID = Pattern.compile("<id>\\s*https?://arxiv\\.org/abs/([^<\\s]+?)(?:v\\d+)?\\s*</id>");
     private static final Pattern ARXIV_DATE = Pattern.compile("<published>\\s*(\\d{4}-\\d{2}-\\d{2})");
 
+    /** Set when OpenAlex refused a request because the day's allowance is used up (HTTP 429). */
+    static volatile boolean quota = false;
+
     private Feed() { }
 
     private static void ensure(SQLiteDatabase db) {
@@ -143,6 +146,7 @@ final class Feed {
         ensure(db);
         long now = System.currentTimeMillis();
         int added = 0;
+        quota = false;
         String oaKey = meta(db, "openalex_key");
         // the groups for all journals and for all authors; those ticked "Read all papers" take every paper instead
         String journalRaw = meta(db, "journal_groups");
@@ -166,8 +170,9 @@ final class Feed {
                 // a journal or author not read in full, with no keyword groups at all: nothing to bring
                 boolean skip = scoped(c.getString(4)) && !all && kw.length == 0;
                 try {
-                    if (!c.getString(4).isEmpty() && !skip) added += openalex(db, id, c.getString(4), kw, raw(c.getString(5), c.getString(4), globalRaw, all), first, checked, now, agent, oaKey, "");
+                    if (!c.getString(4).isEmpty() && !skip && !quota) added += openalex(db, id, c.getString(4), kw, raw(c.getString(5), c.getString(4), globalRaw, all), first, checked, now, agent, oaKey, "");
                 } catch (Exception e) {
+                    if (String.valueOf(e.getMessage()).contains("429")) quota = true;
                     ok = false;
                 }
                 try {
@@ -235,6 +240,7 @@ final class Feed {
         ensure(db);
         long now = System.currentTimeMillis();
         int added = 0;
+        quota = false;
         String oaKey = meta(db, "openalex_key");
         // the groups for all journals and for all authors; those ticked "Read all papers" take every paper instead
         String journalRaw = meta(db, "journal_groups");
@@ -255,6 +261,7 @@ final class Feed {
                             raw(c.getString(2), c.getString(1), globalRaw, all), true, 0, now, agent, oaKey, oldest.substring(0, 10));
                 } catch (Exception e) {
                     // the next scroll tries again
+                    if (String.valueOf(e.getMessage()).contains("429")) { quota = true; break; }
                 }
             }
         } finally {

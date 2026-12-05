@@ -1273,8 +1273,23 @@
   // PDFs being fetched in the background, by paper id: { text }. Their PDF buttons say so; the app stays usable.
   var pdfJobs = {};
   function pdfStatus(id, text) {
-    if (text) pdfJobs[id] = { text: text }; else delete pdfJobs[id];
+    if (text) pdfJobs[id] = { text: text, pct: -1 }; else delete pdfJobs[id];
     swapPdfButton(id);
+  }
+  /** How far a download has come: fills the PDF button in place. */
+  function pdfProgress(ev) {
+    var d = downloads[ev.token];
+    if (!d || !pdfJobs[d.id]) return;
+    var pct = ev.total > 0 ? Math.max(1, Math.min(100, Math.round(100 * ev.done / ev.total))) : -1;
+    pdfJobs[d.id].pct = pct;
+    var nodes = doc.querySelectorAll('.pcard[data-ref="' + d.id + '"] .pcard-pdf.is-busy');
+    for (var i = 0; i < nodes.length; i++) {
+      if (pct < 0) continue;
+      nodes[i].classList.add('has-pct');
+      nodes[i].style.setProperty('--p', pct + '%');
+      var t = nodes[i].querySelector('.pdf-bar-text');
+      if (t) t.textContent = 'PDF ' + pct + '%';
+    }
   }
   /** Redraws a paper's PDF button in place, so an open paper stays open. */
   function swapPdfButton(id) {
@@ -1307,11 +1322,10 @@
     var ref = S.get(id);
     if (!ref) return;
     if (WEB) { openPdfOnline(ref, hints); return; }
-    if (pdfJobs[id]) { D.toast('The PDF is already being fetched'); return; }
+    if (pdfJobs[id]) return;
     ensureFolder(guard(function () {
       ref._pdf = hints || [];
-      var b = backgroundBusy(id);
-      D.toast('Getting the PDF in the background');
+      var b = backgroundBusy(id);   // the PDF button shows how far it has come
       O.findPdf(ref, guard(function (urls) {
         if (!urls.length) {
           b.close();
@@ -1378,12 +1392,61 @@
     autoSuggest(job.id);
   }
 
+  /**
+   * The OpenAlex key: OpenAlex answers without one only a few times a day; a free key (openalex.org, Settings, API)
+   * gives ten times more. Saving checks the key with OpenAlex and shows what is left of the day.
+   */
+  function openOpenAlexKey(onDone) {
+    var input = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Paste your key here', 'aria-label': 'OpenAlex API key' });
+    input.value = S.getMeta('openalex_key', '');
+    var status = h('p.form-lead.oa-status');
+    function check(key) {
+      D.clear(status);
+      status.appendChild(h('span', 'Checking with OpenAlex\u2026'));
+      L.get('https://api.openalex.org/rate-limit?api_key=' + encodeURIComponent(key), 'application/json', guard(function (ev) {
+        D.clear(status);
+        var r = null;
+        try { r = ev.status === 200 ? JSON.parse(ev.body).rate_limit : null; } catch (e) { r = null; }
+        if (!r) { status.appendChild(h('span.is-warn', ev.status === 401 || ev.status === 403 ? 'OpenAlex does not know this key. Check that it is copied whole, and that the activation email was opened.' : 'OpenAlex could not be reached to check the key.')); return; }
+        var left = Number(r.daily_remaining_usd), all = Number(r.daily_budget_usd);
+        status.appendChild(h('span', 'Key works. Left today: ' + (isNaN(left) ? '?' : Math.round(left * 100) + '%') + (isNaN(all) || isNaN(left) || !all ? '' : ' of the daily allowance') + '.'));
+      }));
+    }
+    var view = frame('OpenAlex key', null, h('div.form',
+      h('p.form-lead', 'New papers from the authors and journals you read, citation lists and author searches come from OpenAlex. Without a key it answers only a few times a day; with a free key, ten times more.'),
+      h('ol.oa-steps',
+        h('li', 'Open openalex.org and make a free account (about 30 seconds).'),
+        h('li', 'In Settings, API, copy your key.'),
+        h('li', 'Paste it below and save.')),
+      h('button.btn.btn-outline.btn-block', { type: 'button', onclick: guard(function () { bridge.openUrl('https://openalex.org/settings/api'); }) }, icon('open', 18), 'Get a free key at openalex.org'),
+      h('label.field', h('span.field-label', 'Your OpenAlex key'), input),
+      status),
+      h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
+        var k = input.value.trim();
+        S.setMeta('openalex_key', k);
+        if (onDone) onDone();
+        if (!k) { pop(); return; }
+        check(k);
+        bridge.checkFeed(true);
+      }) }, 'Save'));
+    if (input.value) check(input.value);
+    push(view);
+  }
+
+  /** OpenAlex said the day's allowance is used up: say so, and offer the key. */
+  var quotaToldAt = 0;
+  function quotaReached() {
+    if (Date.now() - quotaToldAt < 60000) return;
+    quotaToldAt = Date.now();
+    var hasKey = !!S.getMeta('openalex_key', '');
+    D.toast(hasKey ? 'OpenAlex\u2019s daily allowance for your key is used up; it renews at midnight UTC.'
+      : 'OpenAlex\u2019s daily allowance without a key is used up. A free key gives ten times more.', hasKey ? null : 'Add key', hasKey ? null : guard(openOpenAlexKey));
+  }
+
   function openDownloadSettings() {
     var info = folderInfo();
     var email = h('input.input', { type: 'email', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'you@example.org', 'aria-label': 'Email for Unpaywall' });
     email.value = S.getMeta('unpaywall_email', '');
-    var oaKey = h('input.input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'OpenAlex API key' });
-    oaKey.value = S.getMeta('openalex_key', '');
     var view = frame('Downloads', null, h('div.form',
       h('h2.form-section', 'Save folder'),
       h('p.form-lead', 'Downloaded PDFs are attached to their reference and a copy is saved in ', h('b', info.label), '.'),
@@ -1394,14 +1457,11 @@
       h('p.form-lead', 'Nightowl tries the publisher\u2019s own free PDF first, then PubMed Central, then preprint servers. Unpaywall is the best guide to publishers\u2019 free copies; it asks for an email address with each lookup.'),
       h('label.field', h('span.field-label', 'Your email, for Unpaywall (optional)'), email,
         h('span.field-hint', 'Sent only to Unpaywall, with the DOI being looked up.')),
-      h('h2.form-section', 'Citation lists'),
-      h('p.form-lead', 'References and Cited by come from OpenAlex. Without a key it allows only a little use a day; a free key from openalex.org (Settings, API) gives far more. Papers in PubMed fall back to Europe PMC.'),
-      h('label.field', h('span.field-label', 'OpenAlex API key (optional)'), oaKey)),
+      h('p.form-lead', 'The OpenAlex key (for citation lists and new papers) is under AI models and services.')),
       h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
         var v = email.value.trim();
         if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { D.toast('That email address does not look right.'); return; }
         S.setMeta('unpaywall_email', v);
-        S.setMeta('openalex_key', oaKey.value.trim());
         pop();
         D.toast('Saved');
       }) }, 'Save'));
@@ -2454,6 +2514,12 @@
     form.appendChild(localCard());
     form.appendChild(h('h2.form-section', 'Online services'));
     T.PROVIDERS.forEach(function (def) { form.appendChild(card(def)); });
+    // OpenAlex: not AI, but the other key the app uses (new papers, citation lists, author search)
+    form.appendChild(h('h2.form-section', 'Papers and authors'));
+    var oaState = h('span.ai-state', S.getMeta('openalex_key', '') ? 'Ready' : 'Not set up: a few lookups a day');
+    form.appendChild(h('div.ai-card', h('button.ai-head.oa-head', { type: 'button', onclick: guard(function () {
+      openOpenAlexKey(function () { oaState.textContent = S.getMeta('openalex_key', '') ? 'Ready' : 'Not set up: a few lookups a day'; });
+    }) }, h('span.ai-name', 'OpenAlex'), oaState)));
     drawSeg();
     form.appendChild(h('div.field', h('span.field-label', 'When a reference is added'), seg));
     form.appendChild(h('h2.form-section', 'What is sent'));
@@ -2785,8 +2851,8 @@
     var filterOpen = false;
     var filterBtn = D.iconButton('filter', 'Filter', guard(function () { filterOpen = !filterOpen; drawLabels(lastItems); }), 'feed-filter');
     var refreshBtn = D.iconButton('refresh', 'Check for new papers now', guard(function () {
-      refreshing = true; render(); bridge.checkFeed(true);
-      D.toast('Checking the authors, journals and searches you read');
+      if (refreshing) return;
+      refreshing = true; render(); bridge.checkFeed(true);   // the icon turns until the papers are in
     }), 'feed-refresh');
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () { picked = []; within = 0; draw(lastItems, lastWaiting); body.scrollTop = 0; }), 'labels-clear');
     var top = ribbon('Search the Public library', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu',
@@ -3058,7 +3124,6 @@
       if (!keepScroll) shown = Math.max(PAGE, shown);
       D.clear(body);
       drawLabels(items);
-      if (refreshing) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Checking what you read\u2026')));
       if (!items.length) {
         if (!waiting && !refreshing) {
           body.appendChild(h('div.empty.bookcase-empty',
@@ -3141,7 +3206,7 @@
     view.doneRefreshing = function () { refreshing = false; noMore = false; render(); };
     view.doneMore = function (ev) {
       loadingMore = false;
-      if (!ev.added) noMore = true;
+      if (!ev.added && !ev.quota) noMore = true;
       shown += PAGE;
       render();
     };
@@ -3399,6 +3464,9 @@
     if (open && !wrap.firstChild.firstChild) wrap.firstChild.appendChild(cardPreview(id));
     card.classList.toggle('is-open', open);
     card.setAttribute('aria-expanded', open ? 'true' : 'false');
+    // in the Private library an open paper folds the tags away, leaving the room to the papers
+    var view = card.closest ? card.closest('.view') : null;
+    if (view) view.classList.toggle('has-open', !!view.querySelector('.pcard.is-open'));
     if (open) {
       root.setTimeout(function () {
         var list = card.closest('.view-body'), cr = card.getBoundingClientRect();
@@ -3469,7 +3537,13 @@
   /** The PDF button in a paper box's corner: Open PDF, Find PDF, or Attach PDF when there is nothing to look it up by. */
   function pdfTag(r) {
     if (WEB) return r.doi || r.pmid || r.pmcid || r.url ? quiet(h('button.ltag.pcard-pdf.when-open', { type: 'button', onclick: guard(function () { getPdf(r.id, []); }) }, icon('open', 12), 'PDF')) : null;
-    if (pdfJobs[r.id]) return quiet(h('button.ltag.pcard-pdf.is-busy', { type: 'button', onclick: guard(function () { D.toast('The PDF is being fetched; it is attached when it arrives'); }) }, h('span.spinner.spinner-tiny', { 'aria-hidden': 'true' }), pdfJobs[r.id].text));
+    if (pdfJobs[r.id]) {
+      // a progress bar: it fills as the PDF comes in (and runs to and fro while the copy is being looked for)
+      var job = pdfJobs[r.id], pc = job.pct;
+      return quiet(h('button.ltag.pcard-pdf.is-busy', { type: 'button', 'class': pc >= 0 ? 'has-pct' : '', style: '--p:' + (pc >= 0 ? pc : 0) + '%',
+        'aria-label': job.text + (pc >= 0 ? ' ' + pc + '%' : ''), onclick: function (e) { e.stopPropagation(); } },
+        h('span.pdf-bar', { 'aria-hidden': 'true' }), h('span.pdf-bar-text', pc >= 0 ? 'PDF ' + pc + '%' : job.text)));
+    }
     if (r.pdf) return quiet(h('button.ltag.pcard-pdf.is-have', { type: 'button', onclick: guard(function () { openOrRefind(r.id); }) }, icon('file', 12), 'PDF'));
     if (r.doi || r.pmid || r.pmcid || r.url) return quiet(h('button.ltag.pcard-pdf.when-open', { type: 'button', onclick: guard(function () { getPdf(r.id, []); }) }, icon('import', 12), 'Find PDF'));
     return quiet(h('button.ltag.pcard-pdf.when-open', { type: 'button', onclick: guard(function () { bridge.pickPdf(String(r.id)); }) }, icon('file', 12), 'Attach PDF'));
@@ -3587,6 +3661,7 @@
 
     function render() {
       if (observer) { observer.disconnect(); observer = null; }
+      if (el) el.classList.remove('has-open');   // the list is drawn afresh, with no paper open
       drawLabels();
       D.clear(body);
       shown = 0;
@@ -4013,14 +4088,15 @@
         } else if (ev.type === 'restore') restore(ev);
         else if (ev.type === 'config') applyTheme();
         else if (ev.type === 'download') downloaded(ev);
+        else if (ev.type === 'dlprogress') pdfProgress(ev);
         else if (ev.type === 'folderscan') folderProgress(ev);
         else if (ev.type === 'folderpdfs') folderPdfs(ev);
         else if (ev.type === 'ocr') handleOcr(ev);
-        else if (ev.type === 'feedmore') { if (roots.feed && roots.feed.doneMore) roots.feed.doneMore(ev); }
+        else if (ev.type === 'feedmore') { if (roots.feed && roots.feed.doneMore) roots.feed.doneMore(ev); if (ev.quota) quotaReached(); }
         else if (ev.type === 'feed') {
+          if (ev.quota) quotaReached();
           if (roots.feed) roots.feed.doneRefreshing();
           syncTabs();
-          if (rootName === 'feed' && stack.length === 1 && ev.added) D.toast(plural(ev.added, 'new paper'));
         } else if (ev.type === 'open' && (ev.what === 'feed' || ((ev.what === 'people' || ev.what === 'network') && roots.network))) showRoot(ev.what === 'people' ? 'network' : ev.what);
         else if (ev.type === 'folder') {
           var cur = top();

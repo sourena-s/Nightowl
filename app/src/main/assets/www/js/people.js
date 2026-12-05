@@ -295,7 +295,6 @@
         render();
         var c = view.main.querySelector('.join .input');
         if (c) c.focus();
-        D.toast('Code sent to ' + addr + '. Check the spam folder too.');
       }));
     }
     function submit() {

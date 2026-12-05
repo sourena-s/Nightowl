@@ -257,7 +257,8 @@
       db.run('INSERT OR IGNORE INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, ?, ?)', [follow, key, kindName, raw, date || '', now, state]);
       return countShown ? (state !== 2 ? 1 : 0) : (state === 0 ? 1 : 0);
     }
-    function getJson(url) { return fetch(url, { headers: { Accept: 'application/json' } }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+    var quota = false;   // OpenAlex refused: the day's allowance is used up
+    function getJson(url) { return fetch(url, { headers: { Accept: 'application/json' } }).then(function (r) { if (r.status === 429 && /openalex/.test(url)) quota = true; if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
     // the first time: the newest 100; later: everything since the last check; before: 100 older than that date
     function openalex(f, kw, first, now, raw, before) {
       var query = f.q_openalex, senior = /;senior$/.test(query);
@@ -340,13 +341,15 @@
         var g = groupsOf(f);
         chain = chain.then(function () { return openalex(f, g.kw, false, now, g.raw, String(f.oldest).slice(0, 10)).then(function (n) { added += n; }, function () {}); });
       });
-      chain.then(function () { moreRunning = false; saveSoon(); push({ type: 'feedmore', added: added }); });
+      quota = false;
+      chain.then(function () { moreRunning = false; saveSoon(); push(quota ? { type: 'feedmore', added: added, quota: true } : { type: 'feedmore', added: added }); });
     }
     var feedRunning = false;
     function checkFeed(force) {
       if (feedRunning) return;
       feedRunning = true;
       var now = Date.now(), added = 0, failed = false, list = [];
+      quota = false;
       try {
         db.run('UPDATE feed SET state = 1 WHERE state = 3');   // shown now, as already seen
         list = rows('SELECT f.id, f.q_epmc, f.q_arxiv, f.checked, f.q_openalex, f.keywords, (SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state IN (0, 1)) AS showing FROM follows f');
@@ -372,7 +375,9 @@
       chain.then(function () {
         feedRunning = false;
         saveSoon();
-        push(failed ? { type: 'feed', added: added, error: true } : { type: 'feed', added: added });
+        var ev = failed ? { type: 'feed', added: added, error: true } : { type: 'feed', added: added };
+        if (quota) ev.quota = true;
+        push(ev);
       });
     }
 

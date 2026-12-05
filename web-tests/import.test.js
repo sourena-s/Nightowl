@@ -13,6 +13,7 @@ const HTTP = {
   'doi.org/10.7777/owl.pdf.one': csl('10.7777/owl.pdf.one', 'Owl PDF with a DOI', 'Journal of Owl Studies'),
   'api.openalex.org/works?per-page=1&search=': { status: 200, body: JSON.stringify({ results: [{ id: 'https://openalex.org/W9', display_name: 'Night hunting of barn owls', publication_year: 2024, type: 'article', authorships: [{ author: { display_name: 'Tyto Alba' } }], primary_location: { source: { display_name: 'Owl Letters' } } }] }) },
   'api.openalex.org/sources?': { status: 200, body: JSON.stringify({ results: [{ id: 'https://openalex.org/S1', display_name: 'Nature Neuroscience', host_organization_name: 'Nature Portfolio', works_count: 12000 }] }) },
+  'api.openalex.org/rate-limit?api_key=abc123': { status: 200, body: JSON.stringify({ rate_limit: { daily_budget_usd: 1, daily_remaining_usd: 0.95 } }) },
   'api.openalex.org/authors?': { status: 200, body: JSON.stringify({ results: [{ id: 'https://openalex.org/A1', display_name: 'Athene Noctua', works_count: 40, last_known_institutions: [{ display_name: 'Owl University' }] }] }) }
 };
 const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.trim()));
@@ -146,6 +147,34 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   const line = await page.$eval('.view-folders .pcard.is-open .pv-authors', (e) => e.textContent);
   ok(/A Author9, \u2026, Athene Noctua, \u2026, Sam Senior \(8 more\)$/.test(line), 'first authors, the author you read, the senior author: ' + line);
   eq(await page.$eval('.view-folders .pcard.is-open .pv-authors mark', (e) => e.textContent), 'Athene Noctua', 'the author you read is highlighted');
+
+  // the OpenAlex key: from the Public library menu, checked with OpenAlex; a used-up allowance offers it
+  await page.evaluate(() => { window.Android.__push({ type: 'feed', added: 0, quota: true }); }); await wait(300);
+  ok(/allowance without a key is used up/.test(await page.$eval('.toast-text', (e) => e.textContent)), 'a used-up allowance is explained');
+  await page.locator('.toast-action', { hasText: 'Add key' }).click(); await wait();
+  eq(await page.$eval('.view:not(.is-hidden) .bar-title', (e) => e.textContent), 'OpenAlex key', 'Add key opens the key screen');
+  await page.fill('.view:not(.is-hidden) input[aria-label="OpenAlex API key"]', 'abc123');
+  await page.click('.view:not(.is-hidden) .footer-bar .btn-primary'); await wait(400);
+  eq(await page.evaluate(() => OWL.store.getMeta('openalex_key', '')), 'abc123', 'key saved');
+  ok(/Key works. Left today: 95%/.test(await page.$eval('.oa-status', (e) => e.textContent)), 'checked with OpenAlex');
+  await page.evaluate(() => window.__owlBack()); await wait();
+
+  // an open paper folds the Private library's tags away; closing it brings them back
+  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await wait(300);
+  await page.locator('.view-folders .pcard', { hasText: 'A big consortium paper' }).locator('.pcard-title').click(); await wait(300);
+  ok(await page.$eval('.view-folders', (e) => e.classList.contains('has-open')), 'open paper: the tags fold away');
+  await page.waitForTimeout(400);
+  ok((await page.$eval('.view-folders .labels-top', (e) => e.getBoundingClientRect().height)) < 2, 'leaving the room to the papers');
+  await page.locator('.view-folders .pcard.is-open .pcard-title').click(); await wait(400);
+  ok(!(await page.$eval('.view-folders', (e) => e.classList.contains('has-open'))), 'closed: the tags come back');
+  // refreshing the Public library: the icon turns until the papers are in, with no message
+  await page.click('.tab[data-root=feed]'); await wait(300);
+  await page.evaluate(() => { window.Android.checkFeed = function () {}; });
+  await page.click('.view-feed .feed-refresh'); await wait(150);
+  ok(await page.$eval('.view-feed .feed-refresh', (e) => e.classList.contains('is-spinning')), 'the refresh icon turns');
+  eq(await page.$$eval('.view-feed .online-status', (n) => n.length), 0, 'no message in the list');
+  await page.evaluate(() => window.Android.__push({ type: 'feed', added: 0 })); await wait(300);
+  ok(!(await page.$eval('.view-feed .feed-refresh', (e) => e.classList.contains('is-spinning'))), 'and stops when the papers are in');
 
   eq(app.errors, [], 'no page errors');
   await app.browser.close();

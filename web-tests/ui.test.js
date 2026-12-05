@@ -345,7 +345,7 @@ async function main() {
   await page.click('.tag-add'); await settle();
   eq(await topTitle(), 'AI', 'without a key the button opens the AI set-up screen');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.ai-name')).map(e => e.textContent)),
-    ['Gemma and Qwen', 'Google Gemini', 'Groq', 'OpenRouter (free models)', 'Mistral', 'Cerebras', 'GitHub Models', 'Another OpenAI-compatible service'], 'several free services offered');
+    ['Gemma and Qwen', 'Google Gemini', 'Groq', 'OpenRouter (free models)', 'Mistral', 'Cerebras', 'GitHub Models', 'Another OpenAI-compatible service', 'OpenAlex'], 'several free services offered, and the OpenAlex key');
   await page.locator('.ai-head', { hasText: 'Google Gemini' }).click();
   await shot('17-ai-setup');
   await page.fill('input[aria-label="Google Gemini API key"]', 'TEST-KEY');

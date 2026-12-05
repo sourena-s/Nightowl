@@ -411,6 +411,7 @@ final class Bridge {
                 JSONObject ev = Library.event("feed");
                 try {
                     ev.put("added", Feed.check(activity.getApplicationContext(), force, agent));
+                    if (Feed.quota) ev.put("quota", true);
                 } catch (Throwable t) {
                     try {
                         ev.put("added", 0).put("error", true);
@@ -433,6 +434,7 @@ final class Bridge {
                 JSONObject ev = Library.event("feedmore");
                 try {
                     ev.put("added", Feed.more(activity.getApplicationContext(), agent));
+                    if (Feed.quota) ev.put("quota", true);
                 } catch (Throwable t) {
                     try {
                         ev.put("added", 0).put("error", true);
