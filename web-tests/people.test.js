@@ -99,16 +99,15 @@ async function makePhoto(page) {
   eq(await page.inputValue('.people-search input'), '', 'back clears the search');
   await app.browser.close();
 
-  // ------------------------------------------------------------------ the pilot account: code 111, no email
+  // ------------------------------------------------------------------ no pilot accounts: every address gets an emailed code
   app = await openApp({ cloud: { code: '123456', members: JSON.parse(JSON.stringify(MEMBERS)) }, cloudScript: FN_FOUND });
   page = app.page;
   await openAuthors(page);
   await page.fill('.join input[type=email]', 'Sourena.Soheili@gmail.com');
   await page.click('.join .btn-primary');
   await settle(page, 500);
-  eq(await page.evaluate(() => window.Android.__net.codeSentTo || null), null, 'pilot: no email is sent');
-  eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudVerify').map((c) => c[1] + ' ' + c[2]).pop()), 'sourena.soheili@gmail.com 123456', 'pilot: signs in straight away, no code to type');
-  ok(!(await page.isVisible('.join-title')), 'pilot: signed in');
+  eq(await page.evaluate(() => window.Android.__net.codeSentTo || null), 'sourena.soheili@gmail.com', 'no pilot: the code is emailed');
+  eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudCall' && String(c[2]).indexOf('pilot') >= 0).length), 0, 'no pilot: the pilot function is not called');
   await app.browser.close();
 
   // ------------------------------------------------------------------ joining as a corresponding author

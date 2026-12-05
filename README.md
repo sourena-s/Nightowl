@@ -67,24 +67,23 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-The app is ahead of the server: these need doing before the network features work on phones.
+Status on 5 December 2026: the server is up to date with the app.
 
-- [ ] **Add the deploy settings** in the GitHub repository: secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`,
-      variable `SUPABASE_PROJECT_REF`. Until then *Deploy the network* runs but skips every step.
-- [ ] **Deploy the database changes** (`supabase db push`, or the workflow). Not yet on the server:
-  - `20261204100000_share_published.sql`: when a shared paper was published;
-  - `20261204200000_notes_and_sends.sql`: notes with shared papers, papers sent to one person (`send_paper`,
-    `received_papers`, `drop_received`) and the inbox count of papers sent to you;
-  - `20261205120000_thread_papers.sql`: papers sent between two people, shown in their message thread.
-- [ ] **Deploy the functions** (`nightowl`, `endorse`, and the new `pilot` with `--no-verify-jwt`). The `nightowl`
-      function now names members who join without the PubMed check from their address instead of "Test member".
-- [ ] **Pilot accounts**: `sourena.soheili@gmail.com` signs in with no email (code 111) through the `pilot` function.
-      To have more pilot addresses, list them in the app (`cloud.js`) and in the function (`PILOT_EMAIL`, or the
-      setting of the same name). Pilot accounts are open to anyone who knows the address: use them for testing only.
-- [ ] **Sign-in email**: custom SMTP and the Magic Link template with `{{ .Token }}` (step 4 above).
-- [ ] **Endorsement email** (optional): `BREVO_API_KEY`, `MAIL_FROM`, GitHub Pages on `/docs` (step 5 above).
-- [ ] **Check after deploying**: sign in as the pilot, follow someone, share a paper with a note, send a paper
-      privately and see it in the message thread on the other phone.
+- [ ] **Add the deploy settings** in the GitHub repository (optional): secrets `SUPABASE_ACCESS_TOKEN` and
+      `SUPABASE_DB_PASSWORD`, variable `SUPABASE_PROJECT_REF`. Until then *Deploy the network* runs but skips every
+      step; deploys are done by hand with the Supabase CLI instead.
+- [x] **Deploy the database changes**: all migrations up to `20261205120000_thread_papers.sql` are on the server
+      (shared papers' publication date, notes with shares, papers sent to one person, papers in message threads).
+- [x] **Deploy the functions** `nightowl` and `endorse` (with `--no-verify-jwt`).
+- [x] **Pilot accounts: not deployed, on purpose.** A fixed code in this public repository would let anyone who knows a
+      pilot address sign in as that person. The app's pilot list (`cloud.js`) is empty, so every address gets an emailed
+      code. Testers who should skip the PubMed check go in the server setting `TEST_MEMBERS` (comma-separated).
+- [x] **Sign-in email**: custom SMTP (Brevo) and the Magic Link template with `{{ .Token }}`.
+- [x] **Endorsement email**: `BREVO_API_KEY`, `MAIL_FROM`, GitHub Pages on `/docs`.
+- [ ] **Check on two phones**: sign in, follow someone, share a paper with a note, send a paper privately and see it in
+      the message thread on the other phone.
+- [ ] **Before sharing the app widely**: send from an address on your own domain (with DKIM) so codes do not land in
+      spam (Outlook files mail from a Gmail address sent through Brevo as junk), and remove `TEST_MEMBERS`.
 
 ### Free email services
 
