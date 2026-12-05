@@ -55,9 +55,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   ok((await texts(page, '.view-folders .pcard.is-open .pv-abstract'))[0].indexOf('glymphatic') >= 0, 'tapping a paper shows its abstract');
   await page.locator('.view-folders .pcard', { hasText: 'Microglia in ageing' }).locator('.pcard-title').click(); await page.waitForTimeout(350);
   eq(await texts(page, '.view-folders .pcard.is-open .pcard-title'), ['Microglia in ageing'], 'opening another closes the first');
-  await page.click('.view-folders .pcard.is-open .pv-more'); await page.waitForTimeout(250);
-  eq(await texts(page, '.sheet .action-label'), ['Add note', 'AI summary', 'Edit record', 'Delete'], 'the paper menu');
-  await page.evaluate(() => window.__owlBack()); await page.waitForTimeout(250);
+  eq(await page.$$eval('.view-folders .pcard.is-open .pv-more', (n) => n.length), 0, 'no menu at the bottom of the open paper');
   await page.locator('.view-folders .pcard.is-open .pcard-title').click(); await page.waitForTimeout(350);
   eq(await page.$$eval('.view-folders .pcard.is-open', (n) => n.length), 0, 'tapping it again closes it');
   // the clear icon switches all tags and years off
@@ -68,8 +66,11 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   eq(await page.$$eval('.view-folders .label-chip.is-on', (n) => n.length), 0, 'clear switches all tags and years off');
   eq((await titles()).length, 3, 'and shows every paper');
   // a paper without tags: Add tags; choosing existing ones and typing a new one
-  await page.click('.view-folders .ltag-add'); await page.waitForTimeout(300);
-  ok(!(await page.$('.view-folders .pcard.is-open')), 'Add tags does not open the paper');
+  const loose = page.locator('.view-folders .pcard', { hasText: 'Sleep spindles' });
+  ok(!(await loose.locator('.pcard-tags .ltag-add', { hasText: 'Add tags' }).isVisible()), 'Add tags waits for the open paper');
+  await loose.locator('.pcard-title').click(); await page.waitForTimeout(350);
+  await loose.locator('.pcard-tags .ltag-add', { hasText: 'Add tags' }).click(); await page.waitForTimeout(300);
+  ok(await loose.evaluate((n) => n.classList.contains('is-open')), 'Add tags leaves the paper open');
   await page.locator('.sheet .label-chip', { hasText: /^tau$/ }).click();
   await page.fill('.sheet .picker-new input', 'birds, Night');
   await page.click('.sheet .btn-primary'); await page.waitForTimeout(300);

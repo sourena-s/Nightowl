@@ -241,9 +241,17 @@
       var addr = email.value.trim().toLowerCase();
       if (!C.validEmail(addr)) { D.toast('Enter your email address'); email.focus(); return; }
       if (C.isPilot(addr)) {
-        join.email = addr; join.sent = true; render();
-        var pc = view.main.querySelector('.code-input');
-        if (pc) pc.focus();
+        // the pilot account signs in straight away: no email, no code to type
+        join.email = addr;
+        send.disabled = true;
+        C.pilotSignIn(addr, C.PILOT_CODE, ui.guard(function (err) {
+          send.disabled = false;
+          if (err) { D.toast(err.kind === 'setup' ? err.message : 'Could not sign in the pilot account. The network may need updating.'); return; }
+          join.sent = false;
+          setMember(null);
+          S.setMeta('people_seen', '');
+          render();
+        }));
         return;
       }
       send.disabled = true;

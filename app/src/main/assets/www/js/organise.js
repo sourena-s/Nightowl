@@ -104,7 +104,7 @@
         if (overlap(a, b) < 0.8) continue;
         gone[U.fold(b.tag)] = true;
         out.push(make({ kind: 'merge', from: [a.tag, b.tag], into: a.tag, papers: union(a, b),
-          why: 'These shelves hold nearly the same papers' }));
+          why: 'These tags are on nearly the same papers' }));
       }
     }
     // untidy names
@@ -216,7 +216,7 @@
     (local || []).forEach(function (s) { if (s.kind === 'shelve') s.ids.forEach(function (id) { placed[id] = 1; }); });
     var loose = refs.filter(function (r) { return !placed[r.id] && !topical(r).length; });
     var n = shelves(refs).length;
-    if (n >= 2) out.push({ label: 'Checking ' + n + ' shelf names for synonyms and unclear names', prompt: prompt(refs, 3500, { only: 'shelves' }) });
+    if (n >= 2) out.push({ label: 'Checking ' + n + ' tag names for synonyms and unclear names', prompt: prompt(refs, 3500, { only: 'shelves' }) });
     for (var i = 0; i < loose.length; i += size) {
       var part = loose.slice(i, i + size);
       out.push({ label: 'Reading untagged papers ' + (i + 1) + ' to ' + Math.min(i + size, loose.length) + ' of ' + loose.length, prompt: prompt(refs, 6000, { loose: part }) });
@@ -224,7 +224,7 @@
     if (n >= 1 && maxMoves > 0) {
       var shelved = refs.filter(function (r) { return topical(r).length; }).slice(0, maxMoves);
       for (var k = 0; k < shelved.length; k += size) {
-        out.push({ label: 'Checking shelved papers ' + (k + 1) + ' to ' + Math.min(k + size, shelved.length) + ' of ' + shelved.length + ' for a better shelf',
+        out.push({ label: 'Checking tagged papers ' + (k + 1) + ' to ' + Math.min(k + size, shelved.length) + ' of ' + shelved.length + ' for a better tag',
           prompt: prompt(refs, 6000, { tagged: shelved.slice(k, k + size) }) });
       }
     }

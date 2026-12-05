@@ -363,11 +363,10 @@
     pick.bar = h('div.pick-bar', { role: 'toolbar', 'aria-label': 'Chosen papers' },
       D.iconButton('close', 'Stop choosing', guard(endPick)),
       label, all,
-      OWL.people && OWL.people.canShare() ? h('button.btn.btn-quiet.pick-share', { type: 'button', onclick: guard(sharePicked) }, icon('send', 20), h('span', 'Share')) : null,
       h('button.btn.btn-quiet.pick-delete', { type: 'button', onclick: guard(deletePicked) }, icon('trash', 20), h('span', 'Delete')));
     view.el.appendChild(pick.bar);
     view.el.classList.add('is-picking');
-    if (view.canMove && S.getMeta('drag_hint', '') !== '1') { S.setMeta('drag_hint', '1'); D.toast('Drag a chosen paper onto a label, or tap Change tags.'); }
+    if (view.canMove && S.getMeta('drag_hint', '') !== '1') { S.setMeta('drag_hint', '1'); D.toast('Drag a chosen paper onto a label, or tap Edit to change its tags.'); }
     pick.from[id] = from;
     setPicked(id, true);
     showCount();
@@ -403,17 +402,18 @@
   function shareActions(refs, before) {
     if (!OWL.people || !OWL.people.canShare()) return [];
     return [
-      { icon: 'person', label: 'Share', hint: 'Publicly: in your followers\u2019 Public library, with a short note if you like', action: guard(function () { if (before) before(); OWL.people.askShare(refs); }) },
-      { icon: 'send', label: 'Send privately', hint: 'To one person, in your messages with them, with a short note if you like', action: guard(function () { if (before) before(); OWL.people.askSend(refs); }) }
+      { icon: 'dish', label: 'Share', hint: 'Publicly: in your followers\u2019 Public library, with a short note if you like', action: guard(function () { if (before) before(); OWL.people.askShare(refs); }) },
+      { icon: 'envelope', label: 'Send privately', hint: 'To one person, in your messages with them, with a short note if you like', action: guard(function () { if (before) before(); OWL.people.askSend(refs); }) }
     ];
   }
 
-  /** The chosen papers to your followers, or privately to one person (in your messages with them). */
-  function sharePicked() {
-    if (!pick || !pick.n) return;
-    var refs = Object.keys(pick.ids).map(function (id) { return S.get(Number(id)); }).filter(Boolean);
-    var what = refs.length === 1 ? 'this paper' : refs.length + ' papers';
-    D.actionSheet(what.charAt(0).toUpperCase() + what.slice(1), shareActions(refs, endPick));
+  /** Share or Send privately from a paper while choosing: the chosen papers, this one included. */
+  function sendFromCard(id, publicly) {
+    var ids = pick ? Object.keys(pick.ids).map(Number) : [];
+    if (ids.indexOf(id) < 0) ids.push(id);
+    var refs = ids.map(function (x) { return S.get(x); }).filter(Boolean);
+    endPick();
+    if (publicly) OWL.people.askShare(refs); else OWL.people.askSend(refs);
   }
 
   function deletePicked() {
@@ -1656,6 +1656,26 @@
       return h('label.field', labelEl, input, opts.hint ? h('span.field-hint', opts.hint) : null);
     }
 
+    // the library's tags as chips under the tags field: tap to add or remove
+    var tagCloud = h('div.label-cloud.edit-tag-cloud');
+    function typedTags() { return (inputs.tags ? inputs.tags.value : (r.tags || []).join(', ')).split(/,|;|\n/).map(function (t) { return t.replace(/\s+/g, ' ').trim(); }).filter(Boolean); }
+    function drawTagCloud() {
+      D.clear(tagCloud);
+      var have = typedTags().map(U.fold);
+      S.tagCounts().forEach(function (t) {
+        var on = have.indexOf(U.fold(t.tag)) >= 0;
+        tagCloud.appendChild(h('button.label-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(t.tag),
+          onclick: function () {
+            var list = typedTags();
+            if (on) list = list.filter(function (x) { return U.fold(x) !== U.fold(t.tag); }); else list.push(t.tag);
+            inputs.tags.value = list.join(', ');
+            touch();
+            drawTagCloud();
+          } }, t.tag));
+      });
+      tagCloud.hidden = !tagCloud.firstChild;
+    }
+
     var typeSelect = h('select.input', { onchange: function () { touch(); relabel(); } });
     M.TYPES.forEach(function (t) { typeSelect.appendChild(h('option', { value: t.id }, t.label)); });
     typeSelect.value = r.type;
@@ -1664,6 +1684,8 @@
     var form = h('div.form',
       h('label.field', h('span.field-label', 'Kind'), typeSelect),
       text('title', 'Title', { rows: 3, serif: true }),
+      text('tags', 'Your tags', { join: ', ', caps: 'none', hint: 'Tap a tag to add or remove it, or type new ones, separated by commas' }),
+      tagCloud,
       text('authors', 'Authors', { rows: 3, caps: 'words', hint: 'One per line, family name first: Curie, Marie' }),
       h('div.field-row', text('year', 'Year', { mode: 'numeric' }), text('volume', 'Volume'), text('issue', 'Issue')),
       text('journal', 'Journal'),
@@ -1678,9 +1700,11 @@
       h('div.field-row', text('isbn', 'ISBN', { caps: 'none' }), text('issn', 'ISSN', { caps: 'none' })),
       h('h2.form-section', 'Content'),
       text('abstract', 'Abstract', { rows: 6, serif: true, spell: true }),
-      text('tags', 'Your tags', { join: ', ', caps: 'none', hint: 'Separate with commas' }),
       text('notes', 'Your note', { rows: 3, serif: true, spell: true }),
       error);
+
+    inputs.tags.addEventListener('input', function () { drawTagCloud(); });
+    drawTagCloud();
 
     function relabel() {
       var t = typeSelect.value;
@@ -2803,8 +2827,6 @@
       box.appendChild(h('p.pv-none', 'No abstract saved for this paper.'));
     }
     if (r.keywords && r.keywords.length) box.appendChild(h('p.pv-keywords', h('b', 'Keywords: '), r.keywords.slice(0, 12).join('; ')));
-    box.appendChild(h('div.pv-actions',
-      D.iconButton('more', 'Note, AI summary, edit, delete', guard(function () { paperMenu(id); }), 'pv-more')));
     // taps inside the preview (reading, selecting text, the buttons) leave the box open
     box.addEventListener('click', function (e) { e.stopPropagation(); });
     box.addEventListener('pointerdown', function (e) { e.stopPropagation(); });   // holding to select text is not holding the paper
@@ -2812,30 +2834,6 @@
   }
 
   /** The \u22ef menu in a paper's preview: a note, the AI summary, editing the record, deleting it. */
-  function paperMenu(id) {
-    var r = S.get(id);
-    if (!r) return;
-    function refresh() { if (roots.folders && roots.folders.render) roots.folders.render(); }
-    D.actionSheet('', shareActions([r]).concat([
-      { icon: 'file', label: r.notes ? 'Edit note' : 'Add note', action: guard(function () { editNote(id); }) },
-      { icon: 'sparkle', label: 'AI summary', hint: r.pdf ? 'Made from the PDF' : 'Needs the PDF', action: guard(function () { openSummary(id); }) },
-      { icon: 'edit', label: 'Edit record', hint: 'Title, authors, journal, labels and more', action: guard(function () { openEdit(id); }) },
-      { icon: 'trash', label: 'Delete', danger: true, action: guard(function () {
-        D.dialog({
-          title: 'Delete this paper?', danger: true, confirm: 'Delete',
-          body: r.pdf ? 'The paper and its PDF are removed from Nightowl. This cannot be undone.' : 'The paper is removed from Nightowl. This cannot be undone.',
-          onConfirm: guard(function () {
-            var file = S.remove(id);
-            if (file) bridge.deleteFile(file);
-            refreshLibrary(false);
-            refresh();
-            D.toast('Paper deleted');
-          })
-        });
-      }) }
-    ]));
-  }
-
   /** Opens or closes a paper box's preview, smoothly, keeping the box in view while it opens. It stays open while scrolling, until another paper is opened. */
   function togglePreview(card, id) {
     var wrap = card.querySelector('.pcard-fold');
@@ -2862,8 +2860,8 @@
   /** The PDF button in a paper box's corner: Open PDF, Find PDF, or Attach PDF when there is nothing to look it up by. */
   function pdfTag(r) {
     if (r.pdf) return quiet(h('button.ltag.pcard-pdf.is-have', { type: 'button', onclick: guard(function () { openOrRefind(r.id); }) }, icon('file', 12), 'Open PDF'));
-    if (r.doi || r.pmid || r.pmcid || r.url) return quiet(h('button.ltag.pcard-pdf', { type: 'button', onclick: guard(function () { getPdf(r.id, []); }) }, icon('import', 12), 'Find PDF'));
-    return quiet(h('button.ltag.pcard-pdf', { type: 'button', onclick: guard(function () { bridge.pickPdf(String(r.id)); }) }, icon('file', 12), 'Attach PDF'));
+    if (r.doi || r.pmid || r.pmcid || r.url) return quiet(h('button.ltag.pcard-pdf.when-open', { type: 'button', onclick: guard(function () { getPdf(r.id, []); }) }, icon('import', 12), 'Find PDF'));
+    return quiet(h('button.ltag.pcard-pdf.when-open', { type: 'button', onclick: guard(function () { bridge.pickPdf(String(r.id)); }) }, icon('file', 12), 'Attach PDF'));
   }
 
   /** A paper as a grey box: title (two lines at most), first author, year and journal as in a citation, its labels. */
@@ -2878,13 +2876,21 @@
         meta || r.journal ? h('span.pcard-meta', meta, r.journal ? h('i', (meta ? ' ' : '') + r.journal) : null) : null,
         h('span.pcard-tags',
           (r.tags || []).map(function (t) { return h('span.ltag', { style: '--c:' + labelColour(t) }, t); }),
-          !(r.tags || []).length ? quiet(h('button.ltag.ltag-add.ltag-first', { type: 'button', onclick: guard(function () { chooseTags(r.id); }) }, icon('plus', 11), 'Add tags')) : null,
-          quiet(h('button.ltag.ltag-add.ltag-change', { type: 'button', onclick: guard(function () { chooseTags(r.id); }) }, icon('edit', 11), 'Change tags')),
-          h('span.pcard-corner',
-            r.hasNote
-              ? quiet(h('button.ltag.pcard-note', { type: 'button', onclick: guard(function () { openNote(r.id); }) }, 'My note', icon('quill', 14)))
-              : quiet(h('button.ltag.ltag-add.pcard-note-add', { type: 'button', onclick: guard(function () { editNote(r.id); }) }, icon('plus', 11), 'Add note')),
-            pdfTag(r)))),
+          // while choosing: what can be done with this paper (and the others chosen with it)
+          h('span.pick-tools',
+            quiet(h('button.ltag.ltag-add.ltag-tool', { type: 'button', onclick: guard(function () { endPick(); openEdit(r.id); }) }, icon('edit', 11), 'Edit'))),
+          // the open paper without tags: Add tags where its tags would be
+          !(r.tags || []).length ? quiet(h('button.ltag.ltag-add.when-open', { type: 'button', onclick: guard(function () { chooseTags(r.id); }) }, icon('plus', 11), 'Add tags')) : null),
+        // while choosing: Send privately and Share, larger, one above the other on the right
+        OWL.people && OWL.people.canShare() ? h('span.pick-side',
+          quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, false); }) }, icon('envelope', 18), 'Send privately')),
+          quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, true); }) }, icon('dish', 19), 'Share'))) : null,
+        // bottom right: the note and the PDF; Add note and Find PDF only on the open paper
+        h('span.pcard-corner',
+          r.hasNote
+            ? quiet(h('button.ltag.pcard-note', { type: 'button', onclick: guard(function () { openNote(r.id); }) }, 'My note', icon('quill', 14)))
+            : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function () { editNote(r.id); }) }, icon('quill', 13), 'Add note')),
+          pdfTag(r))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
   }
 
@@ -2901,7 +2907,7 @@
     var folderQuery = '';
     var top = ribbon('Search the Private library', function (q) { folderQuery = q; render(); body.scrollTop = 0; }, function () {
       D.actionSheet('Private library', [
-        { icon: 'shelf', label: 'Organise labels', hint: 'Merge, rename and add labels, with AI if set up', action: guard(openOrganise) },
+        { icon: 'shelf', label: 'Organise tags', hint: 'Rename, merge, delete and add tags, yourself or with AI; you confirm at the end', action: guard(openOrganise) },
         { icon: 'sparkle', label: 'AI models and services', hint: T.configured() ? T.chain()[0].name : 'Not set up yet', action: guard(openTagSetup) },
         { icon: 'send', label: 'AI chat', action: guard(openAiChat) },
         { icon: 'more', label: 'Import, back up and more', action: guard(openTools) }
@@ -3228,34 +3234,108 @@
     var items = [];   // { p, on, input }
     var list = h('div.org-list');
     var aiRow = h('div.org-ai');
-    var apply = h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(run) });
+    var cloud = h('div.label-cloud.org-cloud');
+    var apply = h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(confirmRun) });
     var form = h('div.form',
-      h('p.form-lead', 'Proposals to tidy your shelves: merge and rename shelves, shelve untagged papers and, with AI, move papers to a better or a new shelf. Untick what you do not want and change any name before applying. Nothing changes until you tap Apply; no paper is deleted.'),
-      list, aiRow);
+      h('p.form-lead', 'Tap a tag to rename, merge or delete it, or add a new one. Suggestions from the phone (and from AI, if you ask) are listed with your changes. Untick what you do not want. Nothing changes until you tap Apply and confirm; no paper is deleted.'),
+      h('h2.form-section', 'Your tags'), cloud,
+      h('h2.form-section', 'Changes'), list, aiRow);
     function count() {
       var n = items.filter(function (it) { return it.on; }).length;
       apply.textContent = n ? 'Apply ' + plural(n, 'change') : 'Nothing chosen';
       apply.disabled = !n;
+      drawCloud();
+    }
+    // the tags as they will be once the ticked changes are applied
+    function preview() {
+      var names = S.tagCounts().map(function (t) { return t.tag; });
+      items.forEach(function (it) {
+        if (!it.on) return;
+        var c = chosenOf(it), drop = {};
+        if (c.kind === 'merge') { c.from.forEach(function (t) { drop[U.fold(t)] = 1; }); names = names.filter(function (t) { return !drop[U.fold(t)]; }); names.push(c.into); }
+        else if (c.kind === 'rename') names = names.map(function (t) { return U.fold(t) === U.fold(c.from) ? c.to : t; });
+        else if (c.kind === 'delete') names = names.filter(function (t) { return U.fold(t) !== U.fold(c.tag); });
+        else if (c.kind === 'new' || c.kind === 'shelve' || c.kind === 'move') names.push(c.kind === 'new' ? c.tag : c.shelf);
+      });
+      var seen = {};
+      return names.filter(function (t) { var k = U.fold(t); if (!k || seen[k]) return false; seen[k] = 1; return true; });
+    }
+    function drawCloud() {
+      D.clear(cloud);
+      var now = preview();
+      now.forEach(function (t) {
+        cloud.appendChild(h('button.label-chip', { type: 'button', style: '--c:' + labelColour(t), onclick: guard(function () { tagSheet(t, now); }) }, t));
+      });
+      cloud.appendChild(h('button.label-chip.edit-new', { type: 'button', onclick: guard(newTagSheet) }, icon('plus', 13), 'New tag'));
+    }
+    function manual(p) { p.why = 'Your change'; p.papers = p.papers || 0; add(p); }
+    function tagSheet(tag, now) {
+      var others = now.filter(function (t) { return U.fold(t) !== U.fold(tag); });
+      var input = h('input.input', { type: 'text', 'aria-label': 'Tag name', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+      input.value = tag;
+      var save = h('button.btn.btn-primary', { type: 'button' }, 'Rename');
+      var entry;
+      function same() { var v = input.value.replace(/\s+/g, ' ').trim(); return others.filter(function (t) { return U.fold(t) === U.fold(v); })[0]; }
+      input.addEventListener('input', function () { save.textContent = same() ? 'Merge' : 'Rename'; });
+      save.addEventListener('click', guard(function () {
+        var v = input.value.replace(/\s+/g, ' ').trim();
+        if (!v || v === tag) { entry.close(); return; }
+        entry.close();
+        var into = same();
+        if (into) manual({ kind: 'merge', from: [tag], into: into });
+        else manual({ kind: 'rename', from: tag, to: v });
+      }));
+      var into = h('div.label-cloud.picker-cloud');
+      others.forEach(function (t) {
+        into.appendChild(h('button.label-chip', { type: 'button', style: '--c:' + labelColour(t), onclick: guard(function () { entry.close(); manual({ kind: 'merge', from: [tag], into: t }); }) }, t));
+      });
+      entry = D.sheet({ title: 'Tag \u201c' + tag + '\u201d' }, h('div.sheet-pad',
+        h('label.field', input),
+        others.length ? h('div', h('p.field-label.merge-label', 'Or merge into'), into) : null,
+        h('div.sheet-buttons',
+          h('button.btn.btn-quiet.is-danger', { type: 'button', onclick: guard(function () { entry.close(); manual({ kind: 'delete', tag: tag }); }) }, 'Delete'),
+          save)));
+    }
+    function newTagSheet() {
+      var input = h('input.input', { type: 'text', placeholder: 'Tag name', 'aria-label': 'New tag', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+      var entry;
+      function go() {
+        var v = input.value.replace(/\s+/g, ' ').trim();
+        if (!v) { input.focus(); return; }
+        if (preview().some(function (t) { return U.fold(t) === U.fold(v); })) { D.toast('There is a tag with that name'); return; }
+        entry.close();
+        manual({ kind: 'new', tag: v });
+      }
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+      entry = D.sheet({ title: 'New tag' }, h('div.sheet-pad', h('label.field', input),
+        h('div.sheet-buttons', h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
+          h('button.btn.btn-primary', { type: 'button', onclick: guard(go) }, 'Add'))));
+      root.setTimeout(function () { input.focus(); }, 60);
     }
     function quote(t) { return '\u201c' + t + '\u201d'; }
     function add(p) {
+      var empty = list.querySelector('.org-empty');
+      if (empty) empty.parentNode.removeChild(empty);
       var it = { p: p, on: true };
       var check = h('input.org-check', { type: 'checkbox', checked: 'checked', 'aria-label': 'Apply this change',
         onchange: function () { it.on = check.checked; card.classList.toggle('is-off', !it.on); count(); } });
-      var target = p.kind === 'merge' ? p.into : p.kind === 'rename' ? p.to : p.shelf;
+      var target = p.kind === 'merge' ? p.into : p.kind === 'rename' ? p.to : p.kind === 'new' ? p.tag : p.kind === 'delete' ? '' : p.shelf;
       it.input = h('input.input.org-name', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Shelf name' });
       it.input.value = target;
       var detail = null;
-      if (p.kind === 'merge') detail = plural(p.papers, 'paper') + ' end up on one shelf named';
-      else if (p.kind === 'rename') detail = plural(p.papers, 'paper') + '; the new name';
-      else detail = p.kind === 'move' ? 'To shelf' : 'Shelf';
+      if (p.kind === 'merge') detail = 'One tag named';
+      else if (p.kind === 'rename') detail = 'New name';
+      else if (p.kind === 'new') detail = 'Name';
+      else detail = p.kind === 'move' ? 'To tag' : 'Tag';
       var headEl = h('span.org-head'), titles = p.kind === 'shelve' || p.kind === 'move' ? h('ul.org-titles') : null;
       function refresh() {
         var head;
         if (p.kind === 'merge') head = 'Merge ' + p.from.map(quote).join(', ').replace(/, ([^,]*)$/, ' and $1');
         else if (p.kind === 'rename') head = 'Rename ' + quote(p.from);
-        else if (p.kind === 'move') head = 'Move ' + plural(p.papers, 'paper') + (p.fresh ? ' to a new shelf' : ' to another shelf');
-        else head = 'Shelve ' + plural(p.papers, 'untagged paper') + (p.fresh ? ' on a new shelf' : '');
+        else if (p.kind === 'delete') head = 'Delete ' + quote(p.tag);
+        else if (p.kind === 'new') head = 'New tag';
+        else if (p.kind === 'move') head = 'Move ' + plural(p.papers, 'paper') + (p.fresh ? ' to a new tag' : ' to another tag');
+        else head = 'Tag ' + plural(p.papers, 'untagged paper') + (p.fresh ? ' with a new tag' : '');
         headEl.textContent = head;
         if (titles) {
           D.clear(titles);
@@ -3270,8 +3350,10 @@
           headEl,
           h('span.org-why', p.why),
           titles,
-          h('span.org-field', h('span.org-label', detail), it.input)));
+          p.kind === 'delete' ? null : h('span.org-field', h('span.org-label', detail), it.input)));
+      it.input.addEventListener('input', function () { drawCloud(); });
       it.input.addEventListener('click', function (e) { e.preventDefault(); it.input.focus(); });
+      it.card = card;
       items.push(it);
       list.appendChild(card);
       count();
@@ -3281,15 +3363,18 @@
     var local = G.propose(refs);
     local.forEach(add);
     function emptyNote() {
-      if (!items.length) list.appendChild(h('p.org-empty', 'Your shelves look tidy: no spellings to merge and nothing for the untagged papers.'));
+      if (!items.length) list.appendChild(h('p.org-empty', 'No changes yet. Your tags look tidy: no spellings to merge and nothing for the untagged papers.'));
     }
     // AI proposals, when a service is set up: small steps, with progress, a running log and a time estimate
     if (T.configured()) {
       var plan = G.steps(refs, local, 20);
       var who = T.chain()[0].name;
-      if (!plan.length) { emptyNote(); }
-      else setTimeout(function () { runAi(plan, who); }, 0);
-        } else {
+      emptyNote();
+      if (plan.length) {
+        var ask = h('button.btn.btn-outline.org-ask', { type: 'button', onclick: guard(function () { ask.parentNode.removeChild(ask); runAi(plan, who); }) }, icon('sparkle', 16), 'Suggest with AI (' + who + ')');
+        aiRow.appendChild(ask);
+      }
+    } else {
       emptyNote();
       aiRow.appendChild(h('p.org-note', 'With AI set up (on this phone or online), you also get proposals for synonyms and better names.'));
       aiRow.appendChild(h('button.btn.btn-quiet', { type: 'button', onclick: guard(openTagSetup) }, icon('sparkle', 16), 'Set up AI'));
@@ -3382,34 +3467,54 @@
       }
       setTimeout(function () { tick(); next(0); }, 0);   // after the screen is on show
     }
+    function chosenOf(it) {
+      var p = it.p, v = it.input.value.replace(/\s+/g, ' ').trim();
+      var c = {};
+      Object.keys(p).forEach(function (k) { c[k] = p[k]; });
+      if (p.kind === 'merge') c.into = v || p.into;
+      else if (p.kind === 'rename') c.to = v || p.to;
+      else if (p.kind === 'new') c.tag = v || p.tag;
+      else if (p.kind !== 'delete') c.shelf = v || p.shelf;
+      return c;
+    }
+    function confirmRun() {
+      var chosen = items.filter(function (it) { return it.on; });
+      if (!chosen.length) return;
+      var lines = chosen.map(function (it) { return it.card.querySelector('.org-head').textContent + (it.p.kind === 'delete' ? '' : ': ' + it.input.value); });
+      D.dialog({ title: 'Apply ' + plural(chosen.length, 'change') + '?', confirm: 'Apply',
+        body: h('ul.org-confirm', lines.map(function (l) { return h('li', l); })),
+        onConfirm: guard(run) });
+    }
     function run() {
-      var chosen = items.filter(function (it) { return it.on; }).map(function (it) {
-        var p = it.p, v = it.input.value.replace(/\s+/g, ' ').trim();
-        var c = {};
-        Object.keys(p).forEach(function (k) { c[k] = p[k]; });
-        if (p.kind === 'merge') c.into = v || p.into;
-        else if (p.kind === 'rename') c.to = v || p.to;
-        else c.shelf = v || p.shelf;
-        return c;
+      var chosen = items.filter(function (it) { return it.on; }).map(chosenOf);
+      var before = {};
+      S.all({}).forEach(function (ref) { before[ref.id] = (ref.tags || []).join('\n'); });
+      chosen.forEach(function (c) {
+        if (c.kind === 'merge') { c.from.forEach(function (t) { if (U.fold(t) !== U.fold(c.into)) keepColour(t, c.into); }); S.retag(c.from, c.into); }
+        else if (c.kind === 'rename') { keepColour(c.from, c.to); S.retag([c.from], c.to); }
+        else if (c.kind === 'delete') S.retag([c.tag], '');
+        else if (c.kind === 'new') S.addTag(c.tag);
+        else {
+          S.all({}).forEach(function (ref) {
+            var next = G.apply({ id: ref.id, tags: ref.tags }, c);
+            if (next) { ref.tags = next; S.update(ref.id, ref); }
+          });
+        }
       });
       var changed = 0;
-      S.all({}).forEach(function (ref) {
-        var tags = ref.tags, touched = false;
-        chosen.forEach(function (c) {
-          var next = G.apply({ id: ref.id, tags: tags }, c);
-          if (next) { tags = next; touched = true; }
-        });
-        if (!touched) return;
-        ref.tags = tags;
-        S.update(ref.id, ref);
-        changed++;
-      });
+      S.all({}).forEach(function (ref) { if (before[ref.id] !== (ref.tags || []).join('\n')) changed++; });
       pop();
       refreshLibrary(false);
       if (roots.folders && roots.folders.render) roots.folders.render();
-      D.toast(changed ? 'Shelves tidied: ' + plural(changed, 'paper') + ' changed' : 'Nothing needed changing');
+      D.toast(changed ? 'Tags tidied: ' + plural(changed, 'paper') + ' changed' : 'Tags updated');
     }
-    var view = frame('Organise shelves', D.iconButton('sparkle', 'AI models', guard(openTagSetup)), form, apply);
+    function keepColour(from, to) {
+      labelColour(from);
+      var a = U.fold(from), b = U.fold(to);
+      if (labelMap[a] !== undefined && labelMap[b] === undefined) { labelMap[b] = labelMap[a]; S.setMeta('label_colours', JSON.stringify(labelMap)); }
+    }
+    drawCloud();
+    var view = frame('Organise tags', D.iconButton('sparkle', 'AI models', guard(openTagSetup)), form, apply);
     push(view);
   }
 

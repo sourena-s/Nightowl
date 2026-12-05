@@ -37,8 +37,16 @@ async function hold(page, box) {
 
   // ---- the corner of a paper box
   const corner = (t) => page.locator('.pcard', { hasText: t }).locator('.pcard-corner');
-  eq(await corner('Alpha one').evaluate((n) => Array.from(n.children).filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.textContent)), ['My note', 'Find PDF'], 'My note, then the PDF button');
-  eq(await corner('Beta one').evaluate((n) => Array.from(n.children).filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.textContent)), ['Attach PDF'], 'no note and nothing to look it up by: Attach PDF only');
+  const shown = (t) => corner(t).evaluate((n) => Array.from(n.children).filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.textContent));
+  eq(await shown('Alpha one'), ['My note'], 'closed: My note; Find PDF waits for the open paper');
+  eq(await shown('With a PDF'), ['Open PDF'], 'closed: Open PDF when there is one');
+  eq(await shown('Beta one'), [], 'closed, no note, no PDF: nothing');
+  await page.locator('.pcard', { hasText: 'Alpha one' }).locator('.pcard-title').click(); await settle(page, 350);
+  eq(await shown('Alpha one'), ['My note', 'Find PDF'], 'open: My note, then Find PDF');
+  await page.locator('.pcard', { hasText: 'Beta one' }).locator('.pcard-title').click(); await settle(page, 350);
+  eq(await shown('Beta one'), ['Add note', 'Attach PDF'], 'open, no note and nothing to look it up by: Add note, Attach PDF');
+  await page.locator('.pcard', { hasText: 'Beta one' }).locator('.pcard-title').click(); await settle(page, 350);
+  eq(await page.evaluate(() => { const c = document.querySelector('.pcard-corner .pcard-pdf').getBoundingClientRect(), b = document.querySelector('.pcard-corner .pcard-pdf').closest('.pcard').getBoundingClientRect(); return [Math.round(b.right - c.right) <= 8, Math.round(b.bottom - c.bottom) <= 8]; }), [true, true], 'the corner buttons sit in the corner');
   eq(await corner('With a PDF').locator('.pcard-pdf').textContent(), 'Open PDF', 'Open PDF when there is one');
   eq(await page.evaluate(() => { const a = document.querySelector('.pcard-pdf').getBoundingClientRect(), b = document.querySelector('.pcard-note').getBoundingClientRect(); return [Math.round(a.height), Math.round(b.height)]; }), [18, 18], 'the PDF button has the height of My note');
   await corner('With a PDF').locator('.pcard-pdf').click(); await settle(page);
@@ -55,10 +63,10 @@ async function hold(page, box) {
   await page.mouse.move(card.x + 30, card.y + 12); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up(); await settle(page);
   ok(await page.isVisible('.pick-bar'), 'choosing');
   eq(await page.$$eval('.pick-move', (n) => n.length), 0, 'no Move');
-  eq(await page.locator('.pcard', { hasText: 'Alpha two' }).locator('.ltag-change').isVisible(), true, 'Change tags after the tags');
+  eq(await page.locator('.pcard', { hasText: 'Alpha two' }).locator('.ltag-tool').allTextContents(), ['Edit'], 'Edit after the tags');
   ok(!(await page.locator('.pcard', { hasText: 'Alpha two' }).locator('.pcard-corner').isVisible()), 'the corner buttons step aside');
   await page.click('.pick-bar .icon-btn'); await settle(page);
-  ok(!(await page.locator('.ltag-change').first().isVisible()), 'Change tags only while choosing');
+  ok(!(await page.locator('.ltag-tool').first().isVisible()), 'Edit only while choosing');
 
   // ---- hold the labels to edit them
   await hold(page, await page.locator('.labels-top').boundingBox());

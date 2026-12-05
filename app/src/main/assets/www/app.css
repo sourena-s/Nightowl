@@ -889,7 +889,7 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .pcard-pdf::before { content: ''; position: absolute; left: -4px; right: -8px; top: -10px; bottom: -10px; }
 /* while choosing papers: "Change tags" after the tags, nothing in the corner */
 .ltag-change { display: none; }
-.is-picking .ltag-change { display: inline-flex; }
+.is-picking .pcard.is-picked .ltag-change { display: inline-flex; }
 .is-picking .ltag-first, .is-picking .pcard-corner { display: none; }
 
 /* editing the tags (hold the labels area) */
@@ -920,3 +920,45 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .note-head .icon { flex: none; }
 .note-head span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .note-count { display: block; text-align: right; font-size: 11.5px; color: var(--text-3); min-height: 14px; margin-top: 4px; }
+
+/* paper box: the tags on the left, the corner group (Add tags, note, PDF) tucked into the bottom right corner */
+.pcard-head { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 6px; padding-right: 6px; padding-bottom: 6px; }
+.pcard-head > .pcard-title, .pcard-head > .pcard-meta { flex: 0 0 100%; }
+.pcard-head > .pcard-tags { flex: 1 1 auto; min-width: 0; padding-bottom: 2px; }
+.pcard-head > .pcard-corner { margin-left: auto; align-self: flex-end; }
+.pcard-corner .when-open { display: none; }
+.pcard.is-open .pcard-corner .when-open { display: inline-flex; }
+/* while choosing: tools after the tags; the corner steps aside */
+.pick-tools { display: none; }
+.is-picking .pcard.is-picked .pick-tools { display: contents; }
+.ltag-tool { padding: 0 5px; }
+.is-picking .pcard-corner { display: none; }
+
+/* Add tags / Add note / Find PDF wait for the open paper, wherever they sit */
+.pcard .when-open { display: none; }
+.pcard.is-open .when-open { display: inline-flex; }
+.is-picking .pcard .when-open { display: none; }
+/* while choosing: Send privately and Share, larger, one above the other on the right of a chosen paper */
+.pcard-head { position: relative; }
+.pick-side { display: none; }
+.is-picking .pcard.is-picked .pick-side { display: flex; flex-direction: column; gap: 6px; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+.is-picking .pcard.is-picked .pcard-head { padding-right: 142px; min-height: 80px; box-sizing: border-box; }
+.pick-big { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; width: 128px; height: 32px; padding: 0 10px; box-sizing: border-box;
+  border: 1px solid rgba(242, 182, 64, .55); border-radius: 7px; background: rgba(242, 182, 64, .12); color: #f2c66a; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.pick-big .icon { flex: none; }
+.pick-big:active { background: rgba(242, 182, 64, .25); }
+.edit-tag-cloud { margin: 8px 0 16px; }
+
+/* a paper's tags have the border of the labels on top */
+.pcard-tags .ltag:not(.ltag-add), .pcard-src .ltag { box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); height: 18px; line-height: 16px; padding: 0 5px; }
+.emoji-icon { font-family: 'Noto Color Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif; font-size: 16px; line-height: 1; flex: none; }
+.pick-big { gap: 8px; }
+.pick-big { white-space: nowrap; width: 138px; gap: 7px; padding: 0 9px; }
+.pick-big .emoji-icon { font-size: 14px; }
+.is-picking .pcard.is-picked .pcard-head { padding-right: 152px; }
+
+/* Organise tags */
+.org-cloud { margin: 6px 0 10px; }
+.org-ask { margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; }
+.org-confirm { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.45; color: var(--text-2); max-height: 50vh; overflow: auto; }
+.org-confirm li + li { margin-top: 4px; }

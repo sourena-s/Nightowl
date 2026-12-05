@@ -42,13 +42,13 @@ async function seed(page) {
   await page.click('.tab[data-root=folders]'); await settle(page);
 
   // ---- Organise without AI
-  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise labels' }).click();
+  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise tags' }).click();
   await settle(page);
   eq(await texts(page, '.org-head'), [
     'Merge \u201cMicroglia\u201d and \u201cmicroglia_\u201d',
     'Merge \u201ctau\u201d and \u201ctauopathy\u201d',
-    'Shelve 1 untagged paper',
-    'Shelve 3 untagged papers on a new shelf'], 'proposals from the phone');
+    'Tag 1 untagged paper',
+    'Tag 3 untagged papers with a new tag'], 'proposals from the phone');
   ok((await texts(page, '.org-note'))[0].indexOf('With AI set up') === 0, 'offers AI set-up');
   eq(await page.textContent('.footer-bar .btn'), 'Apply 4 changes', 'all ticked to start');
   await page.screenshot({ path: path.join(__dirname, 'out', 'organise.png') });
@@ -56,10 +56,26 @@ async function seed(page) {
   // skip the tau merge, rename the new shelf
   await page.locator('.org-item', { hasText: 'tauopathy' }).locator('.org-check').click();
   eq(await page.textContent('.footer-bar .btn'), 'Apply 3 changes', 'one skipped');
-  await page.locator('.org-item', { hasText: 'new shelf' }).locator('.org-name').fill('sleep research');
-  await page.click('.footer-bar .btn');
+  await page.locator('.org-item', { hasText: 'new tag' }).locator('.org-name').fill('sleep research');
+  ok((await texts(page, '.org-cloud .label-chip')).indexOf('sleep research') >= 0, 'the tags show what they will become');
+  // your own changes: rename glia, add a tag
+  await page.locator('.org-cloud .label-chip', { hasText: /^glia$/ }).click(); await settle(page);
+  await page.fill('.sheet input', 'astroglia');
+  await page.click('.sheet .btn-primary'); await settle(page);
+  await page.click('.org-cloud .edit-new'); await settle(page);
+  await page.fill('.sheet input', 'to read');
+  await page.click('.sheet .btn-primary'); await settle(page);
+  eq((await texts(page, '.org-head')).slice(-2), ['Rename \u201cglia\u201d', 'New tag'], 'your changes join the list');
+  eq(await page.textContent('.footer-bar .btn'), 'Apply 5 changes', 'counted');
+  eq(await page.evaluate(() => OWL.store.tagCounts().map((t) => t.tag).indexOf('astroglia')), -1, 'nothing changes before confirming');
+  await page.click('.footer-bar .btn'); await settle(page);
+  eq(await page.textContent('.dialog-title'), 'Apply 5 changes?', 'asks to confirm, listing the changes');
+  eq((await texts(page, '.org-confirm li')).length, 5, 'every change listed');
+  await page.click('.dialog .btn-primary');
   await settle(page);
-  eq(await page.textContent('#toasts'), 'Shelves tidied: 5 papers changed', 'applied');
+  eq(await page.textContent('#toasts'), 'Tags tidied: 6 papers changed', 'applied');
+  eq(await tagsOf(page, 'Astrocytes at work'), ['astroglia'], 'renamed');
+  ok(await page.evaluate(() => OWL.store.tagCounts().some((t) => t.tag === 'to read' && t.count === 0)), 'the new tag exists');
   eq(await tagsOf(page, 'Microglial priming'), ['Microglia'], 'merged');
   eq(await tagsOf(page, 'Tau spreading'), ['tau', 'tauopathy'], 'skipped proposal left alone');
   eq(await tagsOf(page, 'Tau propagation through synapses'), ['tau'], 'untagged paper shelved');
@@ -70,14 +86,15 @@ async function seed(page) {
   await page.evaluate(() => {
     const S = OWL.store;
     S.insert({ type: 'article', title: 'Orexin neurons', authors: [], year: 2023, tags: [], keywords: [], abstract: '' });
-    window.Android.__ai = { status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ merge: [{ from: ['glia', 'Microglia'], into: 'glia' }], rename: [], shelve: [{ paper: 1, shelf: 'Sleep research' }] }) }] } }] }) };
+    window.Android.__ai = { status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ merge: [{ from: ['astroglia', 'Microglia'], into: 'astroglia' }], rename: [], shelve: [{ paper: 1, shelf: 'Sleep research' }] }) }] } }] }) };
   });
   await page.evaluate(() => { window.Android.secretSet('gemini_key', 'K'); });
   if (await page.evaluate(() => OWL.tagger.configured())) {
-    await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise labels' }).click();
+    await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise tags' }).click();
+    await page.waitForSelector('.org-ask', { timeout: 3000 }); await page.click('.org-ask');
     await page.waitForSelector('.org-item', { timeout: 3000 });
     await settle(page, 400);
-    eq((await texts(page, '.org-head')).slice(0, 2), ['Merge \u201cglia\u201d and \u201cMicroglia\u201d', 'Shelve 1 untagged paper'], 'AI proposals');
+    eq((await texts(page, '.org-head')).slice(0, 2), ['Merge \u201castroglia\u201d and \u201cMicroglia\u201d', 'Tag 1 untagged paper'], 'AI proposals');
     eq(await page.inputValue('.org-item:nth-child(2) .org-name'), 'sleep research', 'AI shelf matched to the existing spelling');
     ok((await texts(page, '.org-note'))[0].indexOf('Google Gemini') > 0, 'says which service proposed them');
     await page.screenshot({ path: path.join(__dirname, 'out', 'organise-ai.png') });
@@ -95,20 +112,17 @@ async function seed(page) {
   await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
   await settle(page);
   ok(!(await page.$('.pick-move')), 'no Move button while choosing (labels, not shelves)');
-  await book.locator('.ltag-change').click();
+  ok(!(await book.locator('.ltag-change').count()), 'no Change tags: Edit has the tags');
+  await book.locator('.ltag-tool', { hasText: 'Edit' }).click();
   await settle(page);
-  eq(await page.evaluate(() => document.querySelector('.sheet-title').textContent), 'Tags', 'Change tags opens the tag picker');
-  await page.locator('.sheet .label-chip', { hasText: /^glia$/ }).click();
-  await page.locator('.sheet .label-chip', { hasText: /^tau$/ }).click();
-  await page.click('.sheet .btn-primary');
+  ok(await page.isVisible('.view:not(.is-hidden) .edit-tag-cloud'), 'Edit opens with the tags to tap');
+  await page.locator('.edit-tag-cloud .label-chip', { hasText: /^astroglia$/ }).click();
+  await page.locator('.edit-tag-cloud .label-chip', { hasText: /^tau$/ }).click();
+  await page.click('.footer-bar .btn');
   await settle(page);
   const where = await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds')[0].tags);
-  ok(where.indexOf('glia') >= 0 && where.indexOf('tau') < 0, 'tags changed: ' + where.join(', '));
-  await page.click('.pick-bar .icon-btn');
-  await settle(page);
-  ok(!(await page.isVisible('.pick-bar')), 'choosing ends');
-
-  // move to a new shelf by name, from Untagged
+  ok(where.indexOf('astroglia') >= 0 && where.indexOf('tau') < 0, 'tags changed: ' + where.join(', '));
+  ok(!(await page.isVisible('.pick-bar')), 'choosing ended');
   eq(app.errors, [], 'no page errors');
   await app.browser.close();
   console.log('organise ui: ' + passed + ' passed, ' + failed + ' failed');

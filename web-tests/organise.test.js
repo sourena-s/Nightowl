@@ -36,7 +36,7 @@ var refs = [
 ];
 var p = strip(O.propose(refs));
 eq(p[0], { kind: 'merge', from: ['Microglia', 'MICROGLIA_'], into: 'Microglia', papers: 3, why: 'The same topic spelled 2 ways' }, 'spellings merged into the most used (case alone is already one shelf)');
-eq(p[1], { kind: 'merge', from: ['tau', 'tauopathy'], into: 'tau', papers: 2, why: 'These shelves hold nearly the same papers' }, 'overlapping shelves');
+eq(p[1], { kind: 'merge', from: ['tau', 'tauopathy'], into: 'tau', papers: 2, why: 'These tags are on nearly the same papers' }, 'overlapping shelves');
 eq(p[2], { kind: 'rename', from: 'deep__learning', to: 'deep learning', papers: 1, why: 'A tidier name' }, 'untidy name');
 eq(p.filter(function (s) { return s.kind === 'shelve'; }).map(function (s) { return [s.shelf, s.ids, s.fresh]; }),
   [['tau', [7], false], ['Microglia', [8], false], ['sleep', [9, 10, 11], true]], 'untagged papers shelved; a keyword three share becomes a new shelf; status tags never used');
@@ -82,7 +82,7 @@ eq(strip(mv).map(function (x) { return [x.kind, x.shelf, x.ids, x.fresh]; }), [[
 eq(O.apply({ id: 1, tags: ['Microglia', 'to read'] }, mv[0]), ['to read', 'neuroinflammation'], 'moved off its one shelf, status tags kept');
 eq(O.apply({ id: 4, tags: ['tau', 'tauopathy'] }, { kind: 'move', shelf: 'x', ids: [4], from: { 4: null } }), ['tau', 'tauopathy', 'x'], 'with several shelves the new one is added');
 eq(O.steps(refs, O.propose(refs), 20).map(function (x) { return x.label.split(' ').slice(0, 2).join(' '); }),
-  ['Checking 6', 'Reading untagged', 'Checking shelved'], 'steps: shelf names, untagged papers, shelved papers');
+  ['Checking 6', 'Reading untagged', 'Checking tagged'], 'steps: shelf names, untagged papers, shelved papers');
 
 console.log('organise: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

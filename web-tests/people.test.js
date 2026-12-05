@@ -105,17 +105,9 @@ async function makePhoto(page) {
   await openAuthors(page);
   await page.fill('.join input[type=email]', 'Sourena.Soheili@gmail.com');
   await page.click('.join .btn-primary');
-  await settle(page);
+  await settle(page, 500);
   eq(await page.evaluate(() => window.Android.__net.codeSentTo || null), null, 'pilot: no email is sent');
-  ok((await text(page, '.join-note')).indexOf('Pilot account') === 0, 'pilot: asks for the pilot code');
-  await page.fill('.code-input', '112');
-  await page.click('.join-code .btn-primary');
-  await settle(page);
-  ok((await text(page, '#toasts')).indexOf('not right') >= 0, 'pilot: a wrong code is refused');
-  await page.fill('.code-input', '111');
-  await page.click('.join-code .btn-primary');
-  await settle(page, 400);
-  eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudVerify').map((c) => c[1] + ' ' + c[2]).pop()), 'sourena.soheili@gmail.com 123456', 'pilot: signs in with the code the server hands back');
+  eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudVerify').map((c) => c[1] + ' ' + c[2]).pop()), 'sourena.soheili@gmail.com 123456', 'pilot: signs in straight away, no code to type');
   ok(!(await page.isVisible('.join-title')), 'pilot: signed in');
   await app.browser.close();
 
@@ -412,11 +404,9 @@ async function makePhoto(page) {
   await page.locator('.view-folders .pcard', { hasText: 'Owl sight' }).click();
   await page.locator('.view-folders .pcard', { hasText: 'No identifiers here' }).click();
   await settle(page);
-  ok(await page.isVisible('.pick-share'), 'Share while choosing');
-  await page.click('.pick-share');
-  await settle(page, 200);
-  eq(await texts(page, '.sheet .action-label'), ['Share', 'Send privately'], 'Share or Send privately');
-  await page.click('.sheet .action:nth-child(2)');
+  eq(await page.locator('.view-folders .pcard', { hasText: 'Owl sight' }).locator('.pick-big').allTextContents(), ['Send privately', 'Share'], 'a chosen paper offers Send privately and Share, on the right');
+  ok(!(await page.locator('.view-folders .pcard', { hasText: 'Owls at night' }).locator('.pick-big').first().isVisible()), 'only on chosen papers');
+  await page.locator('.view-folders .pcard', { hasText: 'Owl sight' }).locator('.pick-big', { hasText: 'Send privately' }).click();
   await settle(page, 700);
   await page.locator('.sheet .person-row', { hasText: 'Ann' }).first().click();
   await settle(page, 250);

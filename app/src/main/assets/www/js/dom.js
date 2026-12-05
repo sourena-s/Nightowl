@@ -117,6 +117,12 @@
     // a page with a magnifier (finding papers) and a person with a magnifier (finding authors)
     paperSearch: [['path', { d: 'M13.5 20.5H6.5a1.5 1.5 0 0 1-1.5-1.5V5a1.5 1.5 0 0 1 1.5-1.5h7l4 4v3.5M8 8h5M8 11.5h3' }], ['circle', { cx: 16, cy: 16, r: 3.2 }], ['path', { d: 'M18.4 18.4l2.3 2.3' }]],
     personSearch: [['circle', { cx: 9.5, cy: 7.8, r: 3.3 }], ['path', { d: 'M3.5 19.5c.7-3.5 3.2-5.4 6-5.4 1 0 1.9.2 2.7.6' }], ['circle', { cx: 17, cy: 15.5, r: 3 }], ['path', { d: 'M19.2 17.7l2.2 2.3' }]],
+    // an antenna mast sending both ways: share publicly
+    dish: [['path', { d: 'M12 11v10M9.5 21h5' }], ['circle', { cx: '12', cy: '9', r: '1.7', fill: 'currentColor', stroke: 'none' }],
+      ['path', { d: 'M8.8 5.8a4.5 4.5 0 0 0 0 6.4M15.2 5.8a4.5 4.5 0 0 1 0 6.4M6 3a8.4 8.4 0 0 0 0 12M18 3a8.4 8.4 0 0 1 0 12' }]],
+    // an envelope, solid, the flap cut out: send privately
+    envelope: [['path', { 'fill-rule': 'evenodd', fill: 'currentColor', stroke: 'none',
+      d: 'M4.6 5.4h14.8a1.8 1.8 0 0 1 1.8 1.8v9.6a1.8 1.8 0 0 1-1.8 1.8H4.6a1.8 1.8 0 0 1-1.8-1.8V7.2a1.8 1.8 0 0 1 1.8-1.8zM3.9 6.9 12 12.4l8.1-5.5v1.9L12 14.3 3.9 8.8z' }]],
     // a quill pen writing: a note
     quill: [['path', { d: 'M7.4 16.1C8.6 9 13.6 4.3 20 3.6c-.4 2.4-1.3 4.6-2.6 6.4l-2.3.3 1.2 1.1c-2.2 2.5-5.2 4.2-8.9 4.7z' }],
       ['path', { d: 'M14.4 9.3 4.2 19.8' }], ['path', { d: 'M11 20.3c1-.7 2-.7 3 0s2 .7 3 0' }]],

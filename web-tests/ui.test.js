@@ -447,9 +447,10 @@ async function main() {
   eq(await cards(), ['Die gegenw\u00e4rtige Situation in der Quantenmechanik'], 'two labels: papers with both');
   await page.click('.view-folders .pcard-title'); await settle(400);
   ok(await page.isVisible('.view-folders .pcard.is-open .pcard-preview'), 'a paper opens to its preview');
-  await page.click('.view-folders .pcard.is-open .pv-more'); await settle();
-  await tapText('.sheet .action', 'Edit record'); await settle();
-  ok(await page.isVisible('.view:not(.is-hidden) .form'), 'Edit record opens the edit window');
+  const pb = await page.locator('.view-folders .pcard.is-open .pcard-title').boundingBox();
+  await page.mouse.move(pb.x + 20, pb.y + 8); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up(); await settle();
+  await page.locator('.view-folders .pcard.is-picked .ltag-tool', { hasText: 'Edit' }).click(); await settle();
+  ok(await page.isVisible('.view:not(.is-hidden) .form'), 'Edit (while choosing) opens the edit window');
   await back(); await settle();
   eq(await back(), true, 'back switches the labels off');
   await settle();
