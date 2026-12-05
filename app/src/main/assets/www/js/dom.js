@@ -117,7 +117,10 @@
     // a page with a magnifier (finding papers) and a person with a magnifier (finding authors)
     paperSearch: [['path', { d: 'M13.5 20.5H6.5a1.5 1.5 0 0 1-1.5-1.5V5a1.5 1.5 0 0 1 1.5-1.5h7l4 4v3.5M8 8h5M8 11.5h3' }], ['circle', { cx: 16, cy: 16, r: 3.2 }], ['path', { d: 'M18.4 18.4l2.3 2.3' }]],
     personSearch: [['circle', { cx: 9.5, cy: 7.8, r: 3.3 }], ['path', { d: 'M3.5 19.5c.7-3.5 3.2-5.4 6-5.4 1 0 1.9.2 2.7.6' }], ['circle', { cx: 17, cy: 15.5, r: 3 }], ['path', { d: 'M19.2 17.7l2.2 2.3' }]],
-    // a rolled scroll: a note
+    // a quill pen writing: a note
+    quill: [['path', { d: 'M7.4 16.1C8.6 9 13.6 4.3 20 3.6c-.4 2.4-1.3 4.6-2.6 6.4l-2.3.3 1.2 1.1c-2.2 2.5-5.2 4.2-8.9 4.7z' }],
+      ['path', { d: 'M14.4 9.3 4.2 19.8' }], ['path', { d: 'M11 20.3c1-.7 2-.7 3 0s2 .7 3 0' }]],
+    // a rolled scroll
     scroll: [['path', { d: 'M8 4.5h9a2 2 0 0 1 2 2v0a2 2 0 0 1-2 2h-1V17a2.5 2.5 0 0 1-2.5 2.5H7a2.5 2.5 0 0 1-2.5-2.5v-1H8z' }], ['path', { d: 'M10.5 10.5h3M10.5 13.5h3' }]],
     menu: [['path', { d: 'M4 7h16M4 12h16M4 17h16' }]],
     next: [['path', { d: 'M9.5 6l6 6-6 6' }]],

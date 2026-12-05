@@ -120,6 +120,19 @@ initSqlJs().then(function (SQL) {
   eq(S.list({ q: '-tag:methods' }).total, total, 'tag exclusion');
   eq(S.tagCounts(), [{ tag: 'methods', count: 1 }, { tag: 'to read', count: 1 }], 'tag counts');
   ok(back.modified >= back.added, 'modified stamp');
+  // ---- editing tags: new, rename, merge, delete
+  eq(S.addTag('Glia'), true, 'a new tag with no papers');
+  eq(S.addTag('glia'), false, 'not twice');
+  eq(S.tagCounts().map(function (t) { return t.tag + ':' + t.count; }), ['methods:1', 'to read:1', 'Glia:0'], 'new tag listed last');
+  eq(S.retag(['to read'], 'Reading'), 1, 'rename');
+  eq(S.get(lecunId).tags, ['Reading', 'methods'], 'renamed in place');
+  eq(S.retag(['methods'], 'reading'), 1, 'merge into an existing tag');
+  eq(S.get(lecunId).tags, ['Reading'], 'merged, once');
+  eq(S.retag(['Glia'], 'Microglia'), 0, 'renaming an empty tag');
+  eq(S.tagCounts().map(function (t) { return t.tag; }), ['Reading', 'Microglia'], 'the empty tag renamed');
+  eq(S.retag(['Reading', 'Microglia'], ''), 1, 'delete');
+  eq([S.get(lecunId).tags, S.tagCounts()], [[], []], 'gone from the paper and the list');
+  edited = S.get(lecunId); edited.tags = ['to read', 'methods']; S.update(lecunId, M.normalizeRef(edited));
 
   // ---- settings
   eq(S.getMeta('sort', 'added'), 'added', 'meta default');

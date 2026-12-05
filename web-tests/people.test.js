@@ -99,6 +99,26 @@ async function makePhoto(page) {
   eq(await page.inputValue('.people-search input'), '', 'back clears the search');
   await app.browser.close();
 
+  // ------------------------------------------------------------------ the pilot account: code 111, no email
+  app = await openApp({ cloud: { code: '123456', members: JSON.parse(JSON.stringify(MEMBERS)) }, cloudScript: FN_FOUND });
+  page = app.page;
+  await openAuthors(page);
+  await page.fill('.join input[type=email]', 'Sourena.Soheili@gmail.com');
+  await page.click('.join .btn-primary');
+  await settle(page);
+  eq(await page.evaluate(() => window.Android.__net.codeSentTo || null), null, 'pilot: no email is sent');
+  ok((await text(page, '.join-note')).indexOf('Pilot account') === 0, 'pilot: asks for the pilot code');
+  await page.fill('.code-input', '112');
+  await page.click('.join-code .btn-primary');
+  await settle(page);
+  ok((await text(page, '#toasts')).indexOf('not right') >= 0, 'pilot: a wrong code is refused');
+  await page.fill('.code-input', '111');
+  await page.click('.join-code .btn-primary');
+  await settle(page, 400);
+  eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudVerify').map((c) => c[1] + ' ' + c[2]).pop()), 'sourena.soheili@gmail.com 123456', 'pilot: signs in with the code the server hands back');
+  ok(!(await page.isVisible('.join-title')), 'pilot: signed in');
+  await app.browser.close();
+
   // ------------------------------------------------------------------ joining as a corresponding author
   app = await openApp({ cloud: { code: '123456', members: JSON.parse(JSON.stringify(MEMBERS)) }, cloudScript: FN_FOUND });
   page = app.page;
@@ -269,12 +289,15 @@ async function makePhoto(page) {
   await settle(page);
   await page.click(visible('.bar .icon-btn[aria-label=Share]'));
   await settle(page, 150);
-  eq((await texts(page, '.sheet .action-label'))[0], 'Share with your followers', 'share with followers offered first');
-  eq((await texts(page, '.sheet .action-label')).slice(0, 2), ['Share with your followers', 'Send to one person'], 'share and send offered');
+  eq((await texts(page, '.sheet .action-label'))[0], 'Share', 'Share (publicly) offered first');
+  eq((await texts(page, '.sheet .action-label')).slice(0, 2), ['Share', 'Send privately'], 'Share and Send privately offered');
   await page.click('.sheet .action:nth-child(1)');
   await settle(page, 200);
-  ok((await text(page, '.sheet-title')).indexOf('Share with your followers') === 0, 'a sheet asks for an optional note');
-  await page.fill('.sheet .note-input', 'The methods are worth a look');
+  eq(await text(page, '.dialog-title'), 'Add a note?', 'asks whether to add a note');
+  await page.click('.dialog .btn-primary');
+  await settle(page, 300);
+  ok(await page.isVisible('.sheet .note-head .icon'), 'the note editor, with the quill as on a paper\u2019s own note');
+  await page.fill('.sheet .note-area', 'The methods are worth a look');
   await page.click('.sheet .btn-primary');
   await settle(page);
   eq(await page.evaluate(() => window.Android.__net.shares.map((x) => [x.sharer, x.doi, x.title, x.note])), [['u-me', '10.7777/owls.night', 'Owls at night: a reading study', 'The methods are worth a look']], 'shared with a short note');
@@ -351,7 +374,9 @@ async function makePhoto(page) {
   await settle(page, 700);
   await page.locator('.sheet .person-row', { hasText: 'Ann' }).first().click();
   await settle(page, 250);
-  await page.fill('.sheet .note-input', 'For your grant');
+  await page.click('.dialog .btn-primary');
+  await settle(page, 300);
+  await page.fill('.sheet .note-area', 'For your grant');
   await page.click('.sheet .btn-primary');
   await settle(page, 300);
   eq(await page.evaluate(() => window.Android.__net.sends.map((x) => [x.sender, x.recipient, x.doi, x.note])), [['u-me', 'u-ann', '10.7777/owls.night', 'For your grant']], 'sent privately with a note');
@@ -371,6 +396,57 @@ async function makePhoto(page) {
   await page.click('.sheet .action.is-danger');
   await settle(page, 400);
   eq(await page.evaluate(() => window.Android.__net.sends.filter((x) => x.recipient === 'u-me').length), 0, 'removing deletes my copy on the server');
+  await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
+
+  // choose several papers in the Private library and send them to Ann; they show in our message thread
+  await page.evaluate(() => {
+    OWL.store.insert({ type: 'article', title: 'Owl hearing', doi: '10.7777/hear', journal: 'Brain', year: 2024, authors: ['Strix, B'], tags: ['owls'] });
+    OWL.store.insert({ type: 'article', title: 'Owl sight', doi: '10.7777/sight', journal: 'Brain', year: 2023, authors: ['Strix, B'], tags: ['owls'] });
+    OWL.store.insert({ type: 'article', title: 'No identifiers here', journal: 'Brain', year: 2023, authors: ['Strix, B'], tags: ['owls'] });
+  });
+  await goSearch(page, 'library'); await page.click('.tab[data-root=folders]');
+  await settle(page, 400);
+  const hb = await page.locator('.view-folders .pcard', { hasText: 'Owl hearing' }).boundingBox();
+  await page.mouse.move(hb.x + 30, hb.y + 12); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
+  await settle(page);
+  await page.locator('.view-folders .pcard', { hasText: 'Owl sight' }).click();
+  await page.locator('.view-folders .pcard', { hasText: 'No identifiers here' }).click();
+  await settle(page);
+  ok(await page.isVisible('.pick-share'), 'Share while choosing');
+  await page.click('.pick-share');
+  await settle(page, 200);
+  eq(await texts(page, '.sheet .action-label'), ['Share', 'Send privately'], 'Share or Send privately');
+  await page.click('.sheet .action:nth-child(2)');
+  await settle(page, 700);
+  await page.locator('.sheet .person-row', { hasText: 'Ann' }).first().click();
+  await settle(page, 250);
+  eq(await text(page, '.dialog-title'), 'Add a note?', 'sending privately asks for a note too');
+  await page.click('.dialog .btn-primary');
+  await settle(page, 300);
+  await page.fill('.sheet .note-area', 'Both for the review');
+  await page.click('.sheet .btn-primary');
+  await settle(page, 600);
+  eq(await page.evaluate(() => window.Android.__net.sends.filter((x) => x.recipient === 'u-ann').map((x) => x.title + ': ' + x.note).sort()),
+    ['Owl hearing: Both for the review', 'Owl sight: Both for the review', 'Owls at night: a reading study: For your grant'], 'both sent with the note; the one without an identifier stays');
+  ok((await text(page, '#toasts')).indexOf('2 papers sent to Ann') >= 0, 'confirmed');
+  ok(!(await page.isVisible('.pick-bar')), 'choosing ends');
+  // Ann sends one back; it shows in the thread with Add to library
+  await page.evaluate(() => window.Android.__net.sends.push({ id: 77, sender: 'u-ann', recipient: 'u-me', doi: '10.5555/back', title: 'A paper for you', journal: 'Neuron', year: 2026, note: 'Read this', at: new Date(Date.now() + 1000).toISOString() }));
+  await page.evaluate(() => OWL.people.openMember({ id: 'u-ann', name: 'Ann M\u00fcller' }));
+  await settle(page, 600);
+  await page.locator('.view:not(.is-hidden) .btn', { hasText: 'Message' }).first().click();
+  await settle(page, 900);
+  eq(await texts(page, '.view:not(.is-hidden) .msg-card .pcard-title'), ['Owls at night: a reading study', 'Owl hearing', 'Owl sight', 'A paper for you'], 'papers sent both ways show in the thread, as Public library boxes');
+  eq(await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'A paper for you' }).locator('.pcard-src').textContent(), 'Ann M\u00fcller sent this with a note', 'who sent it, with a note');
+  eq(await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'Owl sight' }).locator('.pcard-src').textContent(), 'You sent this with a note', 'mine too');
+  await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'A paper for you' }).locator('.feed-note').click();
+  await settle(page, 400);
+  eq(await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'A paper for you' }).locator('.sender-note').textContent(), 'Read this', 'the note opens with the paper');
+  await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'A paper for you' }).locator('.btn', { hasText: 'Add to library' }).click();
+  await settle(page, 300);
+  ok(await page.evaluate(() => OWL.store.list({ q: 'A paper for you' }).rows.length === 1), 'added to the Private library from the thread');
+  eq(await page.evaluate(() => OWL.store.get(OWL.store.list({ q: 'A paper for you' }).rows[0].id).notes), 'From Ann M\u00fcller: Read this', 'their note is kept as the paper\u2019s note');
+  eq(await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'A paper for you' }).locator('.pv-actions .btn').first().textContent(), 'In your library', 'then marked as in your library');
   await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
 
   // unfollowing

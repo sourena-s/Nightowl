@@ -1,7 +1,7 @@
 // Tests the membership server logic with fake PubMed, Europe PMC, Supabase and Brevo services.
 // Run: node supabase/tests/functions.test.mjs
 import assert from 'node:assert/strict';
-import { app, endorse, sha256, endorseLink, ENDORSE_DAYS } from '../functions/_shared/core.mjs';
+import { app, endorse, pilot, sha256, endorseLink, ENDORSE_DAYS } from '../functions/_shared/core.mjs';
 import {
   parsePubmedXml, emailsIn, cleanAffiliation, sameInstitution, freeMail, identityFrom, maskEmail, fold, paperContacts,
 } from '../functions/_shared/pubmed.mjs';
@@ -56,6 +56,7 @@ function services(opts = {}) {
   const mails = [];
   const calls = [];
   const deleted = [];
+  const pilots = [];
 
   function filters(q) {
     const out = [];
@@ -96,6 +97,16 @@ function services(opts = {}) {
     if (u.pathname === '/auth/v1/user') {
       const tok = (init.headers.Authorization || '').replace('Bearer ', '');
       return users[tok] ? res(200, users[tok]) : res(401, { msg: 'bad' });
+    }
+    if (u.pathname === '/auth/v1/admin/generate_link') {
+      assert.equal(init.headers.Authorization, 'Bearer service-key');
+      const b = JSON.parse(init.body);
+      if (!pilots.includes(b.email)) return res(404, { msg: 'User not found' });
+      return res(200, { email_otp: '424242', action_link: 'x' });
+    }
+    if (u.pathname === '/auth/v1/admin/users' && method === 'POST') {
+      pilots.push(JSON.parse(init.body).email);
+      return res(200, {});
     }
     if (u.pathname.startsWith('/auth/v1/admin/users/')) {
       deleted.push(u.pathname.split('/').pop());
@@ -140,6 +151,9 @@ function services(opts = {}) {
 const call = (s, token, body) => app(new Request('https://x/functions/v1/nightowl', {
   method: 'POST', headers: token ? { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } : {}, body: JSON.stringify(body),
 }), s.deps).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+const pilotCall = (s, body) => pilot(new Request('https://x/functions/v1/pilot', { method: 'POST', body: JSON.stringify(body) }), s.deps)
+  .then(async (r) => ({ status: r.status, body: await r.json() }));
 
 const page = (s, init, query) => endorse(new Request('https://x/functions/v1/endorse' + (query || ''), init), s.deps)
   .then(async (r) => ({ status: r.status, body: await r.json(), cors: r.headers.get('Access-Control-Allow-Origin') }));
@@ -222,7 +236,7 @@ await test('TEST_MEMBERS addresses join without the PubMed check', async () => {
   s.deps.env.TEST_MEMBERS = ' Other@Example.org , SAM@gmail.com';
   const r = await call(s, 'tok-gm', { action: 'check_author' });
   assert.equal(r.body.found, true);
-  assert.equal(r.body.member.name, 'Test member sam');
+  assert.equal(r.body.member.name, 'Sam');
   assert.equal(s.tables.members[0].id, 'u-gm');
   assert.equal(s.tables.members[0].email_domain, 'gmail.com');
   assert.ok(!s.calls.some((c) => /ncbi|europepmc/.test(c)), 'no PubMed lookup for a test member');
@@ -374,6 +388,17 @@ await test('delete account', async () => {
   const r = await call(s, 'tok-bob', { action: 'delete_account' });
   assert.equal(r.body.deleted, true);
   assert.deepEqual(s.deleted, ['u-bob']);
+});
+
+await test('the pilot account signs in with its fixed code, no email', async () => {
+  const s = services();
+  const wrong = await pilotCall(s, { email: 'sourena.soheili@gmail.com', code: '112' });
+  assert.equal(wrong.status, 403);
+  assert.equal((await pilotCall(s, { email: 'someone@else.org', code: '111' })).status, 403);
+  const r = await pilotCall(s, { email: ' Sourena.Soheili@gmail.com ', code: '111' });
+  assert.deepEqual(r.body, { otp: '424242' });
+  assert.equal(s.mails.length, 0);
+  assert.equal((await pilotCall(s, { email: 'sourena.soheili@gmail.com', code: '111' })).body.otp, '424242');
 });
 
 // ------------------------------------------------------------------ the endorsement page's function

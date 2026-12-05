@@ -46,9 +46,9 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   await page.locator('.view-folders .year-chip', { hasText: String(now - 2) }).click(); await page.waitForTimeout(300);
   eq(await titles(), now - 2 === 2024 ? ['Microglia in ageing', 'Sleep spindles', 'Tau seeds'] : [], 'a year shows papers from that year');
   await page.locator('.view-folders .year-chip', { hasText: String(now - 2) }).click(); await page.waitForTimeout(300);
-  const tagColour = await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .pcard .ltag:not(.ltag-add)')).getPropertyValue('--c').trim());
+  const tagColour = await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .pcard .pcard-tags > .ltag:not(.ltag-add)')).getPropertyValue('--c').trim());
   const chipColour = await page.evaluate((t) => { const c = Array.from(document.querySelectorAll('.view-folders .label-chip')).filter((n) => n.textContent === t)[0]; return getComputedStyle(c).getPropertyValue('--c').trim(); },
-    await page.evaluate(() => document.querySelector('.view-folders .pcard .ltag:not(.ltag-add)').textContent));
+    await page.evaluate(() => document.querySelector('.view-folders .pcard .pcard-tags > .ltag:not(.ltag-add)').textContent));
   eq(tagColour, chipColour, 'a paper\u2019s labels have the colours of the labels on top');
   // a paper opens to its preview and closes again; one at a time
   await page.locator('.view-folders .pcard', { hasText: 'Tau seeds' }).click(); await page.waitForTimeout(350);

@@ -878,3 +878,45 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .pcard-src { align-items: baseline; line-height: 18px; }
 .pcard-src .ltag { line-height: 18px; }
 .pcard-src .feed-note { align-self: center; line-height: 18px; }
+
+/* bottom right of a paper box: My note (or Add note when open) and the PDF button, side by side */
+.pcard-corner { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; align-self: flex-end; }
+.pcard-corner .pcard-note, .pcard-corner .pcard-note-add { margin-left: 0; }
+.pcard-pdf { position: relative; display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 18px; padding: 0 6px; border: 0; border-radius: 5px;
+  font: inherit; font-size: 11px; line-height: 16px; background: rgba(120, 170, 230, .16); color: #a9c8ee; cursor: pointer; }
+.pcard-pdf.is-have { background: rgba(120, 170, 230, .26); color: #cfe0f6; }
+.pcard-pdf .icon { width: 12px; height: 12px; }
+.pcard-pdf::before { content: ''; position: absolute; left: -4px; right: -8px; top: -10px; bottom: -10px; }
+/* while choosing papers: "Change tags" after the tags, nothing in the corner */
+.ltag-change { display: none; }
+.is-picking .ltag-change { display: inline-flex; }
+.is-picking .ltag-first, .is-picking .pcard-corner { display: none; }
+
+/* editing the tags (hold the labels area) */
+.labels-top.is-editing { background: rgba(255, 255, 255, .025); }
+.edit-chip { display: inline-flex; align-items: center; padding: 0; overflow: hidden; }
+.edit-chip .edit-name { border: 0; background: none; color: inherit; font: inherit; padding: 0 6px 0 10px; min-height: 28px; cursor: pointer; }
+.edit-chip .edit-x { display: inline-grid; place-items: center; width: 28px; align-self: stretch; border: 0; border-left: 1px solid color-mix(in srgb, var(--c) 35%, transparent); background: none; color: inherit; opacity: .8; cursor: pointer; }
+.edit-new { display: inline-flex; align-items: center; gap: 4px; border-style: dashed; color: var(--text-2); }
+.edit-hint { font-size: 12.5px; color: var(--text-3); }
+.edit-done { margin-left: auto; }
+.merge-label { margin: 14px 0 6px; }
+
+/* a paper sent in a message thread: the Public library's paper box */
+.msg-card { display: flex; flex-direction: column; align-items: flex-start; width: 88%; margin: 4px 0; }
+.msg-card.is-mine { align-self: flex-end; align-items: flex-end; }
+.msg-card .pcard { width: 100%; box-sizing: border-box; text-align: left; }
+.msg-card.is-mine .pcard { border-color: rgba(242, 182, 64, .45); }
+.msg-card .msg-time { margin-top: 3px; font-size: 11px; color: var(--text-3); }
+/* editing tags: a smaller Done */
+.edit-done { min-height: 30px; padding: 0 14px; }
+.pick-share .icon, .pick-delete .icon { flex: none; }
+.pick-share { display: inline-flex; align-items: center; margin-left: auto; }
+.pick-share .icon { margin-right: 6px; }
+.pick-share + .pick-delete { margin-left: 0; }
+
+/* the note editor */
+.note-head { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13.5px; color: #e2c48a; }
+.note-head .icon { flex: none; }
+.note-head span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.note-count { display: block; text-align: right; font-size: 11.5px; color: var(--text-3); min-height: 14px; margin-top: 4px; }

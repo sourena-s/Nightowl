@@ -94,15 +94,18 @@ async function seed(page) {
   await page.mouse.move(box.x + 20, box.y + 10);
   await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
   await settle(page);
-  ok(await page.isVisible('.pick-move'), 'Move is offered while choosing');
-  await page.click('.pick-move');
+  ok(!(await page.$('.pick-move')), 'no Move button while choosing (labels, not shelves)');
+  await book.locator('.ltag-change').click();
   await settle(page);
-  ok((await texts(page, '.sheet .action-label')).indexOf('glia') >= 0, 'existing shelves listed');
-  await page.screenshot({ path: path.join(__dirname, 'out', 'move.png') });
-  await page.locator('.sheet .action', { hasText: /^glia/ }).click();
+  eq(await page.evaluate(() => document.querySelector('.sheet-title').textContent), 'Tags', 'Change tags opens the tag picker');
+  await page.locator('.sheet .label-chip', { hasText: /^glia$/ }).click();
+  await page.locator('.sheet .label-chip', { hasText: /^tau$/ }).click();
+  await page.click('.sheet .btn-primary');
   await settle(page);
   const where = await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds')[0].tags);
-  ok(where.indexOf('glia') >= 0 && where.length === 2, 'moved onto glia and off the label it was chosen under: ' + where.join(', '));
+  ok(where.indexOf('glia') >= 0 && where.indexOf('tau') < 0, 'tags changed: ' + where.join(', '));
+  await page.click('.pick-bar .icon-btn');
+  await settle(page);
   ok(!(await page.isVisible('.pick-bar')), 'choosing ends');
 
   // move to a new shelf by name, from Untagged

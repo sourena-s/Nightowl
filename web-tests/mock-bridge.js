@@ -252,6 +252,10 @@
       if (!net) return [0, { error: 'setup' }];
       var me = netMe();
       if (path === 'auth/v1/otp') { net.codeSentTo = body.email; return [200, {}]; }
+      if (path === 'functions/v1/pilot') {
+        if (body.email !== 'sourena.soheili@gmail.com' || body.code !== '111') return [403, { error: 'code', message: 'That code is not right.' }];
+        return [200, { otp: net.code }];
+      }
       if (auth && !me) return [401, { error: 'signin', message: 'Sign in again.' }];
       if (path === 'functions/v1/nightowl') {
         var f = (root.__netFn && root.__netFn[body.action]) || (net.fn && net.fn[body.action]);
@@ -322,6 +326,11 @@
           net.sends.push({ id: ++msgSeq, sender: me, recipient: a.to_member, doi: sp.doi, pmid: sp.pmid, title: sp.title, journal: sp.journal, year: sp.year, published: sp.published || null, note: sp.note || null, at: net.now || new Date().toISOString() });
           return [200, { sent: true, again: false }];
         }
+        case 'thread_papers':
+          if (net.oldServer) return [404, { code: 'PGRST202', message: 'Could not find the function public.thread_papers' }];
+          return [200, net.sends.filter(function (x) { return (x.sender === me && x.recipient === a.other) || (x.sender === a.other && x.recipient === me); })
+            .map(function (x) { return { id: x.id, doi: x.doi, pmid: x.pmid, title: x.title, journal: x.journal, year: x.year, published: x.published, note: x.note, at: x.at, mine: x.sender === me }; })
+            .sort(function (p, q) { return p.at < q.at ? -1 : 1; })];
         case 'received_papers':
           if (net.oldServer) return [404, { code: 'PGRST202', message: 'Could not find the function public.received_papers' }];
           return [200, net.sends.filter(function (x) { return x.recipient === me; }).map(function (x) {

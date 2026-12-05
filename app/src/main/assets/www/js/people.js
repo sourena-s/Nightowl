@@ -233,12 +233,19 @@
       placeholder: 'Code from the email', 'aria-label': 'Code from the email' });
     var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Sign in');
     var codeBox = h('div.join-code', { hidden: !join.sent },
-      h('p.join-note', 'We emailed a code to ', h('b', join.email), '. It can take a minute; check the spam folder too.'),
+      C.isPilot(join.email) ? h('p.join-note', 'Pilot account: enter the pilot code. No email is sent.')
+        : h('p.join-note', 'We emailed a code to ', h('b', join.email), '. It can take a minute; check the spam folder too.'),
       h('label.field', code), go);
 
     send.addEventListener('click', ui.guard(function () {
       var addr = email.value.trim().toLowerCase();
       if (!C.validEmail(addr)) { D.toast('Enter your email address'); email.focus(); return; }
+      if (C.isPilot(addr)) {
+        join.email = addr; join.sent = true; render();
+        var pc = view.main.querySelector('.code-input');
+        if (pc) pc.focus();
+        return;
+      }
       send.disabled = true;
       C.sendCode(addr, ui.guard(function (err) {
         send.disabled = false;
@@ -252,9 +259,10 @@
     }));
     go.addEventListener('click', ui.guard(function () {
       var c = code.value.replace(/\s+/g, '');
-      if (!/^\d{6,10}$/.test(c)) { D.toast('Enter the code from the email'); code.focus(); return; }
+      var pilot = C.isPilot(join.email);
+      if (!(pilot ? /^\d{3,10}$/ : /^\d{6,10}$/).test(c)) { D.toast('Enter the code from the email'); code.focus(); return; }
       go.disabled = true;
-      C.verify(join.email, c, ui.guard(function (err) {
+      (pilot ? C.pilotSignIn : C.verify)(join.email, c, ui.guard(function (err) {
         go.disabled = false;
         if (err) { D.toast(err.kind === 'signin' || err.kind === 'server' ? 'That code is not right or has expired.' : err.message); return; }
         join.sent = false;
@@ -676,13 +684,6 @@
     return { doi: r.doi || null, pmid: r.pmid || null, title: r.title, journal: r.journal || null, year: r.year || null, published: r.date || null, note: note || null };
   }
 
-  function noteBox(placeholder) {
-    var area = h('textarea.msg-input.note-input', { rows: '3', maxlength: String(NOTE_MAX), placeholder: placeholder, 'aria-label': 'Note' });
-    var count = h('span.msg-count', { 'aria-live': 'polite' });
-    area.addEventListener('input', function () { count.textContent = area.value.length ? area.value.length + ' / ' + NOTE_MAX : ''; });
-    return { node: h('div.note-box', area, count), value: function () { return area.value.trim(); }, focus: function () { root.setTimeout(function () { area.focus(); }, 250); } };
-  }
-
   /** Share with your followers: the paper goes to their Public library, with a short note if you write one. */
   function sharePaper(r, note) {
     if (!r.doi && !r.pmid) { D.toast('Only papers with a DOI or PubMed ID can be shared'); return; }
@@ -692,21 +693,58 @@
     }));
   }
 
-  function askShare(r) {
-    if (!r.doi && !r.pmid) { D.toast('Only papers with a DOI or PubMed ID can be shared'); return; }
-    var nb = noteBox('A short note (optional)');
-    var entry = D.sheet({ title: 'Share with your followers' }, h('div.sheet-pad',
-      h('p.sheet-note', 'Your followers see it in their Public library. The note is shown only to someone who opens this paper there.'),
-      nb.node,
-      h('div.sheet-buttons',
-        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
-        h('button.btn.btn-primary', { type: 'button', onclick: ui.guard(function () { entry.close(); sharePaper(r, nb.value()); }) }, 'Share'))));
-    nb.focus();
+  /** Papers that can go over the network (they need a DOI or PubMed ID); says so when some or all cannot. */
+  function shareable(rs, verb) {
+    rs = (Array.isArray(rs) ? rs : [rs]).filter(Boolean);
+    var ok = rs.filter(function (r) { return r.doi || r.pmid; });
+    if (!ok.length) { D.toast(rs.length === 1 ? 'Only papers with a DOI or PubMed ID can be ' + verb : 'None of these papers has a DOI or PubMed ID, so they cannot be ' + verb); return null; }
+    return { list: ok, skipped: rs.length - ok.length };
+  }
+
+  function many(n, one) { return n === 1 ? one : n + ' papers'; }
+
+  /** One paper or several, one after the other; cb(done, again) when all are through. */
+  function each(list, call, cb) {
+    var i = 0, done = 0, again = 0;
+    (function next() {
+      if (i >= list.length) { cb(done, again); return; }
+      var r = list[i++];
+      call(r, ui.guard(function (err, res) {
+        if (err) { fail(err); cb(done, again); return; }
+        if (res && res.again) again++; else done++;
+        next();
+      }));
+    })();
+  }
+
+  /** Share publicly: add a note? Then the same note editor as a paper's own note. Followers who add the paper keep the note. */
+  function askShare(rs) {
+    var p = shareable(rs, 'shared');
+    if (!p) return;
+    var one = p.list.length === 1;
+    function share(note) {
+      if (one) { sharePaper(p.list[0], note); return; }
+      each(p.list, function (r, cb) { C.rpc('share_paper', { paper: paperOf(r, note) }, cb); }, function (done, again) {
+        if (done || again) D.toast(done ? many(done, '1 paper') + ' shared with your followers' : 'You have already shared these papers');
+      });
+    }
+    D.dialog({
+      title: 'Add a note?',
+      body: 'Your followers see ' + (one ? '\u201c' + p.list[0].title + '\u201d' : 'these ' + p.list.length + ' papers') + ' in their Public library. A note goes with ' + (one ? 'it' : 'them') +
+        ', and is kept as their note if they add ' + (one ? 'it' : 'them') + ' to their library.' +
+        (p.skipped ? ' ' + many(p.skipped, '1 paper') + ' without a DOI or PubMed ID ' + (p.skipped === 1 ? 'stays' : 'stay') + ' behind.' : ''),
+      cancel: 'Share without a note', onCancel: ui.guard(function () { share(''); }),
+      confirm: 'Add a note', onConfirm: ui.guard(function () {
+        ui.noteSheet({ title: 'Note for your followers', sub: one ? p.list[0].title : p.list.length + ' papers', max: NOTE_MAX, save: 'Share', onSave: function (text) { share(text); } });
+      })
+    });
   }
 
   /** Send a paper privately to one author who has messages switched on; they find it on their Public library's Sent to you shelf. */
-  function askSend(r) {
-    if (!r.doi && !r.pmid) { D.toast('Only papers with a DOI or PubMed ID can be sent'); return; }
+  function askSend(rs) {
+    var picked = shareable(rs, 'sent');
+    if (!picked) return;
+    var r = picked.list;
     if (!myMessagesOn()) { D.toast('Turn on your messages in your profile first. Sending follows the message rules.'); return; }
     var input = h('input.search-input', { type: 'search', placeholder: 'Find an author on Nightowl', 'aria-label': 'Find an author on Nightowl' });
     var list = h('div.actions.send-list', { role: 'list' });
@@ -744,26 +782,26 @@
         }));
       }), 300);
     });
-    entry = D.sheet({ title: 'Send to one person' }, h('div.sheet-pad', input, list));
+    entry = D.sheet({ title: 'Send privately' }, h('div.sheet-pad', input, list));
     recent();
   }
 
-  function askSendNote(r, p) {
-    var nb = noteBox('A short note (optional)');
-    var entry = D.sheet({ title: 'Send to ' + p.name }, h('div.sheet-pad',
-      h('p.sheet-note', r.title),
-      h('p.sheet-note', 'Only ' + p.name + ' sees it, on the Sent to you shelf of their Public library, with your note.'),
-      nb.node,
-      h('div.sheet-buttons',
-        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
-        h('button.btn.btn-primary', { type: 'button', onclick: ui.guard(function () {
-          entry.close();
-          C.rpc('send_paper', { to_member: p.id, paper: paperOf(r, nb.value()) }, ui.guard(function (err, res) {
-            if (err) { fail(err); return; }
-            D.toast(res && res.again ? 'You already sent this paper to ' + p.name : 'Sent to ' + p.name);
-          }));
-        }) }, 'Send'))));
-    nb.focus();
+  /** After choosing the person: add a note? Then the same note editor as a paper's own note. */
+  function askSendNote(rs, p) {
+    function send(note) {
+      each(rs, function (r, cb) { C.rpc('send_paper', { to_member: p.id, paper: paperOf(r, note) }, cb); }, function (done, again) {
+        if (done) D.toast(rs.length === 1 ? 'Sent to ' + p.name : many(done, '1 paper') + ' sent to ' + p.name);
+        else if (again) D.toast(rs.length === 1 ? 'You already sent this paper to ' + p.name : 'You already sent these papers to ' + p.name);
+      });
+    }
+    D.dialog({
+      title: 'Add a note?',
+      body: 'Only ' + p.name + ' sees ' + (rs.length === 1 ? '\u201c' + rs[0].title + '\u201d' : 'these ' + rs.length + ' papers') + ', in your messages with them. A note goes with ' + (rs.length === 1 ? 'it' : 'them') + ', and is kept as their note if they add ' + (rs.length === 1 ? 'it' : 'them') + ' to their library.',
+      cancel: 'Send without a note', onCancel: ui.guard(function () { send(''); }),
+      confirm: 'Add a note', onConfirm: ui.guard(function () {
+        ui.noteSheet({ title: 'Note for ' + p.name, sub: rs.length === 1 ? rs[0].title : rs.length + ' papers', max: NOTE_MAX, save: 'Send', onSave: function (text) { send(text); } });
+      })
+    });
   }
 
   function shareRef(sh) {
@@ -825,7 +863,7 @@
       C.rpc('my_shares', {}, ui.guard(function (err, items) {
         D.clear(list);
         if (err) { fail(err); return; }
-        if (!items || !items.length) { list.appendChild(h('p.note-line', 'Nothing yet. On a reference, tap Share, then Share with your followers.')); return; }
+        if (!items || !items.length) { list.appendChild(h('p.note-line', 'Nothing yet. On a paper, open its menu and tap Share.')); return; }
         items.forEach(function (sh) {
           list.appendChild(h('div.share-row.is-static',
             h('span.share-text', h('span.share-title', sh.title), h('span.share-sub', [sh.journal, sh.year, when(sh.at)].filter(function (x) { return x; }).join(', ')), sh.note ? h('span.share-by', '\u201c' + sh.note + '\u201d') : null),
@@ -1171,7 +1209,22 @@
       input.style.height = 'auto';
       input.style.height = Math.min(input.scrollHeight, 140) + 'px';
     }
+    var papers = [];
+    // a paper sent either way: the same box as in the Public library, opening to a preview with Add to library
+    function paperBubble(x) {
+      var box = ui.paperBox({
+        ref: shareRef(x), at: x.at,
+        share: { id: x.id, note: x.note || '', private: true, by: x.mine ? null : p },
+        sources: [{ key: 'm', name: x.mine ? 'You' : p.name, role: 'sent' }]
+      }, { scroller: v.body });
+      return h('div.msg-card', { 'class': x.mine ? 'is-mine' : '' }, box,
+        h('span.msg-time', new Date(x.at).toTimeString().slice(0, 5)));
+    }
+    var lastMsgs = [];
     function paint(msgs) {
+      lastMsgs = msgs;
+      msgs = msgs.concat(papers.map(function (x) { return { paper: x, id: 'p' + x.id, at: x.at, mine: x.mine }; }))
+        .sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
       var key = msgs.map(function (m) { return m.id + (m.read ? 'r' : ''); }).join(',');
       if (key === shown) return;
       shown = key;
@@ -1183,6 +1236,7 @@
         var day = new Date(m.at).toDateString();
         if (day !== lastDay) { list.appendChild(h('p.msg-day', when(m.at).indexOf(':') > 0 ? 'Today' : when(m.at))); lastDay = day; }
         var last = i === msgs.length - 1;
+        if (m.paper) { list.appendChild(paperBubble(m.paper)); return; }
         list.appendChild(h('div.msg', { 'class': m.mine ? 'is-mine' : '', onclick: m.mine ? null : ui.guard(function () { messageMenu(p, m); }) },
           h('span.msg-body', m.body),
           h('span.msg-time', when(m.at).indexOf(':') > 0 ? when(m.at) : new Date(m.at).toTimeString().slice(0, 5),
@@ -1195,6 +1249,16 @@
         if (err) { if (first) fail(err); return; }
         msgs = msgs || [];
         paint(msgs);
+        C.rpc('thread_papers', { other: p.id }, ui.guard(function (e2, list2) {
+          if (e2 || !Array.isArray(list2)) return;   // an older server: papers stay in the Public library only
+          var k = list2.map(function (x) { return x.id; }).join(',');
+          if (k === papers.map(function (x) { return x.id; }).join(',')) return;
+          papers = list2;
+          shown = null;
+          var end = v.body.scrollHeight - v.body.scrollTop - v.body.clientHeight < 80;
+          paint(lastMsgs);
+          if (first || end) v.body.scrollTop = v.body.scrollHeight;
+        }));
         if (msgs.some(function (m) { return !m.mine && !m.read; })) {
           C.rpc('mark_read', { other: p.id }, function () { inbox.unread = 0; ui.syncTabs(); });
         }

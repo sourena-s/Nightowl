@@ -77,6 +77,46 @@ function nowOf(deps) {
   return deps.now ? deps.now() : new Date();
 }
 
+// ------------------------------------------------------------------ the pilot account
+
+export const PILOT_EMAIL = 'sourena.soheili@gmail.com';
+export const PILOT_CODE = '111';
+
+/** The pilot account signs in with a fixed code and no email: this hands back a fresh one-time sign-in code for it. */
+async function pilotCode(input, deps) {
+  const email = String(input.email || '').trim().toLowerCase();
+  const pilot = String(deps.env.PILOT_EMAIL || PILOT_EMAIL).toLowerCase();
+  const code = String(deps.env.PILOT_CODE || PILOT_CODE);
+  if (email !== pilot || String(input.code || '').trim() !== code) return fail('code', 'That code is not right.', 403);
+  const base = deps.env.SUPABASE_URL.replace(/\/$/, '') + '/auth/v1/admin/';
+  const key = deps.env.SUPABASE_SERVICE_ROLE_KEY;
+  const headers = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
+  const link = () => deps.fetch(base + 'generate_link', { method: 'POST', headers, body: JSON.stringify({ type: 'magiclink', email }) });
+  let res = await link();
+  if (!res.ok) {
+    // first time: make the account, already confirmed
+    await deps.fetch(base + 'users', { method: 'POST', headers, body: JSON.stringify({ email, email_confirm: true }) });
+    res = await link();
+  }
+  if (!res.ok) return fail('server', 'Could not sign in the pilot account', 502);
+  const out = await res.json();
+  const otp = out.email_otp || (out.properties && out.properties.email_otp);
+  if (!otp) return fail('server', 'Could not sign in the pilot account', 502);
+  return json({ otp });
+}
+
+export async function pilot(req, deps) {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return fail('method', 'Use POST', 405);
+  let input;
+  try {
+    input = await req.json();
+  } catch (e) {
+    return fail('input', 'Send a JSON body');
+  }
+  return await pilotCode(input || {}, deps);
+}
+
 // ------------------------------------------------------------------ the app's function
 
 export async function app(req, deps) {
@@ -124,9 +164,15 @@ function testMember(env, email) {
   return String(env.TEST_MEMBERS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean).includes(email);
 }
 
+/** "sourena.soheili@gmail.com" -> "Sourena Soheili": a plain name for an address that joins without the PubMed check. */
+export function nameFromEmail(email) {
+  return String(email).split('@')[0].split(/[._\-+]+/).filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ') || String(email);
+}
+
 async function checkAuthor(rest, user, deps) {
   if (testMember(deps.env, user.email)) {
-    const fields = { name: 'Test member ' + user.email.split('@')[0], route: 'author', affiliation: 'Test account', pmids: [] };
+    const fields = { name: nameFromEmail(user.email), route: 'author', affiliation: null, pmids: [] };
     await rest('members?on_conflict=id', {
       method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: memberRow(user, fields),
     });

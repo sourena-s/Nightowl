@@ -76,6 +76,18 @@
     call('POST', 'auth/v1/otp', { email: String(email).trim().toLowerCase(), create_user: true }, false, cb);
   }
 
+  var PILOT = 'sourena.soheili@gmail.com';
+  function isPilot(email) { return String(email || '').trim().toLowerCase() === PILOT; }
+
+  /** The pilot account: a fixed code, no email. The server hands back a one-time code, which signs in as usual. */
+  function pilotSignIn(email, code, cb) {
+    call('POST', 'functions/v1/pilot', { email: String(email).trim().toLowerCase(), code: String(code).trim() }, false, function (err, res) {
+      if (err) { cb(err); return; }
+      if (!res || !res.otp) { cb({ kind: 'server', message: 'Could not sign in' }); return; }
+      verify(email, res.otp, cb);
+    });
+  }
+
   function verify(email, code, cb) {
     bridge.cloudVerify(expect(cb), String(email).trim().toLowerCase(), String(code).replace(/\s+/g, ''));
   }
@@ -100,7 +112,7 @@
 
   OWL.cloud = {
     init: init, state: state, onEvent: onEvent, rpc: rpc, fn: fn, call: call,
-    validEmail: validEmail, sendCode: sendCode, verify: verify, signOut: signOut,
+    validEmail: validEmail, sendCode: sendCode, verify: verify, isPilot: isPilot, pilotSignIn: pilotSignIn, signOut: signOut,
     follow: follow, unfollow: unfollow, removeFollower: removeFollower, block: block, unblock: unblock,
     schedule: function (on) { try { bridge.cloudSchedule(!!on); } catch (e) { /* older shell */ } },
     seen: function (t) { try { bridge.cloudSeen(t || ''); } catch (e) { /* older shell */ } },

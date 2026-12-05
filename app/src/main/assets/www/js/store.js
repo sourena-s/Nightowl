@@ -335,8 +335,9 @@
     var rows = [];
     if (page.length) {
       var byId = {};
-      query('SELECT ' + LIGHT + ', tags, notes FROM refs WHERE id IN (' + page.join(',') + ')').forEach(function (row) {
+      query('SELECT ' + LIGHT + ', tags, notes, doi, pmid, pmcid, url FROM refs WHERE id IN (' + page.join(',') + ')').forEach(function (row) {
         var r = lightRow(row);
+        r.doi = row.doi || ''; r.pmid = row.pmid || ''; r.pmcid = row.pmcid || ''; r.url = row.url || '';
         r.hasNote = !!String(row.notes || '').trim();
         r.tags = String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); });
         byId[r.id] = r;
@@ -393,7 +394,54 @@
       });
     });
     out.sort(function (a, b) { return b.count - a.count || (U.fold(a.tag) < U.fold(b.tag) ? -1 : 1); });
+    // tags made by hand that no paper carries yet come last
+    spareTags().forEach(function (t) { if (!has(seen, U.fold(t))) { seen[U.fold(t)] = 1; out.push({ tag: t, count: 0 }); } });
     return out;
+  }
+
+  function spareTags() {
+    try { var l = JSON.parse(getMeta('spare_tags', '[]')); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
+  function setSpare(list) { setMeta('spare_tags', JSON.stringify(list)); }
+
+  /** A new tag with no papers yet. false when it exists already. */
+  function addTag(name) {
+    name = String(name || '').replace(/\s+/g, ' ').trim();
+    var k = U.fold(name);
+    if (!k || tagCounts().some(function (t) { return U.fold(t.tag) === k; })) return false;
+    setSpare(spareTags().concat([name]));
+    return true;
+  }
+
+  /**
+   * Every paper carrying one of the tags in from gets to instead (in the place of the first one, once), or loses them
+   * when to is empty: renaming, merging and deleting tags. Returns the number of papers changed.
+   */
+  function retag(from, to) {
+    var gone = {};
+    from.forEach(function (t) { gone[U.fold(t)] = 1; });
+    to = String(to || '').replace(/\s+/g, ' ').trim();
+    var n = 0;
+    query("SELECT id, tags FROM refs WHERE tags <> ''").forEach(function (row) {
+      var old = String(row.tags).split('\n').filter(Boolean);
+      if (!old.some(function (t) { return has(gone, U.fold(t)); })) return;
+      var out = [], seen = {};
+      old.forEach(function (t) {
+        var x = has(gone, U.fold(t)) ? to : t, k = U.fold(x);
+        if (!k || has(seen, k)) return;
+        seen[k] = 1;
+        out.push(x);
+      });
+      var ref = get(Number(row.id));
+      if (!ref) return;
+      ref.tags = out;
+      update(Number(row.id), ref);
+      n++;
+    });
+    var spare = spareTags().filter(function (t) { return !has(gone, U.fold(t)); });
+    if (to && n === 0 && !tagCounts().some(function (t) { return U.fold(t.tag) === U.fold(to); }) && !spare.some(function (t) { return U.fold(t) === U.fold(to); })) spare.push(to);
+    setSpare(spare);
+    return n;
   }
 
   /**
@@ -694,9 +742,18 @@
     return files.filter(function (f) { return !has(used, f.name); });
   }
 
-  OWL.store = { find: find, labelled: labelled,
+  /** Records whose PDF file is not on the phone (say, a library brought back after reinstalling) lose the PDF link. */
+  function forgetMissingPdfs(files) {
+    var have = {};
+    files.forEach(function (f) { have[f.name] = true; });
+    var gone = query("SELECT id, pdf FROM refs WHERE pdf <> ''").filter(function (r) { return !has(have, r.pdf); });
+    gone.forEach(function (r) { exec("UPDATE refs SET pdf = '', pdf_name = '', pdf_size = 0 WHERE id = ?", [Number(r.id)]); });
+    return gone.length;
+  }
+
+  OWL.store = { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled,
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
-    list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, browse: browse, UNTAGGED: UNTAGGED,
+    list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
     shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, setFollow: setFollow,
     feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
