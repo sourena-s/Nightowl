@@ -46,9 +46,9 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   await page.locator('.view-folders .year-chip', { hasText: String(now - 2) }).click(); await page.waitForTimeout(300);
   eq(await titles(), now - 2 === 2024 ? ['Microglia in ageing', 'Sleep spindles', 'Tau seeds'] : [], 'a year shows papers from that year');
   await page.locator('.view-folders .year-chip', { hasText: String(now - 2) }).click(); await page.waitForTimeout(300);
-  const tagColour = await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .pcard .ltag')).getPropertyValue('--c').trim());
+  const tagColour = await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .pcard .ltag:not(.ltag-add)')).getPropertyValue('--c').trim());
   const chipColour = await page.evaluate((t) => { const c = Array.from(document.querySelectorAll('.view-folders .label-chip')).filter((n) => n.textContent === t)[0]; return getComputedStyle(c).getPropertyValue('--c').trim(); },
-    await page.evaluate(() => document.querySelector('.view-folders .pcard .ltag').textContent));
+    await page.evaluate(() => document.querySelector('.view-folders .pcard .ltag:not(.ltag-add)').textContent));
   eq(tagColour, chipColour, 'a paper\u2019s labels have the colours of the labels on top');
   // a paper opens to its preview and closes again; one at a time
   await page.locator('.view-folders .pcard', { hasText: 'Tau seeds' }).click(); await page.waitForTimeout(350);
@@ -60,6 +60,32 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   await page.evaluate(() => window.__owlBack()); await page.waitForTimeout(250);
   await page.locator('.view-folders .pcard.is-open .pcard-title').click(); await page.waitForTimeout(350);
   eq(await page.$$eval('.view-folders .pcard.is-open', (n) => n.length), 0, 'tapping it again closes it');
+  // the clear icon switches all tags and years off
+  ok(!(await page.$('.view-folders .labels-clear')), 'no clear icon while nothing is switched on');
+  await page.locator('.view-folders .label-chip', { hasText: /^tau$/ }).click();
+  await page.locator('.view-folders .year-chip', { hasText: String(now) }).click(); await page.waitForTimeout(300);
+  await page.click('.view-folders .labels-clear'); await page.waitForTimeout(300);
+  eq(await page.$$eval('.view-folders .label-chip.is-on', (n) => n.length), 0, 'clear switches all tags and years off');
+  eq((await titles()).length, 3, 'and shows every paper');
+  // a paper without tags: Add tags; choosing existing ones and typing a new one
+  await page.click('.view-folders .ltag-add'); await page.waitForTimeout(300);
+  ok(!(await page.$('.view-folders .pcard.is-open')), 'Add tags does not open the paper');
+  await page.locator('.sheet .label-chip', { hasText: /^tau$/ }).click();
+  await page.fill('.sheet .picker-new input', 'birds, Night');
+  await page.click('.sheet .btn-primary'); await page.waitForTimeout(300);
+  eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Sleep spindles')[0].tags), ['tau', 'birds', 'Night'], 'tags chosen and typed are saved');
+  ok((await texts(page, '.view-folders .label-chip:not(.year-chip)')).indexOf('birds') >= 0, 'new tags appear on top');
+  // a paper with a note: the scroll opens it, with Edit and Delete
+  await page.evaluate(() => { const r = OWL.store.all({}).filter((x) => x.title === 'Tau seeds')[0]; r.notes = 'Compare with our data.'; OWL.store.update(r.id, r); });
+  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await page.waitForTimeout(300);
+  eq(await page.$$eval('.view-folders .pcard-note', (n) => n.length), 1, 'only the paper with a note shows the scroll');
+  await page.click('.view-folders .pcard-note'); await page.waitForTimeout(300);
+  eq(await texts(page, '.sheet .note-read p'), ['Compare with our data.'], 'the note opens');
+  eq(await texts(page, '.sheet .sheet-buttons .btn'), ['Delete', 'Edit'], 'with Delete and Edit');
+  await page.locator('.sheet .btn', { hasText: 'Delete' }).click(); await page.waitForTimeout(200);
+  await page.click('.dialog .btn-danger'); await page.waitForTimeout(300);
+  eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds')[0].notes), '', 'the note is deleted');
+  eq(await page.$$eval('.view-folders .pcard-note', (n) => n.length), 0, 'and its scroll is gone');
   await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(200);
   eq(await texts(page, '.sheet .action-label'), ['Organise labels', 'AI models and services', 'AI chat', 'Import, back up and more'], 'the Private library menu');
   ok(await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .pcard')).backgroundColor) === 'rgb(29, 29, 32)', 'paper boxes are very dark grey');

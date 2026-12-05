@@ -2260,10 +2260,17 @@
    * title or abstract mentions); whatever matches no topic goes on one shelf of its own.
    */
   function buildFeed() {
-    var body = h('div.view-body.bookcase');
+    var body = h('div.view-body.paper-list', { role: 'list' });
     var feedQuery = '';
     var top = ribbon('Search the Public library', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu');
-    var el = h('section.view.view-feed', top.node, body);
+    var cloud = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read and follow' });
+    var timeRow = h('div.label-cloud.year-row', { role: 'group', 'aria-label': 'How recent' });
+    var labelsBox = h('div.labels-top', cloud, timeRow);
+    var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, body);
+    var picked = [];       // source keys switched on
+    var within = 0;        // days, 0 = any time
+    var following = [];    // names of the people you follow on the network (loaded when shown)
+    var lastItems = [], lastWaiting = false;
     var refreshing = false;
     var view = { el: el, body: body };
     var renderSeq = 0;
@@ -2271,7 +2278,6 @@
     function openMenu() {
       D.actionSheet('Public library', [
         { icon: 'refresh', label: 'Check for new papers now', action: guard(function () { refreshing = true; render(); bridge.checkFeed(true); }) },
-        { icon: 'tag', label: 'Your topics', hint: publicTopics().length ? publicTopics().join(', ') : 'One shelf for each', action: guard(editTopics) },
         { icon: 'person', label: 'What you read', hint: 'Authors and searches', action: guard(openFollows) }
       ]);
     }
@@ -2303,14 +2309,22 @@
         S.setFeedState(r._item.key, 2);
         return false;
       }).map(function (r) {
-        return { ref: r, at: r._item.date || '', fresh: r._item.fresh, text: U.fold([r.title, r.abstract, r.journal].join(' ')),
-          open: function () { chooseFeed(r); } };
+        return { ref: r, at: r._item.date || '', fresh: r._item.fresh, text: U.fold([r.title, r.abstract, r.journal].join(' ')), feed: true,
+          sources: (r._item.via || []).map(function (l) {
+            var f = S.follows().filter(function (x) { return x.label === l; })[0];
+            var search = f && f.kind !== 'author';
+            return { key: 'r:' + U.fold(l), name: search ? l : displayName(l), role: search ? 'search' : 'published' };
+          }) };
       });
     }
 
     function render() {
       var seq = ++renderSeq;
       var items = readItems();
+      if (OWL.people && OWL.people.canShare() && OWL.people.followingNames && !following.loaded) {
+        following.loaded = true;
+        OWL.people.followingNames(guard(function (names) { following = names || []; following.loaded = true; draw(lastItems, lastWaiting); }));
+      }
       if (OWL.people && OWL.people.canShare()) {
         draw(items, true);   // what we have now; shares follow
         OWL.people.timeline(guard(function (list) {
@@ -2322,7 +2336,8 @@
           list.forEach(function (sh, i) {
             // shared papers are dated by when they were published, papers sent to you by when they were sent
             items.push({ ref: refs[i], at: sh.private ? sh.at : (sh.published || (sh.year ? String(sh.year) : '')), fresh: sh.fresh, text: U.fold([sh.title, sh.journal].join(' ')),
-              by: sh.by.name, sent: !!sh.private, open: function () { openPaper(refs[i], { share: sh, have: have[i] }); } });
+              by: sh.by.name, sent: !!sh.private, share: sh, have: have[i],
+              sources: [{ key: 'f:' + U.fold(sh.by.name), name: sh.by.name, role: sh.private ? 'sent' : 'shared' }] });
           });
           draw(items, false);
           syncTabs();
@@ -2348,116 +2363,184 @@
       return hit;
     }
 
+    var SPANS = [[7, 'Last week'], [31, 'Last month'], [183, 'Last 6 months'], [366, 'Last year'], [731, 'Last 2 years']];
+
+    function whenOf(at) {
+      var t = Date.parse(/^\d{4}$/.test(at || '') ? at + '-07-01' : /^\d{4}-\d{2}$/.test(at || '') ? at + '-15' : at);
+      return isNaN(t) ? 0 : t;
+    }
+
+    var ROLE = { shared: 'shared this', sent: 'sent this', published: 'published this', search: 'matched this' };
+
+    /** The labels on top, in groups: who shared papers with you (people you follow, and anyone who sent you one), whose papers you read, and your searches. */
+    function drawLabels(items) {
+      D.clear(cloud);
+      var seen = {}, groups = { shared: [], published: [], search: [] };
+      function add(src) {
+        if (seen[src.key]) return;
+        seen[src.key] = 1;
+        groups[src.role === 'sent' ? 'shared' : src.role].push(src);
+      }
+      S.follows().forEach(function (f) { add({ key: 'r:' + U.fold(f.label), name: f.kind === 'author' ? displayName(f.label) : f.label, role: f.kind === 'author' ? 'published' : 'search' }); });
+      following.forEach(function (n) { add({ key: 'f:' + U.fold(n), name: n, role: 'shared' }); });
+      items.forEach(function (x) { (x.sources || []).forEach(add); });
+      picked = picked.filter(function (k) { return seen[k]; });
+      [['shared', 'Shared by:'], ['published', 'Published by:'], ['search', 'Your searches:']].forEach(function (g) {
+        if (!groups[g[0]].length) return;
+        var row = h('div.label-group', h('span.label-group-name', g[1]));
+        groups[g[0]].forEach(function (src) {
+          var on = picked.indexOf(src.key) >= 0;
+          row.appendChild(h('button.label-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false',
+            style: '--c:' + labelColour(src.name),
+            onclick: guard(function () { if (on) picked.splice(picked.indexOf(src.key), 1); else picked.push(src.key); draw(lastItems, lastWaiting); body.scrollTop = 0; }) }, src.name));
+        });
+        cloud.appendChild(row);
+      });
+      D.clear(timeRow);
+      SPANS.forEach(function (sp) {
+        var on = within === sp[0];
+        timeRow.appendChild(h('button.label-chip.year-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false',
+          onclick: guard(function () { within = on ? 0 : sp[0]; draw(lastItems, lastWaiting); body.scrollTop = 0; }) }, sp[1]));
+      });
+      if (picked.length || within) {
+        timeRow.appendChild(D.iconButton('close', 'Switch all authors and times off', guard(function () { picked = []; within = 0; draw(lastItems, lastWaiting); body.scrollTop = 0; }), 'labels-clear'));
+      }
+      labelsBox.hidden = !Object.keys(seen).length && !items.length;
+    }
+
+    /** A paper in the Public library as a box: like the Private library's, tagged with who brought it in, and how long ago. */
+    function feedCard(x) {
+      var r = x.ref;
+      var first = r.authors && r.authors.length ? String(r.authors[0]).split(',')[0] : '';
+      var who = first ? first + (r.authors.length > 1 ? ' et al.' : '') : '';
+      var meta = [who, r.year ? '(' + r.year + ')' : ''].filter(function (v) { return v; }).join(' ');
+      var role = x.sources && x.sources[0] ? x.sources[0].role : '';
+      var pubAt = r.published || (x.share && x.share.published) || (role === 'published' || role === 'search' ? x.at : '');
+      var pubDays = pubAt ? (Date.now() - whenOf(pubAt)) / 86400000 : Infinity;
+      var ago = pubDays < 365 && /^\d{4}-\d/.test(String(pubAt)) ? 'published ' + agoText(pubAt) : '';
+      var noteShown = false;
+      function openNote() {
+        if (!card.classList.contains('is-open')) toggleFeedPreview(card, x);
+        var n = card.querySelector('.sender-note');
+        if (n) root.setTimeout(function () { n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 260);
+      }
+      var card = h('div.pcard', { role: 'listitem', tabindex: '0', 'aria-label': (r.title || 'Untitled') + (meta ? ', ' + meta : '') },
+        h('div.pcard-head',
+          h('span.pcard-title', r.title || 'Untitled'),
+          meta || r.journal || ago ? h('span.pcard-meta', meta, r.journal ? h('i', (meta ? ' ' : '') + r.journal) : null,
+            ago ? h('span.pcard-ago', { 'class': x.fresh ? 'is-new' : '' }, ((meta || r.journal) ? ' ' : '') + '(' + ago + ')') : null) : null,
+          h('span.pcard-tags',
+            (x.sources || []).map(function (src) {
+              var withNote = !noteShown && x.share && x.share.note && (src.role === 'shared' || src.role === 'sent');
+              if (withNote) noteShown = true;
+              return h('span.pcard-src', h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name), ' ' + ROLE[src.role] + (withNote ? ' ' : ''),
+                withNote ? quiet(h('button.feed-note', { type: 'button', 'aria-label': 'Open their note', onclick: openNote }, 'with a note', icon('scroll', 13))) : null);
+            }))),
+        h('div.pcard-fold', h('div.pcard-fold-inner')));
+      card.addEventListener('click', guard(function () { toggleFeedPreview(card, x); }));
+      return card;
+    }
+
+    function toggleFeedPreview(card, x) {
+      var wrap = card.querySelector('.pcard-fold');
+      var open = !card.classList.contains('is-open');
+      if (open) {
+        var others = body.querySelectorAll('.pcard.is-open');
+        for (var i = 0; i < others.length; i++) if (others[i] !== card) others[i].classList.remove('is-open');
+        if (!wrap.firstChild.firstChild) wrap.firstChild.appendChild(feedPreview(x));
+      }
+      card.classList.toggle('is-open', open);
+      if (open) {
+        root.setTimeout(function () {
+          var cr = card.getBoundingClientRect(), lr = body.getBoundingClientRect();
+          if (cr.bottom > lr.bottom) body.scrollBy({ top: Math.min(cr.bottom - lr.bottom + 12, cr.top - lr.top - 8), behavior: 'smooth' });
+        }, 240);
+      }
+    }
+
+    /** The open paper: authors, where it appeared, the abstract, who sent it and their note, Add to library, and a menu. */
+    function feedPreview(x) {
+      var r = x.ref, share = x.share;
+      var box = h('div.pcard-preview');
+      var names = (r.authors || []).map(function (a) { var p = String(a).split(','); return p.length > 1 ? (p[1].trim() + ' ' + p[0].trim()) : a; });
+      if (names.length) box.appendChild(h('p.pv-authors.selectable', names.length > 12 ? names.slice(0, 12).join(', ') + ' and ' + (names.length - 12) + ' more' : names.join(', ')));
+      var line = [M.sourceLine(r), r.year, r.doi ? 'doi:' + r.doi : ''].filter(function (v) { return v; }).join(', ');
+      if (line) box.appendChild(h('p.pv-source.selectable', line));
+      if (share && share.by) {
+        box.appendChild(h('p.pv-from', (share.private ? 'Sent to you by ' : 'Shared by ') , h('button.pv-person', { type: 'button', onclick: guard(function () { OWL.people.openMember(share.by); }) }, share.by.name),
+          share.by.affiliation ? ', ' + share.by.affiliation : ''));
+        if (share.note) box.appendChild(h('blockquote.sender-note.selectable', share.note));
+      }
+      if (r.abstract) {
+        var ab = h('div.pv-abstract.selectable');
+        String(r.abstract).split(/\n\s*\n/).forEach(function (para) { if (para.trim()) ab.appendChild(h('p', para.trim())); });
+        box.appendChild(ab);
+      } else box.appendChild(h('p.pv-none', 'No abstract came with this paper.'));
+      var have = x.have;
+      if (have === undefined) { var d = S.checkDuplicates([r]); have = d[0]; }
+      var main = have !== null && have !== undefined
+        ? h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () { openDetail(have); }) }, icon('shelf', 12), 'In your library')
+        : h('button.btn.btn-primary.btn-small', { type: 'button', onclick: guard(function () {
+          var res = S.importRefs([r]);
+          if (x.feed && r._item) S.setFeedState(r._item.key, 2);
+          refreshLibrary(false);
+          var id = res.ids[0];
+          autoSuggest(id);
+          D.toast('Added to your Private library', 'Get the PDF', guard(function () { getPdf(id, r._pdf); }));
+          render();
+        }) }, icon('plus', 12), 'Add to library');
+      var url = M.bestUrl(r);
+      box.appendChild(h('div.pv-actions', main, D.iconButton('more', 'More', guard(function () {
+        D.actionSheet('', [
+          url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null,
+          share && share.by ? { icon: 'person', label: share.by.name, hint: 'Their profile', action: guard(function () { OWL.people.openMember(share.by); }) } : null,
+          { icon: 'close', label: 'Remove from Public library', hint: share && share.private ? 'Deletes your copy; the sender is not told' : 'Only from your view', danger: true, action: guard(function () { removeItem(x); }) }
+        ]);
+      }), 'pv-more')));
+      box.addEventListener('click', function (e) { e.stopPropagation(); });
+      return box;
+    }
+
+    function removeItem(x) {
+      if (x.feed) { S.setFeedState(x.ref._item.key, 2); render(); D.toast('Removed from your Public library'); return; }
+      var share = x.share;
+      if (share && share.private) {
+        OWL.people.dropReceived(share.id, guard(function (err) { if (err) { D.toast(err.message || 'Could not remove it'); return; } hide(share.key); render(); D.toast('Removed'); }));
+        return;
+      }
+      hide(share.key);
+      render();
+      D.toast('Removed from your Public library');
+    }
+
     function draw(items, waiting) {
+      lastItems = items; lastWaiting = waiting;
       var scroll = body.scrollTop;
       D.clear(body);
-      if (feedQuery) {
-        var found = filtered(items);
-        body.appendChild(h('p.case-status.search-note', found.length
-          ? plural(found.length, 'paper') + ' match \u201c' + feedQuery + '\u201d' + (found.inAbstract ? ' in their abstracts' : '')
-          : 'Nothing here matches \u201c' + feedQuery + '\u201d' + (waiting ? ' yet' : '')));
-        items = found;
-        if (!items.length) return;
-      }
-      var topics = publicTopics();
+      drawLabels(items);
       if (refreshing) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Checking what you read\u2026')));
       if (!items.length) {
         if (!waiting && !refreshing) {
           body.appendChild(h('div.empty.bookcase-empty',
             h('h2.empty-title', 'Nothing here yet'),
-            h('p.empty-text', 'Read authors from Author search (privately) and their new papers arrive here. Follow authors on the Nightowl network and the papers they share arrive too. Choose topics to sort them onto shelves.'),
-            topics.length ? null : h('button.btn.btn-outline.case-btn', { type: 'button', onclick: guard(editTopics) }, 'Choose topics')));
+            h('p.empty-text', 'Read authors from My network (privately) and their new papers arrive here. Follow authors on the Nightowl network and the papers they share arrive too.')));
         }
         return;
       }
-      items.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
-      var sent = items.filter(function (x) { return x.sent; });
-      if (sent.length) {
-        var box = bookShelf('Sent to you', sent.length, null);
-        pileUp(box.books, sent, function (x) { return spine(x.ref, guard(x.open), x.fresh, agoText(x.at)); });
-        body.appendChild(box.node);
-        items = items.filter(function (x) { return !x.sent; });
+      var list = items.slice();
+      if (feedQuery) list = filtered(list);
+      if (picked.length) list = list.filter(function (x) { return (x.sources || []).some(function (src) { return picked.indexOf(src.key) >= 0; }); });
+      if (within) {
+        var since = Date.now() - within * 86400000;
+        list = list.filter(function (x) { return whenOf(x.at) >= since; });
       }
-      var used = items.map(function () { return false; });
-      topics.forEach(function (t) {
-        var k = U.fold(t);
-        var on = [];
-        items.forEach(function (x, i) { if (k && x.text.indexOf(k) >= 0) { on.push(x); used[i] = true; } });
-        var shelf = bookShelf(t, on.length, null);
-        if (on.length) pileUp(shelf.books, on, function (x) { return spine(x.ref, guard(x.open), x.fresh, agoText(x.at)); });
-        else shelf.books.appendChild(h('p.shelf-empty', 'Nothing on ' + t + ' yet'));
-        body.appendChild(shelf.node);
-      });
-      var rest = items.filter(function (x, i) { return !used[i]; });
-      if (rest.length) {
-        var shelf = bookShelf(topics.length ? 'Everything else you follow and read' : 'From authors you follow and read', rest.length, null);
-        pileUp(shelf.books, rest, function (x) { return spine(x.ref, guard(x.open), x.fresh, agoText(x.at)); });
-        body.appendChild(shelf.node);
+      list.sort(function (a, b) { return whenOf(b.at) - whenOf(a.at); });
+      if (!list.length) {
+        body.appendChild(h('p.case-status.search-note', feedQuery ? 'Nothing here matches \u201c' + feedQuery + '\u201d' + (waiting ? ' yet' : '') + '.' : 'No papers for these authors and times.'));
+        return;
       }
-      if (!topics.length) body.appendChild(h('div.case-hint', h('p', 'Sort this library by topic: each topic gets its own shelf.'),
-        h('button.btn.btn-outline.case-btn', { type: 'button', onclick: guard(editTopics) }, 'Choose topics')));
-      body.appendChild(h('div.bookcase-foot'));
+      list.forEach(function (x) { body.appendChild(feedCard(x)); });
       body.scrollTop = scroll;
-    }
-
-    function chooseFeed(r) { openPaper(r, { feed: true }); }
-
-    /**
-     * A paper in the Public library: who sent it and their note (when someone shared or sent it), then what to do with it.
-     * o: { share, have, feed }.
-     */
-    function openPaper(r, o) {
-      var share = o.share, entry;
-      var url = M.bestUrl(r);
-      function add(withPdf) {
-        entry.close();
-        var res = S.importRefs([r]);
-        if (o.feed && r._item) S.setFeedState(r._item.key, 2);
-        refreshLibrary(false);
-        openDetail(res.ids[0]);
-        D.toast('Added to your library');
-        if (withPdf) getPdf(res.ids[0], r._pdf); else autoSuggest(res.ids[0]);
-      }
-      function remove() {
-        entry.close();
-        if (o.feed) { S.setFeedState(r._item.key, 2); render(); return; }
-        if (share && share.private) {
-          OWL.people.dropReceived(share.id, guard(function (err) { if (err) { D.toast(err.message || 'Could not remove it'); return; } hide(share.key); render(); D.toast('Removed'); }));
-          return;
-        }
-        hide(share.key);
-        render();
-        D.toast('Removed from your Public library');
-      }
-      function action(ic, label, hint, fn, danger) {
-        return h('button.action', { type: 'button', 'class': danger ? 'is-danger' : '', onclick: guard(fn) }, icon(ic),
-          h('span.action-text', h('span.action-label', label), hint ? h('span.action-hint', hint) : null));
-      }
-      var meta = [r.journal, r.year].filter(function (x) { return x; }).join(', ');
-      var head = h('div.sheet-pad.paper-head', h('h3.paper-title.selectable', r.title), meta ? h('p.paper-meta', meta) : null);
-      var from = null;
-      if (share && share.by) {
-        var by = share.by;
-        from = h('div.sheet-pad',
-          h('button.sender-card', { type: 'button', onclick: guard(function () { entry.close(); OWL.people.openMember(by); }) },
-            D.avatar(by.photo, 48),
-            h('span.sender-text',
-              h('span.sender-line', share.private ? 'Sent to you by' : 'Shared by'),
-              h('span.sender-name', by.name),
-              by.affiliation ? h('span.sender-sub', by.affiliation) : null,
-              by.domain ? h('span.sender-sub', 'Verified address at ' + by.domain) : null,
-              h('span.sender-sub', agoText(share.at)))),
-          share.note ? h('blockquote.sender-note.selectable', share.note) : null);
-      } else if (o.feed) {
-        from = h('div.sheet-pad', h('p.sheet-note', 'From an author or search you read.'));
-      }
-      var acts = h('div.actions',
-        o.have !== null && o.have !== undefined ? action('shelf', 'Open in your library', 'You already have it', function () { entry.close(); openDetail(o.have); }) : null,
-        o.have === null || o.have === undefined ? action('file', 'Add and download the PDF', null, function () { add(true); }) : null,
-        o.have === null || o.have === undefined ? action('plus', 'Add without PDF', null, function () { add(false); }) : null,
-        url ? action('open', 'Open the article page', null, function () { bridge.openUrl(url); }) : null,
-        action('close', 'Remove from Public library', share && share.private ? 'Deletes your copy; the sender is not told' : 'Only from your view', remove, true));
-      entry = D.sheet({}, h('div', head, from, acts));
     }
 
     function openFollows() {
@@ -2591,6 +2674,95 @@
     return LABEL_COLOURS[labelMap[k] % LABEL_COLOURS.length];
   }
 
+  /** Buttons inside a paper box: their taps and holds are theirs, not the box's (no opening, no choosing). */
+  function quiet(node) {
+    node.addEventListener('click', function (e) { e.stopPropagation(); });
+    node.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    return node;
+  }
+
+  function refreshPrivate() { refreshLibrary(false); if (roots.folders && roots.folders.render) roots.folders.render(); }
+
+  /** Choosing a paper's labels: the labels in use (tap to add or remove) and a field for new ones. */
+  function chooseTags(id) {
+    var r = S.get(id);
+    if (!r) return;
+    var chosen = {}, order = [];
+    (r.tags || []).forEach(function (t) { var k = U.fold(t); if (k && !chosen[k]) { chosen[k] = t; order.push(k); } });
+    var list = h('div.label-cloud.picker-cloud');
+    var input = h('input.input', { type: 'text', placeholder: 'New tags, separated by commas', 'aria-label': 'New tags', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+    function draw() {
+      D.clear(list);
+      var all = S.tagCounts().map(function (t) { return t.tag; });
+      order.forEach(function (k) { if (!all.some(function (t) { return U.fold(t) === k; })) all.push(chosen[k]); });
+      if (!all.length) list.appendChild(h('p.note-line', 'No tags yet. Type the first ones below.'));
+      all.forEach(function (t) {
+        var k = U.fold(t), on = !!chosen[k];
+        list.appendChild(h('button.label-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(t),
+          onclick: function () { if (on) { delete chosen[k]; order.splice(order.indexOf(k), 1); } else { chosen[k] = t; order.push(k); } draw(); } }, t));
+      });
+    }
+    function addTyped() {
+      input.value.split(/[,;\n]+/).map(function (t) { return t.replace(/\s+/g, ' ').trim(); }).filter(Boolean).forEach(function (t) {
+        var k = U.fold(t);
+        if (!chosen[k]) { chosen[k] = t; order.push(k); }
+      });
+      input.value = '';
+      draw();
+    }
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addTyped(); } });
+    var entry = D.sheet({ title: 'Tags' }, h('div.sheet-pad',
+      h('p.sheet-note', r.title || 'Untitled'),
+      list,
+      h('div.picker-new', input, h('button.btn.btn-outline.btn-small', { type: 'button', onclick: addTyped }, 'Add')),
+      h('div.sheet-buttons',
+        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
+        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
+          addTyped();
+          patchRef(id, function (fresh) { fresh.tags = order.map(function (k) { return chosen[k]; }); });
+          entry.close();
+          refreshPrivate();
+          D.toast(order.length ? 'Tags saved' : 'Tags removed');
+        }) }, 'Save'))));
+    draw();
+  }
+
+  /** A paper's note: read it, then edit or delete it. */
+  function openNote(id) {
+    var r = S.get(id);
+    if (!r || !r.notes) return;
+    var entry = D.sheet({ title: 'Your note' }, h('div.sheet-pad',
+      h('p.sheet-note', r.title || 'Untitled'),
+      h('div.note-read.selectable', String(r.notes).split(/\n/).map(function (l) { return h('p', l); })),
+      h('div.sheet-buttons',
+        h('button.btn.btn-quiet.is-danger', { type: 'button', onclick: guard(function () {
+          D.dialog({ title: 'Delete this note?', body: 'The note is removed; the paper stays.', confirm: 'Delete', danger: true, onConfirm: guard(function () {
+            patchRef(id, function (fresh) { fresh.notes = ''; });
+            entry.close();
+            refreshPrivate();
+            D.toast('Note deleted');
+          }) });
+        }) }, 'Delete'),
+        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { entry.close(); editNote(id); }) }, 'Edit'))));
+  }
+
+  function editNote(id) {
+    var r = S.get(id);
+    if (!r) return;
+    var area = h('textarea.input.is-serif', { rows: '6', 'aria-label': 'Your note' });
+    area.value = r.notes || '';
+    var entry = D.sheet({ title: 'Your note' }, h('div.sheet-pad', area,
+      h('div.sheet-buttons',
+        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
+        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
+          patchRef(id, function (fresh) { fresh.notes = U.clean(area.value); });
+          entry.close();
+          refreshPrivate();
+          D.toast('Note saved');
+        }) }, 'Save note'))));
+    root.setTimeout(function () { area.focus(); }, 250);
+  }
+
   /** A paper's small label tags, in their colours. */
   function labelTags(tags) {
     if (!tags || !tags.length) return null;
@@ -2646,19 +2818,7 @@
     if (!r) return;
     function refresh() { if (roots.folders && roots.folders.render) roots.folders.render(); }
     D.actionSheet('', [
-      { icon: 'file', label: r.notes ? 'Edit note' : 'Add note', action: guard(function () {
-        var area = h('textarea.input.is-serif', { rows: '6', 'aria-label': 'Your note' });
-        area.value = r.notes || '';
-        var entry = D.sheet({ title: 'Your note' }, h('div.sheet-pad', area,
-          h('div.sheet-buttons',
-            h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
-            h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
-              patchRef(id, function (fresh) { fresh.notes = U.clean(area.value); });
-              entry.close();
-              D.toast('Note saved');
-            }) }, 'Save note'))));
-        root.setTimeout(function () { area.focus(); }, 250);
-      }) },
+      { icon: 'file', label: r.notes ? 'Edit note' : 'Add note', action: guard(function () { editNote(id); }) },
       { icon: 'sparkle', label: 'AI summary', hint: r.pdf ? 'Made from the PDF' : 'Needs the PDF', action: guard(function () { openSummary(id); }) },
       { icon: 'edit', label: 'Edit record', hint: 'Title, authors, journal, labels and more', action: guard(function () { openEdit(id); }) },
       { icon: 'trash', label: 'Delete', danger: true, action: guard(function () {
@@ -2710,7 +2870,12 @@
       h('div.pcard-head',
         h('span.pcard-title', r.title || 'Untitled'),
         meta || r.journal ? h('span.pcard-meta', meta, r.journal ? h('i', (meta ? ' ' : '') + r.journal) : null) : null,
-        labelTags(r.tags)),
+        h('span.pcard-tags',
+          (r.tags || []).map(function (t) { return h('span.ltag', { style: '--c:' + labelColour(t) }, t); }),
+          !(r.tags || []).length ? quiet(h('button.ltag.ltag-add', { type: 'button', onclick: guard(function () { chooseTags(r.id); }) }, icon('plus', 11), 'Add tags')) : null,
+          r.hasNote
+            ? quiet(h('button.ltag.pcard-note', { type: 'button', onclick: guard(function () { openNote(r.id); }) }, 'My note', icon('scroll', 12)))
+            : quiet(h('button.ltag.ltag-add.pcard-note-add', { type: 'button', onclick: guard(function () { editNote(r.id); }) }, icon('plus', 11), 'Add note')))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
   }
 
@@ -2772,6 +2937,9 @@
             onclick: guard(function () { if (isOn) years.splice(years.indexOf(y), 1); else years.push(y); render(); body.scrollTop = 0; }) }, String(y));
           yearRow.appendChild(n);
         })(y);
+      }
+      if (on.length || years.length || untagged) {
+        yearRow.appendChild(D.iconButton('close', 'Switch all tags and years off', guard(function () { on = []; years = []; untagged = false; render(); body.scrollTop = 0; }), 'labels-clear'));
       }
       labelsBox.hidden = !S.stats().count;
     }

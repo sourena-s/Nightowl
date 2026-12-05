@@ -286,53 +286,54 @@ async function makePhoto(page) {
   await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
   await page.click('.tab[data-root=feed]');
   await settle(page, 400);
-  eq(await page.getAttribute('.view-feed .book', 'title'), 'A paper Ann shared', 'public library: the shared paper');
-  eq(await text(page, '.view-feed .plate-name'), 'From authors you follow and read', 'on the pooled shelf (no topics yet)');
-  ok(await page.$('.view-feed .book.is-fresh'), 'marked as new');
+  eq(await text(page, '.view-feed .pcard-title'), 'A paper Ann shared', 'public library: the shared paper');
+  eq(await texts(page, '.view-feed .label-group-name'), ['Shared by:'], 'grouped under Shared by');
+  eq(await text(page, '.view-feed .pcard-src'), 'Ann M\u00fcller shared this with a note', 'says who shared it, with a note');
   await shot(page, 'timeline');
   eq(await page.evaluate(() => document.querySelector('.tab-badge[data-for=feed]').hidden), true, 'seen once shown');
   // a server without the newer functions still shows what was shared
   await page.evaluate(() => { window.Android.__net.oldServer = true; });
   await goSearch(page, 'library'); await page.click('.tab[data-root=feed]');
   await settle(page, 600);
-  eq(await page.$$eval('.view-feed .book', (n) => n.length), 1, 'works with a server that lacks papers sent to you');
+  eq(await page.$$eval('.view-feed .pcard', (n) => n.length), 1, 'works with a server that lacks papers sent to you');
   eq(app.errors, [], 'no errors with the older server');
   await page.evaluate(() => { window.Android.__net.oldServer = false; });
   // a paper opens with who shared it and their note
-  await page.click('.view-feed .book');
-  await settle(page, 200);
-  eq(await text(page, '.sheet .paper-title'), 'A paper Ann shared', 'paper sheet shows the title');
-  eq(await text(page, '.sheet .sender-line'), 'Shared by', 'says it was shared');
-  eq(await text(page, '.sheet .sender-name'), 'Ann M\u00fcller', 'who shared it');
-  eq(await texts(page, '.sheet .sender-sub').then((x) => x.slice(0, 2)), ['Department of Neurology, Erasmus MC', 'Verified address at erasmusmc.nl'], 'with their institution');
-  eq(await text(page, '.sheet .sender-note'), 'Look at figure 2', 'and their note');
+  await page.click('.view-feed .feed-note');
+  await settle(page, 400);
+  ok(await page.$('.view-feed .pcard.is-open'), 'the note link opens the paper');
+  eq(await text(page, '.view-feed .pv-from'), 'Shared by Ann M\u00fcller, Department of Neurology, Erasmus MC', 'who shared it, with their institution');
+  eq(await text(page, '.view-feed .sender-note'), 'Look at figure 2', 'and their note');
   await shot(page, 'paper-sheet');
-  await page.click('.sheet .sender-card');
+  await page.click('.view-feed .pv-person');
   await settle(page, 250);
   eq(await text(page, visible('.profile-name')) || await text(page, visible('.bar-title')), 'Ann M\u00fcller', 'the sender opens their profile');
   await back(page);
   await settle(page, 200);
   // remove from the Public library
-  await page.click('.view-feed .book');
+  if (!(await page.$('.view-feed .pcard.is-open'))) { await page.click('.view-feed .pcard'); await settle(page, 300); }
+  await page.click('.view-feed .pcard.is-open .pv-more');
   await settle(page, 200);
   eq((await texts(page, '.sheet .action-label')).slice(-1)[0], 'Remove from Public library', 'removal offered');
   await page.click('.sheet .action.is-danger');
   await settle(page, 300);
-  eq(await page.$$eval('.view-feed .book', (n) => n.length), 0, 'removed from the shelf');
+  eq(await page.$$eval('.view-feed .pcard', (n) => n.length), 0, 'removed from the list');
   eq(await page.evaluate(() => JSON.parse(OWL.store.getMeta('public_hidden', '[]'))), ['s7'], 'and kept removed');
   // another paper, then add it
   await page.evaluate(() => window.Android.__net.shares.push({ id: 8, sharer: 'u-ann', doi: '10.5555/shared.2', title: 'A second paper Ann shared', journal: 'Brain', year: 2026, at: new Date().toISOString() }));
   await page.evaluate(() => window.__owlRenderFeed && window.__owlRenderFeed());
   await goSearch(page, 'library'); await page.click('.tab[data-root=feed]');
   await settle(page, 500);
-  await page.click('.view-feed .book');
-  await settle(page, 200);
-  ok(!(await page.$('.sheet .sender-note')), 'no note, none shown');
-  await page.click('.sheet .action:nth-child(2)');
+  eq(await text(page, '.view-feed .pcard-src'), 'Ann M\u00fcller shared this', 'no note, none mentioned');
+  await page.click('.view-feed .pcard');
+  await settle(page, 300);
+  ok(!(await page.$('.view-feed .sender-note')), 'no note, none shown');
+  await page.locator('.view-feed .pcard.is-open .pv-actions .btn', { hasText: 'Add to library' }).click();
   await settle(page);
-  eq(await text(page, visible('.d-title')), 'A second paper Ann shared', 'shared paper added to the library');
-  await back(page);
-  await settle(page);
+  ok(await page.evaluate(() => OWL.store.list({ q: 'A second paper Ann shared' }).rows.length === 1), 'shared paper added to the library');
+  await page.click('.view-feed .pcard');
+  await settle(page, 300);
+  eq(await text(page, '.view-feed .pcard.is-open .pv-actions .btn'), 'In your library', 'and marked as in your library');
 
   // sending a paper privately to Ann (she takes messages)
   await page.evaluate((id) => window.__openDetailForTest(id), refId);
@@ -359,11 +360,14 @@ async function makePhoto(page) {
   await page.evaluate(() => window.Android.__net.sends.push({ id: 31, sender: 'u-ann', recipient: 'u-me', doi: '10.5555/sent.1', title: 'A paper sent to me', journal: 'Brain', year: 2026, note: 'Thought of you', at: new Date().toISOString() }));
   await goSearch(page, 'library'); await page.click('.tab[data-root=feed]');
   await settle(page, 600);
-  ok((await texts(page, '.view-feed .plate-name'))[0].indexOf('Sent to you') === 0, 'a Sent to you shelf comes first');
-  await page.locator('.view-feed .book', { hasText: 'A paper sent to me' }).click();
+  const sentCard = page.locator('.view-feed .pcard', { hasText: 'A paper sent to me' });
+  eq(await sentCard.locator('.pcard-src').textContent(), 'Ann M\u00fcller sent this with a note', 'says it was sent');
+  await sentCard.click();
+  await settle(page, 300);
+  ok((await text(page, '.view-feed .pcard.is-open .pv-from')).indexOf('Sent to you by Ann') === 0, 'says it was sent privately');
+  eq(await text(page, '.view-feed .pcard.is-open .sender-note'), 'Thought of you', 'with the note');
+  await page.click('.view-feed .pcard.is-open .pv-more');
   await settle(page, 200);
-  eq(await text(page, '.sheet .sender-line'), 'Sent to you by', 'says it was sent privately');
-  eq(await text(page, '.sheet .sender-note'), 'Thought of you', 'with the note');
   await page.click('.sheet .action.is-danger');
   await settle(page, 400);
   eq(await page.evaluate(() => window.Android.__net.sends.filter((x) => x.recipient === 'u-me').length), 0, 'removing deletes my copy on the server');

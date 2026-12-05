@@ -335,8 +335,9 @@
     var rows = [];
     if (page.length) {
       var byId = {};
-      query('SELECT ' + LIGHT + ', tags FROM refs WHERE id IN (' + page.join(',') + ')').forEach(function (row) {
+      query('SELECT ' + LIGHT + ', tags, notes FROM refs WHERE id IN (' + page.join(',') + ')').forEach(function (row) {
         var r = lightRow(row);
+        r.hasNote = !!String(row.notes || '').trim();
         r.tags = String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); });
         byId[r.id] = r;
       });
