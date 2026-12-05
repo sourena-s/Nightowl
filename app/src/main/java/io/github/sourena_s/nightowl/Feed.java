@@ -218,8 +218,8 @@ final class Feed {
     private static String[] raw(String own, String query, String globalRaw, boolean all) {
         java.util.ArrayList<String> out = new java.util.ArrayList<String>();
         if (all && scoped(query)) return new String[0];
-        String all = (own == null ? "" : own) + (scoped(query) && !globalRaw.isEmpty() ? "\n" + globalRaw : "");
-        for (String k : all.split("\n")) {
+        String lines = (own == null ? "" : own) + (scoped(query) && !globalRaw.isEmpty() ? "\n" + globalRaw : "");
+        for (String k : lines.split("\n")) {
             String t = k.trim().toLowerCase(Locale.ROOT).replaceAll("[\u2018\u2019\u02bc`\u00b4]", "'");
             if (!t.isEmpty()) out.add(t);
         }
