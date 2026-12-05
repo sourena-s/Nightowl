@@ -1022,9 +1022,25 @@
     return { set: function (t) { pdfStatus(id, /browser/.test(t) ? 'Checking\u2026' : 'Downloading\u2026'); }, close: function () { pdfStatus(id, null); } };
   }
 
+  var WEB = false;   // running as a web page (iPhone, any browser): no PDFs are kept; they open online
+
+  /** On the web: the free copy opens in a new tab. The tab is opened at once (browsers block it later), then sent on. */
+  function openPdfOnline(ref, hints) {
+    var tab = root.open('', '_blank');
+    if (tab) { try { tab.document.title = 'Finding the PDF\u2026'; tab.document.body.innerHTML = '<p style="font:16px system-ui;padding:24px;color:#888">Finding a free copy\u2026</p>'; } catch (e) { /* cross-origin */ } }
+    ref._pdf = hints || [];
+    O.findPdf(ref, guard(function (urls) {
+      var url = urls[0] || M.bestUrl(ref);
+      if (!url) { if (tab) tab.close(); D.toast('No free copy was found, and there is no article page to open.'); return; }
+      if (!urls.length) D.toast('No free PDF was found; opening the article page.');
+      if (tab) tab.location.href = url; else root.open(url, '_blank');
+    }));
+  }
+
   function getPdf(id, hints) {
     var ref = S.get(id);
     if (!ref) return;
+    if (WEB) { openPdfOnline(ref, hints); return; }
     if (pdfJobs[id]) { D.toast('The PDF is already being fetched'); return; }
     ensureFolder(guard(function () {
       ref._pdf = hints || [];
@@ -1571,6 +1587,9 @@
     }
 
     function pdfNode(r) {
+      if (WEB) {
+        return (r.doi || r.pmid || r.pmcid || r.url) ? h('div.pdf-box', h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () { getPdf(id, []); }) }, icon('open', 20), 'Open the PDF online')) : null;
+      }
       if (!r.pdf) {
         return h('div.pdf-box',
           (r.doi || r.pmid || r.pmcid || r.url) ? h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () { getPdf(id, []); }) }, icon('import', 20), 'Find PDF online') : null,
@@ -1815,7 +1834,7 @@
         h('p.summary-sub', st.withPdf ? plural(st.withPdf, 'PDF') + ' attached, ' + U.formatBytes(st.pdfBytes) + ' on this phone' : 'No PDFs attached yet')));
       body.appendChild(tool('export', 'Export as BibTeX', 'All references in one .bib file', function () { exportLibrary('bib'); }));
       body.appendChild(tool('export', 'Export as RIS', 'For Zotero, EndNote, Mendeley and others', function () { exportLibrary('ris'); }));
-      body.appendChild(tool('shelf', 'Back up library and PDFs', 'One .zip file you can keep anywhere', function () {
+      body.appendChild(tool('shelf', WEB ? 'Back up the library' : 'Back up library and PDFs', WEB ? 'One file you can keep anywhere, or open in the Android app' : 'One .zip file you can keep anywhere', function () {
         bridge.backup('nightowl-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup());
       }));
       body.appendChild(tool('import', 'Restore from a backup', 'Adds what is missing; nothing is overwritten', function () { bridge.pickRestore(); }));
@@ -1832,7 +1851,7 @@
           D.toast('Cleared');
         }));
       }
-      body.appendChild(tool('import', 'Downloads', 'PDFs are saved in ' + folderInfo().label, openDownloadSettings));
+      if (!WEB) body.appendChild(tool('import', 'Downloads', 'PDFs are saved in ' + folderInfo().label, openDownloadSettings));
       body.appendChild(tool('sparkle', 'AI models and services', T.configured() ? 'On: ' + T.chain().map(function (p) { return p.name; }).join(', ') : 'Tags and summaries with a free AI service', openTagSetup));
       body.appendChild(h('h2.section-title', 'Appearance'));
       var seg = h('div.segment');
@@ -2036,6 +2055,7 @@
     hfToken.value = (function () { try { return JSON.parse(bridge.secretGet('hf_token')).value || ''; } catch (e) { return ''; } })();
     function localCard() {
       var box = h('div.ai-card.local-card');
+      if (WEB) { box.hidden = true; return box; }
       var progress = {};
       function mb(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : Math.round(n / 1048576) + ' MB'; }
       function draw() {
@@ -3008,6 +3028,7 @@
 
   /** The PDF button in a paper box's corner: Open PDF, Find PDF, or Attach PDF when there is nothing to look it up by. */
   function pdfTag(r) {
+    if (WEB) return r.doi || r.pmid || r.pmcid || r.url ? quiet(h('button.ltag.pcard-pdf.when-open', { type: 'button', onclick: guard(function () { getPdf(r.id, []); }) }, icon('open', 12), 'PDF online')) : null;
     if (pdfJobs[r.id]) return quiet(h('button.ltag.pcard-pdf.is-busy', { type: 'button', onclick: guard(function () { D.toast('The PDF is being fetched; it is attached when it arrives'); }) }, h('span.spinner.spinner-tiny', { 'aria-hidden': 'true' }), pdfJobs[r.id].text));
     if (r.pdf) return quiet(h('button.ltag.pcard-pdf.is-have', { type: 'button', onclick: guard(function () { openOrRefind(r.id); }) }, icon('file', 12), 'Open PDF'));
     if (r.doi || r.pmid || r.pmcid || r.url) return quiet(h('button.ltag.pcard-pdf.when-open', { type: 'button', onclick: guard(function () { getPdf(r.id, []); }) }, icon('import', 12), 'Find PDF'));
@@ -3589,6 +3610,8 @@
 
   function init(b) {
     bridge = b;
+    WEB = !!(b && b.web);
+    if (WEB) doc.documentElement.classList.add('is-web');
     // PDFs live inside the app; after reinstalling, a restored library points at files that are gone
     try {
       var listed = JSON.parse(bridge.listFiles());

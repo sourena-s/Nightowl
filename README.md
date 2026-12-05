@@ -47,6 +47,21 @@ Needs Android 7.0 or newer.
 
 Everything stays on the phone. The internet permission is used only for the DOI / PubMed lookups you ask for.
 
+## On an iPhone (or any browser)
+
+The same app runs as a web page: **https://sourena-s.github.io/Nightowl/app/**. On an iPhone, open it in Safari and
+tap *Share > Add to Home Screen*; it then opens full screen like an app and works offline.
+
+- Your library (papers, tags, notes, follows) is kept in the browser on that phone. Back it up from
+  *Import, back up and more*; the backup opens in the Android app too, and Android backups open here.
+- PDFs are not kept: *PDF online* opens the free copy (or the article page) in a new tab.
+- New papers from the authors and journals you follow are checked when the page opens.
+- AI runs only through the online services (Gemini, Groq and others), not on the phone.
+- The Nightowl network (sign-in, sharing, messages) works as in the app.
+
+The pages are built from the app's own files into `docs/app` with `python3 tools/build_web.py` (the tests check that
+it is up to date); GitHub Pages serves them from the `/docs` folder.
+
 ## Setting up the network (Author search: follow, share, message)
 
 The app works without it; these steps switch on accounts, following, sharing and messages. Details are in

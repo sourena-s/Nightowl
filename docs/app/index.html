@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https:; worker-src 'self'">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nightowl">
+<title>Nightowl</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="web.css">
+</head>
+<body>
+<div id="app"><div id="views"></div></div>
+<div id="overlays"></div>
+<div id="toasts"></div>
+<script src="vendor/sql-wasm-browser.js"></script>
+<script src="js/webbridge.js"></script>
+<script src="js/util.js"></script>
+<script src="js/model.js"></script>
+<script src="js/parsers.js"></script>
+<script src="js/exporters.js"></script>
+<script src="js/store.js"></script>
+<script src="js/lookup.js"></script>
+<script src="js/tagger.js"></script>
+<script src="js/organise.js"></script>
+<script src="js/online.js"></script>
+<script src="js/notices.js"></script>
+<script src="js/cloud.js"></script>
+<script src="js/dom.js"></script>
+<script src="js/views.js"></script>
+<script src="js/people.js"></script>
+<script src="js/main.js"></script>
+<script src="js/sw-register.js"></script>
+</body>
+</html>

@@ -1,0 +1,764 @@
+/* Nightowl - the library database. All SQL lives here; the native side only executes it (SQLite). */
+(function (root) {
+  'use strict';
+  var OWL = root.OWL = root.OWL || {};
+  var U = OWL.util, M = OWL.model;
+
+  var bridge = null;
+
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  function unwrap(json) {
+    var res = JSON.parse(json);
+    if (res && res.error) throw new Error(res.error);
+    return res;
+  }
+  function query(sql, args) { return unwrap(bridge.dbQuery(sql, JSON.stringify(args || []))).rows; }
+  function exec(sql, args) { return unwrap(bridge.dbExec(sql, JSON.stringify(args || []))); }
+  function batch(stmts) {
+    if (!stmts.length) return [];
+    return unwrap(bridge.dbBatch(JSON.stringify(stmts))).results;
+  }
+
+  // ref field, column, kind (s = text, l = list stored one per line, y = year)
+  var COLS = [
+    ['type', 'type', 's'], ['title', 'title', 's'], ['authors', 'authors', 'l'], ['editors', 'editors', 'l'], ['year', 'year', 'y'],
+    ['date', 'date', 's'], ['journal', 'journal', 's'], ['journalAbbr', 'journal_abbr', 's'], ['volume', 'volume', 's'],
+    ['issue', 'issue', 's'], ['pages', 'pages', 's'], ['publisher', 'publisher', 's'], ['place', 'place', 's'], ['doi', 'doi', 's'],
+    ['pmid', 'pmid', 's'], ['pmcid', 'pmcid', 's'], ['isbn', 'isbn', 's'], ['issn', 'issn', 's'], ['url', 'url', 's'],
+    ['abstract', 'abstract', 's'], ['keywords', 'keywords', 'l'], ['tags', 'tags', 'l'], ['language', 'language', 's'],
+    ['notes', 'notes', 's'], ['citekey', 'citekey', 's'], ['source', 'source', 's']
+  ];
+
+  var SCHEMA = [
+    'CREATE TABLE IF NOT EXISTS refs (' +
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, ' +
+      "type TEXT NOT NULL DEFAULT 'article', " +
+      COLS.filter(function (c) { return c[1] !== 'type' && c[2] !== 'y'; }).map(function (c) { return c[1] + " TEXT NOT NULL DEFAULT ''"; }).join(', ') + ', ' +
+      'year INTEGER, ' +
+      'starred INTEGER NOT NULL DEFAULT 0, ' +
+      "pdf TEXT NOT NULL DEFAULT '', " +
+      "pdf_name TEXT NOT NULL DEFAULT '', " +
+      'pdf_size INTEGER NOT NULL DEFAULT 0, ' +
+      'added INTEGER NOT NULL DEFAULT 0, ' +
+      'modified INTEGER NOT NULL DEFAULT 0, ' +
+      "doi_key TEXT NOT NULL DEFAULT '', " +
+      "title_key TEXT NOT NULL DEFAULT '', " +
+      "tag_key TEXT NOT NULL DEFAULT '', " +
+      "author_key TEXT NOT NULL DEFAULT '', " +
+      "sort_author TEXT NOT NULL DEFAULT '', " +
+      "sort_title TEXT NOT NULL DEFAULT '', " +
+      "search TEXT NOT NULL DEFAULT '')",
+    'CREATE INDEX IF NOT EXISTS refs_doi ON refs(doi_key)',
+    'CREATE INDEX IF NOT EXISTS refs_pmid ON refs(pmid)',
+    'CREATE INDEX IF NOT EXISTS refs_title ON refs(title_key)',
+    'CREATE INDEX IF NOT EXISTS refs_added ON refs(added)',
+    "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL DEFAULT '')",
+    // keep these two identical to Feed.java, which also creates them
+    "CREATE TABLE IF NOT EXISTS follows (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL DEFAULT '', " +
+      "label TEXT NOT NULL DEFAULT '', q_epmc TEXT NOT NULL DEFAULT '', q_arxiv TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, " +
+      "checked INTEGER NOT NULL DEFAULT 0, q_openalex TEXT NOT NULL DEFAULT '', keywords TEXT NOT NULL DEFAULT '')",
+    "CREATE TABLE IF NOT EXISTS feed (follow_id INTEGER NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '', " +
+      "raw TEXT NOT NULL DEFAULT '', pubdate TEXT NOT NULL DEFAULT '', found INTEGER NOT NULL DEFAULT 0, state INTEGER NOT NULL DEFAULT 0, " +
+      "PRIMARY KEY (follow_id, key))"
+  ];
+
+  /** Columns added after the first release; older databases get them on start. */
+  var ADDED_COLUMNS = [
+    ['notices', "notices TEXT NOT NULL DEFAULT ''"],
+    ['checked', 'checked INTEGER NOT NULL DEFAULT 0'],
+    ['author_key', "author_key TEXT NOT NULL DEFAULT ''"]
+  ];
+
+  function init(b) {
+    bridge = b;
+    for (var i = 0; i < SCHEMA.length; i++) exec(SCHEMA[i]);
+    var have = {};
+    query('PRAGMA table_info(refs)').forEach(function (c) { have[c.name] = true; });
+    ADDED_COLUMNS.forEach(function (c) { if (!have[c[0]]) exec('ALTER TABLE refs ADD COLUMN ' + c[1]); });
+    if (!have.author_key) {
+      // fill the new author column for existing references
+      var stmts = query("SELECT id, authors, editors FROM refs").map(function (r) {
+        return { sql: 'UPDATE refs SET author_key = ? WHERE id = ?', args: [authorKey(r.authors ? String(r.authors).split('\n') : [], r.editors ? String(r.editors).split('\n') : []), Number(r.id)] };
+      });
+      for (var bi = 0; bi < stmts.length; bi += 500) batch(stmts.slice(bi, bi + 500));
+    }
+    var fhave = {};
+    query('PRAGMA table_info(follows)').forEach(function (c) { fhave[c.name] = true; });
+    if (!fhave.q_openalex) exec("ALTER TABLE follows ADD COLUMN q_openalex TEXT NOT NULL DEFAULT ''");
+    if (!fhave.keywords) exec("ALTER TABLE follows ADD COLUMN keywords TEXT NOT NULL DEFAULT ''");
+    if (!getMeta('schema', '')) setMeta('schema', '1');
+  }
+
+  // ---------------------------------------------------------------- rows <-> records
+
+  function rowToRef(row) {
+    var r = {};
+    COLS.forEach(function (c) {
+      var v = row[c[1]];
+      if (c[2] === 'l') r[c[0]] = v ? String(v).split('\n') : [];
+      else if (c[2] === 'y') r[c[0]] = (v === null || v === undefined || v === '') ? null : Number(v);
+      else r[c[0]] = (v === null || v === undefined) ? '' : String(v);
+    });
+    r.id = Number(row.id);
+    r.starred = Number(row.starred) === 1;
+    r.pdf = row.pdf || '';
+    r.pdfName = row.pdf_name || '';
+    r.pdfSize = Number(row.pdf_size) || 0;
+    r.added = Number(row.added) || 0;
+    r.modified = Number(row.modified) || 0;
+    r.notices = parseNotices(row.notices);
+    r.checked = Number(row.checked) || 0;
+    return r;
+  }
+
+  function parseNotices(v) {
+    if (!v) return [];
+    try { var a = JSON.parse(v); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+
+  function columnValues(ref) {
+    var cols = [], vals = [];
+    COLS.forEach(function (c) {
+      var v = ref[c[0]];
+      cols.push(c[1]);
+      if (c[2] === 'l') vals.push((v || []).join('\n'));
+      else if (c[2] === 'y') vals.push(v ? Number(v) : null);
+      else vals.push(v === null || v === undefined ? '' : String(v));
+    });
+    cols.push('doi_key', 'title_key', 'tag_key', 'author_key', 'sort_author', 'sort_title', 'search');
+    vals.push((ref.doi || '').toLowerCase(), U.titleKey(ref.title), tagKey(ref.tags), authorKey(ref.authors, ref.editors), M.sortAuthor(ref), U.fold(ref.title), M.searchText(ref));
+    return { cols: cols, vals: vals };
+  }
+
+  /** Tags folded and fenced with line breaks, so one tag can be matched exactly: "\nrna-seq\nmethods\n". */
+  function tagKey(tags) {
+    if (!tags || !tags.length) return '';
+    return '\n' + tags.map(function (t) { return U.fold(t); }).join('\n') + '\n';
+  }
+
+  /** Every author and editor, folded, one per line with both name orders: "\nnoctua athene\nathene noctua\n". */
+  function authorKey(authors, editors) {
+    var out = [];
+    (authors || []).concat(editors || []).forEach(function (n) {
+      var p = M.nameParts(n);
+      out.push(U.fold(p.literal ? n : p.family + ' ' + p.given));
+      if (!p.literal) out.push(U.fold(p.given + ' ' + p.family));
+    });
+    return out.length ? '\n' + out.join('\n').replace(/[.,]/g, '') + '\n' : '';
+  }
+
+  function insertStatement(ref, extra) {
+    extra = extra || {};
+    var cv = columnValues(ref);
+    var now = Date.now();
+    cv.cols.push('starred', 'pdf', 'pdf_name', 'pdf_size', 'added', 'modified');
+    cv.vals.push(extra.starred ? 1 : 0, extra.pdf || '', extra.pdfName || '', extra.pdfSize || 0, extra.added || now, extra.modified || now);
+    return {
+      sql: 'INSERT INTO refs (' + cv.cols.join(', ') + ') VALUES (' + cv.cols.map(function () { return '?'; }).join(', ') + ')',
+      args: cv.vals
+    };
+  }
+
+  function updateStatement(id, ref) {
+    var cv = columnValues(ref);
+    cv.cols.push('modified');
+    cv.vals.push(Date.now());
+    cv.vals.push(id);
+    return { sql: 'UPDATE refs SET ' + cv.cols.map(function (c) { return c + ' = ?'; }).join(', ') + ' WHERE id = ?', args: cv.vals };
+  }
+
+  function insert(ref, extra) {
+    var st = insertStatement(ref, extra);
+    return exec(st.sql, st.args).lastId;
+  }
+
+  function update(id, ref) {
+    var st = updateStatement(id, ref);
+    exec(st.sql, st.args);
+  }
+
+  function get(id) {
+    var rows = query('SELECT * FROM refs WHERE id = ?', [Number(id)]);
+    return rows.length ? rowToRef(rows[0]) : null;
+  }
+
+  /** Deletes the record; returns the name of its PDF file ('' if none) so the caller can remove the file. */
+  function remove(id) {
+    var rows = query('SELECT pdf FROM refs WHERE id = ?', [Number(id)]);
+    exec('DELETE FROM refs WHERE id = ?', [Number(id)]);
+    return rows.length ? (rows[0].pdf || '') : '';
+  }
+
+  function setStar(id, on) {
+    exec('UPDATE refs SET starred = ?, modified = ? WHERE id = ?', [on ? 1 : 0, Date.now(), Number(id)]);
+  }
+
+  /** Attach (or with file '' detach) a PDF. Returns the previously attached file name, if it differs. */
+  function setPdf(id, file, name, size) {
+    var rows = query('SELECT pdf FROM refs WHERE id = ?', [Number(id)]);
+    var old = rows.length ? (rows[0].pdf || '') : '';
+    exec('UPDATE refs SET pdf = ?, pdf_name = ?, pdf_size = ?, modified = ? WHERE id = ?', [file || '', name || '', size || 0, Date.now(), Number(id)]);
+    return old && old !== file ? old : '';
+  }
+
+  // ---------------------------------------------------------------- searching and listing
+
+  function likeArg(term) {
+    return '%' + U.fold(term).replace(/[\\%_]/g, function (c) { return '\\' + c; }) + '%';
+  }
+
+  /** "deep learning" -lecun year:2015-2018 title:nature tag:"to read" -> structured terms. */
+  function parseQuery(q) {
+    var out = [], m;
+    var re = /(-?)(?:(title|year|tag|author):)?(?:"([^"]*)"?|(\S+))/gi;
+    while ((m = re.exec(String(q || '')))) {
+      var text = m[3] !== undefined ? m[3] : m[4];
+      if (!text || !U.fold(text)) continue;
+      var field = (m[2] || '').toLowerCase();
+      if (field === 'year') {
+        var ym = /^(\d{4})(?:\s*-\s*(\d{4}))?$/.exec(text);
+        if (ym) { out.push({ field: 'year', from: Number(ym[1]), to: Number(ym[2] || ym[1]), neg: m[1] === '-' }); continue; }
+        field = '';
+      }
+      out.push({ field: field, text: text, neg: m[1] === '-' });
+    }
+    return out;
+  }
+
+  var LIKE = " LIKE ? ESCAPE '\\'";
+
+  function buildWhere(opts) {
+    var where = [], args = [], rank = [], rankArgs = [];
+    parseQuery(opts.q).forEach(function (t) {
+      if (t.field === 'year') {
+        where.push((t.neg ? 'NOT ' : '') + '(year BETWEEN ? AND ?)');
+        args.push(Math.min(t.from, t.to), Math.max(t.from, t.to));
+        return;
+      }
+      if (t.field === 'tag') {
+        where.push('tag_key' + (t.neg ? ' NOT' : '') + LIKE);
+        args.push('%\n' + likeArg(t.text).slice(1, -1) + '\n%');
+        return;
+      }
+      if (t.field === 'author') {
+        // the text must start a name part, so "li" finds "Li" but not "Ollivier"
+        var body = likeArg(t.text).slice(1);
+        where.push(t.neg ? '(author_key NOT' + LIKE + ' AND author_key NOT' + LIKE + ')' : '(author_key' + LIKE + ' OR author_key' + LIKE + ')');
+        args.push('%\n' + body, '% ' + body);
+        return;
+      }
+      var col = t.field === 'title' ? 'sort_title' : 'search';
+      where.push(col + (t.neg ? ' NOT' : '') + LIKE);
+      args.push(likeArg(t.text));
+      if (!t.neg) { rank.push('sort_title' + LIKE); rankArgs.push(likeArg(t.text)); }
+    });
+    if (opts.filter === 'pdf') where.push("pdf <> ''");
+    else if (opts.filter === 'nopdf') where.push("pdf = ''");
+    else if (opts.filter === 'starred') where.push('starred = 1');
+    return { sql: where.length ? ' WHERE ' + where.join(' AND ') : '', args: args, rank: rank, rankArgs: rankArgs };
+  }
+
+  var SORTS = {
+    added: 'added DESC, id DESC',
+    year_desc: '(year IS NULL), year DESC, sort_title',
+    year_asc: '(year IS NULL), year ASC, sort_title',
+    title: "(sort_title = ''), sort_title, id",
+    author: "(sort_author = ''), sort_author, year, sort_title"
+  };
+  var SORT_LABELS = [
+    ['added', 'Recently added'], ['year_desc', 'Newest publication'], ['year_asc', 'Oldest publication'],
+    ['title', 'Title A\u2013Z'], ['author', 'First author A\u2013Z']
+  ];
+  var LIGHT = 'id, type, title, authors, editors, year, journal, journal_abbr, volume, issue, pages, publisher, starred, pdf, added, notices';
+
+  function lightRow(row) {
+    return {
+      id: Number(row.id), type: row.type, title: row.title,
+      authors: row.authors ? String(row.authors).split('\n') : [],
+      editors: row.editors ? String(row.editors).split('\n') : [],
+      year: (row.year === null || row.year === undefined || row.year === '') ? null : Number(row.year),
+      journal: row.journal, journalAbbr: row.journal_abbr, volume: row.volume, issue: row.issue, pages: row.pages,
+      publisher: row.publisher, starred: Number(row.starred) === 1, pdf: row.pdf || '', added: Number(row.added) || 0,
+      notices: parseNotices(row.notices)
+    };
+  }
+
+  /**
+   * Finding papers in the library for the Private library's search box: title, author and the other record fields
+   * first; when nothing matches, the abstracts. -> { rows, total, inAbstract }
+   */
+  function find(q, limit) {
+    var res = list({ q: q, sort: 'added', limit: limit || 60 });
+    if (res.total || !U.fold(q)) return { rows: res.rows, total: res.total, inAbstract: false };
+    var terms = parseQuery(q).filter(function (t) { return !t.neg && t.text; });
+    if (!terms.length) return { rows: [], total: 0, inAbstract: false };
+    var w = terms.map(function () { return 'abstract' + LIKE; }).join(' AND ');
+    var args = terms.map(function (t) { return likeArg(t.text); });
+    var total = Number(query('SELECT COUNT(*) AS n FROM refs WHERE ' + w, args)[0].n);
+    var rows = query('SELECT ' + LIGHT + ' FROM refs WHERE ' + w + ' ORDER BY added DESC, id DESC LIMIT ' + (limit || 60), args).map(lightRow);
+    return { rows: rows, total: total, inAbstract: true };
+  }
+
+  /**
+   * The Private library's papers, newest first, narrowed by labels and the search box.
+   * opts: { tags: [..], any: bool (else all of them), untagged: bool, years: [..] (any of them), q, limit, offset }
+   * -> { rows, total, inAbstract }
+   */
+  function labelled(opts) {
+    opts = opts || {};
+    var want = (opts.tags || []).map(U.fold).filter(Boolean);
+    var allow = null, inAbstract = false;
+    if (opts.q && U.fold(opts.q)) {
+      var hit = find(opts.q, 100000);
+      allow = {};
+      hit.rows.forEach(function (r) { allow[r.id] = 1; });
+      inAbstract = hit.inAbstract;
+    }
+    var ids = [];
+    var years = {}, anyYear = false;
+    (opts.years || []).forEach(function (y) { years[Number(y)] = 1; anyYear = true; });
+    query('SELECT id, tags, year FROM refs ORDER BY added DESC, id DESC').forEach(function (row) {
+      var id = Number(row.id);
+      if (allow && !allow[id]) return;
+      if (anyYear && !years[Number(row.year)]) return;
+      var have = {}, n = 0;
+      String(row.tags || '').split('\n').forEach(function (t) { var k = U.fold(t); if (k && !have[k]) { have[k] = 1; n++; } });
+      if (opts.untagged) { if (n) return; }
+      else if (want.length) {
+        var ok = opts.any ? want.some(function (k) { return have[k]; }) : want.every(function (k) { return have[k]; });
+        if (!ok) return;
+      }
+      ids.push(id);
+    });
+    var off = opts.offset || 0, page = ids.slice(off, off + (opts.limit || 60));
+    var rows = [];
+    if (page.length) {
+      var byId = {};
+      query('SELECT ' + LIGHT + ', tags, notes, doi, pmid, pmcid, url FROM refs WHERE id IN (' + page.join(',') + ')').forEach(function (row) {
+        var r = lightRow(row);
+        r.doi = row.doi || ''; r.pmid = row.pmid || ''; r.pmcid = row.pmcid || ''; r.url = row.url || '';
+        r.hasNote = !!String(row.notes || '').trim();
+        r.tags = String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); });
+        byId[r.id] = r;
+      });
+      rows = page.map(function (id) { return byId[id]; }).filter(Boolean);
+    }
+    return { rows: rows, total: ids.length, inAbstract: inAbstract };
+  }
+
+  /** opts: { q, filter: ''|'pdf'|'nopdf'|'starred', sort, limit, offset } -> { rows, total } */
+  function list(opts) {
+    opts = opts || {};
+    var w = buildWhere(opts);
+    var total = Number(query('SELECT COUNT(*) AS n FROM refs' + w.sql, w.args)[0].n);
+    var sort = has(SORTS, opts.sort) ? opts.sort : 'added';
+    var order = SORTS[sort], args = w.args.slice();
+    if (sort === 'added' && w.rank.length) {
+      // with a search and no explicit ordering wish, title hits come first
+      order = '(CASE WHEN ' + w.rank.join(' AND ') + ' THEN 0 ELSE 1 END), ' + order;
+      args = args.concat(w.rankArgs);
+    }
+    var limit = Math.max(1, Math.min(2000, Math.floor(Number(opts.limit) || 60)));
+    var offset = Math.max(0, Math.floor(Number(opts.offset) || 0));
+    var rows = query('SELECT ' + LIGHT + ' FROM refs' + w.sql + ' ORDER BY ' + order + ' LIMIT ' + limit + ' OFFSET ' + offset, args);
+    return { rows: rows.map(lightRow), total: total };
+  }
+
+  /** Every record matching opts (for export), read in chunks. */
+  function all(opts) {
+    var w = buildWhere(opts || {});
+    var out = [], offset = 0, chunk;
+    do {
+      chunk = query('SELECT * FROM refs' + w.sql + ' ORDER BY id LIMIT 400 OFFSET ' + offset, w.args);
+      for (var i = 0; i < chunk.length; i++) out.push(rowToRef(chunk[i]));
+      offset += chunk.length;
+    } while (chunk.length === 400);
+    return out;
+  }
+
+  function stats() {
+    var r = query("SELECT COUNT(*) AS n, SUM(CASE WHEN pdf <> '' THEN 1 ELSE 0 END) AS pdfs, SUM(pdf_size) AS bytes, SUM(starred) AS stars FROM refs")[0];
+    return { count: Number(r.n) || 0, withPdf: Number(r.pdfs) || 0, pdfBytes: Number(r.bytes) || 0, starred: Number(r.stars) || 0 };
+  }
+
+  /** Every tag in use with the number of references carrying it, most used first. */
+  function tagCounts() {
+    var seen = {}, out = [];
+    query("SELECT tags FROM refs WHERE tags <> ''").forEach(function (row) {
+      String(row.tags).split('\n').forEach(function (t) {
+        var k = U.fold(t);
+        if (!k) return;
+        if (!has(seen, k)) { seen[k] = { tag: t, count: 0 }; out.push(seen[k]); }
+        seen[k].count++;
+      });
+    });
+    out.sort(function (a, b) { return b.count - a.count || (U.fold(a.tag) < U.fold(b.tag) ? -1 : 1); });
+    // tags made by hand that no paper carries yet come last
+    spareTags().forEach(function (t) { if (!has(seen, U.fold(t))) { seen[U.fold(t)] = 1; out.push({ tag: t, count: 0 }); } });
+    return out;
+  }
+
+  function spareTags() {
+    try { var l = JSON.parse(getMeta('spare_tags', '[]')); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
+  function setSpare(list) { setMeta('spare_tags', JSON.stringify(list)); }
+
+  /** A new tag with no papers yet. false when it exists already. */
+  function addTag(name) {
+    name = String(name || '').replace(/\s+/g, ' ').trim();
+    var k = U.fold(name);
+    if (!k || tagCounts().some(function (t) { return U.fold(t.tag) === k; })) return false;
+    setSpare(spareTags().concat([name]));
+    return true;
+  }
+
+  /**
+   * Every paper carrying one of the tags in from gets to instead (in the place of the first one, once), or loses them
+   * when to is empty: renaming, merging and deleting tags. Returns the number of papers changed.
+   */
+  function retag(from, to) {
+    var gone = {};
+    from.forEach(function (t) { gone[U.fold(t)] = 1; });
+    to = String(to || '').replace(/\s+/g, ' ').trim();
+    var n = 0;
+    query("SELECT id, tags FROM refs WHERE tags <> ''").forEach(function (row) {
+      var old = String(row.tags).split('\n').filter(Boolean);
+      if (!old.some(function (t) { return has(gone, U.fold(t)); })) return;
+      var out = [], seen = {};
+      old.forEach(function (t) {
+        var x = has(gone, U.fold(t)) ? to : t, k = U.fold(x);
+        if (!k || has(seen, k)) return;
+        seen[k] = 1;
+        out.push(x);
+      });
+      var ref = get(Number(row.id));
+      if (!ref) return;
+      ref.tags = out;
+      update(Number(row.id), ref);
+      n++;
+    });
+    var spare = spareTags().filter(function (t) { return !has(gone, U.fold(t)); });
+    if (to && n === 0 && !tagCounts().some(function (t) { return U.fold(t.tag) === U.fold(to); }) && !spare.some(function (t) { return U.fold(t) === U.fold(to); })) spare.push(to);
+    setSpare(spare);
+    return n;
+  }
+
+  /**
+   * Folder-style browsing by tag. path is a list of tags (or ['\u0000untagged']).
+   * Returns the papers carrying every tag in the path, and as sub-folders the other tags those papers carry.
+   */
+  var UNTAGGED = '\u0000untagged';
+
+  /** WHERE clause for the papers carrying every tag of the path (or none at all, for [UNTAGGED]). */
+  function pathWhere(path) {
+    var where = [], args = [];
+    if (path.length === 1 && path[0] === UNTAGGED) where.push("tag_key = ''");
+    else path.forEach(function (t) { where.push('tag_key' + LIKE); args.push('%\n' + likeArg(t).slice(1, -1) + '\n%'); });
+    return { sql: where.length ? ' WHERE ' + where.join(' AND ') : '', args: args };
+  }
+
+  /** The books on one shelf of the bookcase: papers with all the path's tags (plus tag), newest first. */
+  function shelf(path, tag, limit) {
+    var full = (path || []).concat(tag === null || tag === undefined ? [] : [tag]);
+    var pw = pathWhere(full);
+    var total = Number(query('SELECT COUNT(*) AS n FROM refs' + pw.sql, pw.args)[0].n);
+    var rows = query('SELECT ' + LIGHT + ' FROM refs' + pw.sql + ' ORDER BY (year IS NULL), year DESC, sort_title LIMIT ' + Math.max(1, limit | 0), pw.args).map(lightRow);
+    return { rows: rows, total: total };
+  }
+
+  function browse(path, limit) {
+    path = path || [];
+    var pw = pathWhere(path), w = pw.sql, args = pw.args;
+    var inPath = {};
+    path.forEach(function (t) { inPath[U.fold(t)] = true; });
+    var seen = {}, folders = [];
+    if (path[0] !== UNTAGGED) {
+      query('SELECT tags FROM refs' + w, args).forEach(function (row) {
+        String(row.tags || '').split('\n').forEach(function (t) {
+          var k = U.fold(t);
+          if (!k || inPath[k]) return;
+          if (!has(seen, k)) { seen[k] = { tag: t, count: 0 }; folders.push(seen[k]); }
+          seen[k].count++;
+        });
+      });
+      folders.sort(function (a, b) { return b.count - a.count || (U.fold(a.tag) < U.fold(b.tag) ? -1 : 1); });
+    }
+    var total = Number(query('SELECT COUNT(*) AS n FROM refs' + w, args)[0].n);
+    var untagged = path.length ? 0 : Number(query("SELECT COUNT(*) AS n FROM refs WHERE tag_key = ''")[0].n);
+    var rows = path.length ? query('SELECT ' + LIGHT + ' FROM refs' + w + ' ORDER BY (year IS NULL), year DESC, sort_title LIMIT ' + (limit || 300), args).map(lightRow) : [];
+    return { folders: folders, rows: rows, total: total, untagged: untagged };
+  }
+
+  // ---------------------------------------------------------------- retractions, corrections, published versions
+
+  function setNotices(id, list) {
+    exec('UPDATE refs SET notices = ?, checked = ? WHERE id = ?', [list && list.length ? JSON.stringify(list) : '', Date.now(), Number(id)]);
+  }
+
+  /** References with a DOI or arXiv link whose notices were last looked at before `before`, oldest first. */
+  function dueForCheck(before, limit) {
+    return query("SELECT id FROM refs WHERE (doi <> '' OR pmid <> '') AND checked < ? ORDER BY checked, id LIMIT " + Math.max(1, limit | 0), [before])
+      .map(function (r) { return Number(r.id); });
+  }
+
+  // ---------------------------------------------------------------- following
+
+  function follows() {
+    return query('SELECT f.id, f.kind, f.label, f.created, f.checked, f.keywords, f.q_openalex, (SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state = 0) AS fresh FROM follows f ORDER BY f.label')
+      .map(function (r) {
+        return { id: Number(r.id), kind: r.kind, label: r.label, created: Number(r.created), checked: Number(r.checked), fresh: Number(r.fresh),
+          oa: r.q_openalex || '', senior: /;senior$/.test(r.q_openalex || ''),
+          keywords: r.keywords ? String(r.keywords).split('\n') : [] };
+      });
+  }
+
+  function findFollow(kind, label) {
+    var rows = query('SELECT id FROM follows WHERE kind = ? AND label = ?', [kind, label]);
+    return rows.length ? Number(rows[0].id) : null;
+  }
+
+  function addFollow(f) {
+    var id = findFollow(f.kind, f.label);
+    if (id !== null) return id;
+    return Number(exec('INSERT INTO follows (kind, label, q_epmc, q_arxiv, q_openalex, keywords, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [f.kind, f.label, f.epmc || '', f.arxiv || '', f.oa || '', cleanKeywords(f.keywords).join('\n'), Date.now()]).lastId);
+  }
+
+  function cleanKeywords(list) {
+    return U.uniq((list || []).map(function (k) { return U.cleanLine(k); }).filter(function (k) { return k.length > 1; }));
+  }
+
+  /** New keywords start the follow afresh, so earlier papers are judged by the new words. */
+  function setFollowKeywords(id, list) {
+    batch([
+      { sql: 'UPDATE follows SET keywords = ?, checked = 0 WHERE id = ?', args: [cleanKeywords(list).join('\n'), Number(id)] },
+      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state <> 2', args: [Number(id)] }
+    ]);
+  }
+
+  /** Changes what a follow asks for (an author's papers: all, or only as senior/corresponding author) and its keywords. */
+  function setFollow(id, oa, list) {
+    batch([
+      { sql: 'UPDATE follows SET q_openalex = ?, keywords = ?, checked = 0 WHERE id = ?', args: [oa, cleanKeywords(list).join('\n'), Number(id)] },
+      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state <> 2', args: [Number(id)] }
+    ]);
+  }
+
+  function removeFollow(id) {
+    batch([{ sql: 'DELETE FROM feed WHERE follow_id = ?', args: [Number(id)] }, { sql: 'DELETE FROM follows WHERE id = ?', args: [Number(id)] }]);
+  }
+
+  /** Feed entries to show (new and seen), newest first, one per paper. */
+  function feedItems(limit) {
+    var rows = query('SELECT feed.key, feed.kind, feed.raw, feed.pubdate, feed.state, follows.label, follows.kind AS fkind FROM feed ' +
+      'JOIN follows ON follows.id = feed.follow_id WHERE feed.state IN (0, 1) ORDER BY feed.pubdate DESC, feed.found DESC LIMIT ' + (limit || 300));
+    var seen = {}, out = [];
+    rows.forEach(function (r) {
+      if (has(seen, r.key)) { seen[r.key].via.push(r.label); if (Number(r.state) === 0) seen[r.key].fresh = true; return; }
+      seen[r.key] = { key: r.key, kind: r.kind, raw: r.raw, date: r.pubdate, fresh: Number(r.state) === 0, via: [r.label] };
+      out.push(seen[r.key]);
+    });
+    return out;
+  }
+
+  function feedUnseen() {
+    return Number(query('SELECT COUNT(DISTINCT key) AS n FROM feed WHERE state = 0')[0].n);
+  }
+
+  function setFeedState(key, state, onlyFrom) {
+    if (key === null) exec('UPDATE feed SET state = ? WHERE state = ?', [state, onlyFrom]);
+    else exec('UPDATE feed SET state = ? WHERE key = ?', [state, key]);
+  }
+
+  // ---------------------------------------------------------------- duplicates and import
+
+  function loadIndex() {
+    var index = { byDoi: {}, byPmid: {}, byTitle: {} };
+    var offset = 0, chunk;
+    do {
+      chunk = query('SELECT id, doi_key, pmid, title_key, year, sort_author FROM refs ORDER BY id LIMIT 2000 OFFSET ' + offset);
+      for (var i = 0; i < chunk.length; i++) {
+        var c = chunk[i];
+        indexAdd(index, Number(c.id), c.doi_key || '', c.pmid || '', c.title_key || '', c.year === null ? null : Number(c.year), c.sort_author || '');
+      }
+      offset += chunk.length;
+    } while (chunk.length === 2000);
+    return index;
+  }
+
+  function indexAdd(index, id, doiKey, pmid, titleKey, year, sortAuthor) {
+    if (doiKey && !has(index.byDoi, doiKey)) index.byDoi[doiKey] = id;
+    if (pmid && !has(index.byPmid, pmid)) index.byPmid[pmid] = id;
+    if (titleKey) {
+      if (!has(index.byTitle, titleKey)) index.byTitle[titleKey] = [];
+      index.byTitle[titleKey].push({ id: id, doiKey: doiKey, pmid: pmid, year: year, author: sortAuthor });
+    }
+  }
+
+  function indexAddRef(index, id, ref) {
+    indexAdd(index, id, (ref.doi || '').toLowerCase(), ref.pmid || '', U.titleKey(ref.title), ref.year || null, M.sortAuthor(ref));
+  }
+
+  /** Id of the record this reference duplicates, or null. Same DOI, same PubMed ID, or same title with compatible year and first author. */
+  function findDuplicate(index, ref) {
+    var dk = (ref.doi || '').toLowerCase();
+    if (dk && has(index.byDoi, dk)) return index.byDoi[dk];
+    if (ref.pmid && has(index.byPmid, ref.pmid)) return index.byPmid[ref.pmid];
+    var tk = U.titleKey(ref.title);
+    if (tk.length < 3 || !has(index.byTitle, tk)) return null;
+    // A short title ("Editorial", "A chapter") proves little: then year and first author must both agree exactly.
+    var strict = tk.length < 12;
+    var mine = M.sortAuthor(ref).split(' ')[0];
+    var cands = index.byTitle[tk];
+    for (var i = 0; i < cands.length; i++) {
+      var c = cands[i];
+      if (dk && c.doiKey && c.doiKey !== dk) continue;
+      if (ref.pmid && c.pmid && c.pmid !== ref.pmid) continue;
+      var theirs = (c.author || '').split(' ')[0];
+      if (strict) {
+        if (!ref.year || ref.year !== c.year || !mine || mine !== theirs) continue;
+        return c.id;
+      }
+      if (ref.year && c.year && Math.abs(ref.year - c.year) > 1) continue;
+      if (mine && theirs && mine !== theirs && mine.indexOf(theirs) !== 0 && theirs.indexOf(mine) !== 0) continue;
+      return c.id;
+    }
+    return null;
+  }
+
+  /** For the import preview: which incoming references already exist. Returns an array of ids (or null) aligned with refs. */
+  function checkDuplicates(refs) {
+    var index = loadIndex();
+    return refs.map(function (r) { return findDuplicate(index, r); });
+  }
+
+  /**
+   * Add references. Ones already in the library are merged into the existing record (gaps filled, nothing overwritten).
+   * items: [{ ref, extra }] or plain refs. Everything is written in one transaction.
+   * Returns { added: [ids], merged: [ids], unchanged: [ids], ids: [id per input item] }.
+   */
+  function importRefs(items) {
+    var index = loadIndex();
+    var pending = [];          // new records, in order
+    var updates = {};          // existing id -> merged record
+    var slots = [];            // per input: { pending: i } or { id: n }
+    var NEG = -1;
+    items.forEach(function (item) {
+      var ref = item && item.ref ? item.ref : item;
+      var extra = item && item.ref ? (item.extra || {}) : {};
+      var dup = findDuplicate(index, ref);
+      if (dup === null) {
+        var slot = pending.length;
+        pending.push({ ref: ref, extra: extra });
+        indexAddRef(index, NEG - slot, ref);
+        slots.push({ pending: slot });
+        return;
+      }
+      if (dup < 0) {
+        var p = pending[NEG - dup];
+        p.ref = M.mergeRefs(p.ref, ref).ref;
+        if (!p.extra.pdf && extra.pdf) { p.extra.pdf = extra.pdf; p.extra.pdfName = extra.pdfName; p.extra.pdfSize = extra.pdfSize; }
+        slots.push({ pending: NEG - dup, repeat: true });
+        return;
+      }
+      var base = has(updates, dup) ? updates[dup] : { ref: get(dup), changed: false, pdf: null };
+      if (!base.ref) { slots.push({ id: dup }); return; }
+      var m = M.mergeRefs(base.ref, ref);
+      base.ref = m.ref;
+      if (m.changed.length) base.changed = true;
+      if (!base.ref.pdf && !base.pdf && extra.pdf) base.pdf = { file: extra.pdf, name: extra.pdfName || '', size: extra.pdfSize || 0 };
+      if (extra.starred && !base.ref.starred) { base.star = true; }
+      updates[dup] = base;
+      slots.push({ id: dup });
+    });
+
+    var stmts = [], k;
+    pending.forEach(function (p) { stmts.push(insertStatement(p.ref, p.extra)); });
+    var merged = [], unchanged = [];
+    for (k in updates) {
+      if (!has(updates, k)) continue;
+      var u = updates[k], id = Number(k), touched = false;
+      if (u.changed) { stmts.push(updateStatement(id, u.ref)); touched = true; }
+      if (u.pdf) {
+        stmts.push({ sql: 'UPDATE refs SET pdf = ?, pdf_name = ?, pdf_size = ?, modified = ? WHERE id = ?', args: [u.pdf.file, u.pdf.name, u.pdf.size, Date.now(), id] });
+        touched = true;
+      }
+      if (u.star) { stmts.push({ sql: 'UPDATE refs SET starred = 1 WHERE id = ?', args: [id] }); touched = true; }
+      if (touched) merged.push(id); else unchanged.push(id);
+    }
+    var results = batch(stmts);
+    var added = pending.map(function (p, i) { return Number(results[i].lastId); });
+    var ids = slots.map(function (s) { return has(s, 'pending') ? added[s.pending] : s.id; });
+    return { added: added, merged: merged, unchanged: unchanged, ids: ids };
+  }
+
+  // ---------------------------------------------------------------- settings
+
+  function getMeta(k, fallback) {
+    var rows = query('SELECT v FROM meta WHERE k = ?', [k]);
+    return rows.length ? rows[0].v : fallback;
+  }
+
+  function setMeta(k, v) {
+    exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', [k, String(v)]);
+  }
+
+  // ---------------------------------------------------------------- backup
+
+  function buildBackup() {
+    return JSON.stringify({ app: 'nightowl', format: 1, exported: Date.now(), refs: all({}) });
+  }
+
+  /**
+   * Merge a backup into the library. renamed maps PDF file names in the backup to the names they were stored under;
+   * present lists the PDF files that actually exist after extraction.
+   */
+  function restoreBackup(jsonText, renamed, present) {
+    var data = JSON.parse(jsonText);
+    var list = data && Array.isArray(data.refs) ? data.refs : null;
+    if (!list) throw new Error('This file is not a Nightowl backup.');
+    renamed = renamed || {};
+    var have = {};
+    (present || []).forEach(function (f) { have[f] = true; });
+    var items = [];
+    list.forEach(function (raw) {
+      var ref = M.normalizeRef(raw);
+      if (M.isEmptyRef(ref)) return;
+      var file = raw.pdf ? (has(renamed, raw.pdf) ? renamed[raw.pdf] : raw.pdf) : '';
+      if (file && present && !has(have, file)) file = '';
+      items.push({ ref: ref, extra: {
+        starred: !!raw.starred, pdf: file, pdfName: file ? (raw.pdfName || '') : '', pdfSize: file ? (Number(raw.pdfSize) || 0) : 0,
+        added: Number(raw.added) || 0, modified: Number(raw.modified) || 0
+      } });
+    });
+    return importRefs(items);
+  }
+
+  /** PDF files on disk that no record points to. */
+  function unreferencedFiles(files) {
+    var used = {};
+    query("SELECT pdf FROM refs WHERE pdf <> ''").forEach(function (r) { used[r.pdf] = true; });
+    return files.filter(function (f) { return !has(used, f.name); });
+  }
+
+  /** Records whose PDF file is not on the phone (say, a library brought back after reinstalling) lose the PDF link. */
+  function forgetMissingPdfs(files) {
+    var have = {};
+    files.forEach(function (f) { have[f.name] = true; });
+    var gone = query("SELECT id, pdf FROM refs WHERE pdf <> ''").filter(function (r) { return !has(have, r.pdf); });
+    gone.forEach(function (r) { exec("UPDATE refs SET pdf = '', pdf_name = '', pdf_size = 0 WHERE id = ?", [Number(r.id)]); });
+    return gone.length;
+  }
+
+  OWL.store = { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled,
+    init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
+    list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
+    setNotices: setNotices, dueForCheck: dueForCheck,
+    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, setFollow: setFollow,
+    feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
+    checkDuplicates: checkDuplicates, importRefs: importRefs,
+    getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,
+    unreferencedFiles: unreferencedFiles, SORT_LABELS: SORT_LABELS
+  };
+})(typeof window !== 'undefined' ? window : global);

@@ -1030,3 +1030,21 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 /* a PDF being fetched in the background */
 .pcard-pdf.is-busy { display: inline-flex !important; opacity: .85; }
 .spinner-tiny { width: 10px; height: 10px; border-width: 1.5px; }
+
+/* Day theme: the paper boxes, tags and tools drawn for daylight (the night colours above are fixed values) */
+html[data-theme="day"] .pcard { background: #ffffff; border-color: #dcdee8; }
+html[data-theme="day"] .pcard.is-open .pcard-head { background: #eef0f7; }
+html[data-theme="day"] .pcard-title { color: #15151a; }
+html[data-theme="day"] .label-chip { color: color-mix(in srgb, var(--c) 70%, black); background: color-mix(in srgb, var(--c) 12%, white); }
+html[data-theme="day"] .label-chip.is-on { color: #ffffff; background: var(--c); }
+html[data-theme="day"] .ltag, html[data-theme="day"] .kw-chip { color: color-mix(in srgb, var(--c) 65%, black); background: color-mix(in srgb, var(--c) 16%, white); }
+html[data-theme="day"] .pcard-note, html[data-theme="day"] .note-head { background: rgba(190, 140, 40, .14); color: #7a5410; }
+html[data-theme="day"] .pcard-pdf { background: rgba(60, 110, 190, .12); color: #2a5596; }
+html[data-theme="day"] .pcard-pdf.is-have { background: rgba(60, 110, 190, .2); color: #1f467f; }
+html[data-theme="day"] .pv-note-text { background: rgba(230, 180, 60, .16); color: #6d4b0c; }
+html[data-theme="day"] .pv-known { background: rgba(240, 180, 50, .3); color: #6d4b0c; }
+html[data-theme="day"] .year-row, html[data-theme="day"] .label-group + .label-group { border-top-color: #cfd2de; }
+html[data-theme="day"] .org-bar-tools { background: #ffffff; border-color: #dcdee8; }
+html[data-theme="day"] .org-tool { background: #f2f3f8; }
+html[data-theme="day"] .org-tool.is-ai, html[data-theme="day"] .pick-big, html[data-theme="day"] .picker-ai { color: #8a5a00; }
+html[data-theme="day"] .pcard-meta .pcard-ago { color: #8a5a00; }

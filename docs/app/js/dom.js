@@ -1,0 +1,325 @@
+/* Nightowl - DOM building blocks: element helper, icons, sheets, dialogs, toasts. Record text only ever enters as text nodes. */
+(function (root) {
+  'use strict';
+  var OWL = root.OWL = root.OWL || {};
+  var doc = root.document;
+  var SVG = 'http://www.w3.org/2000/svg';
+
+  function append(parent, child) {
+    if (child === null || child === undefined || child === false) return;
+    if (Array.isArray(child)) { for (var i = 0; i < child.length; i++) append(parent, child[i]); return; }
+    parent.appendChild(typeof child === 'object' ? child : doc.createTextNode(String(child)));
+  }
+
+  /** h('button.primary#save', { type: 'button', onclick: fn }, 'Save') */
+  /** The placeholder portrait: a small owl holding a quill. */
+  function owlQuill(size) {
+    var svg = doc.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 64 64');
+    svg.setAttribute('width', size);
+    svg.setAttribute('height', size);
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'owl-quill');
+    [
+      ['path', { d: 'M32 13c-9.4 0-15.5 7.4-15.5 17.6C16.5 42.4 23.4 51 32 51s15.5-8.6 15.5-20.4C47.5 20.4 41.4 13 32 13z', 'class': 'oq-line' }],
+      ['path', { d: 'M20.5 18l-3.2-8.2 8 4.8M43.5 18l3.2-8.2-8 4.8', 'class': 'oq-line' }],
+      ['circle', { cx: 26, cy: 27.5, r: 5.4, 'class': 'oq-line' }],
+      ['circle', { cx: 38, cy: 27.5, r: 5.4, 'class': 'oq-line' }],
+      ['circle', { cx: 26.6, cy: 28, r: 2, 'class': 'oq-fill' }],
+      ['circle', { cx: 38.6, cy: 28, r: 2, 'class': 'oq-fill' }],
+      ['path', { d: 'M30.6 33l1.4 3.4 1.4-3.4z', 'class': 'oq-fill' }],
+      ['path', { d: 'M26 42.5l2.4 1.8 2.4-1.8 2.4 1.8 2.4-1.8', 'class': 'oq-thin' }],
+      ['path', { d: 'M28.5 51v3.2M35.5 51v3.2', 'class': 'oq-line' }],
+      ['path', { d: 'M42.6 47.5c2.6-10.5 7.6-21.5 15-31.5-.6 9.6-4.6 20.6-11.6 30z', 'class': 'oq-vane' }],
+      ['path', { d: 'M39.6 53.5L57.2 16.4', 'class': 'oq-shaft' }],
+      ['path', { d: 'M40.8 40.6c3.2.8 5.4 3.8 4.6 7.2', 'class': 'oq-line' }]
+    ].forEach(function (shape) {
+      var el = doc.createElementNS(SVG, shape[0]);
+      for (var k in shape[1]) if (Object.prototype.hasOwnProperty.call(shape[1], k)) el.setAttribute(k, shape[1][k]);
+      svg.appendChild(el);
+    });
+    return svg;
+  }
+
+  /** A round portrait: the photo when there is one (a data: URL made by the app), else the owl. */
+  function avatar(photo, size) {
+    size = size || 40;
+    var box = doc.createElement('span');
+    box.className = 'avatar';
+    box.style.width = box.style.height = size + 'px';
+    if (photo && /^data:image\/jpeg;base64,/.test(photo)) {
+      var img = doc.createElement('img');
+      img.src = photo;
+      img.alt = '';
+      img.width = img.height = size;
+      box.appendChild(img);
+    } else {
+      box.appendChild(owlQuill(Math.round(size * 0.92)));
+    }
+    return box;
+  }
+
+  function h(spec, props) {
+    var parts = spec.split(/(?=[.#])/);
+    var el = doc.createElement(parts[0]);
+    for (var i = 1; i < parts.length; i++) {
+      if (parts[i].charAt(0) === '.') el.classList.add(parts[i].slice(1));
+      else el.id = parts[i].slice(1);
+    }
+    var start = 1;
+    if (props && typeof props === 'object' && !Array.isArray(props) && !props.nodeType) {
+      start = 2;
+      for (var k in props) {
+        if (!Object.prototype.hasOwnProperty.call(props, k)) continue;
+        var v = props[k];
+        if (v === null || v === undefined || v === false) continue;
+        if (k.slice(0, 2) === 'on' && typeof v === 'function') el.addEventListener(k.slice(2), v);
+        else if (k === 'class') String(v).split(/\s+/).forEach(function (c) { if (c) el.classList.add(c); });
+        else if (k === 'value') el.value = v;
+        else if (k === 'checked') el.checked = !!v;
+        else if (k === 'disabled') el.disabled = !!v;
+        else el.setAttribute(k, v === true ? '' : String(v));
+      }
+    }
+    for (var j = start; j < arguments.length; j++) append(el, arguments[j]);
+    return el;
+  }
+
+  function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+
+  // ---------------------------------------------------------------- icons (24px grid, drawn as strokes)
+
+  var ICONS = {
+    search: [['circle', { cx: 11, cy: 11, r: 6.5 }], ['path', { d: 'M20 20l-4.2-4.2' }]],
+    plus: [['path', { d: 'M12 5v14M5 12h14' }]],
+    back: [['path', { d: 'M19 12H5M11 6l-6 6 6 6' }]],
+    close: [['path', { d: 'M6 6l12 12M18 6L6 18' }]],
+    more: [['circle', { cx: 12, cy: 5, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 12, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 19, r: 1.4, fill: 'currentColor' }]],
+    star: [['path', { d: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z' }]],
+    'star-fill': [['path', { d: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z', fill: 'currentColor' }]],
+    edit: [['path', { d: 'M4 20h4L19.5 8.5l-4-4L4 16v4zM13.5 6.5l4 4' }]],
+    share: [['circle', { cx: 18, cy: 5.5, r: 2.5 }], ['circle', { cx: 6, cy: 12, r: 2.5 }], ['circle', { cx: 18, cy: 18.5, r: 2.5 }], ['path', { d: 'M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1' }]],
+    trash: [['path', { d: 'M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7M10 11v5M14 11v5' }]],
+    file: [['path', { d: 'M7 3.5h7l4 4v13H7zM14 3.5v4h4' }]],
+    open: [['path', { d: 'M10 6H6v12h12v-4M14 5h5v5M19 5l-8 8' }]],
+    check: [['path', { d: 'M5 12.5l4.5 4.5L19 7.5' }]],
+    paste: [['path', { d: 'M9 4.5h6v3H9zM9 6H5.5v14h13V6H15' }]],
+    hash: [['path', { d: 'M9.5 4l-2 16M16.5 4l-2 16M4.5 9h16M3.5 15h16' }]],
+    'import': [['path', { d: 'M12 4v11M7 10.5l5 5 5-5M5 19.5h14' }]],
+    'export': [['path', { d: 'M12 15.5v-11M7 9l5-5 5 5M5 19.5h14' }]],
+    pencil: [['path', { d: 'M5 19h3.5L18 9.5 14.5 6 5 15.5V19z' }]],
+    link: [['path', { d: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1' }]],
+    help: [['circle', { cx: 12, cy: 12, r: 8.5 }], ['path', { d: 'M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.6' }], ['circle', { cx: 12, cy: 16.6, r: 0.6, fill: 'currentColor' }]],
+    shelf: [['path', { d: 'M5 4.5v15M9 4.5v15M13 5l4.5 14.5M4 19.5h16' }]],
+    moon: [['path', { d: 'M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z' }]],
+    copy: [['path', { d: 'M9 9h10v11H9zM6 15H5V4h10v2' }]],
+    folder: [['path', { d: 'M3.5 6.5h6l2 2h9v10h-17z' }]],
+    // a page with a magnifier (finding papers) and a person with a magnifier (finding authors)
+    paperSearch: [['path', { d: 'M13.5 20.5H6.5a1.5 1.5 0 0 1-1.5-1.5V5a1.5 1.5 0 0 1 1.5-1.5h7l4 4v3.5M8 8h5M8 11.5h3' }], ['circle', { cx: 16, cy: 16, r: 3.2 }], ['path', { d: 'M18.4 18.4l2.3 2.3' }]],
+    personSearch: [['circle', { cx: 9.5, cy: 7.8, r: 3.3 }], ['path', { d: 'M3.5 19.5c.7-3.5 3.2-5.4 6-5.4 1 0 1.9.2 2.7.6' }], ['circle', { cx: 17, cy: 15.5, r: 3 }], ['path', { d: 'M19.2 17.7l2.2 2.3' }]],
+    // an antenna mast sending both ways: share publicly
+    dish: [['path', { d: 'M12 11v10M9.5 21h5' }], ['circle', { cx: '12', cy: '9', r: '1.7', fill: 'currentColor', stroke: 'none' }],
+      ['path', { d: 'M8.8 5.8a4.5 4.5 0 0 0 0 6.4M15.2 5.8a4.5 4.5 0 0 1 0 6.4M6 3a8.4 8.4 0 0 0 0 12M18 3a8.4 8.4 0 0 1 0 12' }]],
+    // an envelope, solid, the flap cut out: send privately
+    envelope: [['path', { 'fill-rule': 'evenodd', fill: 'currentColor', stroke: 'none',
+      d: 'M4.6 5.4h14.8a1.8 1.8 0 0 1 1.8 1.8v9.6a1.8 1.8 0 0 1-1.8 1.8H4.6a1.8 1.8 0 0 1-1.8-1.8V7.2a1.8 1.8 0 0 1 1.8-1.8zM3.9 6.9 12 12.4l8.1-5.5v1.9L12 14.3 3.9 8.8z' }]],
+    // two lines joining into one: merge
+    merge: [['path', { d: 'M6 3.5v4.2c0 3.3 6 4.4 6 8.3v4.5M18 3.5v4.2c0 3.3-6 4.4-6 8.3' }], ['path', { d: 'M8.6 17.9 12 21.2l3.4-3.3' }]],
+    // a magic wand with sparkles: organise with AI
+    wand: [['path', { d: 'M4 20 14.5 9.5' }], ['path', { d: 'M13.2 8.2l2.6 2.6', 'stroke-width': '2.6' }],
+      ['path', { d: 'M18 2.8v3.4M16.3 4.5h3.4M20.4 9.6v2.2M19.3 10.7h2.2M11.4 2.6v2M10.4 3.6h2' }]],
+    // a quill pen writing: a note
+    quill: [['path', { d: 'M7.4 16.1C8.6 9 13.6 4.3 20 3.6c-.4 2.4-1.3 4.6-2.6 6.4l-2.3.3 1.2 1.1c-2.2 2.5-5.2 4.2-8.9 4.7z' }],
+      ['path', { d: 'M14.4 9.3 4.2 19.8' }], ['path', { d: 'M11 20.3c1-.7 2-.7 3 0s2 .7 3 0' }]],
+    // a rolled scroll
+    scroll: [['path', { d: 'M8 4.5h9a2 2 0 0 1 2 2v0a2 2 0 0 1-2 2h-1V17a2.5 2.5 0 0 1-2.5 2.5H7a2.5 2.5 0 0 1-2.5-2.5v-1H8z' }], ['path', { d: 'M10.5 10.5h3M10.5 13.5h3' }]],
+    menu: [['path', { d: 'M4 7h16M4 12h16M4 17h16' }]],
+    next: [['path', { d: 'M9.5 6l6 6-6 6' }]],
+    // people linked to each other
+    network: [['circle', { cx: 12, cy: 5.5, r: 2.4 }], ['circle', { cx: 5.5, cy: 17.5, r: 2.4 }], ['circle', { cx: 18.5, cy: 17.5, r: 2.4 }], ['path', { d: 'M10.8 7.6l-4.1 7.8M13.2 7.6l4.1 7.8M8 17.5h8' }]],
+    // a public library: a building with columns
+    hall: [['path', { d: 'M3.5 9L12 4.2 20.5 9zM6 11.5v6M10 11.5v6M14 11.5v6M18 11.5v6M3.5 20h17' }]],
+    bell: [['path', { d: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4' }]],
+    refresh: [['path', { d: 'M19 12a7 7 0 1 1-2.1-5M19 4.5V8h-3.5' }]],
+    camera: [['path', { d: 'M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z' }], ['circle', { cx: 12, cy: 13.3, r: 3.4 }]],
+    image: [['path', { d: 'M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17' }], ['circle', { cx: 15.5, cy: 9, r: 1.3 }]],
+    send: [['path', { d: 'M4 11.5L20 4l-5.5 16-3-6.5zM11.5 13.5L20 4' }]],
+    person: [['circle', { cx: 12, cy: 8.5, r: 3.6 }], ['path', { d: 'M5 20c.8-3.8 3.6-5.8 7-5.8s6.2 2 7 5.8' }]],
+    sparkle: [['path', { d: 'M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8z' }], ['path', { d: 'M18.5 16v4M16.5 18h4' }]],
+    tag: [['path', { d: 'M4 4.5h7.5l8.5 8.5-7 7-9-8.5z' }], ['circle', { cx: 8.3, cy: 8.6, r: 1.2, fill: 'currentColor' }]]
+  };
+
+  function icon(name, size) {
+    var svg = doc.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', size || 22);
+    svg.setAttribute('height', size || 22);
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.7');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'icon');
+    (ICONS[name] || []).forEach(function (shape) {
+      var el = doc.createElementNS(SVG, shape[0]);
+      for (var k in shape[1]) if (Object.prototype.hasOwnProperty.call(shape[1], k)) el.setAttribute(k, shape[1][k]);
+      svg.appendChild(el);
+    });
+    return svg;
+  }
+
+  /** The mark: a pair of owl eyes. */
+  function owlEyes(size) {
+    var svg = doc.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 48 26');
+    svg.setAttribute('width', size || 48);
+    svg.setAttribute('height', Math.round((size || 48) * 26 / 48));
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'owl-eyes');
+    [[13, 13], [35, 13]].forEach(function (c) {
+      var eye = doc.createElementNS(SVG, 'circle');
+      eye.setAttribute('cx', c[0]); eye.setAttribute('cy', c[1]); eye.setAttribute('r', 11);
+      eye.setAttribute('class', 'owl-eye');
+      var pupil = doc.createElementNS(SVG, 'circle');
+      pupil.setAttribute('cx', c[0]); pupil.setAttribute('cy', c[1]); pupil.setAttribute('r', 5);
+      pupil.setAttribute('class', 'owl-pupil');
+      svg.appendChild(eye); svg.appendChild(pupil);
+    });
+    return svg;
+  }
+
+  function iconButton(name, label, onclick, extraClass) {
+    return h('button.icon-btn', { type: 'button', 'aria-label': label, title: label, onclick: onclick, 'class': extraClass || '' }, icon(name));
+  }
+
+  // ---------------------------------------------------------------- overlays
+
+  var overlays = [];   // stack of { el, close }
+
+  function layer() { return doc.getElementById('overlays'); }
+
+  function openOverlay(el, onClose) {
+    var entry = {
+      el: el,
+      close: function () {
+        var i = overlays.indexOf(entry);
+        if (i < 0) return;
+        overlays.splice(i, 1);
+        if (el.parentNode) el.parentNode.removeChild(el);
+        if (onClose) onClose();
+      }
+    };
+    overlays.push(entry);
+    dismissToast();
+    layer().appendChild(el);
+    // next frame: let the entry transition run
+    root.requestAnimationFrame(function () { el.classList.add('is-open'); });
+    return entry;
+  }
+
+  /** Close the top-most sheet or dialog. Returns true if there was one (used by the Android back button). */
+  function closeTopOverlay() {
+    for (var i = overlays.length - 1; i >= 0; i--) {
+      if (overlays[i].locked) return true;
+      overlays[i].close();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Bottom sheet. content: nodes. Returns { close }.
+   * opts.title optional heading; opts.onClose runs when dismissed by any route.
+   */
+  function sheet(opts, content) {
+    var entry;
+    var box = h('div.sheet', { role: 'dialog', 'aria-modal': 'true' },
+      h('div.sheet-grip', { 'aria-hidden': 'true' }),
+      opts.title ? h('h2.sheet-title', opts.title) : null,
+      content);
+    var wrap = h('div.overlay.overlay-sheet', { onclick: function (e) { if (e.target === wrap) entry.close(); } }, box);
+    entry = openOverlay(wrap, opts.onClose);
+    return entry;
+  }
+
+  /** A sheet listing actions: items = [{ icon, label, hint, danger, action }] */
+  function actionSheet(title, items) {
+    var entry;
+    var list = h('div.actions');
+    items.forEach(function (it) {
+      if (!it) return;
+      list.appendChild(h('button.action', { type: 'button', 'class': it.danger ? 'is-danger' : '', onclick: function () { entry.close(); it.action(); } },
+        it.icon ? icon(it.icon) : null,
+        h('span.action-text', h('span.action-label', it.label), it.hint ? h('span.action-hint', it.hint) : null)));
+    });
+    entry = sheet({ title: title }, list);
+    return entry;
+  }
+
+  /** Centered dialog with up to two buttons. opts: { title, body (string|node), confirm, cancel, danger, onConfirm } */
+  function dialog(opts) {
+    var entry;
+    var buttons = h('div.dialog-buttons');
+    if (opts.cancel !== false) {
+      buttons.appendChild(h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); if (opts.onCancel) opts.onCancel(); } }, opts.cancel || 'Cancel'));
+    }
+    if (opts.confirm) {
+      buttons.appendChild(h('button.btn', { type: 'button', 'class': opts.danger ? 'btn-danger' : 'btn-primary', onclick: function () { entry.close(); if (opts.onConfirm) opts.onConfirm(); } }, opts.confirm));
+    }
+    var box = h('div.dialog', { role: 'alertdialog', 'aria-modal': 'true' },
+      opts.title ? h('h2.dialog-title', opts.title) : null,
+      typeof opts.body === 'string' ? h('p.dialog-body', opts.body) : h('div.dialog-body', opts.body),
+      buttons);
+    var wrap = h('div.overlay.overlay-dialog', { onclick: function (e) { if (e.target === wrap && opts.cancel !== false) entry.close(); } }, box);
+    entry = openOverlay(wrap);
+    return entry;
+  }
+
+  /** Blocking progress note for work that takes a moment. Returns { set(text), close() }. */
+  function busy(text) {
+    var label = h('p.busy-text', text);
+    var wrap = h('div.overlay.overlay-dialog', h('div.dialog.dialog-busy', { role: 'status' }, h('div.spinner', { 'aria-hidden': 'true' }), label));
+    var entry = openOverlay(wrap);
+    entry.locked = true;
+    return {
+      set: function (t) { label.textContent = t; },
+      close: function () { entry.locked = false; entry.close(); }
+    };
+  }
+
+  var toastTimer = null;
+
+  function dismissToast() {
+    var host = doc.getElementById('toasts');
+    if (host) clear(host);
+  }
+
+  /** Short message at the bottom; optional single action button. */
+  function toast(text, actionLabel, action) {
+    var host = doc.getElementById('toasts');
+    clear(host);
+    if (toastTimer) root.clearTimeout(toastTimer);
+    var el = h('div.toast', { role: 'status' }, h('span.toast-text', text),
+      actionLabel ? h('button.toast-action', { type: 'button', onclick: function () { clear(host); action(); } }, actionLabel) : null);
+    host.appendChild(el);
+    toastTimer = root.setTimeout(function () { if (el.parentNode === host) host.removeChild(el); }, actionLabel ? 7000 : 3800);
+  }
+
+  /** A profile photo filling the screen; a tap anywhere (or Back) closes it. */
+  function photoViewer(photo, name) {
+    if (!photo || !/^data:image\/jpeg;base64,/.test(photo)) return null;
+    var entry;
+    var wrap = h('div.overlay.overlay-photo', { role: 'dialog', 'aria-modal': 'true', 'aria-label': name || 'Photo', onclick: function () { entry.close(); } },
+      h('img.photo-full', { src: photo, alt: name || '' }),
+      name ? h('p.photo-full-name', name) : null);
+    entry = openOverlay(wrap);
+    return entry;
+  }
+
+  OWL.dom = {
+    h: h, clear: clear, icon: icon, owlEyes: owlEyes, owlQuill: owlQuill, avatar: avatar, iconButton: iconButton,
+    sheet: sheet, actionSheet: actionSheet, dialog: dialog, photoViewer: photoViewer, busy: busy, toast: toast,
+    closeTopOverlay: closeTopOverlay, hasOverlay: function () { return overlays.length > 0; }
+  };
+})(window);
