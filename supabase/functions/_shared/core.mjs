@@ -12,7 +12,7 @@ export const ENDORSE_DAYS = 14;
 const MAX_REQUESTS_PER_DAY = 3;
 const MAX_REQUESTS_PER_ENDORSER_PER_DAY = 10;
 export const INVITE_DAYS = 30;
-const MAX_INVITES_PER_DAY = 20;
+export const MAX_INVITES = 7;   // per corresponding author, in all
 
 export const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -187,7 +187,7 @@ async function checkAuthor(rest, user, deps) {
     // invited by a corresponding author to this very address: joining proves the address, the invite vouches for the person
     const inv = await openInvite(rest, user, deps);
     if (inv) {
-      const fields = { name: inv.name, route: 'endorsed', affiliation: null, pmids: [inv.pmid], endorsed_by: inv.inviter_name };
+      const fields = { name: inv.name, route: 'endorsed', affiliation: null, pmids: inv.pmid ? [inv.pmid] : [], endorsed_by: inv.inviter_name };
       await rest('members?on_conflict=id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: memberRow(user, fields) });
       await rest('invites?id=eq.' + inv.id, { method: 'PATCH', body: { used: nowOf(deps).toISOString() }, prefer: 'return=minimal' });
       return json({ found: true, invited: true, member: { name: fields.name, route: fields.route, affiliation: null, pmids: fields.pmids, endorsed_by: inv.inviter_name }, papers: [] });
@@ -376,44 +376,59 @@ async function myPapers(rest, user, deps) {
       name: a.name, affiliation: cleanAffiliation(a.affiliations[0] || '') || null,
     })),
   }));
-  return json({ domain: emailDomain(user.email), papers });
+  return json({ domain: emailDomain(user.email), papers, invites_left: Math.max(0, MAX_INVITES - (await invitesSent(rest, user)).length) });
 }
 
-/** Records invites for co-authors at the inviter's own domain and emails each one. */
+async function invitesSent(rest, user) {
+  return rest('invites?select=id&inviter_id=eq.' + user.id);
+}
+
+/**
+ * Records invites at the inviter's own domain and emails each one: co-authors of one of their papers (named as on the
+ * paper), or other researchers at their institution. Seven invites per corresponding author in all.
+ */
 async function inviteCoauthors(rest, user, input, deps) {
   const me = (await rest('members?select=name,route&id=eq.' + user.id))[0];
-  if (!me || me.route !== 'author') return fail('not_corresponding', 'Only corresponding authors can invite co-authors');
+  if (!me || me.route !== 'author') return fail('not_corresponding', 'Only corresponding authors can invite');
   const domain = emailDomain(user.email);
   if (freeMail(domain)) return fail('free_mail', 'Invites go to your own institution\u2019s addresses');
-  const list = Array.isArray(input.invites) ? input.invites.slice(0, 30) : [];
-  if (!list.length) return fail('invites', 'Choose at least one co-author');
-  const p = await findPaper(deps.fetch, String(input.pmid || ''), deps.env.NCBI_API_KEY);
-  if (!p || !peerReviewed(p) || !paperContacts(p).some((c) => c.email === user.email)) {
-    return fail('not_corresponding', 'Your address is not the corresponding author\u2019s on this paper');
+  const list = Array.isArray(input.invites) ? input.invites.slice(0, MAX_INVITES) : [];
+  if (!list.length) return fail('invites', 'Choose at least one person');
+  let p = null;
+  if (input.pmid) {
+    p = await findPaper(deps.fetch, String(input.pmid), deps.env.NCBI_API_KEY);
+    if (!p || !peerReviewed(p) || !paperContacts(p).some((c) => c.email === user.email)) {
+      return fail('not_corresponding', 'Your address is not the corresponding author\u2019s on this paper');
+    }
   }
-  const now = nowOf(deps);
-  const dayAgo = new Date(now.getTime() - 86400000).toISOString();
-  const sent = await rest('invites?select=id&created=gt.' + encodeURIComponent(dayAgo) + '&inviter_id=eq.' + user.id);
-  if (sent.length + list.length > MAX_INVITES_PER_DAY) return fail('limit', 'You can send ' + MAX_INVITES_PER_DAY + ' invites a day; try again tomorrow');
+  const sent = await invitesSent(rest, user);
+  const left = MAX_INVITES - sent.length;
+  if (list.length > left) return fail('limit', left > 0 ? 'You can invite ' + left + ' more' : 'You have used your ' + MAX_INVITES + ' invites');
   const out = [];
   for (const it of list) {
     const local = String(it.local || '').trim().toLowerCase();
     const name = String(it.name || '').trim().replace(/\s+/g, ' ');
-    if (!/^[a-z0-9][a-z0-9._%+'-]{0,63}$/.test(local)) return fail('local', 'Type the part of ' + (name || 'each') + '\u2019s address before the @');
-    const author = p.authors.find((a) => !a.collective && fold(a.name) === fold(name));
-    if (!author) return fail('not_author', name + ' is not an author of this paper');
+    if (name.length < 2 || name.length > 200) return fail('name', 'Type the name of each person you invite');
+    if (!/^[a-z0-9][a-z0-9._%+'-]{0,63}$/.test(local)) return fail('local', 'Type the part of ' + name + '\u2019s address before the @');
+    let shown = name;
+    if (!it.colleague) {
+      const author = p && p.authors.find((a) => !a.collective && fold(a.name) === fold(name));
+      if (!author) return fail('not_author', name + ' is not an author of this paper');
+      shown = author.name;
+    }
     const email = local + '@' + domain;
     if (email === user.email) return fail('self', 'That is your own address');
-    out.push({ name: author.name, email });
+    out.push({ name: shown, email, coauthor: !it.colleague });
   }
   for (const x of out) {
     await rest('invites?on_conflict=email', {
       method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
-      body: { email: x.email, name: x.name, inviter_id: user.id, inviter_name: me.name, pmid: p.pmid, title: p.title, created: now.toISOString(), used: null },
+      body: { email: x.email, name: x.name, inviter_id: user.id, inviter_name: me.name, pmid: x.coauthor ? p.pmid : null,
+        title: x.coauthor ? p.title : null, created: nowOf(deps).toISOString(), used: null },
     });
-    await sendInviteMail(deps, { to: x.email, toName: x.name, from: me.name, paper: paperSummary(p) });
+    await sendInviteMail(deps, { to: x.email, toName: x.name, from: me.name, domain, paper: x.coauthor ? paperSummary(p) : null });
   }
-  return json({ sent: out.length, emails: out.map((x) => x.email) });
+  return json({ sent: out.length, emails: out.map((x) => x.email), invites_left: left - out.length });
 }
 
 async function openInvite(rest, user, deps) {
@@ -427,14 +442,18 @@ async function openInvite(rest, user, deps) {
 async function sendInviteMail(deps, m) {
   const web = deps.env.APP_PAGE || 'https://sourena-s.github.io/Nightowl/app/';
   const apk = 'https://github.com/sourena-s/Nightowl/releases/latest';
-  const text = 'Dear ' + m.toName + ',\n\n' + m.from + ', corresponding author of\n\n  ' + m.paper.title + ' (PubMed ' + m.paper.pmid + ')\n\n' +
+  const who = m.paper ? m.from + ', corresponding author of\n\n  ' + m.paper.title + ' (PubMed ' + m.paper.pmid + ')\n\n'
+    : m.from + ', a corresponding author at your institution (' + m.domain + '), ';
+  const text = 'Dear ' + m.toName + ',\n\n' + who +
     'invites you to join Nightowl, a reference manager where researchers follow each other\u2019s new papers and share them.\n\n' +
-    'To join, open Nightowl and sign in with this address, ' + m.to + '. Your co-author status is already confirmed.\n\n' +
+    'To join, open Nightowl and sign in with this address, ' + m.to + '. ' + m.from + ' has already confirmed you.\n\n' +
     'On a phone or computer: ' + web + '\nAndroid app: ' + apk + '\n\nThe invite works for ' + INVITE_DAYS + ' days. If you were not expecting it, ignore this email.\n';
-  const html = '<p>Dear ' + esc(m.toName) + ',</p><p><b>' + esc(m.from) + '</b>, corresponding author of</p>' +
-    '<p style="margin-left:1em"><i>' + esc(m.paper.title) + '</i><br><a href="https://pubmed.ncbi.nlm.nih.gov/' + m.paper.pmid + '/">PubMed ' + m.paper.pmid + '</a></p>' +
-    '<p>invites you to join Nightowl, a reference manager where researchers follow each other\u2019s new papers and share them.</p>' +
-    '<p>To join, open Nightowl and sign in with this address, <b>' + esc(m.to) + '</b>. Your co-author status is already confirmed.</p>' +
+  const html = '<p>Dear ' + esc(m.toName) + ',</p>' + (m.paper
+    ? '<p><b>' + esc(m.from) + '</b>, corresponding author of</p>' +
+      '<p style="margin-left:1em"><i>' + esc(m.paper.title) + '</i><br><a href="https://pubmed.ncbi.nlm.nih.gov/' + m.paper.pmid + '/">PubMed ' + m.paper.pmid + '</a></p><p>'
+    : '<p><b>' + esc(m.from) + '</b>, a corresponding author at your institution (' + esc(m.domain) + '), ') +
+    'invites you to join Nightowl, a reference manager where researchers follow each other\u2019s new papers and share them.</p>' +
+    '<p>To join, open Nightowl and sign in with this address, <b>' + esc(m.to) + '</b>. ' + esc(m.from) + ' has already confirmed you.</p>' +
     '<p><a href="' + esc(web) + '">Open Nightowl in the browser</a> or <a href="' + esc(apk) + '">get the Android app</a>.</p>' +
     '<p>The invite works for ' + INVITE_DAYS + ' days. If you were not expecting it, ignore this email.</p>';
   await sendMail(deps, { to: m.to, toName: m.toName, subject: m.from + ' invites you to Nightowl', text, html });

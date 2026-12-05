@@ -129,7 +129,8 @@ function services(opts = {}) {
       }
       if (method === 'POST') {
         const row = JSON.parse(init.body);
-        const i = row.id ? table.findIndex((r) => r.id === row.id) : -1;
+        const key = u.searchParams.get('on_conflict') || 'id';
+        const i = row[key] ? table.findIndex((r) => r[key] === row[key]) : -1;
         if (i >= 0) table[i] = { ...table[i], ...row };
         else table.push({ status: 'pending', id: row.id || 'e' + table.length, ...row });
         return res(201, '');
@@ -452,7 +453,7 @@ await test('a corresponding author invites co-authors at their own domain; signi
   assert.equal((await call(s, 'tok-ann', { ...INV, invites: [{ name: 'Bob de Vries', local: 'bob@evil.com' }] })).body.error, 'local', 'the domain cannot be changed');
   assert.equal((await call(s, 'tok-ann', { ...INV, pmid: 444 })).body.error, 'not_corresponding');
   const r = await call(s, 'tok-ann', INV);
-  assert.deepEqual(r.body, { sent: 1, emails: ['b.devries@erasmusmc.nl'] });
+  assert.deepEqual(r.body, { sent: 1, emails: ['b.devries@erasmusmc.nl'], invites_left: 6 });
   const mail = s.mails[s.mails.length - 1];
   assert.deepEqual(mail.to, [{ email: 'b.devries@erasmusmc.nl', name: 'Bob de Vries' }]);
   assert.equal(mail.subject, 'Ann Müller invites you to Nightowl');
@@ -471,6 +472,24 @@ await test('a corresponding author invites co-authors at their own domain; signi
   assert.equal(m.route, 'endorsed');
   assert.equal(m.endorsed_by, 'Ann Müller');
   assert.ok(s2.tables.invites[0].used, 'an invite is used once');
+});
+
+await test('corresponding authors also invite colleagues who are not co-authors; seven invites in all', async () => {
+  const s = services();
+  await call(s, 'tok-ann', { action: 'check_author' });
+  assert.equal((await call(s, 'tok-ann', { action: 'my_papers' })).body.invites_left, 7);
+  const col = (n) => ({ name: 'Colleague ' + n, local: 'col' + n, colleague: true });
+  const r = await call(s, 'tok-ann', { action: 'invite_coauthors', invites: [col(1), col(2)] });
+  assert.deepEqual(r.body, { sent: 2, emails: ['col1@erasmusmc.nl', 'col2@erasmusmc.nl'], invites_left: 5 }, 'no paper needed for colleagues');
+  const mail = s.mails[s.mails.length - 1];
+  assert.match(mail.textContent, /Ann Müller, a corresponding author at your institution \(erasmusmc\.nl\)/);
+  assert.equal(s.tables.invites[1].pmid, null);
+  assert.equal((await call(s, 'tok-ann', { action: 'invite_coauthors', invites: [col(3), col(4), col(5), col(6), col(7), col(8)] })).body.error, 'limit', 'not past seven');
+  assert.equal((await call(s, 'tok-ann', { action: 'invite_coauthors', invites: [{ name: 'X', local: 'x', colleague: true }] })).body.error, 'name');
+  const more = await call(s, 'tok-ann', { action: 'invite_coauthors', invites: [col(3), col(4), col(5), col(6), col(7)] });
+  assert.equal(more.body.invites_left, 0);
+  assert.equal((await call(s, 'tok-ann', { action: 'invite_coauthors', invites: [col(9)] })).body.message, 'You have used your 7 invites');
+  assert.equal((await call(s, 'tok-bob', { action: 'invite_coauthors', invites: [col(9)] })).body.error, 'not_corresponding', 'members who are not corresponding authors cannot');
 });
 
 await test('endorse link uses the project reference', () => {
