@@ -68,41 +68,10 @@ async function hold(page, box) {
   await page.click('.pick-bar .icon-btn'); await settle(page);
   ok(!(await page.locator('.ltag-tool').first().isVisible()), 'Edit only while choosing');
 
-  // ---- hold the labels to edit them
+  // ---- tags are edited in Organise tags only: holding the labels area does nothing
   await hold(page, await page.locator('.labels-top').boundingBox());
-  ok(await page.isVisible('.labels-top.is-editing'), 'holding the labels area starts editing');
-  eq(await texts(page, '.edit-name'), ['alpha', 'beta', 'gamma'], 'every tag, with a delete button');
-  eq(await page.$$eval('.edit-x', (n) => n.length), 3, 'delete buttons');
-  ok(await page.isVisible('.edit-new'), 'New tag');
-  await page.locator('.edit-name', { hasText: /^gamma$/ }).click(); await settle(page);
-  eq(await page.evaluate(() => document.querySelector('.sheet .btn-primary').textContent), 'Rename', 'renaming');
-  await page.fill('.sheet input', 'Gamma rays');
-  await page.click('.sheet .btn-primary'); await settle(page);
-  eq(await counts(page), ['alpha:2', 'beta:2', 'Gamma rays:1'], 'renamed on its paper');
-  await page.locator('.edit-name', { hasText: /^Gamma rays$/ }).click(); await settle(page);
-  await page.fill('.sheet input', 'ALPHA');
-  eq(await page.evaluate(() => document.querySelector('.sheet .btn-primary').textContent), 'Merge', 'typing an existing name merges');
-  await page.click('.sheet .btn-primary'); await settle(page);
-  eq(await counts(page), ['alpha:2', 'beta:2'], 'merged into alpha');
-  eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Alpha one')[0].tags), ['alpha'], 'once on the paper');
-  await page.click('.edit-new'); await settle(page);
-  await page.fill('.sheet input', 'delta');
-  await page.click('.sheet .btn-primary'); await settle(page);
-  eq(await texts(page, '.edit-name'), ['alpha', 'beta', 'delta'], 'a new tag, with no papers yet');
-  await page.locator('.edit-name', { hasText: /^beta$/ }).click(); await settle(page);
-  await page.locator('.sheet .label-chip', { hasText: /^delta$/ }).click(); await settle(page);
-  eq(await counts(page), ['alpha:2', 'delta:2'], 'merging by tapping the other tag');
-  await page.locator('.edit-chip', { hasText: 'delta' }).locator('.edit-x').click(); await settle(page);
-  await page.click('.dialog .btn-danger, .dialog .btn-primary'); await settle(page);
-  eq(await counts(page), ['alpha:2'], 'deleted');
-  eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Beta one')[0].tags), [], 'the paper stays, without the tag');
-  await page.click('.edit-done'); await settle(page);
-  ok(!(await page.isVisible('.labels-top.is-editing')), 'Done ends editing');
-  eq(await texts(page, '.view-folders .labels-top .label-chip:not(.year-chip)'), ['alpha'], 'the labels as before');
-  await hold(page, await page.locator('.labels-top').boundingBox());
-  await page.evaluate(() => window.__owlBack());
-  await settle(page);
-  ok(!(await page.isVisible('.labels-top.is-editing')), 'back ends editing too');
+  ok(!(await page.$('.labels-top.is-editing')) && !(await page.$('.edit-x')), 'no editing in the labels area');
+  eq(await counts(page), ['alpha:2', 'beta:2', 'gamma:1'], 'tags unchanged');
 
   eq(app.errors, [], 'no page errors');
   await app.browser.close();

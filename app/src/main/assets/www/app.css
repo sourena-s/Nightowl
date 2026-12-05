@@ -1027,3 +1027,6 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .kw-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .kw-chip { display: inline-block; height: 20px; line-height: 18px; padding: 0 6px; border-radius: 5px; font-size: 12.5px; box-sizing: border-box;
   border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 16%, transparent); color: color-mix(in srgb, var(--c) 85%, white); }
+/* a PDF being fetched in the background */
+.pcard-pdf.is-busy { display: inline-flex !important; opacity: .85; }
+.spinner-tiny { width: 10px; height: 10px; border-width: 1.5px; }

@@ -400,15 +400,25 @@
 
   /** Share (publicly, to your followers) and Send privately (to one person, in your messages), each with a short note if you like. */
   function shareActions(refs, before) {
-    if (!OWL.people || !OWL.people.canShare()) return [];
+    if (!OWL.people) return [];
     return [
-      { icon: 'dish', label: 'Share', hint: 'Publicly: in your followers\u2019 Public library, with a short note if you like', action: guard(function () { if (before) before(); OWL.people.askShare(refs); }) },
-      { icon: 'envelope', label: 'Send privately', hint: 'To one person, in your messages with them, with a short note if you like', action: guard(function () { if (before) before(); OWL.people.askSend(refs); }) }
+      { icon: 'dish', label: 'Share', hint: 'Publicly: in your followers\u2019 Public library, with a short note if you like', action: guard(function () { if (needNetwork(true)) return; if (before) before(); OWL.people.askShare(refs); }) },
+      { icon: 'envelope', label: 'Send privately', hint: 'To one person, in your messages with them, with a short note if you like', action: guard(function () { if (needNetwork(false)) return; if (before) before(); OWL.people.askSend(refs); }) }
     ];
   }
 
   /** Share or Send privately from a paper while choosing: the chosen papers, this one included. */
+  /** Sharing and sending go through the (optional) network: when not a member yet, say so and offer the way there. */
+  function needNetwork(publicly) {
+    if (OWL.people && OWL.people.canShare()) return false;
+    D.dialog({ title: publicly ? 'Share needs the network' : 'Sending needs the network',
+      body: 'Sharing and sending papers go through the Nightowl network, which is optional. Join it in My network with your email address; then these work.',
+      confirm: 'Open My network', cancel: 'Not now', onConfirm: guard(function () { endPick(); showRoot('network'); }) });
+    return true;
+  }
+
   function sendFromCard(id, publicly) {
+    if (needNetwork(publicly)) return;
     var ids = pick ? Object.keys(pick.ids).map(Number) : [];
     if (ids.indexOf(id) < 0) ids.push(id);
     var refs = ids.map(function (x) { return S.get(x); }).filter(Boolean);
@@ -994,12 +1004,32 @@
     else D.toast('The PDF was not on this phone any more. Attach it again from the paper\u2019s menu.');
   }
 
+  // PDFs being fetched in the background, by paper id: { text }. Their PDF buttons say so; the app stays usable.
+  var pdfJobs = {};
+  function pdfStatus(id, text) {
+    if (text) pdfJobs[id] = { text: text }; else delete pdfJobs[id];
+    swapPdfButton(id);
+  }
+  /** Redraws a paper's PDF button in place, so an open paper stays open. */
+  function swapPdfButton(id) {
+    var r = S.get(id);
+    var nodes = doc.querySelectorAll('.pcard[data-ref="' + id + '"] .pcard-pdf');
+    for (var i = 0; i < nodes.length && r; i++) nodes[i].parentNode.replaceChild(pdfTag(r), nodes[i]);
+  }
+  /** Stands in for the old blocking progress window: the same set/close, shown on the paper's PDF button instead. */
+  function backgroundBusy(id) {
+    pdfStatus(id, 'Finding PDF\u2026');
+    return { set: function (t) { pdfStatus(id, /browser/.test(t) ? 'Checking\u2026' : 'Downloading\u2026'); }, close: function () { pdfStatus(id, null); } };
+  }
+
   function getPdf(id, hints) {
     var ref = S.get(id);
     if (!ref) return;
+    if (pdfJobs[id]) { D.toast('The PDF is already being fetched'); return; }
     ensureFolder(guard(function () {
       ref._pdf = hints || [];
-      var b = D.busy('Looking for a free PDF\u2026');
+      var b = backgroundBusy(id);
+      D.toast('Getting the PDF in the background');
       O.findPdf(ref, guard(function (urls) {
         if (!urls.length) {
           b.close();
@@ -1019,13 +1049,13 @@
     }));
   }
 
+  /** The PDF could not be fetched: a note at the bottom (the app stays usable), with the article page one tap away. */
   function noPdf(ref, why) {
     var url = M.bestUrl(ref);
-    D.dialog({
-      title: 'No PDF downloaded', body: why + ' Paywalled articles can only be opened on the publisher\u2019s site.',
-      confirm: url ? 'Open the article page' : null, cancel: 'Close',
-      onConfirm: guard(function () { bridge.openUrl(url); })
-    });
+    var t = String(ref.title || 'this paper');
+    if (t.length > 50) t = t.slice(0, 48) + '\u2026';
+    if (url) D.toast('No PDF for \u201c' + t + '\u201d. ' + why, 'Article page', guard(function () { bridge.openUrl(url); }));
+    else D.toast('No PDF for \u201c' + t + '\u201d. ' + why);
   }
 
   function downloaded(ev) {
@@ -1057,6 +1087,7 @@
     var old = S.setPdf(job.id, ev.file, M.pdfDisplayName(ref), ev.size || 0);
     if (old) bridge.deleteFile(old);
     refreshLibrary(false);
+    swapPdfButton(job.id);
     var cur = top();
     if (cur && cur.refId === job.id && cur.onShow) cur.onShow();
     var msg = ev.savedTo ? 'PDF attached and saved to ' + ev.savedTo : 'PDF attached. ' + (ev.saveProblem || '');
@@ -2977,6 +3008,7 @@
 
   /** The PDF button in a paper box's corner: Open PDF, Find PDF, or Attach PDF when there is nothing to look it up by. */
   function pdfTag(r) {
+    if (pdfJobs[r.id]) return quiet(h('button.ltag.pcard-pdf.is-busy', { type: 'button', onclick: guard(function () { D.toast('The PDF is being fetched; it is attached when it arrives'); }) }, h('span.spinner.spinner-tiny', { 'aria-hidden': 'true' }), pdfJobs[r.id].text));
     if (r.pdf) return quiet(h('button.ltag.pcard-pdf.is-have', { type: 'button', onclick: guard(function () { openOrRefind(r.id); }) }, icon('file', 12), 'Open PDF'));
     if (r.doi || r.pmid || r.pmcid || r.url) return quiet(h('button.ltag.pcard-pdf.when-open', { type: 'button', onclick: guard(function () { getPdf(r.id, []); }) }, icon('import', 12), 'Find PDF'));
     return quiet(h('button.ltag.pcard-pdf.when-open', { type: 'button', onclick: guard(function () { bridge.pickPdf(String(r.id)); }) }, icon('file', 12), 'Attach PDF'));
@@ -3000,9 +3032,9 @@
           // the open paper without tags: Add tags where its tags would be
           !(r.tags || []).length ? quiet(h('button.ltag.ltag-add.when-open', { type: 'button', onclick: guard(function () { chooseTags(r.id); }) }, icon('plus', 11), 'Add tags')) : null),
         // while choosing: Send privately and Share, larger, one above the other on the right
-        OWL.people && OWL.people.canShare() ? h('span.pick-side',
+        h('span.pick-side',
           quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, false); }) }, icon('envelope', 18), 'Send privately')),
-          quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, true); }) }, icon('dish', 19), 'Share'))) : null,
+          quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, true); }) }, icon('dish', 19), 'Share'))),
         // bottom right: the note and the PDF; Add note and Find PDF only on the open paper
         h('span.pcard-corner',
           r.hasNote
@@ -3045,125 +3077,9 @@
       return n;
     }
 
-    var editing = false;   // hold the labels area: rename, merge, delete and add tags
-
-    function keepColour(from, to) {
-      if (!labelMap) labelColour(from);
-      var a = U.fold(from), b = U.fold(to);
-      if (labelMap[a] !== undefined && labelMap[b] === undefined) { labelMap[b] = labelMap[a]; S.setMeta('label_colours', JSON.stringify(labelMap)); }
-    }
-
-    function afterRetag(msg) { refreshLibrary(false); render(); if (msg) D.toast(msg); }
-
-    function editTag(tag, count) {
-      var others = S.tagCounts().filter(function (t) { return U.fold(t.tag) !== U.fold(tag); });
-      var input = h('input.input', { type: 'text', value: tag, 'aria-label': 'Tag name', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
-      var save = h('button.btn.btn-primary', { type: 'button' }, 'Rename');
-      var entry;
-      function target() {
-        var name = input.value.replace(/\s+/g, ' ').trim();
-        var same = others.filter(function (t) { return U.fold(t.tag) === U.fold(name); })[0];
-        return { name: same ? same.tag : name, merge: !!same };
-      }
-      function sync() { save.textContent = target().merge ? 'Merge' : 'Rename'; }
-      function mergeInto(into) {
-        entry.close();
-        var n = S.retag([tag], into);
-        afterRetag(plural(n, 'paper') + ' moved from \u201c' + tag + '\u201d to \u201c' + into + '\u201d');
-      }
-      input.addEventListener('input', sync);
-      save.addEventListener('click', guard(function () {
-        var t = target();
-        if (!t.name) { input.focus(); return; }
-        if (t.name === tag) { entry.close(); return; }
-        if (t.merge) { mergeInto(t.name); return; }
-        keepColour(tag, t.name);
-        entry.close();
-        S.retag([tag], t.name);
-        afterRetag('Renamed to \u201c' + t.name + '\u201d');
-      }));
-      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save.click(); } });
-      var into = h('div.label-cloud.picker-cloud');
-      others.forEach(function (t) {
-        into.appendChild(h('button.label-chip', { type: 'button', style: '--c:' + labelColour(t.tag), onclick: guard(function () { mergeInto(t.tag); }) }, t.tag));
-      });
-      entry = D.sheet({ title: 'Tag' }, h('div.sheet-pad',
-        h('p.sheet-note', count ? 'On ' + plural(count, 'paper') : 'No papers yet'),
-        h('label.field', input),
-        others.length ? h('div', h('p.field-label.merge-label', 'Or merge into'), into) : null,
-        h('div.sheet-buttons',
-          h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
-          save)));
-    }
-
-    function deleteTag(tag, count) {
-      D.dialog({ title: 'Delete \u201c' + tag + '\u201d?', danger: true, confirm: 'Delete',
-        body: count ? 'The tag comes off ' + plural(count, 'paper') + '. The papers stay.' : 'No paper has this tag.',
-        onConfirm: guard(function () { S.retag([tag], ''); afterRetag('Tag deleted'); }) });
-    }
-
-    function newTag() {
-      var input = h('input.input', { type: 'text', placeholder: 'Tag name', 'aria-label': 'New tag', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
-      var entry;
-      function go() {
-        var name = input.value.replace(/\s+/g, ' ').trim();
-        if (!name) { input.focus(); return; }
-        if (!S.addTag(name)) { D.toast('There is a tag with that name'); return; }
-        entry.close();
-        render();
-      }
-      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-      entry = D.sheet({ title: 'New tag' }, h('div.sheet-pad', h('label.field', input),
-        h('div.sheet-buttons', h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
-          h('button.btn.btn-primary', { type: 'button', onclick: guard(go) }, 'Add'))));
-      root.setTimeout(function () { input.focus(); }, 60);
-    }
-
-    function setEditing(onOff) {
-      editing = onOff;
-      render();
-    }
-
-    // hold the labels area to edit the tags
-    (function () {
-      var t = null, at = null;
-      labelsBox.addEventListener('pointerdown', function (e) {
-        if (editing) return;
-        at = [e.clientX, e.clientY];
-        t = root.setTimeout(guard(function () {
-          t = null;
-          if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* none */ } }
-          labelsBox.__held = true;
-          setEditing(true);
-        }), HOLD_MS);
-      });
-      function stop() { if (t) { root.clearTimeout(t); t = null; } }
-      labelsBox.addEventListener('pointermove', function (e) { if (at && (Math.abs(e.clientX - at[0]) > 8 || Math.abs(e.clientY - at[1]) > 8)) stop(); });
-      labelsBox.addEventListener('pointerup', stop);
-      labelsBox.addEventListener('pointercancel', stop);
-      // the tap that ends the hold is not a tap on a label
-      labelsBox.addEventListener('click', function (e) { if (labelsBox.__held) { labelsBox.__held = false; e.stopPropagation(); e.preventDefault(); } }, true);
-    })();
-
-    function drawEditing(tags) {
-      labelsBox.classList.add('is-editing');
-      tags.forEach(function (t) {
-        cloud.appendChild(h('span.label-chip.edit-chip', { style: '--c:' + labelColour(t.tag) },
-          h('button.edit-name', { type: 'button', onclick: guard(function () { editTag(t.tag, t.count); }) }, t.tag),
-          h('button.edit-x', { type: 'button', 'aria-label': 'Delete ' + t.tag, onclick: guard(function () { deleteTag(t.tag, t.count); }) }, icon('close', 12))));
-      });
-      cloud.appendChild(h('button.label-chip.edit-new', { type: 'button', onclick: guard(newTag) }, icon('plus', 13), 'New tag'));
-      yearRow.innerHTML = '';
-      yearRow.appendChild(h('span.edit-hint', 'Tap a tag to rename or merge it'));
-      yearRow.appendChild(h('button.btn.btn-primary.btn-small.edit-done', { type: 'button', onclick: guard(function () { setEditing(false); }) }, 'Done'));
-      labelsBox.hidden = false;
-    }
-
     function drawLabels() {
       D.clear(cloud);
-      labelsBox.classList.remove('is-editing');
       var tags = S.tagCounts();
-      if (editing) { drawEditing(tags); return; }
       var have = {};
       tags.forEach(function (t) { have[U.fold(t.tag)] = 1; });
       on = on.filter(function (k) { return have[k]; });   // labels that no longer exist switch off
@@ -3242,7 +3158,6 @@
     view.render = render;
     view.onReselect = function () { body.scrollTop = 0; };
     view.onBack = function () {
-      if (editing) { setEditing(false); return true; }
       if (!on.length && !untagged && !years.length) return false;
       on = []; untagged = false; years = []; render();
       return true;

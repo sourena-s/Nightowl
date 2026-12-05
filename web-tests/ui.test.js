@@ -185,7 +185,7 @@ async function main() {
 
   // ---------------------------------------------------------------- share, copy
   await page.click('.view:not(.is-hidden) .bar .icon-btn[aria-label="Share"]'); await settle();
-  eq(await $count('.sheet .action'), 4, 'share sheet without PDF has four entries');
+  eq(await $count('.sheet .action'), 6, 'share sheet without PDF: Share, Send privately and four ways to share the citation');
   await tapText('.action', 'Copy citation');
   ok((await calls('copyText'))[0][1].indexOf('LeCun Y, Bengio Y, Hinton G. Deep learning') === 0, 'citation copied through the bridge');
   await page.click('.view:not(.is-hidden) .bar .icon-btn[aria-label="Share"]'); await settle();
@@ -211,7 +211,7 @@ async function main() {
   eq(await toast(), 'PDF replaced', 'replace toast');
   eq((await calls('deleteFile')).map(c => c[1]), ['aaa.pdf'], 'old file deleted on replace');
   await page.click('.view:not(.is-hidden) .bar .icon-btn[aria-label="Share"]'); await settle();
-  eq(await $count('.sheet .action'), 5, 'share sheet offers the PDF too');
+  eq(await $count('.sheet .action'), 7, 'share sheet offers the PDF too');
   await back();
   await back();   // to library
   eq(await page.evaluate(() => {
@@ -504,11 +504,11 @@ async function main() {
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .row')).map(r => !!r.querySelector('.badge-have'))), [true, true, false], 'papers already added are marked');
   await page.locator('.view:not(.is-hidden) .row', { hasText: 'Day-active owls' }).click(); await settle();
   await tapText('.action', 'Add and download the PDF');
-  await page.waitForSelector('.dialog-title');
-  eq(await $text('.dialog-title'), 'No PDF downloaded', 'no free copy is explained');
+  ok(!(await page.$('.dialog-busy')), 'the PDF is fetched in the background: nothing blocks the app');
+  await page.waitForFunction(() => /No PDF for/.test((document.querySelector('.toast-text') || {}).textContent || ''));
+  ok((await $text('.toast-text')).indexOf('The download failed') > 0 || (await $text('.toast-text')).indexOf('No PDF for') === 0, 'no free copy is explained, in a note');
   eq((await calls('downloadPdf')).pop()[2], ['https://owlpress.example/day.pdf', 'https://repo.example/day.pdf'], 'Unpaywall publisher location before repository');
   await shot('20-no-pdf');
-  await tapText('.dialog .btn', 'Close');
   ok(await page.evaluate(() => !!document.querySelector('.pdf-box .btn-primary') && document.querySelector('.pdf-box .btn-primary').textContent === 'Find PDF online'), 'reference page offers Find PDF online');
   await back(); await settle(); await back(); await settle();
   await page.fill('.view-library .search-input', ''); await settle(300);
