@@ -65,26 +65,30 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   await page.click('.view-folders .labels-clear'); await page.waitForTimeout(300);
   eq(await page.$$eval('.view-folders .label-chip.is-on', (n) => n.length), 0, 'clear switches all tags and years off');
   eq((await titles()).length, 3, 'and shows every paper');
-  // a paper without tags: Add tags; choosing existing ones and typing a new one
+  // a paper without tags: no Add tags button; tags are changed with Edit, after holding the paper
   const loose = page.locator('.view-folders .pcard', { hasText: 'Sleep spindles' });
-  ok(!(await loose.locator('.pcard-tags .ltag-add', { hasText: 'Add tags' }).isVisible()), 'Add tags waits for the open paper');
   await loose.locator('.pcard-title').click(); await page.waitForTimeout(350);
-  await loose.locator('.pcard-tags .ltag-add', { hasText: 'Add tags' }).click(); await page.waitForTimeout(300);
-  ok(await loose.evaluate((n) => n.classList.contains('is-open')), 'Add tags leaves the paper open');
-  await page.locator('.sheet .label-chip', { hasText: /^tau$/ }).click();
-  for (const t of ['birds', 'Night']) { await page.fill('.sheet .picker-new input', t); await page.click('.sheet .picker-new .tag-plus'); }
-  await page.click('.sheet .btn-primary'); await page.waitForTimeout(300);
-  eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Sleep spindles')[0].tags), ['tau', 'birds', 'Night'], 'tags chosen and typed are saved');
-  ok((await texts(page, '.view-folders .label-chip:not(.year-chip)')).indexOf('birds') >= 0, 'new tags appear on top');
+  eq(await loose.locator('.ltag-add', { hasText: 'Add tags' }).count(), 0, 'no Add tags button');
+  await loose.locator('.pcard-title').click(); await page.waitForTimeout(350);
   // a paper with a note: the scroll opens it, with Edit and Delete
   await page.evaluate(() => { const r = OWL.store.all({}).filter((x) => x.title === 'Tau seeds')[0]; r.notes = 'Compare with our data.'; OWL.store.update(r.id, r); });
   await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await page.waitForTimeout(300);
   eq(await page.$$eval('.view-folders .pcard-note', (n) => n.length), 1, 'only the paper with a note shows the scroll');
   await page.click('.view-folders .pcard-note'); await page.waitForTimeout(400);
   eq(await texts(page, '.view-folders .pcard.is-open .pv-note-text p'), ['Compare with our data.'], 'the note opens inside the paper');
-  eq(await texts(page, '.view-folders .pcard.is-open .pv-note-buttons .btn'), ['Delete', 'Edit'], 'with Delete and Edit');
+  eq(await page.$$eval('.view-folders .pcard.is-open .pv-note-area .btn, .view-folders .pcard.is-open .pv-note-area .icon-btn', (n) => n.length), 0, 'no buttons under a note');
   ok(await page.evaluate(() => { const a = document.querySelector('.pcard.is-open .pv-note-area'), b = document.querySelector('.pcard.is-open .pv-authors'); return a && b && (a.compareDocumentPosition(b) & 4); }), 'above the authors');
-  await page.locator('.view-folders .pcard.is-open .pv-note-buttons .btn', { hasText: 'Delete' }).click(); await page.waitForTimeout(200);
+  const hold = async (sel) => { const b = await page.locator(sel).boundingBox(); await page.mouse.move(b.x + 20, b.y + 8); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up(); await page.waitForTimeout(200); };
+  await hold('.view-folders .pcard.is-open .pv-note-text');
+  eq(await page.inputValue('.view-folders .pcard.is-open .pv-note-input'), 'Compare with our data.', 'holding the note makes it a box in place');
+  eq(await page.$$eval('.view-folders .pcard.is-open .pv-note-icons .icon-btn', (n) => n.map((e) => e.getAttribute('aria-label'))), ['Delete note', 'Save note'], 'delete and save icons under it');
+  eq(await page.evaluate(() => OWL.store.all({}).length && document.querySelectorAll('.view-folders .pcard.is-picked').length), 0, 'holding the note does not choose the paper');
+  await page.fill('.view-folders .pcard.is-open .pv-note-input', 'Compare with our new data.');
+  await page.click('.view-folders .pcard.is-open .pv-note-save'); await page.waitForTimeout(300);
+  eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds')[0].notes), 'Compare with our new data.', 'saved');
+  eq(await texts(page, '.view-folders .pcard.is-open .pv-note-text p'), ['Compare with our new data.'], 'and shown again');
+  await hold('.view-folders .pcard.is-open .pv-note-text');
+  await page.click('.view-folders .pcard.is-open .pv-note-delete'); await page.waitForTimeout(200);
   await page.click('.dialog .btn-danger'); await page.waitForTimeout(300);
   eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds')[0].notes), '', 'the note is deleted');
   eq(await page.$$eval('.view-folders .pcard-note', (n) => n.length), 0, 'and its scroll is gone');

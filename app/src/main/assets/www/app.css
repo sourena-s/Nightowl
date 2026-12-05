@@ -1138,3 +1138,12 @@ p.kw-or { margin: 4px 0; }
 .input-split .input-suffix { max-width: none; flex: none; font-size: 15px; }
 .kw-brace { color: var(--text-3); font-size: 15px; line-height: 1; }
 .kw-and, .kw-or { font-size: 14px; color: var(--text-2); }
+.join-again { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+/* the note in edit mode: delete and save as icons under the box */
+.pv-note-icons { display: flex; justify-content: flex-end; gap: 4px; margin-top: 6px; }
+.pv-note-icons .icon-btn { width: 40px; height: 40px; }
+.pv-note-delete { color: #e07a6f; }
+.pv-note-save { color: var(--amber); }
+.pv-note-text { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.invite-left { margin: 0 2px 12px; font-size: 14px; color: var(--amber); }
+.invite-others .picker-new { margin-top: 10px; }

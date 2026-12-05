@@ -3277,20 +3277,36 @@
       var box = h('textarea.input.is-serif.pv-note-input', { rows: '4', 'aria-label': 'Your note', placeholder: 'Your note on this paper' });
       box.value = r.notes || '';
       area.appendChild(box);
-      area.appendChild(h('div.pv-note-buttons',
-        h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () { D.clear(area); area.className = 'pv-note-area'; if (r.notes) noteInline(card, id, 'show'); }) }, 'Cancel'),
-        h('button.btn.btn-primary.btn-small', { type: 'button', onclick: guard(function () { saveNote(U.clean(box.value)); D.toast(box.value.trim() ? 'Note saved' : 'Note removed'); }) }, 'Save note')));
+      // under the box: delete and save, as icons
+      area.appendChild(h('div.pv-note-icons',
+        D.iconButton('trash', r.notes ? 'Delete note' : 'Discard note', guard(function () {
+          if (!r.notes) { D.clear(area); area.className = 'pv-note-area'; return; }
+          D.dialog({ title: 'Delete this note?', body: 'The note is removed; the paper stays.', confirm: 'Delete', danger: true, onConfirm: guard(function () { saveNote(''); D.toast('Note deleted'); }) });
+        }), 'pv-note-delete'),
+        D.iconButton('check', 'Save note', guard(function () { saveNote(U.clean(box.value)); D.toast(box.value.trim() ? 'Note saved' : 'Note removed'); }), 'pv-note-save')));
       root.setTimeout(function () { box.focus(); }, 60);
       return;
     }
     if (!r.notes) return;
     area.classList.add('is-showing');
-    area.appendChild(h('div.pv-note-text.selectable', String(r.notes).split(/\n/).map(function (l) { return h('p', l || '\u00a0'); })));
-    area.appendChild(h('div.pv-note-buttons',
-      h('button.btn.btn-quiet.btn-small.is-danger', { type: 'button', onclick: guard(function () {
-        D.dialog({ title: 'Delete this note?', body: 'The note is removed; the paper stays.', confirm: 'Delete', danger: true, onConfirm: guard(function () { saveNote(''); D.toast('Note deleted'); }) });
-      }) }, 'Delete'),
-      h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () { noteInline(card, id, 'edit'); }) }, 'Edit')));
+    var text = h('div.pv-note-text.selectable', { title: 'Hold to edit' }, String(r.notes).split(/\n/).map(function (l) { return h('p', l || '\u00a0'); }));
+    // holding the note turns it into a box to edit, in place
+    var holdTimer = null, at = null;
+    function stop() { if (holdTimer) { root.clearTimeout(holdTimer); holdTimer = null; } }
+    text.addEventListener('pointerdown', function (e) {
+      at = [e.clientX, e.clientY]; stop();
+      holdTimer = root.setTimeout(guard(function () {
+        holdTimer = null;
+        if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* no vibration */ } }
+        noteInline(card, id, 'edit');
+      }), HOLD_MS);
+    });
+    text.addEventListener('pointermove', function (e) { if (at && (Math.abs(e.clientX - at[0]) > 8 || Math.abs(e.clientY - at[1]) > 8)) stop(); });
+    text.addEventListener('pointerup', stop);
+    text.addEventListener('pointercancel', stop);
+    text.addEventListener('pointerleave', stop);
+    text.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    area.appendChild(text);
   }
 
   /** The PDF button in a paper box's corner: Open PDF, Find PDF, or Attach PDF when there is nothing to look it up by. */
@@ -3317,8 +3333,7 @@
           // while choosing: what can be done with this paper (and the others chosen with it)
           h('span.pick-tools',
             quiet(h('button.ltag.ltag-add.ltag-tool', { type: 'button', onclick: guard(function () { endPick(); openEdit(r.id); }) }, icon('edit', 11), 'Edit'))),
-          // the open paper without tags: Add tags where its tags would be
-          !(r.tags || []).length ? quiet(h('button.ltag.ltag-add.when-open', { type: 'button', onclick: guard(function () { chooseTags(r.id); }) }, icon('plus', 11), 'Add tags')) : null),
+          null),
         // while choosing: Send privately and Share, larger, one above the other on the right
         h('span.pick-side',
           quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, false); }) }, icon('envelope', 18), 'Send privately')),

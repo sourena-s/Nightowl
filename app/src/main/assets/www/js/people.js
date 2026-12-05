@@ -264,53 +264,43 @@
 
   function renderJoin() {
     var body = view.main;
-    var email = h('input.input', { type: 'email', inputmode: 'email', autocomplete: 'email', autocapitalize: 'none', spellcheck: 'false',
-      placeholder: 'you@university.edu', 'aria-label': 'Email address' });
     if (!join.email) { try { join.email = C.state().lastEmail || ''; } catch (e) { /* no saved address */ } }
-    email.value = join.email;
-    var send = h('button.btn.btn-primary.btn-block', { type: 'button' }, join.sent ? 'Send a new code' : 'Email me a code');
-    var code = h('input.input.code-input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '10',
-      placeholder: 'Code from the email', 'aria-label': 'Code from the email' });
-    var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Sign in');
-    var codeBox = h('div.join-code', { hidden: !join.sent },
-      C.isPilot(join.email) ? h('p.join-note', 'Pilot account: enter the pilot code. No email is sent.')
-        : h('p.join-note', 'We emailed a code to ', h('b', join.email), '. It can take a minute; check the spam folder too.'),
-      h('label.field', code), go);
+    var sent = !!join.sent;
+    // one box: the email address, then the code sent to it
+    var box = sent
+      ? h('input.input.code-input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '12',
+          placeholder: 'Enter code sent to ' + join.email, 'aria-label': 'Code sent to ' + join.email })
+      : h('input.input', { type: 'email', inputmode: 'email', autocomplete: 'email', autocapitalize: 'none', spellcheck: 'false',
+          placeholder: 'you@university.edu', 'aria-label': 'Email address' });
+    if (!sent) box.value = join.email;
+    var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, sent ? 'Sign in' : 'Email me a code');
+    var again = sent ? h('div.join-again',
+      h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { sendTo(join.email); }) }, 'Send a new code'),
+      h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { join.sent = false; render(); }) }, 'Change address')) : null;
 
-    send.addEventListener('click', ui.guard(function () {
-      var addr = email.value.trim().toLowerCase();
-      if (!C.validEmail(addr)) { D.toast('Enter your email address'); email.focus(); return; }
-      if (C.isPilot(addr)) {
-        // the pilot account signs in straight away: no email, no code to type
-        join.email = addr;
-        send.disabled = true;
-        C.pilotSignIn(addr, C.PILOT_CODE, ui.guard(function (err) {
-          send.disabled = false;
-          if (err) { D.toast(err.kind === 'setup' ? err.message : 'Could not sign in the pilot account. The network may need updating.'); return; }
-          join.sent = false;
-          setMember(null);
-          S.setMeta('people_seen', '');
-          render();
-        }));
+    function sendTo(addr) {
+      go.disabled = true;
+      C.sendCode(addr, ui.guard(function (err) {
+        go.disabled = false;
+        if (err) { D.toast(err.message); return; }
+        join.email = addr; join.sent = true;
+        render();
+        var c = view.main.querySelector('.join .input');
+        if (c) c.focus();
+        D.toast('Code sent to ' + addr + '. Check the spam folder too.');
+      }));
+    }
+    function submit() {
+      if (!sent) {
+        var addr = box.value.trim().toLowerCase();
+        if (!C.validEmail(addr)) { D.toast('Enter your email address'); box.focus(); return; }
+        sendTo(addr);
         return;
       }
-      send.disabled = true;
-      C.sendCode(addr, ui.guard(function (err) {
-        send.disabled = false;
-        if (err) { D.toast(err.message); return; }
-        join.email = addr;
-        join.sent = true;
-        render();
-        var c = view.main.querySelector('.code-input');
-        if (c) c.focus();
-      }));
-    }));
-    go.addEventListener('click', ui.guard(function () {
-      var c = code.value.replace(/\s+/g, '');
-      var pilot = C.isPilot(join.email);
-      if (!(pilot ? /^\d{3,10}$/ : /^\d{6,10}$/).test(c)) { D.toast('Enter the code from the email'); code.focus(); return; }
+      var c = box.value.replace(/\s+/g, '');
+      if (!/^\d{6,10}$/.test(c)) { D.toast('Enter the code from the email'); box.focus(); return; }
       go.disabled = true;
-      (pilot ? C.pilotSignIn : C.verify)(join.email, c, ui.guard(function (err) {
+      C.verify(join.email, c, ui.guard(function (err) {
         go.disabled = false;
         if (err) { D.toast(err.kind === 'signin' || err.kind === 'server' ? 'That code is not right or has expired.' : err.message); return; }
         join.sent = false;
@@ -318,17 +308,19 @@
         S.setMeta('people_seen', '');
         render();
       }));
-    }));
+    }
+    go.addEventListener('click', ui.guard(submit));
+    box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ui.guard(submit)(); } });
 
     body.appendChild(h('div.join',
       h('h2.join-title', 'Join the Nightowl network'),
       h('p.join-note.join-optional', 'Joining is optional. Without an account, Nightowl still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
-      h('p.join-text', 'If you join, you can also follow other researchers, see the papers they share, and send short private messages. There is no public posting.'),
+      h('p.join-text', 'If you join, you can follow other researchers who are on the network, see the papers they share, send papers privately to your network and share papers publicly. There is no public posting.'),
       h('p.join-text', 'Authors are verified. Sign in with the email address you gave as corresponding author on a PubMed journal paper. ' +
-        'Coauthors can sign in with their institutional address and ask their corresponding author to confirm them.'),
-      h('label.field', h('span.field-label', 'Email address'), email),
-      send,
-      codeBox));
+        'Co-authors can sign in with their institutional address and ask the paper\u2019s corresponding author, who has the same institutional email domain, to confirm them. ' +
+        'Each corresponding author can also invite up to seven researchers from their own institution.'),
+      h('label.field', h('span.field-label', sent ? 'Code' : 'Email address'), box),
+      go, again));
   }
 
   // ---------------------------------------------------------------- verification
@@ -520,61 +512,101 @@
 
   function openInvite() {
     var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding your papers on PubMed\u2026'));
-    var body = h('div.invite');
-    var send = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Choose co-authors to invite');
-    var v = ui.frame('Invite co-authors', null, [h('div.invite-wrap', h('p.join-text.invite-lead', 'Pick a paper on which you are the corresponding author. The co-authors you tick get an invite at their address at your institution, and join already confirmed.'), status, body)], send);
+    var left = h('p.invite-left');
+    var papersBox = h('div.invite-papers');
+    var others = h('div.invite-others');
+    var send = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Choose who to invite');
+    var v = ui.frame('Invite researchers', null, [h('div.invite-wrap',
+      h('p.join-text.invite-lead', 'Invite co-authors of your papers, or other researchers at your institution. They get an invite at their institutional address, and join already confirmed.'),
+      left, status, papersBox, others)], send);
     ui.push(v);
-    var domain = '', paper = null, rows = [];
+    var domain = '', paper = null, rows = [], colleagues = [], maxLeft = 0;
+    function ticked() { return rows.filter(function (x) { return x.on; }).concat(colleagues.filter(function (x) { return x.on; })); }
     function sync() {
-      var on = rows.filter(function (x) { return x.on; });
+      var on = ticked();
       var ready = on.length && on.every(function (x) { return /^[a-z0-9][a-z0-9._%+'-]{0,63}$/i.test(x.local.value.trim()); });
       send.disabled = !ready;
-      send.textContent = on.length ? 'Send ' + (on.length === 1 ? 'an invite' : on.length + ' invites') : 'Choose co-authors to invite';
+      send.textContent = on.length ? 'Send ' + (on.length === 1 ? 'an invite' : on.length + ' invites') : 'Choose who to invite';
+      left.textContent = 'You can invite ' + (maxLeft - on.length) + ' more ' + (maxLeft - on.length === 1 ? 'researcher' : 'researchers') + ' from your institution.';
+    }
+    function mailField(label) {
+      var local = h('input.input.input-local', { type: 'text', inputmode: 'email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
+        placeholder: 'their.name', 'aria-label': label + '\u2019s address before the @' });
+      local.addEventListener('input', sync);
+      return local;
+    }
+    function personRow(x, sub) {
+      x.local = x.local || mailField(x.name);
+      x.mail = h('div.invite-mail', { hidden: !x.on }, h('span.input-split', x.local, h('span.input-suffix', '@' + domain)));
+      x.node = h('div.invite-row', { 'class': x.on ? 'is-on' : '' },
+        h('button.invite-pick', { type: 'button', role: 'checkbox', 'aria-checked': x.on ? 'true' : 'false', onclick: ui.guard(function () {
+          if (!x.on && ticked().length >= maxLeft) { D.toast(maxLeft ? 'You can invite ' + maxLeft + ' researchers in all' : 'You have used your invites'); return; }
+          x.on = !x.on;
+          x.node.classList[x.on ? 'add' : 'remove']('is-on');
+          x.node.firstChild.setAttribute('aria-checked', x.on ? 'true' : 'false');
+          x.mail.hidden = !x.on;
+          if (x.on) x.local.focus();
+          sync();
+        }) }, h('span.pick-box', h('span.check', icon('check', 16))),
+          h('span.invite-who', h('span.invite-name', x.name), sub ? h('span.invite-aff', sub) : null)),
+        x.mail);
+      return x.node;
     }
     function showPaper(p) {
       paper = p; rows = [];
-      D.clear(body);
-      body.appendChild(h('div.pcard.invite-paper', h('div.pcard-head', h('span.pcard-title', p.title),
+      D.clear(papersBox);
+      papersBox.appendChild(h('div.pcard.invite-paper', h('div.pcard-head', h('span.pcard-title', p.title),
         h('span.pcard-meta', p.year ? '(' + p.year + ') ' : '', p.journal ? h('i', p.journal) : null))));
-      body.appendChild(h('p.invite-ok', icon('check', 16), h('span', 'Your address ', h('b', C.state().email || ('@' + domain)), ' is on this paper as corresponding author')));
-      if (!p.authors.length) { body.appendChild(h('p.note-line', 'This paper has no other authors.')); sync(); return; }
-      body.appendChild(h('h3.section-title', 'Co-authors to invite'));
-      p.authors.forEach(function (a) {
-        var x = { name: a.name, on: false };
-        x.local = h('input.input.input-local', { type: 'text', inputmode: 'email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
-          placeholder: 'their.name', 'aria-label': a.name + '\u2019s address before the @' });
-        x.local.addEventListener('input', sync);
-        x.mail = h('div.invite-mail', { hidden: true }, h('span.input-split', x.local, h('span.input-suffix', '@' + domain)));
-        x.node = h('div.invite-row',
-          h('button.invite-pick', { type: 'button', role: 'checkbox', 'aria-checked': 'false', onclick: ui.guard(function () {
-            x.on = !x.on;
-            x.node.classList[x.on ? 'add' : 'remove']('is-on');
-            x.node.firstChild.setAttribute('aria-checked', x.on ? 'true' : 'false');
-            x.mail.hidden = !x.on;
-            if (x.on) x.local.focus();
-            sync();
-          }) }, h('span.pick-box', h('span.check', icon('check', 16))),
-            h('span.invite-who', h('span.invite-name', a.name), a.affiliation ? h('span.invite-aff', a.affiliation) : null)),
-          x.mail);
-        rows.push(x);
-        body.appendChild(x.node);
-      });
-      body.appendChild(h('p.note-line.invite-foot', 'Addresses end in your own institution\u2019s domain, so invites reach institutional accounts only.'));
-      if (choose) body.appendChild(h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () { choose(); }) }, 'Choose another paper'));
+      papersBox.appendChild(h('p.invite-ok', icon('check', 16), h('span', 'Your address ', h('b', C.state().email || ('@' + domain)), ' is on this paper as corresponding author')));
+      if (!p.authors.length) papersBox.appendChild(h('p.note-line', 'This paper has no other authors.'));
+      else {
+        papersBox.appendChild(h('h3.section-title', 'Co-authors'));
+        p.authors.forEach(function (a) {
+          var x = { name: a.name, on: false };
+          rows.push(x);
+          papersBox.appendChild(personRow(x, a.affiliation));
+        });
+      }
+      if (choose) papersBox.appendChild(h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () { choose(); }) }, 'Choose another paper'));
       sync();
+    }
+    function drawOthers() {
+      D.clear(others);
+      others.appendChild(h('h3.section-title', 'Someone else at your institution'));
+      var list = h('div');
+      colleagues.forEach(function (x) { list.appendChild(personRow(x, 'Not on this paper')); });
+      others.appendChild(list);
+      var name = h('input.input', { type: 'text', autocomplete: 'off', placeholder: 'Their name', 'aria-label': 'Name of someone else to invite' });
+      var add = h('button.btn.btn-outline.tag-plus', { type: 'button', 'aria-label': 'Add this person' }, icon('plus', 20));
+      add.addEventListener('click', ui.guard(function () {
+        var n = name.value.trim().replace(/\s+/g, ' ');
+        if (n.length < 2) { name.focus(); return; }
+        if (ticked().length >= maxLeft) { D.toast(maxLeft ? 'You can invite ' + maxLeft + ' researchers in all' : 'You have used your invites'); return; }
+        colleagues.push({ name: n, on: true, colleague: true });
+        drawOthers();
+        var last = colleagues[colleagues.length - 1];
+        last.local.focus();
+        sync();
+      }));
+      others.appendChild(h('div.picker-new', name, add));
+      others.appendChild(h('p.note-line.invite-foot', 'Addresses end in your own institution\u2019s domain, so invites reach institutional accounts only.'));
     }
     var choose = null;
     C.fn('my_papers', null, ui.guard(function (err, r) {
       D.clear(status);
       if (err) { status.appendChild(h('p', err.message)); return; }
       domain = r.domain;
+      maxLeft = typeof r.invites_left === 'number' ? r.invites_left : 7;
+      sync();
+      if (!maxLeft) { left.textContent = 'You have used your 7 invites.'; return; }
+      drawOthers();
       if (!r.papers.length) { status.appendChild(h('p', 'No PubMed journal paper was found with your address as the corresponding author\u2019s.')); return; }
       choose = function () {
-        D.clear(body);
+        D.clear(papersBox);
         rows = []; sync();
-        body.appendChild(h('h3.section-title', 'Your papers'));
+        papersBox.appendChild(h('h3.section-title', 'Your papers'));
         r.papers.forEach(function (p) {
-          body.appendChild(h('button.pcard.invite-choice', { type: 'button', onclick: ui.guard(function () { showPaper(p); }) },
+          papersBox.appendChild(h('button.pcard.invite-choice', { type: 'button', onclick: ui.guard(function () { showPaper(p); }) },
             h('span.pcard-head', h('span.pcard-title', p.title),
               h('span.pcard-meta', (p.year ? '(' + p.year + ') ' : ''), p.journal ? h('i', p.journal) : null, ' \u2013 ' + p.authors.length + ' co-authors'))));
         });
@@ -582,10 +614,13 @@
       if (r.papers.length === 1) showPaper(r.papers[0]); else choose();
     }));
     send.addEventListener('click', ui.guard(function () {
-      var on = rows.filter(function (x) { return x.on; });
-      if (!on.length || !paper) return;
+      var on = ticked();
+      if (!on.length) return;
+      var co = rows.filter(function (x) { return x.on; });
       send.disabled = true;
-      C.fn('invite_coauthors', { pmid: paper.pmid, invites: on.map(function (x) { return { name: x.name, local: x.local.value.trim() }; }) }, ui.guard(function (err, res) {
+      var args = { invites: on.map(function (x) { return x.colleague ? { name: x.name, local: x.local.value.trim(), colleague: true } : { name: x.name, local: x.local.value.trim() }; }) };
+      if (co.length && paper) args.pmid = paper.pmid;
+      C.fn('invite_coauthors', args, ui.guard(function (err, res) {
         if (err) { sync(); fail(err); return; }
         ui.pop();
         D.toast(res.sent === 1 ? 'Invite sent to ' + res.emails[0] : res.sent + ' invites sent');
@@ -1601,7 +1636,7 @@
     var items = [];
     items.push({ icon: 'sparkle', label: 'AI models and services', action: ui.guard(function () { ui.openTagSetup(); }) });
     if (st.signedIn && m) items.push({ icon: 'tome', label: 'Send your reading list', hint: 'The people and journals you read, with their keywords, to someone on Nightowl', action: ui.guard(openSendReading) });
-    if (st.signedIn && m && m.route === 'author') items.push({ icon: 'envelope', label: 'Send invite to co-authors', hint: 'Co-authors of your papers, at your institution\u2019s addresses', action: ui.guard(openInvite) });
+    if (st.signedIn && m && m.route === 'author') items.push({ icon: 'envelope', label: 'Invite researchers', hint: 'Co-authors and colleagues at your institution, up to seven', action: ui.guard(openInvite) });
     if (st.signedIn && m) items.push({ icon: 'person', label: 'Your profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
     var blocked = S.getMeta('people_blocked', '');
     if (st.signedIn && blocked && JSON.parse(blocked).length) items.push({ icon: 'close', label: 'Blocked people', action: ui.guard(openBlocked) });

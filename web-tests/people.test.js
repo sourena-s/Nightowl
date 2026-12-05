@@ -36,7 +36,7 @@ const FN_FOUND = `window.__netFn = {
   },
   my_papers: function () {
     return [200, { domain: 'erasmusmc.nl', papers: [{ pmid: 444, title: 'Microglial priming in human cortex', journal: 'Nature Neuroscience', year: 2025,
-      authors: [{ name: 'Ann Noctua', affiliation: 'Erasmus MC' }, { name: 'Tyto Alba', affiliation: 'Erasmus MC' }, { name: 'Eva Smit', affiliation: null }] }] }];
+      authors: [{ name: 'Ann Noctua', affiliation: 'Erasmus MC' }, { name: 'Tyto Alba', affiliation: 'Erasmus MC' }, { name: 'Eva Smit', affiliation: null }] }], invites_left: 3 }];
   },
   invite_coauthors: function (b) { window.__invite = b; return [200, { sent: b.invites.length, emails: b.invites.map(function (x) { return x.local + '@erasmusmc.nl'; }) }]; }
 };`;
@@ -104,15 +104,18 @@ async function makePhoto(page) {
   eq(await page.inputValue('.people-search input'), '', 'back clears the search');
   await app.browser.close();
 
-  // ------------------------------------------------------------------ no pilot accounts: every address gets an emailed code
+  // ------------------------------------------------------------------ every address gets an emailed code, typed in the same box
   app = await openApp({ cloud: { code: '123456', members: JSON.parse(JSON.stringify(MEMBERS)) }, cloudScript: FN_FOUND });
   page = app.page;
   await openAuthors(page);
   await page.fill('.join input[type=email]', 'Sourena.Soheili@gmail.com');
   await page.click('.join .btn-primary');
   await settle(page, 500);
-  eq(await page.evaluate(() => window.Android.__net.codeSentTo || null), 'sourena.soheili@gmail.com', 'no pilot: the code is emailed');
-  eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudCall' && String(c[2]).indexOf('pilot') >= 0).length), 0, 'no pilot: the pilot function is not called');
+  eq(await page.evaluate(() => window.Android.__net.codeSentTo || null), 'sourena.soheili@gmail.com', 'the code is emailed');
+  eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudCall' && String(c[2]).indexOf('pilot') >= 0).length), 0, 'no tester shortcut');
+  eq(await page.getAttribute('.join .input', 'placeholder'), 'Enter code sent to sourena.soheili@gmail.com', 'the same box now takes the code');
+  eq(await page.$$eval('.join .input', (n) => n.length), 1, 'one box');
+  ok((await text(page, '.join')).indexOf('invite up to seven researchers') >= 0, 'says corresponding authors can invite seven');
   await app.browser.close();
 
   // ------------------------------------------------------------------ joining as a corresponding author
@@ -125,11 +128,11 @@ async function makePhoto(page) {
   await settle(page);
   eq(await page.evaluate(() => window.Android.__net.codeSentTo), 'bob@erasmusmc.nl', 'code sent to the lower-cased address');
   await page.fill('.code-input', '000000');
-  await page.click('.join-code .btn-primary');
+  await page.click('.join .btn-primary');
   await settle(page);
   ok((await text(page, '#toasts')).indexOf('not right') >= 0, 'wrong code refused');
   await page.fill('.code-input', '123 456');
-  await page.click('.join-code .btn-primary');
+  await page.click('.join .btn-primary');
   await page.waitForSelector('.dialog-title');
   eq(await text(page, '.dialog-title'), 'Welcome, Bob de Vries', 'verified from PubMed and welcomed');
   ok((await text(page, '.dialog-body')).indexOf('Messages are off until you turn them on') >= 0, 'told that messages start off');
@@ -517,22 +520,30 @@ async function makePhoto(page) {
   await page.waitForSelector('.dialog-title');
   await page.click('.dialog .btn'); await settle(page);
   await page.click('.view-network .ribbon-menu'); await settle(page);
-  ok((await texts(page, '.sheet .action-label')).indexOf('Send invite to co-authors') >= 0, 'corresponding authors can invite co-authors');
-  await page.locator('.sheet .action', { hasText: 'Send invite to co-authors' }).click();
+  ok((await texts(page, '.sheet .action-label')).indexOf('Invite researchers') >= 0, 'corresponding authors can invite researchers');
+  await page.locator('.sheet .action', { hasText: 'Invite researchers' }).click();
   await page.waitForSelector('.invite-row');
   eq(await text(page, '.invite-paper .pcard-title'), 'Microglial priming in human cortex', 'their paper as a box');
-  eq(await texts(page, '.invite-name'), ['Ann Noctua', 'Tyto Alba', 'Eva Smit'], 'its co-authors');
+  eq(await texts(page, '.invite-papers .invite-name'), ['Ann Noctua', 'Tyto Alba', 'Eva Smit'], 'its co-authors');
+  eq(await text(page, '.invite-left'), 'You can invite 3 more researchers from your institution.', 'how many invites are left');
   ok(await page.isDisabled('.footer-bar .btn-primary'), 'nothing to send yet');
   await page.locator('.invite-row', { hasText: 'Ann Noctua' }).locator('.invite-pick').click();
   await page.locator('.invite-row', { hasText: 'Tyto Alba' }).locator('.invite-pick').click();
   eq(await texts(page, '.invite-row:not([hidden]) .invite-mail:not([hidden]) .input-suffix'), ['@erasmusmc.nl', '@erasmusmc.nl'], 'the domain is fixed to the inviter\u2019s');
   await page.locator('.invite-row', { hasText: 'Ann Noctua' }).locator('.input-local').fill('a.noctua');
   await page.locator('.invite-row', { hasText: 'Tyto Alba' }).locator('.input-local').fill('t.alba');
+  // someone at the institution who is not on the paper
+  await page.fill('.invite-others .picker-new input', 'Jan Jansen');
+  await page.click('.invite-others .tag-plus');
+  await page.locator('.invite-others .invite-row', { hasText: 'Jan Jansen' }).locator('.input-local').fill('j.jansen');
+  eq(await text(page, '.invite-left'), 'You can invite 0 more researchers from your institution.', 'counts down');
+  await page.locator('.invite-row', { hasText: 'Eva Smit' }).locator('.invite-pick').click();
+  ok((await text(page, '#toasts')).indexOf('3 researchers in all') >= 0, 'no more than are left');
   await shot(page, 'invite');
-  eq(await text(page, '.footer-bar .btn-primary'), 'Send 2 invites', 'counts the invites');
+  eq(await text(page, '.footer-bar .btn-primary'), 'Send 3 invites', 'counts the invites');
   await page.click('.footer-bar .btn-primary'); await settle(page, 300);
-  eq(await page.evaluate(() => window.__invite), { action: 'invite_coauthors', pmid: 444, invites: [{ name: 'Ann Noctua', local: 'a.noctua' }, { name: 'Tyto Alba', local: 't.alba' }] }, 'invites sent for the paper');
-  ok((await text(page, '#toasts')).indexOf('2 invites sent') >= 0, 'confirmed');
+  eq(await page.evaluate(() => window.__invite), { action: 'invite_coauthors', invites: [{ name: 'Ann Noctua', local: 'a.noctua' }, { name: 'Tyto Alba', local: 't.alba' }, { name: 'Jan Jansen', local: 'j.jansen', colleague: true }], pmid: 444 }, 'co-authors for the paper, and a colleague');
+  ok((await text(page, '#toasts')).indexOf('3 invites sent') >= 0, 'confirmed');
   // ------------------------------------------------------------------ reading lists: send yours, import someone else's
   await page.evaluate(() => {
     const S = OWL.store;
