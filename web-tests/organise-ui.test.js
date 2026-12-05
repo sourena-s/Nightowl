@@ -42,7 +42,7 @@ async function seed(page) {
   await page.click('.tab[data-root=folders]'); await settle(page);
 
   // ---- Organise without AI
-  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise shelves' }).click();
+  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise labels' }).click();
   await settle(page);
   eq(await texts(page, '.org-head'), [
     'Merge \u201cMicroglia\u201d and \u201cmicroglia_\u201d',
@@ -64,7 +64,7 @@ async function seed(page) {
   eq(await tagsOf(page, 'Tau spreading'), ['tau', 'tauopathy'], 'skipped proposal left alone');
   eq(await tagsOf(page, 'Tau propagation through synapses'), ['tau'], 'untagged paper shelved');
   eq(await tagsOf(page, 'Sleep pressure'), ['sleep research'], 'new shelf with the edited name');
-  ok((await texts(page, '.view-folders .plate-name')).indexOf('sleep research') >= 0, 'the bookcase shows the new shelf');
+  ok((await texts(page, '.view-folders .label-chip')).indexOf('sleep research') >= 0, 'the new label is listed on top');
 
   // ---- with AI: its proposals are added under the phone's
   await page.evaluate(() => {
@@ -74,7 +74,7 @@ async function seed(page) {
   });
   await page.evaluate(() => { window.Android.secretSet('gemini_key', 'K'); });
   if (await page.evaluate(() => OWL.tagger.configured())) {
-    await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise shelves' }).click();
+    await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise labels' }).click();
     await page.waitForSelector('.org-item', { timeout: 3000 });
     await settle(page, 400);
     eq((await texts(page, '.org-head')).slice(0, 2), ['Merge \u201cglia\u201d and \u201cMicroglia\u201d', 'Shelve 1 untagged paper'], 'AI proposals');
@@ -85,8 +85,10 @@ async function seed(page) {
     await settle(page);
   } else { console.log('note: AI could not be switched on in the mock; AI part skipped'); }
 
-  // ---- hold to choose on a shelf, then move
-  const book = page.locator('.view-folders .shelf', { hasText: 'tau' }).first().locator('.book', { hasText: 'Tau seeds' });
+  // ---- with one label switched on, hold to choose a paper, then move it to another label
+  await page.locator('.view-folders .label-chip', { hasText: /^tau$/ }).click();
+  await settle(page);
+  const book = page.locator('.view-folders .pcard', { hasText: 'Tau seeds' });
   await book.scrollIntoViewIfNeeded();
   const box = await book.boundingBox();
   await page.mouse.move(box.x + 20, box.y + 10);
@@ -100,7 +102,7 @@ async function seed(page) {
   await page.locator('.sheet .action', { hasText: /^glia/ }).click();
   await settle(page);
   const where = await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds')[0].tags);
-  ok(where.indexOf('glia') >= 0 && where.length === 2, 'moved onto glia and off the shelf it was chosen on: ' + where.join(', '));
+  ok(where.indexOf('glia') >= 0 && where.length === 2, 'moved onto glia and off the label it was chosen under: ' + where.join(', '));
   ok(!(await page.isVisible('.pick-bar')), 'choosing ends');
 
   // move to a new shelf by name, from Untagged

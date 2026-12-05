@@ -300,6 +300,51 @@
     return { rows: rows, total: total, inAbstract: true };
   }
 
+  /**
+   * The Private library's papers, newest first, narrowed by labels and the search box.
+   * opts: { tags: [..], any: bool (else all of them), untagged: bool, years: [..] (any of them), q, limit, offset }
+   * -> { rows, total, inAbstract }
+   */
+  function labelled(opts) {
+    opts = opts || {};
+    var want = (opts.tags || []).map(U.fold).filter(Boolean);
+    var allow = null, inAbstract = false;
+    if (opts.q && U.fold(opts.q)) {
+      var hit = find(opts.q, 100000);
+      allow = {};
+      hit.rows.forEach(function (r) { allow[r.id] = 1; });
+      inAbstract = hit.inAbstract;
+    }
+    var ids = [];
+    var years = {}, anyYear = false;
+    (opts.years || []).forEach(function (y) { years[Number(y)] = 1; anyYear = true; });
+    query('SELECT id, tags, year FROM refs ORDER BY added DESC, id DESC').forEach(function (row) {
+      var id = Number(row.id);
+      if (allow && !allow[id]) return;
+      if (anyYear && !years[Number(row.year)]) return;
+      var have = {}, n = 0;
+      String(row.tags || '').split('\n').forEach(function (t) { var k = U.fold(t); if (k && !have[k]) { have[k] = 1; n++; } });
+      if (opts.untagged) { if (n) return; }
+      else if (want.length) {
+        var ok = opts.any ? want.some(function (k) { return have[k]; }) : want.every(function (k) { return have[k]; });
+        if (!ok) return;
+      }
+      ids.push(id);
+    });
+    var off = opts.offset || 0, page = ids.slice(off, off + (opts.limit || 60));
+    var rows = [];
+    if (page.length) {
+      var byId = {};
+      query('SELECT ' + LIGHT + ', tags FROM refs WHERE id IN (' + page.join(',') + ')').forEach(function (row) {
+        var r = lightRow(row);
+        r.tags = String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); });
+        byId[r.id] = r;
+      });
+      rows = page.map(function (id) { return byId[id]; }).filter(Boolean);
+    }
+    return { rows: rows, total: ids.length, inAbstract: inAbstract };
+  }
+
   /** opts: { q, filter: ''|'pdf'|'nopdf'|'starred', sort, limit, offset } -> { rows, total } */
   function list(opts) {
     opts = opts || {};
@@ -648,7 +693,7 @@
     return files.filter(function (f) { return !has(used, f.name); });
   }
 
-  OWL.store = { find: find,
+  OWL.store = { find: find, labelled: labelled,
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,

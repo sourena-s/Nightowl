@@ -22,22 +22,47 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   }
   await page.click('.tab[data-root=folders]'); await page.waitForTimeout(200);
   const search = async (q) => { await page.fill('.view-folders .ribbon .search-input', q); await page.waitForTimeout(450); };
+  const titles = () => texts(page, '.view-folders .pcard-title').then((x) => x.sort());
   await search('tau');
-  eq(await texts(page, '.view-folders .plate-name'), ['1 paper found'], 'by title');
-  eq(await texts(page, '.view-folders .book-title'), ['Tau seeds'], 'the paper');
+  eq(await titles(), ['Tau seeds'], 'by title');
   await search('noctua');
-  eq(await texts(page, '.view-folders .book-title').then((x) => x.sort()), ['Microglia in ageing', 'Sleep spindles'], 'by author, untagged papers too');
+  eq(await titles(), ['Microglia in ageing', 'Sleep spindles'], 'by author, papers without labels too');
   await search('glymphatic');
-  ok((await texts(page, '.view-folders .plate-name'))[0].indexOf('in the abstract') > 0 || (await texts(page, '.view-folders .book-title'))[0] === 'Tau seeds', 'else by abstract');
+  eq(await titles(), ['Tau seeds'], 'else by abstract');
   await search('zebrafish');
-  ok((await texts(page, '.view-folders .search-note'))[0].indexOf('No paper') === 0, 'nothing found says so');
+  ok((await texts(page, '.view-folders .search-note'))[0].indexOf('Nothing matches') === 0, 'nothing found says so');
   await page.click('.view-folders .search-clear'); await page.waitForTimeout(400);
-  eq((await texts(page, '.view-folders .plate-name')).length, 3, 'clearing brings the shelves back');
+  eq((await titles()).length, 3, 'clearing shows all papers again');
+  // labels on top switch on and off; years under them
+  eq(await texts(page, '.view-folders .label-chip:not(.year-chip)'), ['glia', 'tau'], 'every label on top');
+  const now = new Date().getFullYear();
+  eq(await texts(page, '.view-folders .year-chip'), [now - 4, now - 3, now - 2, now - 1, now].map(String), 'the last five years, oldest first');
+  await page.locator('.view-folders .label-chip', { hasText: /^tau$/ }).click(); await page.waitForTimeout(300);
+  eq(await titles(), ['Tau seeds'], 'a label switched on shows only its papers');
+  await page.locator('.view-folders .label-chip', { hasText: /^glia$/ }).click(); await page.waitForTimeout(300);
+  eq(await titles(), [], 'two labels: papers carrying both');
+  await page.locator('.view-folders .label-chip', { hasText: /^tau$/ }).click();
+  await page.locator('.view-folders .label-chip', { hasText: /^glia$/ }).click(); await page.waitForTimeout(300);
+  await page.locator('.view-folders .year-chip', { hasText: String(now - 2) }).click(); await page.waitForTimeout(300);
+  eq(await titles(), now - 2 === 2024 ? ['Microglia in ageing', 'Sleep spindles', 'Tau seeds'] : [], 'a year shows papers from that year');
+  await page.locator('.view-folders .year-chip', { hasText: String(now - 2) }).click(); await page.waitForTimeout(300);
+  const tagColour = await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .pcard .ltag')).getPropertyValue('--c').trim());
+  const chipColour = await page.evaluate((t) => { const c = Array.from(document.querySelectorAll('.view-folders .label-chip')).filter((n) => n.textContent === t)[0]; return getComputedStyle(c).getPropertyValue('--c').trim(); },
+    await page.evaluate(() => document.querySelector('.view-folders .pcard .ltag').textContent));
+  eq(tagColour, chipColour, 'a paper\u2019s labels have the colours of the labels on top');
+  // a paper opens to its preview and closes again; one at a time
+  await page.locator('.view-folders .pcard', { hasText: 'Tau seeds' }).click(); await page.waitForTimeout(350);
+  ok((await texts(page, '.view-folders .pcard.is-open .pv-abstract'))[0].indexOf('glymphatic') >= 0, 'tapping a paper shows its abstract');
+  await page.locator('.view-folders .pcard', { hasText: 'Microglia in ageing' }).locator('.pcard-title').click(); await page.waitForTimeout(350);
+  eq(await texts(page, '.view-folders .pcard.is-open .pcard-title'), ['Microglia in ageing'], 'opening another closes the first');
+  await page.click('.view-folders .pcard.is-open .pv-more'); await page.waitForTimeout(250);
+  eq(await texts(page, '.sheet .action-label'), ['Add note', 'AI summary', 'Edit record', 'Delete'], 'the paper menu');
+  await page.evaluate(() => window.__owlBack()); await page.waitForTimeout(250);
+  await page.locator('.view-folders .pcard.is-open .pcard-title').click(); await page.waitForTimeout(350);
+  eq(await page.$$eval('.view-folders .pcard.is-open', (n) => n.length), 0, 'tapping it again closes it');
   await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(200);
-  eq(await texts(page, '.sheet .action-label'), ['Organise shelves', 'AI models and services', 'AI chat', 'Import, back up and more'], 'the Private library menu');
-  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .book')).backgroundColor) === 'rgb(29, 29, 32)', 'books are very dark grey');
-  const w = await page.evaluate(() => document.querySelector('.view-folders .book').getBoundingClientRect().width / window.innerWidth);
-  ok(w > 0.93 && w < 0.97, 'a book is about 95% of the screen wide: ' + w.toFixed(3));
+  eq(await texts(page, '.sheet .action-label'), ['Organise labels', 'AI models and services', 'AI chat', 'Import, back up and more'], 'the Private library menu');
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .pcard')).backgroundColor) === 'rgb(29, 29, 32)', 'paper boxes are very dark grey');
   eq(app.errors, [], 'no page errors');
   await app.browser.close();
   console.log('ribbon: ' + passed + ' passed, ' + failed + ' failed');

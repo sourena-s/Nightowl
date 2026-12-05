@@ -738,3 +738,80 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .pile { margin-right: 2.5vw; scroll-snap-align: start; }
 .book-more { height: 50px; scroll-snap-align: start; }
 .plank { padding-left: 2.5vw; padding-right: 2.5vw; }
+
+/* ---------------------------------------------------------------- Private library: labels on top, papers below */
+.view-folders { display: flex; flex-direction: column; }
+.labels-top { flex: none; padding: 2px 12px 10px; border-bottom: 1px solid var(--line); max-height: 31vh; overflow-y: auto; }
+.label-cloud { display: flex; flex-wrap: wrap; gap: 7px; }
+.label-chip { --c: #888; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 11px; border-radius: 5px; font: inherit; font-size: 14px; line-height: 18px;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); color: color-mix(in srgb, var(--c) 80%, white); background: color-mix(in srgb, var(--c) 10%, transparent); }
+.label-chip.is-on { background: var(--c); border-color: var(--c); color: #111; font-weight: 600; }
+.label-chip.is-untagged { border-style: dashed; }
+.label-chip.label-clear { --c: #9a9aa3; background: none; border-color: transparent; }
+.label-chip.is-drop { outline: 2px solid #fff; outline-offset: 1px; }
+.paper-list { flex: 1 1 auto; padding: 10px 10px 16px; }
+.pcard { display: block; background: #1d1d20; border: 1px solid #2a2a2e; border-radius: 8px; padding: 8px 11px; margin: 0 0 7px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.pcard.is-picked { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+.pcard-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; line-height: 17.5px; font-weight: 500; color: var(--text); }
+.pcard-meta { display: block; margin-top: 2px; font-size: 12px; color: var(--text-3); }
+.pcard-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.ltag { --c: #888; display: inline-block; border-radius: 5px; padding: 1px 6px; font-size: 11px; line-height: 16px; white-space: nowrap;
+  background: color-mix(in srgb, var(--c) 22%, transparent); color: color-mix(in srgb, var(--c) 85%, white); }
+.pcard-more { margin-top: 4px; }
+.pcard-more[hidden] { display: none; }
+.label-chip { min-height: 30px; padding: 3px 10px; font-size: 13.5px; }
+.label-cloud { gap: 6px; }
+
+.year-row { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #2a2a2e; }
+.year-chip { --c: #a4a4ad; font-variant-numeric: tabular-nums; }
+.year-chip.is-on { background: #d8d8de; border-color: #d8d8de; color: #111; }
+/* the search box and the menu sit in exactly the same place on every tab */
+.lib-head { padding-top: 0; }
+.lib-head > .ribbon { margin: 0; }
+.ribbon { height: 64px; min-height: 64px; box-sizing: border-box; }
+.ribbon .ribbon-search { height: 46px; }
+
+.pcard-meta { display: flex; gap: 10px; align-items: baseline; }
+.pcard-who { flex: none; }
+.pcard-journal { flex: 1 1 auto; min-width: 0; text-align: right; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.pcard-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* a paper box opens downwards to a preview, and closes again */
+.pcard { transition: border-color .2s; }
+.pcard.is-open { border-color: #3a3a40; }
+.pcard.is-open .pcard-title { -webkit-line-clamp: unset; }
+.pcard-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .24s ease; }
+.pcard.is-open .pcard-fold { grid-template-rows: 1fr; }
+.pcard-fold-inner { overflow: hidden; min-height: 0; }
+.pcard-preview { padding-top: 10px; margin-top: 8px; border-top: 1px solid #2c2c31; cursor: auto; user-select: text; -webkit-user-select: text; }
+.pv-authors { margin: 0 0 4px; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.pv-source { margin: 0 0 8px; font-size: 12.5px; color: var(--text-3); overflow-wrap: anywhere; }
+.pv-abstract p { margin: 0 0 8px; font-size: 13.5px; line-height: 19.5px; color: #d4d4da; }
+.pv-none { margin: 0 0 8px; font-size: 13px; color: var(--text-3); }
+.pv-keywords { margin: 0 0 8px; font-size: 12.5px; color: var(--text-2); }
+.pv-actions { display: flex; gap: 8px; margin: 10px 0 2px; }
+.pv-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { .pcard-fold { transition: none; } }
+
+.pv-actions { align-items: center; justify-content: space-between; }
+.pv-actions .btn { min-height: 32px; height: 32px; padding: 0 12px; font-size: 13.5px; border-radius: 6px; gap: 5px; }
+.pv-actions .btn .icon { width: 16px; height: 16px; }
+.pv-actions .pv-more { width: 36px; height: 36px; color: var(--text-2); }
+.pv-actions .btn { height: 30px; min-height: 30px; padding: 0 10px; font-size: 13px; }
+.pv-actions .btn .icon { margin: 0; }
+
+/* the always-visible top of a paper box works as its open/close toggle: when open it keeps a lighter shade than the preview */
+.pcard { padding: 0; overflow: hidden; }
+.pcard-head { padding: 8px 11px; transition: background-color .2s; }
+.pcard.is-open .pcard-head { background: #2a2a30; }
+.pcard.is-open { background: #17171a; }
+.pcard-preview { margin-top: 0; padding: 10px 11px 8px; border-top: 1px solid #33333a; }
+/* the PDF button is the size of a label tag */
+.pv-actions .btn { height: 20px; min-height: 20px; padding: 0 7px; font-size: 11.5px; line-height: 18px; border-radius: 5px; gap: 4px; font-weight: 600; }
+.pv-actions .btn .icon { width: 12px; height: 12px; }
+.pv-actions .pv-more { width: 32px; height: 28px; }
+.pv-actions { margin: 6px 0 0; }
+/* small to look at, easy to hit: the PDF button answers taps in a larger area around it */
+.pv-actions .btn { position: relative; }
+.pv-actions .btn::before { content: ''; position: absolute; left: -10px; right: -10px; top: -12px; bottom: -12px; }
