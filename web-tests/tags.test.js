@@ -48,7 +48,7 @@ async function hold(page, box) {
   await page.locator('.pcard', { hasText: 'Beta one' }).locator('.pcard-title').click(); await settle(page, 350);
   eq(await page.evaluate(() => { const c = document.querySelector('.pcard-corner .pcard-pdf').getBoundingClientRect(), b = document.querySelector('.pcard-corner .pcard-pdf').closest('.pcard').getBoundingClientRect(); return [Math.round(b.right - c.right) <= 8, Math.round(b.bottom - c.bottom) <= 8]; }), [true, true], 'the corner buttons sit in the corner');
   eq(await corner('With a PDF').locator('.pcard-pdf').textContent(), 'Open PDF', 'Open PDF when there is one');
-  eq(await page.evaluate(() => { const a = document.querySelector('.pcard-pdf').getBoundingClientRect(), b = document.querySelector('.pcard-note').getBoundingClientRect(); return [Math.round(a.height), Math.round(b.height)]; }), [18, 18], 'the PDF button has the height of My note');
+  eq(await page.evaluate(() => { const a = document.querySelector('.pcard-pdf').getBoundingClientRect(), b = document.querySelector('.pcard-note').getBoundingClientRect(); return [Math.round(a.height), Math.round(b.height)]; }), [20, 20], 'the PDF button has the height of My note');
   await corner('With a PDF').locator('.pcard-pdf').click(); await settle(page);
   ok((await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'openPdf').length)) === 1, 'Open PDF opens it');
   await page.evaluate(() => window.Android.deleteFile('c.pdf'));

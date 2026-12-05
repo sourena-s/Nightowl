@@ -79,15 +79,15 @@ function nowOf(deps) {
 
 // ------------------------------------------------------------------ the pilot account
 
-export const PILOT_EMAIL = 'sourena.soheili@gmail.com';
+export const PILOT_EMAIL = 'sourena.soheili@gmail.com';   // several: separate with commas
 export const PILOT_CODE = '111';
 
 /** The pilot account signs in with a fixed code and no email: this hands back a fresh one-time sign-in code for it. */
 async function pilotCode(input, deps) {
   const email = String(input.email || '').trim().toLowerCase();
-  const pilot = String(deps.env.PILOT_EMAIL || PILOT_EMAIL).toLowerCase();
+  const pilots = String(deps.env.PILOT_EMAIL || PILOT_EMAIL).toLowerCase().split(',').map((e) => e.trim()).filter(Boolean);
   const code = String(deps.env.PILOT_CODE || PILOT_CODE);
-  if (email !== pilot || String(input.code || '').trim() !== code) return fail('code', 'That code is not right.', 403);
+  if (!pilots.includes(email) || String(input.code || '').trim() !== code) return fail('code', 'That code is not right.', 403);
   const base = deps.env.SUPABASE_URL.replace(/\/$/, '') + '/auth/v1/admin/';
   const key = deps.env.SUPABASE_SERVICE_ROLE_KEY;
   const headers = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };

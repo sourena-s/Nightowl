@@ -69,6 +69,9 @@ eq(sp.text.indexOf('MERGE: shelf a | shelf b -> name') > 0, true, 'asks for plai
 var got = O.parse('Sure! Here are my suggestions:\n- **MERGE**: tau | tauopathy -> tau\nRename: deep__learning \u2192 deep learning\nThanks', sp);
 eq(strip(got).map(function (x) { return [x.kind, x.from, x.into || x.to]; }), [['merge', ['tau', 'tauopathy'], 'tau'], ['rename', 'deep__learning', 'deep learning']], 'lines with chatter and markdown are read');
 eq(O.parse('NONE', sp), [], 'NONE means nothing to do');
+eq(strip(O.parse('DELETE: misc\nMERGE: tau | tauopathy -> tau', sp)).map(function (x) { return x.kind; }).indexOf('merge') >= 0, true, 'DELETE lines are read with the others');
+var withAbs = O.prompt([{ id: 1, title: 'Owls at night', abstract: 'Barn owls hunt by sound in complete darkness, using asymmetric ears.', tags: [] }, { id: 2, title: 'x', tags: ['birds'] }], 6000, { loose: [{ id: 1, title: 'Owls at night', abstract: 'Barn owls hunt by sound in complete darkness, using asymmetric ears.', tags: [] }] });
+eq(withAbs.text.indexOf('Abstract: Barn owls hunt by sound') > 0, true, 'the AI reads the start of each abstract');
 eq(O.parse('I cannot help with that.', sp), null, 'prose is not an answer');
 var lp = O.prompt(refs, 6000, { loose: refs.filter(function (r) { return !r.tags.length; }) });
 eq(strip(O.parse('1: tau\n2. Microglia\nPaper 3 -> "sleep" (new)\n6) none', lp)).map(function (x) { return [x.shelf, x.ids, x.fresh]; }),

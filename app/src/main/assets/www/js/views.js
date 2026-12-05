@@ -3406,13 +3406,13 @@
         else if (p.kind === 'rename') head = 'Rename ' + quote(p.from);
         else if (p.kind === 'delete') head = 'Delete ' + quote(p.tag);
         else if (p.kind === 'new') head = 'New tag';
+        else if (p.kind === 'move') head = 'Move ' + plural(p.papers, 'paper') + (p.fresh ? ' to a new tag' : ' to another tag');
+        else head = 'Tag ' + plural(p.papers, 'untagged paper') + (p.fresh ? ' with a new tag' : '');
         if (p.manual) {
           if (p.kind === 'merge') head += ' into ' + quote(p.into);
           else if (p.kind === 'rename') head += ' to ' + quote(p.to);
           else if (p.kind === 'new') head += ' ' + quote(p.tag);
         }
-        else if (p.kind === 'move') head = 'Move ' + plural(p.papers, 'paper') + (p.fresh ? ' to a new tag' : ' to another tag');
-        else head = 'Tag ' + plural(p.papers, 'untagged paper') + (p.fresh ? ' with a new tag' : '');
         headEl.textContent = head;
         if (titles) {
           D.clear(titles);

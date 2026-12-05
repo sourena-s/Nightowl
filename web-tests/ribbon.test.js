@@ -80,10 +80,11 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   await page.evaluate(() => { const r = OWL.store.all({}).filter((x) => x.title === 'Tau seeds')[0]; r.notes = 'Compare with our data.'; OWL.store.update(r.id, r); });
   await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await page.waitForTimeout(300);
   eq(await page.$$eval('.view-folders .pcard-note', (n) => n.length), 1, 'only the paper with a note shows the scroll');
-  await page.click('.view-folders .pcard-note'); await page.waitForTimeout(300);
-  eq(await texts(page, '.sheet .note-read p'), ['Compare with our data.'], 'the note opens');
-  eq(await texts(page, '.sheet .sheet-buttons .btn'), ['Delete', 'Edit'], 'with Delete and Edit');
-  await page.locator('.sheet .btn', { hasText: 'Delete' }).click(); await page.waitForTimeout(200);
+  await page.click('.view-folders .pcard-note'); await page.waitForTimeout(400);
+  eq(await texts(page, '.view-folders .pcard.is-open .pv-note-text p'), ['Compare with our data.'], 'the note opens inside the paper');
+  eq(await texts(page, '.view-folders .pcard.is-open .pv-note-buttons .btn'), ['Delete', 'Edit'], 'with Delete and Edit');
+  ok(await page.evaluate(() => { const a = document.querySelector('.pcard.is-open .pv-note-area'), b = document.querySelector('.pcard.is-open .pv-authors'); return a && b && (a.compareDocumentPosition(b) & 4); }), 'above the authors');
+  await page.locator('.view-folders .pcard.is-open .pv-note-buttons .btn', { hasText: 'Delete' }).click(); await page.waitForTimeout(200);
   await page.click('.dialog .btn-danger'); await page.waitForTimeout(300);
   eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds')[0].notes), '', 'the note is deleted');
   eq(await page.$$eval('.view-folders .pcard-note', (n) => n.length), 0, 'and its scroll is gone');

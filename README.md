@@ -65,6 +65,27 @@ The app works without it; these steps switch on accounts, following, sharing and
 Who can join: anyone whose sign-in address is the corresponding-author email on a PubMed journal paper, and coauthors at the
 same institution whom that corresponding author approves.
 
+### To do on the server (backend)
+
+The app is ahead of the server: these need doing before the network features work on phones.
+
+- [ ] **Add the deploy settings** in the GitHub repository: secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`,
+      variable `SUPABASE_PROJECT_REF`. Until then *Deploy the network* runs but skips every step.
+- [ ] **Deploy the database changes** (`supabase db push`, or the workflow). Not yet on the server:
+  - `20261204100000_share_published.sql`: when a shared paper was published;
+  - `20261204200000_notes_and_sends.sql`: notes with shared papers, papers sent to one person (`send_paper`,
+    `received_papers`, `drop_received`) and the inbox count of papers sent to you;
+  - `20261205120000_thread_papers.sql`: papers sent between two people, shown in their message thread.
+- [ ] **Deploy the functions** (`nightowl`, `endorse`, and the new `pilot` with `--no-verify-jwt`). The `nightowl`
+      function now names members who join without the PubMed check from their address instead of "Test member".
+- [ ] **Pilot accounts**: `sourena.soheili@gmail.com` signs in with no email (code 111) through the `pilot` function.
+      To have more pilot addresses, list them in the app (`cloud.js`) and in the function (`PILOT_EMAIL`, or the
+      setting of the same name). Pilot accounts are open to anyone who knows the address: use them for testing only.
+- [ ] **Sign-in email**: custom SMTP and the Magic Link template with `{{ .Token }}` (step 4 above).
+- [ ] **Endorsement email** (optional): `BREVO_API_KEY`, `MAIL_FROM`, GitHub Pages on `/docs` (step 5 above).
+- [ ] **Check after deploying**: sign in as the pilot, follow someone, share a paper with a note, send a paper
+      privately and see it in the message thread on the other phone.
+
 ### Free email services
 
 Any of these works as custom SMTP for the sign-in codes. Endorsement emails currently use Brevo's API.

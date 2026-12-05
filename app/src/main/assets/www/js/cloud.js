@@ -76,8 +76,8 @@
     call('POST', 'auth/v1/otp', { email: String(email).trim().toLowerCase(), create_user: true }, false, cb);
   }
 
-  var PILOT = 'sourena.soheili@gmail.com';
-  function isPilot(email) { return String(email || '').trim().toLowerCase() === PILOT; }
+  var PILOTS = ['sourena.soheili@gmail.com'];   // test accounts that sign in without an email; also listed on the server
+  function isPilot(email) { return PILOTS.indexOf(String(email || '').trim().toLowerCase()) >= 0; }
 
   /** The pilot account: a fixed code, no email. The server hands back a one-time code, which signs in as usual. */
   function pilotSignIn(email, code, cb) {
