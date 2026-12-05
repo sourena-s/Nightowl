@@ -529,6 +529,20 @@
     return U.uniq((list || []).map(function (k) { return U.cleanLine(k); }).filter(function (k) { return k.length > 1; }));
   }
 
+  /** Keyword groups for every journal followed (each line: words that must all appear), and whether they apply. */
+  function journalGroups() {
+    return { groups: cleanKeywords(String(getMeta('journal_groups', '')).split('\n')), on: getMeta('journal_groups_on', '') === '1' };
+  }
+  /** Changing them starts the journals afresh, so earlier papers are judged by the new groups. */
+  function setJournalGroups(groups, on) {
+    setMeta('journal_groups', cleanKeywords(groups).join('\n'));
+    setMeta('journal_groups_on', on ? '1' : '0');
+    batch([
+      { sql: "UPDATE follows SET checked = 0 WHERE q_openalex LIKE 'filter=primary_location.source.id:%'", args: [] },
+      { sql: "DELETE FROM feed WHERE state <> 2 AND follow_id IN (SELECT id FROM follows WHERE q_openalex LIKE 'filter=primary_location.source.id:%')", args: [] }
+    ]);
+  }
+
   /** New keywords start the follow afresh, so earlier papers are judged by the new words. */
   function setFollowKeywords(id, list) {
     batch([
@@ -755,7 +769,7 @@
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
-    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, setFollow: setFollow,
+    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, journalGroups: journalGroups, setJournalGroups: setJournalGroups, setFollow: setFollow,
     feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
     checkDuplicates: checkDuplicates, importRefs: importRefs,
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,

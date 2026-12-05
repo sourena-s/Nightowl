@@ -82,7 +82,13 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-Status on 5 December 2026: the server is up to date with the app.
+Status on 5 December 2026: two migrations and the `nightowl` function are waiting to be deployed.
+
+- [ ] **Deploy the new database changes**: `20261206100000_invites.sql` (a corresponding author invites co-authors) and
+      `20261206110000_reading_lists.sql` (reading lists sent as private messages).
+- [ ] **Deploy the `nightowl` function again** (with `--no-verify-jwt`): invites (`my_papers`, `invite_coauthors`, joining
+      by invite), the co-author check when asking a corresponding author, and the new wording of that request email.
+      Optional setting `APP_PAGE`: the web address put in invite emails (default: the GitHub Pages app).
 
 - [ ] **Add the deploy settings** in the GitHub repository (optional): secrets `SUPABASE_ACCESS_TOKEN` and
       `SUPABASE_DB_PASSWORD`, variable `SUPABASE_PROJECT_REF`. Until then *Deploy the network* runs but skips every

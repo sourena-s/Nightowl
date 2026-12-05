@@ -60,7 +60,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
   // PDFs open online; nothing is attached
   await page.locator('.pcard .pcard-title').first().click(); await page.waitForTimeout(400);
-  eq(await page.locator('.pcard.is-open .pcard-pdf').textContent(), 'PDF online', 'the PDF button opens the PDF online');
+  eq(await page.locator('.pcard.is-open .pcard-pdf').textContent(), 'PDF', 'the PDF button opens the PDF online');
   ok(!(await page.$('.pcard .pcard-pdf.is-have')), 'no Open PDF (nothing is stored)');
   const popup = page.waitForEvent('popup', { timeout: 5000 }).catch(() => null);
   await page.click('.pcard.is-open .pcard-pdf');

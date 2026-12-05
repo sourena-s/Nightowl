@@ -108,7 +108,7 @@
       pmids.forEach(function (p) { jobs.push({ kind: 'pmid', id: p }); });
       dois.forEach(function (d) { jobs.push({ kind: 'doi', id: d }); });
     }
-    jobs = jobs.slice(0, 40);
+    jobs = jobs.slice(0, 150);
     var results = [], i = 0;
     function next() {
       if (progress) progress(i, jobs.length);

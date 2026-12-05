@@ -125,6 +125,16 @@
       d: 'M4.6 5.4h14.8a1.8 1.8 0 0 1 1.8 1.8v9.6a1.8 1.8 0 0 1-1.8 1.8H4.6a1.8 1.8 0 0 1-1.8-1.8V7.2a1.8 1.8 0 0 1 1.8-1.8zM3.9 6.9 12 12.4l8.1-5.5v1.9L12 14.3 3.9 8.8z' }]],
     // two lines joining into one: merge
     merge: [['path', { d: 'M6 3.5v4.2c0 3.3 6 4.4 6 8.3v4.5M18 3.5v4.2c0 3.3-6 4.4-6 8.3' }], ['path', { d: 'M8.6 17.9 12 21.2l3.4-3.3' }]],
+    // a bound tome with clasp and studs: a journal
+    tome: [['path', { d: 'M6.5 3h11a1.5 1.5 0 0 1 1.5 1.5v15a1.5 1.5 0 0 1-1.5 1.5h-11A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3z' }], ['path', { d: 'M7 3v18' }],
+      ['path', { d: 'M19 10.5h1.6v3H19' }], ['path', { d: 'M13 8.2l2.3 3.3-2.3 3.3-2.3-3.3z' }],
+      ['circle', { cx: '10', cy: '5.6', r: '.5', fill: 'currentColor' }], ['circle', { cx: '16.5', cy: '5.6', r: '.5', fill: 'currentColor' }],
+      ['circle', { cx: '10', cy: '18.4', r: '.5', fill: 'currentColor' }], ['circle', { cx: '16.5', cy: '18.4', r: '.5', fill: 'currentColor' }]],
+    // a scholar in a pointed hat and round glasses, holding a quill: an author
+    scholar: [['path', { d: 'M6.2 6.9 9.4 1.4c.4-.7 1.4-.5 1.6.3l.4 1.6 1.6.5-1.3.4.9 2.7' }], ['path', { d: 'M3.8 7.4c1.4-.9 3.6-1.3 6.2-1.3s4.8.4 6.2 1.3' }],
+      ['circle', { cx: '8.3', cy: '10', r: '1.5' }], ['circle', { cx: '11.7', cy: '10', r: '1.5' }], ['path', { d: 'M9.8 10h.4' }],
+      ['path', { d: 'M6.6 9.4c.1 2.6 1.5 4.2 3.4 4.2s3.3-1.6 3.4-4.2' }], ['path', { d: 'M3.5 22c.4-4.4 2.9-7 6.5-7 1.9 0 3.5.7 4.6 2' }],
+      ['path', { d: 'M14.2 21.5 20.6 10' }], ['path', { d: 'M20.6 10c-1.9.3-3.4 1.8-4 3.9 1.9-.3 3.4-1.8 4-3.9z', fill: 'currentColor' }]],
     // a magic wand with sparkles: organise with AI
     wand: [['path', { d: 'M4 20 14.5 9.5' }], ['path', { d: 'M13.2 8.2l2.6 2.6', 'stroke-width': '2.6' }],
       ['path', { d: 'M18 2.8v3.4M16.3 4.5h3.4M20.4 9.6v2.2M19.3 10.7h2.2M11.4 2.6v2M10.4 3.6h2' }]],
@@ -141,6 +151,7 @@
     hall: [['path', { d: 'M3.5 9L12 4.2 20.5 9zM6 11.5v6M10 11.5v6M14 11.5v6M18 11.5v6M3.5 20h17' }]],
     bell: [['path', { d: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4' }]],
     refresh: [['path', { d: 'M19 12a7 7 0 1 1-2.1-5M19 4.5V8h-3.5' }]],
+    down: [['path', { d: 'M6 9l6 6 6-6' }]],
     camera: [['path', { d: 'M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z' }], ['circle', { cx: 12, cy: 13.3, r: 3.4 }]],
     image: [['path', { d: 'M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17' }], ['circle', { cx: 15.5, cy: 9, r: 1.3 }]],
     send: [['path', { d: 'M4 11.5L20 4l-5.5 16-3-6.5zM11.5 13.5L20 4' }]],

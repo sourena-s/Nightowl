@@ -241,6 +241,12 @@ final class Bridge {
         activity.pickModelFolder();
     }
 
+    /** Import papers from a folder of PDFs; answers with "folderscan" and "folderpdfs" events (see FolderScan). */
+    @JavascriptInterface
+    public void pickPdfFolder() {
+        activity.pickPdfFolder();
+    }
+
     @JavascriptInterface
     public void pickLibraryCopy() {
         activity.pick(MainActivity.REQ_KEEPER, null);

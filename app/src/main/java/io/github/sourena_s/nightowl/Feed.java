@@ -84,13 +84,28 @@ final class Feed {
         return n.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
     }
 
-    /** True when there are no keywords or the text contains at least one of them. */
+    /**
+     * True when there are no keywords, or the text matches one of them. Each keyword line is a group: words separated
+     * by commas must all appear ("alzheimer's, dna"); a line of one word is that word alone.
+     */
     static boolean matches(String text, String[] keywords) {
         if (keywords.length == 0) return true;
         String t = fold(text);
-        for (String k : keywords) if (!k.isEmpty() && t.contains(k)) return true;
+        for (String k : keywords) {
+            if (k.isEmpty()) continue;
+            boolean all = true, any = false;
+            for (String part : k.split(",")) {
+                String w = part.trim();
+                if (w.isEmpty()) continue;
+                any = true;
+                if (!t.contains(w)) { all = false; break; }
+            }
+            if (any && all) return true;
+        }
         return false;
     }
+
+    static final String JOURNAL = "filter=primary_location.source.id:";
 
     private static String[] keywords(String stored) {
         java.util.ArrayList<String> out = new java.util.ArrayList<String>();
@@ -107,6 +122,8 @@ final class Feed {
         long now = System.currentTimeMillis();
         int added = 0;
         String oaKey = meta(db, "openalex_key");
+        // keyword groups for every journal followed, when switched on (Reading > All journals)
+        String[] global = "1".equals(meta(db, "journal_groups_on")) ? keywords(meta(db, "journal_groups")) : new String[0];
         Cursor c = db.rawQuery("SELECT id, q_epmc, q_arxiv, checked, q_openalex, keywords FROM follows", null);
         try {
             while (c.moveToNext()) {
@@ -116,6 +133,12 @@ final class Feed {
                 boolean first = checked == 0;
                 boolean ok = true;
                 String[] kw = keywords(c.getString(5));
+                if (global.length > 0 && c.getString(4).startsWith(JOURNAL)) {
+                    String[] both = new String[kw.length + global.length];
+                    System.arraycopy(kw, 0, both, 0, kw.length);
+                    System.arraycopy(global, 0, both, kw.length, global.length);
+                    kw = both;
+                }
                 try {
                     if (!c.getString(4).isEmpty()) added += openalex(db, id, c.getString(4), kw, first, checked, now, agent, oaKey);
                 } catch (Exception e) {

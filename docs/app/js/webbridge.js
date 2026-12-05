@@ -216,10 +216,14 @@
     // ---- new papers from what you follow (as Feed.java)
     var BASELINE = 30 * 24 * 3600 * 1000, MIN_GAP = 20 * 3600 * 1000;
     var OA_FIELDS = 'id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,biblio,ids,abstract_inverted_index,best_oa_location,open_access';
+    /** Each keyword line is a group: words separated by commas must all appear; any one group is enough. */
     function matches(text, kw) {
       if (!kw.length) return true;
       var t = fold(text);
-      return kw.some(function (k) { return k && t.indexOf(k) >= 0; });
+      return kw.some(function (k) {
+        var words = k.split(',').map(function (w) { return w.trim(); }).filter(Boolean);
+        return words.length && words.every(function (w) { return t.indexOf(w) >= 0; });
+      });
     }
     function inLibrary(key) {
       try {
@@ -299,10 +303,13 @@
       var now = Date.now(), added = 0, failed = false, list = [];
       try { list = rows('SELECT id, q_epmc, q_arxiv, checked, q_openalex, keywords FROM follows'); } catch (e) { list = []; }
       var chain = Promise.resolve();
+      function meta(k) { try { return (rows('SELECT v FROM meta WHERE k = ?', [k])[0] || {}).v || ''; } catch (e) { return ''; } }
+      var global = meta('journal_groups_on') === '1' ? meta('journal_groups').split('\n').map(function (k) { return fold(k).trim(); }).filter(Boolean) : [];
       list.forEach(function (f) {
         if (!force && now - Number(f.checked) < MIN_GAP) return;
         var first = Number(f.checked) === 0;
         var kw = String(f.keywords || '').split('\n').map(function (k) { return fold(k).trim(); }).filter(Boolean);
+        if (global.length && String(f.q_openalex || '').indexOf('filter=primary_location.source.id:') === 0) kw = kw.concat(global);
         chain = chain.then(function () {
           var okAll = true, jobs = [];
           if (f.q_openalex) jobs.push(openalex(f, kw, first, now).then(function (n) { added += n; }, function () { okAll = false; }));
@@ -393,6 +400,35 @@
         push({ type: 'download', token: token, ok: false, message: 'Opened online.' });
       },
       fetchInBrowser: function (token, url) { root.open(url, '_blank', 'noopener'); push({ type: 'download', token: token, ok: false, message: 'Opened online.' }); },
+      // a folder of PDFs (Import papers): which paper each is, from the DOI in its metadata or links; the files stay put
+      pickPdfFolder: function () {
+        var input = doc.createElement('input');
+        input.type = 'file'; input.multiple = true; input.setAttribute('webkitdirectory', ''); input.style.display = 'none';
+        input.addEventListener('change', function () {
+          var all = Array.prototype.slice.call(input.files || []);
+          if (input.parentNode) input.parentNode.removeChild(input);
+          var pdfs = all.filter(function (f) { return /\.pdf$/i.test(f.name) || f.type === 'application/pdf'; });
+          var skipped = pdfs.filter(function (f) { return f.size > 100 * 1048576; }).length;
+          pdfs = pdfs.filter(function (f) { return f.size <= 100 * 1048576; }).slice(0, 300);
+          var items = [], i = 0;
+          (function next() {
+            if (i >= pdfs.length) { push({ type: 'folderpdfs', items: items, skipped: skipped }); return; }
+            var f = pdfs[i];
+            push({ type: 'folderscan', done: i, total: pdfs.length, name: f.name });
+            i++;
+            var head = f.slice(0, 3 * 1048576), tail = f.size > 4 * 1048576 ? f.slice(f.size - 1048576) : null;
+            Promise.all([head.arrayBuffer(), tail ? tail.arrayBuffer() : Promise.resolve(new ArrayBuffer(0))]).then(function (bufs) {
+              var text = new TextDecoder('latin1').decode(bufs[0]) + '\n' + new TextDecoder('latin1').decode(bufs[1]);
+              var m = /(?:prism:doi|pdfx:doi|crossmark:doi|\/doi\s*\(|doi\.org\/|doi:\s*)(10\.\d{4,9}\/[^\s"<>()\]]+)/i.exec(text) || /(10\.\d{4,9}\/[^\s"<>()\]]+)/.exec(text);
+              var t = /<dc:title>[\s\S]*?<rdf:li[^>]*>([^<]{12,300})<\/rdf:li>/i.exec(text) || /\/Title\s*\(([^)]{12,300})\)/.exec(text);
+              items.push({ file: '', name: f.name, size: f.size, doi: m ? m[1].replace(/[.,;]+$/, '') : '', title: t ? t[1] : '' });
+              next();
+            }, function () { next(); });
+          })();
+        });
+        doc.body.appendChild(input);
+        input.click();
+      },
       folderInfo: function () { return ok({ label: 'your browser', custom: false, needsPermission: false }); },
       pickFolder: function () {},
       resetFolder: function () {},

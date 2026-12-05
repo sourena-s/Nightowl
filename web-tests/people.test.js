@@ -33,7 +33,12 @@ const FN_FOUND = `window.__netFn = {
   check_author: function (b, net) {
     net.members[net.session.user] = { name: 'Bob de Vries', affiliation: 'Erasmus MC', route: 'author', pmids: [444], domain: 'erasmusmc.nl', messages_on: false };
     return [200, { found: true, member: { name: 'Bob de Vries', route: 'author', affiliation: 'Erasmus MC', pmids: [444] } }];
-  }
+  },
+  my_papers: function () {
+    return [200, { domain: 'erasmusmc.nl', papers: [{ pmid: 444, title: 'Microglial priming in human cortex', journal: 'Nature Neuroscience', year: 2025,
+      authors: [{ name: 'Ann Noctua', affiliation: 'Erasmus MC' }, { name: 'Tyto Alba', affiliation: 'Erasmus MC' }, { name: 'Eva Smit', affiliation: null }] }] }];
+  },
+  invite_coauthors: function (b) { window.__invite = b; return [200, { sent: b.invites.length, emails: b.invites.map(function (x) { return x.local + '@erasmusmc.nl'; }) }]; }
 };`;
 const FN_COAUTHOR = `window.__pending = false;
 window.__netFn = {
@@ -280,8 +285,8 @@ async function makePhoto(page) {
   await settle(page);
   await page.click(visible('.bar .icon-btn[aria-label=Share]'));
   await settle(page, 150);
-  eq((await texts(page, '.sheet .action-label'))[0], 'Share', 'Share (publicly) offered first');
-  eq((await texts(page, '.sheet .action-label')).slice(0, 2), ['Share', 'Send privately'], 'Share and Send privately offered');
+  eq((await texts(page, '.sheet .action-label'))[0], 'Share publicly', 'Share (publicly) offered first');
+  eq((await texts(page, '.sheet .action-label')).slice(0, 2), ['Share publicly', 'Send privately'], 'Share and Send privately offered');
   await page.click('.sheet .action:nth-child(1)');
   await settle(page, 200);
   eq(await text(page, '.dialog-title'), 'Add a note?', 'asks whether to add a note');
@@ -301,7 +306,7 @@ async function makePhoto(page) {
   await page.click('.tab[data-root=feed]');
   await settle(page, 400);
   eq(await text(page, '.view-feed .pcard-title'), 'A paper Ann shared', 'public library: the shared paper');
-  eq(await texts(page, '.view-feed .label-group-name'), ['Shared by:'], 'grouped under Shared by');
+  eq(await texts(page, '.view-feed .label-group-name'), [], 'no name tags on top');
   eq(await text(page, '.view-feed .pcard-src'), 'Ann M\u00fcller shared this with a note', 'says who shared it, with a note');
   await shot(page, 'timeline');
   eq(await page.evaluate(() => document.querySelector('.tab-badge[data-for=feed]').hidden), true, 'seen once shown');
@@ -403,7 +408,7 @@ async function makePhoto(page) {
   await page.locator('.view-folders .pcard', { hasText: 'Owl sight' }).click();
   await page.locator('.view-folders .pcard', { hasText: 'No identifiers here' }).click();
   await settle(page);
-  eq(await page.locator('.view-folders .pcard', { hasText: 'Owl sight' }).locator('.pick-big').allTextContents(), ['Send privately', 'Share'], 'a chosen paper offers Send privately and Share, on the right');
+  eq(await page.locator('.view-folders .pcard', { hasText: 'Owl sight' }).locator('.pick-big').allTextContents(), ['Send privately', 'Share publicly'], 'a chosen paper offers Send privately and Share, on the right');
   ok(!(await page.locator('.view-folders .pcard', { hasText: 'Owls at night' }).locator('.pick-big').first().isVisible()), 'only on chosen papers');
   await page.locator('.view-folders .pcard', { hasText: 'Owl sight' }).locator('.pick-big', { hasText: 'Send privately' }).click();
   await settle(page, 700);
@@ -489,7 +494,8 @@ async function makePhoto(page) {
   await settle(page, 300);
   eq(await page.evaluate(() => window.__code), { action: 'send_address_code', endorser_email: 'a.muller@erasmusmc.nl', pmid: 111, name: 'Bob de Vries', local: 'bob' }, 'code asked for the chosen paper');
   await page.fill('.endorse-code input', '123456');
-  eq(await text(page, '.footer-bar .btn-primary'), 'Ask Ann M\u00fcller to endorse me', 'names who will be asked');
+  eq(await text(page, '.footer-bar .btn-primary'), 'Ask Ann M\u00fcller to confirm me', 'names who will be asked');
+  await shot(page, 'confirm-coauthor');
   await page.click('.footer-bar .btn-primary');
   await settle(page, 400);
   eq(await page.evaluate(() => window.__request), { action: 'request_endorsement', code: '123456' }, 'request sent with the code');
@@ -501,7 +507,80 @@ async function makePhoto(page) {
   page = app.page;
   await openAuthors(page);
   await page.waitForSelector('.join-title');
-  ok((await text(page, '.join')).indexOf('endorse my registration') >= 0, 'free mail: can ask a corresponding author for endorsement');
+  ok((await text(page, '.join')).indexOf('Ask the corresponding author of my paper') >= 0, 'free mail: can ask a corresponding author for endorsement');
+  await app.browser.close();
+
+  // ------------------------------------------------------------------ a corresponding author invites co-authors
+  app = await openApp({ cloud: { code: '1', members: JSON.parse(JSON.stringify(MEMBERS)), session: { email: 'bob@erasmusmc.nl', user: 'u-bob' } }, cloudScript: FN_FOUND });
+  page = app.page;
+  await openAuthors(page);
+  await page.waitForSelector('.dialog-title');
+  await page.click('.dialog .btn'); await settle(page);
+  await page.click('.view-network .ribbon-menu'); await settle(page);
+  ok((await texts(page, '.sheet .action-label')).indexOf('Send invite to co-authors') >= 0, 'corresponding authors can invite co-authors');
+  await page.locator('.sheet .action', { hasText: 'Send invite to co-authors' }).click();
+  await page.waitForSelector('.invite-row');
+  eq(await text(page, '.invite-paper .pcard-title'), 'Microglial priming in human cortex', 'their paper as a box');
+  eq(await texts(page, '.invite-name'), ['Ann Noctua', 'Tyto Alba', 'Eva Smit'], 'its co-authors');
+  ok(await page.isDisabled('.footer-bar .btn-primary'), 'nothing to send yet');
+  await page.locator('.invite-row', { hasText: 'Ann Noctua' }).locator('.invite-pick').click();
+  await page.locator('.invite-row', { hasText: 'Tyto Alba' }).locator('.invite-pick').click();
+  eq(await texts(page, '.invite-row:not([hidden]) .invite-mail:not([hidden]) .input-suffix'), ['@erasmusmc.nl', '@erasmusmc.nl'], 'the domain is fixed to the inviter\u2019s');
+  await page.locator('.invite-row', { hasText: 'Ann Noctua' }).locator('.input-local').fill('a.noctua');
+  await page.locator('.invite-row', { hasText: 'Tyto Alba' }).locator('.input-local').fill('t.alba');
+  await shot(page, 'invite');
+  eq(await text(page, '.footer-bar .btn-primary'), 'Send 2 invites', 'counts the invites');
+  await page.click('.footer-bar .btn-primary'); await settle(page, 300);
+  eq(await page.evaluate(() => window.__invite), { action: 'invite_coauthors', pmid: 444, invites: [{ name: 'Ann Noctua', local: 'a.noctua' }, { name: 'Tyto Alba', local: 't.alba' }] }, 'invites sent for the paper');
+  ok((await text(page, '#toasts')).indexOf('2 invites sent') >= 0, 'confirmed');
+  // ------------------------------------------------------------------ reading lists: send yours, import someone else's
+  await page.evaluate(() => {
+    const S = OWL.store;
+    S.addFollow(OWL.online.authorFollow({ id: 'A1', name: 'Athene Noctua' }, []));
+    S.addFollow(OWL.online.journalFollow({ id: 'S1', name: 'Nature Neuroscience' }, ['Alzheimer\u2019s, DNA', 'RNA, brain']));
+    S.addFollow(OWL.online.journalFollow({ id: 'S2', name: 'Glia' }, []));
+    const n = window.Android.__net;
+    n.members['u-bob'].messages_on = true;
+    const m = JSON.parse(S.getMeta('people_member', '{}')); m.messages_on = true; S.setMeta('people_member', JSON.stringify(m));
+  });
+  await page.click('.view-network .ribbon-menu'); await settle(page);
+  await page.locator('.sheet .action', { hasText: 'Send your reading list' }).click(); await settle(page, 400);
+  eq(await texts(page, '.rl-title'), ['People', 'Journals'], 'people first, then journals');
+  eq(await texts(page, '.rl-row .person-name'), ['Athene Noctua', 'Glia', 'Nature Neuroscience'], 'everything you read');
+  eq(await page.$$eval('.rl-row', (n) => n.map((e) => e.getAttribute('aria-checked'))), ['true', 'true', 'true'], 'all ticked to start');
+  eq(await page.locator('.rl-row', { hasText: 'Nature Neuroscience' }).locator('.kw-group').count(), 2, 'journals show their keyword groups');
+  await shot(page, 'reading-send');
+  await page.locator('.rl-head', { hasText: 'Journals' }).click();
+  eq(await page.$$eval('.rl-row', (n) => n.map((e) => e.getAttribute('aria-checked'))), ['true', 'false', 'false'], 'a section box unticks the whole section');
+  await page.locator('.rl-row', { hasText: 'Nature Neuroscience' }).click();
+  eq(await page.getAttribute('.rl-head:has-text("Journals")', 'aria-checked'), 'mixed', 'partly ticked');
+  eq(await text(page, '.footer-bar .btn-primary'), 'Choose who gets these 2', 'counts what goes');
+  await page.click('.footer-bar .btn-primary'); await settle(page, 400);
+  await page.locator('.sheet .search-input').fill('Ann'); await settle(page, 500);
+  await page.locator('.sheet .person-row', { hasText: 'Ann M\u00fcller' }).click(); await settle(page, 400);
+  const sent = await page.evaluate(() => window.Android.__net.messages.filter((x) => x.list).pop());
+  eq([sent.recipient, sent.list.people.map((x) => x.label), sent.list.journals.map((x) => [x.label, x.keywords])],
+    ['u-ann', ['Athene Noctua'], [['Nature Neuroscience', ['Alzheimer\u2019s, DNA', 'RNA, brain']]]], 'sent as a message with what was ticked');
+  ok((await text(page, '#toasts')).indexOf('Reading list sent to Ann') >= 0, 'confirmed');
+  // Ann sends hers back
+  await page.evaluate(() => {
+    const n = window.Android.__net;
+    n.messages.push({ id: 9001, sender: 'u-ann', recipient: 'u-bob', body: 'Sent you their reading list: 2 people, 2 journals', at: new Date().toISOString(), read: false,
+      list: { people: [{ kind: 'author', label: 'Athene Noctua', oa: 'filter=author.id:A1', keywords: [] }, { kind: 'author', label: 'Strix Varia', oa: 'filter=author.id:A7', keywords: ['owl'] }],
+        journals: [{ kind: 'journal', label: 'Glia', oa: 'filter=primary_location.source.id:S2', keywords: [] }, { kind: 'journal', label: 'Acta Neuropathologica', oa: 'filter=primary_location.source.id:S9', keywords: ['tau, glia'] }] } });
+  });
+  await page.evaluate(() => OWL.people.openThread({ id: 'u-ann', name: 'Ann M\u00fcller', messages_on: true })); await settle(page, 700);
+  ok((await texts(page, '.msg-reading-head')).indexOf('Ann M\u00fcller\u2019s reading list') >= 0, 'the list shows in the thread');
+  await shot(page, 'reading-thread');
+  await page.locator('.msg-reading .btn', { hasText: 'See and import' }).click(); await settle(page, 400);
+  eq(await texts(page, '.rl-row .person-name'), ['Athene Noctua', 'Strix Varia', 'Glia', 'Acta Neuropathologica'], 'the same list to tick');
+  eq(await page.$$eval('.rl-row', (n) => n.map((e) => e.getAttribute('aria-checked'))), ['false', 'true', 'false', 'true'], 'what you already read is not ticked');
+  ok((await text(page, '.rl-row.is-have')).indexOf('Already reading') >= 0, 'and says so');
+  await shot(page, 'reading-import');
+  await page.click('.footer-bar .btn-primary'); await settle(page, 400);
+  eq(await page.evaluate(() => OWL.store.follows().map((f) => [f.label, f.keywords])).then((l) => l.filter((x) => ['Strix Varia', 'Acta Neuropathologica'].indexOf(x[0]) >= 0)),
+    [['Acta Neuropathologica', ['tau, glia']], ['Strix Varia', ['owl']]], 'imported, journals with their keyword groups');
+  eq(app.errors, [], 'no page errors (invites, reading lists)');
   await app.browser.close();
 
   console.log('people: ' + passed + ' passed, ' + failed + ' failed');

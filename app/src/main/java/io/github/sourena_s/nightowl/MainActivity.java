@@ -53,7 +53,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15, REQ_FOLDER = 16, REQ_STORAGE = 17,
-            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_KEEPER = 22, REQ_MODELS = 23;
+            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_KEEPER = 22, REQ_MODELS = 23, REQ_PDF_FOLDER = 24;
     static final String EXTRA_OPEN = "nightowl.open";
 
     private static final String TAG = "Nightowl";
@@ -349,6 +349,20 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ file pickers
 
+    /** Import papers from a folder: the person picks a folder; its PDFs are read in the background (FolderScan). */
+    void pickPdfFolder() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_PDF_FOLDER);
+                } catch (ActivityNotFoundException e) {
+                    toast("This phone has no folder picker.");
+                }
+            }
+        });
+    }
+
     /** Asks the person to allow Download/Nightowl, where models from before a reinstall are. */
     void pickModelFolder() {
         runOnUiThread(new Runnable() {
@@ -477,6 +491,17 @@ public class MainActivity extends Activity {
                 }
                 LocalAi.setFolderGrant(app, tree);
                 try { Library.get(app).post(Library.event("localai").put("kind", "found")); } catch (org.json.JSONException ignored) { /* constant keys */ }
+                return;
+            }
+            case REQ_PDF_FOLDER: {
+                if (!ok || data.getData() == null) return;
+                final Uri folder = data.getData();
+                io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        FolderScan.scan(app, folder);
+                    }
+                });
                 return;
             }
             case REQ_KEEPER: {

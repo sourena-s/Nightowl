@@ -101,6 +101,7 @@ async function main() {
   const { browser, page, errors } = await openApp({ night: true, http: HTTP });
   const $text = sel => page.evaluate(s => { const el = document.querySelector(s); return el ? el.textContent : null; }, sel);
   const $count = sel => page.evaluate(s => document.querySelectorAll(s).length, sel);
+  const texts = sel => page.evaluate(s => Array.from(document.querySelectorAll(s)).map(e => e.textContent), sel);
   const $visibleRows = () => page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .row .row-title')).map(e => e.textContent));
   const calls = name => page.evaluate(n => window.Android.__calls.filter(c => c[0] === n), name);
   const back = () => page.evaluate(() => window.__owlBack());
@@ -171,7 +172,7 @@ async function main() {
   ok(labels.indexOf('Journal') >= 0 && labels.indexOf('Your tags') >= 0, 'form fields present');
   await shot('06-edit-night');
   const fieldInput = label => page.locator('.form .field', { has: page.locator('.field-label', { hasText: new RegExp('^' + label + '$') }) }).locator('.input');
-  await fieldInput('Your tags').fill('to read, deep learning');
+  for (const t of ['to read', 'deep learning']) { await page.fill('.form input[aria-label="New tag"]', t); await page.click('.form .tag-plus'); }
   // entity-encoded markup survives cleaning as literal text; it must never become an element
   await fieldInput('Title').fill('Deep learning &lt;img src=x onerror=&quot;window.__xss=1&quot;&gt; &amp; more');
   eq(await back(), true, 'back with unsaved changes is intercepted');
@@ -599,10 +600,23 @@ async function main() {
   await page.click('.tab[data-root=feed]'); await settle();
   const feedTitles = () => page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-title')).map(e => e.textContent));
   eq(await feedTitles(), ['Owls at dusk', 'Owl vision preprint'], 'public library: new papers newest first, skipping ones already in the library');
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .label-group-name')).map(e => e.textContent)), ['Published by:'], 'the authors you read are grouped');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .label-group-name')).map(e => e.textContent)), [], 'no name tags on top: each paper says who brought it');
+  eq(await $count('.view-feed .feed-refresh'), 1, 'a refresh button beside the time tags');
+  await page.click('.view-feed .feed-refresh'); await settle(200);
+  ok((await calls('checkFeed')).pop()[1] === true, 'refresh checks everything you read now');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-src')).map(e => e.textContent)), ['Athene Noctua published this', 'Athene Noctua published this'], 'each paper says what brought it');
   ok(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-meta')).every(e => /\(published (today|yesterday|\d+ days ago|\d+ months? ago|this month)\)$/.test(e.textContent))), 'how long ago it was published follows the journal and year');
   eq(await $count('.view-feed .labels-clear'), 0, 'no clear button while nothing is on');
+  eq(await texts('.view-feed .filter-title'), ['Published or shared by', 'Journal', 'Timeline'], 'three sections on top');
+  eq(await $count('.view-feed .year-chip'), 0, 'closed until tapped');
+  await page.locator('.view-feed .filter-head', { hasText: 'Published or shared by' }).click(); await settle(100);
+  eq(await texts('.view-feed .filter-sec.is-open .label-chip'), ['Athene Noctua'], 'who brought the papers');
+  await page.locator('.view-feed .filter-sec.is-open .label-chip', { hasText: 'Athene Noctua' }).click(); await settle(100);
+  eq(await $text('.view-feed .filter-sec.is-open .filter-sum'), '1 on', 'the section says what is on');
+  eq((await feedTitles()).length, 2, 'both papers are hers');
+  await page.click('.view-feed .labels-clear'); await settle(100);
+  await page.locator('.view-feed .filter-head', { hasText: 'Timeline' }).click(); await settle(100);
+  eq(await texts('.view-feed .year-chip'), ['Last week', 'Last month', 'Last 3 months', 'Last 6 months', 'Last year', 'Last 2 years'], 'the timeline choices');
   await page.locator('.view-feed .year-chip', { hasText: 'Last week' }).click(); await settle(100);
   ok((await feedTitles()).length <= 2 && await $count('.view-feed .labels-clear') === 1, 'a time filter shows the clear button');
   await page.click('.view-feed .labels-clear'); await settle(100);
@@ -732,10 +746,8 @@ async function main() {
   await tapText('.tool', 'Back up library and PDFs');
   const backup = JSON.parse((await calls('backup'))[0][2]);
   ok(backup.app === 'nightowl' && backup.refs.length >= 5 && backup.refs.some(r => r.pdf === 'bbb.pdf' && r.starred), 'backup carries records, stars and PDF names');
-  await tapText('.segment button', 'Day');
-  eq(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'day', 'day theme applies');
-  const chrome = await calls('setChrome');
-  eq(chrome[chrome.length - 1].slice(1), ['#F3F4F9', false], 'system bars follow the theme');
+  eq(await $count('.segment button'), 0, 'no appearance choice: one palette everywhere');
+  eq(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'night', 'the dark palette whatever the phone says');
   await shot('11-tools-day');
   await tapText('.tool', 'How adding works');
   eq(await topTitle(), 'How adding works', 'help opens');
@@ -797,7 +809,7 @@ async function main() {
 
   // ---------------------------------------------------------------- narrow and small screen, day theme from the phone setting
   const small = await openApp({ night: false, width: 320, height: 568, http: HTTP });
-  eq(await small.page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'day', 'day theme follows the phone');
+  eq(await small.page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'night', 'dark even when the phone is set to light');
   await push(small.page, { type: 'text', name: 'mixed.ris', text: fixture('mixed.ris') });
   await small.page.waitForSelector('.pick');
   await small.page.click('.footer-bar .btn');

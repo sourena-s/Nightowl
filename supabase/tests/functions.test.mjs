@@ -48,7 +48,7 @@ const pubmedXml = (ids) => '<?xml version="1.0"?><PubmedArticleSet>' + ids.map((
 // ------------------------------------------------------------------ fake services
 
 function services(opts = {}) {
-  const tables = { members: [], endorsements: [], address_codes: [] };
+  const tables = { members: [], endorsements: [], address_codes: [], invites: [] };
   const users = { 'tok-ann': { id: 'u-ann', email: 'A.Muller@erasmusmc.nl', email_confirmed_at: 'x' },
     'tok-bob': { id: 'u-bob', email: 'bob@erasmusmc.nl', email_confirmed_at: 'x' },
     'tok-gm': { id: 'u-gm', email: 'sam@gmail.com', email_confirmed_at: 'x' },
@@ -302,6 +302,8 @@ await test('address code: checks, domain fixed to the endorser, emailed to that 
   assert.equal((await call(s, 'tok-bob', { ...ASK, endorser_email: 'x@erasmusmc.nl' })).body.error, 'endorser');
   assert.equal((await call(s, 'tok-bob', { ...ASK, pmid: 333 })).body.error, 'endorser', 'not on a preprint');
   assert.equal((await call(s, 'tok-bob', { ...ASK, local: 'a.muller' })).body.error, 'self');
+  assert.equal((await call(s, 'tok-bob', { ...ASK, name: 'Carl Stranger' })).body.error, 'not_author', 'only the paper\u2019s other authors can ask');
+  assert.equal((await call(s, 'tok-bob', { ...ASK, name: 'Ann Müller' })).body.error, 'not_author', 'not as the corresponding author');
   const r = await call(s, 'tok-gm', { ...ASK, local: 'Sam.Smith' });
   assert.deepEqual(r.body, { sent: true, email: 'sam.smith@erasmusmc.nl' }, 'a free-mail user proves an address at the endorser’s domain');
   const mail = s.mails[0];
@@ -326,13 +328,11 @@ await test('the endorser gets a clear request naming the person, the evidence pa
   assert.deepEqual(r.body, { sent: true, endorser: 'Ann Müller', endorser_email: 'a.muller@erasmusmc.nl', paper: { pmid: 111, title: 'Microglia in Müller cells & ageing' } });
   const mail = s.mails[s.mails.length - 1];
   assert.deepEqual(mail.to, [{ email: 'a.muller@erasmusmc.nl', name: 'Ann Müller' }]);
-  assert.equal(mail.subject, 'Bob de Vries asks you to endorse their Nightowl profile');
-  assert.match(mail.textContent, /Bob de Vries wants to create a profile/);
-  assert.match(mail.textContent, /As evidence that they work with you, they chose this paper/);
+  assert.equal(mail.subject, 'Bob de Vries asks you to confirm they are a co-author');
+  assert.match(mail.textContent, /Bob de Vries has requested you approve their status as a co-author of the manuscript/);
   assert.match(mail.textContent, /Microglia in Müller cells & ageing \(PubMed 111/);
-  assert.match(mail.textContent, /bob@erasmusmc\.nl/);
-  assert.match(mail.textContent, /1\. You know Bob de Vries and work with them/);
-  assert.match(mail.textContent, /2\. bob@erasmusmc\.nl is their correct institutional email address/);
+  assert.match(mail.textContent, /They have mentioned bob@erasmusmc\.nl as their correct institutional email/);
+  assert.match(mail.textContent, /If you would like to endorse their co-author status, please simply follow this link/);
   assert.match(mail.textContent, /https:\/\/sourena-s\.github\.io\/Nightowl\/endorse\.html\?p=abcdefghijklmnopqrst&t=/);
   const token = /[?&]t=([A-Za-z0-9_-]+)/.exec(mail.textContent)[1];
   const e = s.tables.endorsements[0];
@@ -438,6 +438,39 @@ await test('decline creates no member; links expire; bad tokens refused', async 
 
   assert.equal((await page(s, { method: 'GET' }, '?t=short')).status, 404);
   assert.equal((await page(s, { method: 'GET' }, '?t=' + 'x'.repeat(43))).status, 404);
+});
+
+await test('a corresponding author invites co-authors at their own domain; signing in with that address joins', async () => {
+  const s = services();
+  assert.equal((await call(s, 'tok-ann', { action: 'my_papers' })).body.error, 'not_corresponding', 'members only');
+  await call(s, 'tok-ann', { action: 'check_author' });
+  const mp = await call(s, 'tok-ann', { action: 'my_papers' });
+  assert.equal(mp.body.domain, 'erasmusmc.nl');
+  assert.deepEqual(mp.body.papers.map((p) => [p.pmid, p.authors.map((a) => a.name)]), [[111, ['Bob de Vries']], [222, []]], 'papers with the other authors');
+  const INV = { action: 'invite_coauthors', pmid: 111, invites: [{ name: 'Bob de Vries', local: 'b.devries' }] };
+  assert.equal((await call(s, 'tok-ann', { ...INV, invites: [{ name: 'Carl Stranger', local: 'carl' }] })).body.error, 'not_author');
+  assert.equal((await call(s, 'tok-ann', { ...INV, invites: [{ name: 'Bob de Vries', local: 'bob@evil.com' }] })).body.error, 'local', 'the domain cannot be changed');
+  assert.equal((await call(s, 'tok-ann', { ...INV, pmid: 444 })).body.error, 'not_corresponding');
+  const r = await call(s, 'tok-ann', INV);
+  assert.deepEqual(r.body, { sent: 1, emails: ['b.devries@erasmusmc.nl'] });
+  const mail = s.mails[s.mails.length - 1];
+  assert.deepEqual(mail.to, [{ email: 'b.devries@erasmusmc.nl', name: 'Bob de Vries' }]);
+  assert.equal(mail.subject, 'Ann Müller invites you to Nightowl');
+  assert.match(mail.textContent, /sign in with this address, b\.devries@erasmusmc\.nl/);
+  assert.equal(s.tables.invites[0].inviter_id, 'u-ann');
+  // the invited address signs in (as tok-new, renamed to that address) and joins without PubMed
+  const s2 = s;
+  s2.deps.fetch = ((f) => async (url, init) => {
+    if (String(url).endsWith('/auth/v1/user')) return new Response(JSON.stringify({ id: 'u-bd', email: 'b.devries@erasmusmc.nl', email_confirmed_at: 'x' }), { status: 200 });
+    return f(url, init);
+  })(s2.deps.fetch);
+  const j = await call(s2, 'tok-x', { action: 'check_author' });
+  assert.equal(j.body.found, true);
+  assert.equal(j.body.invited, true);
+  const m = s2.tables.members.find((x) => x.id === 'u-bd');
+  assert.equal(m.route, 'endorsed');
+  assert.equal(m.endorsed_by, 'Ann Müller');
+  assert.ok(s2.tables.invites[0].used, 'an invite is used once');
 });
 
 await test('endorse link uses the project reference', () => {

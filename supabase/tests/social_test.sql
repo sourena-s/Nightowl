@@ -208,6 +208,14 @@ select public.t_as('cccccccc-0000-0000-0000-000000000003');
 select public.set_profile('{"messages_on": true}');
 select public.t_eq(public.send_message('aaaaaaaa-0000-0000-0000-000000000001', 'Hello from a stranger') ->> 'body', 'Hello from a stranger', 'message without following');
 select public.t_err($$select public.send_message('cccccccc-0000-0000-0000-000000000003', 'me')$$, 'yourself', 'no messages to yourself');
+
+-- a reading list rides on a message
+select public.t_eq(public.send_reading_list('aaaaaaaa-0000-0000-0000-000000000001',
+  '{"people":[{"kind":"author","label":"Athene Noctua","oa":"filter=author.id:A1","keywords":[]}],"journals":[{"kind":"journal","label":"Glia","oa":"filter=primary_location.source.id:S1","keywords":["tau, glia"]}]}') ->> 'body',
+  'Sent you their reading list: 1 person, 1 journal', 'reading list sent as a message');
+select public.t_err($$select public.send_reading_list('aaaaaaaa-0000-0000-0000-000000000001', '{"people":[],"journals":[]}')$$, 'empty', 'no empty lists');
+select public.t_err($$select public.send_reading_list('aaaaaaaa-0000-0000-0000-000000000001', '{"people":"x"}')$$, 'Not a reading list', 'lists are lists');
+select public.t_eq((public.thread('aaaaaaaa-0000-0000-0000-000000000001') -> -1 -> 'list' -> 'journals' -> 0 ->> 'label'), 'Glia', 'the thread carries the list');
 reset role;
 
 \echo ALL SOCIAL SQL TESTS PASSED

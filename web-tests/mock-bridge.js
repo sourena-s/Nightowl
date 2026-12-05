@@ -228,6 +228,7 @@
         setTimeout(function () { push({ type: 'localai', kind: 'result', id: reqId, ok: true, text: local.answer || 'ready' }); }, local.runDelay || 40);
       },
       pickLibraryCopy: function () { calls.push(['pickLibraryCopy']); },
+      pickPdfFolder: function () { calls.push(['pickPdfFolder']); },
       pickPhoto: function () {
         calls.push(['pickPhoto']);
         var data = api.__photo;
@@ -370,7 +371,7 @@
           return [200, Object.keys(seen).map(function (k) { return seen[k]; })];
         }
         case 'thread':
-          return [200, msgsWith(a.other).map(function (x) { return { id: x.id, mine: x.sender === me, body: x.body, at: x.at, read: !!x.read }; })];
+          return [200, msgsWith(a.other).map(function (x) { return { id: x.id, mine: x.sender === me, body: x.body, at: x.at, read: !!x.read, list: x.list || null }; })];
         case 'mark_read': {
           var n = 0;
           net.messages.forEach(function (x) { if (x.recipient === me && x.sender === a.other && !x.read) { x.read = true; n++; } });
@@ -384,6 +385,15 @@
           var row = { id: ++msgSeq, sender: me, recipient: a.recipient, body: text, at: new Date().toISOString(), read: false };
           net.messages.push(row);
           return [200, { id: row.id, mine: true, body: text, at: row.at, read: false }];
+        }
+        case 'send_reading_list': {
+          var np = (a.list.people || []).length, nj = (a.list.journals || []).length;
+          if (!np && !nj) return [400, { code: 'P0001', message: 'The list is empty' }];
+          if (!net.members[me].messages_on) return [400, { code: 'P0001', message: 'Turn on messages in your profile first' }];
+          if (!net.members[a.recipient].messages_on) return [400, { code: 'P0001', message: 'This author does not take messages' }];
+          var lrow = { id: ++msgSeq, sender: me, recipient: a.recipient, body: 'Sent you their reading list: ' + np + ' people, ' + nj + ' journals', list: a.list, at: new Date().toISOString(), read: false };
+          net.messages.push(lrow);
+          return [200, { id: lrow.id, mine: true, body: lrow.body, at: lrow.at, read: false, list: a.list }];
         }
         case 'report': net.reports.push(a); return [200, true];
       }

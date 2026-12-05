@@ -72,7 +72,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   await loose.locator('.pcard-tags .ltag-add', { hasText: 'Add tags' }).click(); await page.waitForTimeout(300);
   ok(await loose.evaluate((n) => n.classList.contains('is-open')), 'Add tags leaves the paper open');
   await page.locator('.sheet .label-chip', { hasText: /^tau$/ }).click();
-  await page.fill('.sheet .picker-new input', 'birds, Night');
+  for (const t of ['birds', 'Night']) { await page.fill('.sheet .picker-new input', t); await page.click('.sheet .picker-new .tag-plus'); }
   await page.click('.sheet .btn-primary'); await page.waitForTimeout(300);
   eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Sleep spindles')[0].tags), ['tau', 'birds', 'Night'], 'tags chosen and typed are saved');
   ok((await texts(page, '.view-folders .label-chip:not(.year-chip)')).indexOf('birds') >= 0, 'new tags appear on top');
@@ -89,7 +89,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds')[0].notes), '', 'the note is deleted');
   eq(await page.$$eval('.view-folders .pcard-note', (n) => n.length), 0, 'and its scroll is gone');
   await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(200);
-  eq(await texts(page, '.sheet .action-label'), ['Organise tags', 'AI models and services', 'Import, back up and more'], 'the Private library menu');
+  eq(await texts(page, '.sheet .action-label'), ['Import papers', 'Organise tags', 'AI models and services', 'Import, back up and more'], 'the Private library menu');
   ok(await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .pcard')).backgroundColor) === 'rgb(29, 29, 32)', 'paper boxes are very dark grey');
   eq(app.errors, [], 'no page errors');
   await app.browser.close();

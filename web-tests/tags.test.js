@@ -39,15 +39,15 @@ async function hold(page, box) {
   const corner = (t) => page.locator('.pcard', { hasText: t }).locator('.pcard-corner');
   const shown = (t) => corner(t).evaluate((n) => Array.from(n.children).filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.textContent));
   eq(await shown('Alpha one'), ['My note'], 'closed: My note; Find PDF waits for the open paper');
-  eq(await shown('With a PDF'), ['Open PDF'], 'closed: Open PDF when there is one');
+  eq(await shown('With a PDF'), ['PDF'], 'closed: PDF when there is one');
   eq(await shown('Beta one'), [], 'closed, no note, no PDF: nothing');
   await page.locator('.pcard', { hasText: 'Alpha one' }).locator('.pcard-title').click(); await settle(page, 350);
   eq(await shown('Alpha one'), ['My note', 'Find PDF'], 'open: My note, then Find PDF');
   await page.locator('.pcard', { hasText: 'Beta one' }).locator('.pcard-title').click(); await settle(page, 350);
-  eq(await shown('Beta one'), ['Add note', 'Attach PDF'], 'open, no note and nothing to look it up by: Add note, Attach PDF');
+  eq(await shown('Beta one'), ['Write a note', 'Attach PDF'], 'open, no note and nothing to look it up by: Write a note, Attach PDF');
   await page.locator('.pcard', { hasText: 'Beta one' }).locator('.pcard-title').click(); await settle(page, 350);
   eq(await page.evaluate(() => { const c = document.querySelector('.pcard-corner .pcard-pdf').getBoundingClientRect(), b = document.querySelector('.pcard-corner .pcard-pdf').closest('.pcard').getBoundingClientRect(); return [Math.round(b.right - c.right) <= 8, Math.round(b.bottom - c.bottom) <= 8]; }), [true, true], 'the corner buttons sit in the corner');
-  eq(await corner('With a PDF').locator('.pcard-pdf').textContent(), 'Open PDF', 'Open PDF when there is one');
+  eq(await corner('With a PDF').locator('.pcard-pdf').textContent(), 'PDF', 'PDF when there is one');
   eq(await page.evaluate(() => { const a = document.querySelector('.pcard-pdf').getBoundingClientRect(), b = document.querySelector('.pcard-note').getBoundingClientRect(); return [Math.round(a.height), Math.round(b.height)]; }), [20, 20], 'the PDF button has the height of My note');
   await corner('With a PDF').locator('.pcard-pdf').click(); await settle(page);
   ok((await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'openPdf').length)) === 1, 'Open PDF opens it');
