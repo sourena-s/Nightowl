@@ -174,6 +174,7 @@
       head += 'Look at the shelf names below. Write one line per change and nothing else:\n' +
         'MERGE: shelf a | shelf b -> name   (only for shelves that mean the same topic: synonyms, spellings, abbreviations)\n' +
         'RENAME: shelf -> better name   (only for unclear names)\n' +
+        'DELETE: shelf   (only for shelves that say nothing about a topic, such as misc, temp, test, new or untitled)\n' +
         'Write NONE if nothing needs changing.\n';
     } else if (mode === 'papers') {
       head += 'For each numbered paper below, write one line: the number, a colon, and the best shelf. ' +
@@ -195,7 +196,11 @@
     if (papers.length) {
       text += mode === 'moves' ? '\nPapers on shelves:\n' : '\nUntagged papers:\n';
       for (var j = 0; j < papers.length; j++) {
-        var t = (j + 1) + '. ' + String(papers[j].title || 'Untitled').slice(0, 160) + (mode === 'moves' ? ' [' + topical(papers[j]).join(', ') + ']' : '') + '\n';
+        // the title, then the start of the abstract, so the AI judges the topic from what the paper is about
+        var abs = String(papers[j].abstract || '').replace(/\s+/g, ' ').trim();
+        if (abs.length > 300) abs = abs.slice(0, 300).replace(/\s+\S*$/, '') + '\u2026';
+        var t = (j + 1) + '. ' + String(papers[j].title || 'Untitled').slice(0, 160) + (mode === 'moves' ? ' [' + topical(papers[j]).join(', ') + ']' : '') + '\n' +
+          (abs ? '   Abstract: ' + abs + '\n' : '');
         if (text.length + t.length > max) break;
         text += t;
         ids.push(papers[j].id);
@@ -210,7 +215,7 @@
    * a better or a new shelf (at most maxMoves of them). Each step: { label, prompt } where prompt is for parse().
    */
   function steps(refs, local, size, maxMoves) {
-    size = size || 20;
+    size = size || 10;
     maxMoves = maxMoves === undefined ? 200 : maxMoves;
     var out = [], placed = {};
     (local || []).forEach(function (s) { if (s.kind === 'shelve') s.ids.forEach(function (id) { placed[id] = 1; }); });
@@ -219,13 +224,13 @@
     if (n >= 2) out.push({ label: 'Checking ' + n + ' tag names for synonyms and unclear names', prompt: prompt(refs, 3500, { only: 'shelves' }) });
     for (var i = 0; i < loose.length; i += size) {
       var part = loose.slice(i, i + size);
-      out.push({ label: 'Reading untagged papers ' + (i + 1) + ' to ' + Math.min(i + size, loose.length) + ' of ' + loose.length, prompt: prompt(refs, 6000, { loose: part }) });
+      out.push({ label: 'Reading untagged papers ' + (i + 1) + ' to ' + Math.min(i + size, loose.length) + ' of ' + loose.length + ' (titles and abstracts)', prompt: prompt(refs, 9000, { loose: part }) });
     }
     if (n >= 1 && maxMoves > 0) {
       var shelved = refs.filter(function (r) { return topical(r).length; }).slice(0, maxMoves);
       for (var k = 0; k < shelved.length; k += size) {
         out.push({ label: 'Checking tagged papers ' + (k + 1) + ' to ' + Math.min(k + size, shelved.length) + ' of ' + shelved.length + ' for a better tag',
-          prompt: prompt(refs, 6000, { tagged: shelved.slice(k, k + size) }) });
+          prompt: prompt(refs, 9000, { tagged: shelved.slice(k, k + size) }) });
       }
     }
     return out;
@@ -245,7 +250,7 @@
 
   /** The plain-line answer as { merge, rename, shelve }, or null when no line could be read. */
   function linesIn(text) {
-    var o = { merge: [], rename: [], shelve: [] }, any = false;
+    var o = { merge: [], rename: [], shelve: [], 'delete': [] }, any = false;
     String(text || '').split(/\r?\n/).forEach(function (line) {
       var l = line.replace(/\*\*?|`/g, '').replace(/^[\s>\-\u2022]+/, '').trim();
       if (!l) return;
@@ -254,6 +259,8 @@
       if (m) { o.merge.push({ from: m[1].split(/\s*(?:\||,|;|\band\b|\+)\s*/i).map(clean).filter(Boolean), into: clean(m[2]) }); any = true; return; }
       m = /^rename\s*:?\s*(.+?)\s*(?:->|\u2192|=>|\bto\b)\s*(.+)$/i.exec(l);
       if (m) { o.rename.push({ from: clean(m[1]), to: clean(m[2]) }); any = true; return; }
+      m = /^delete\s*:?\s*(.+)$/i.exec(l);
+      if (m) { o['delete'].push(clean(m[1])); any = true; return; }
       m = /^(?:paper\s*)?(?:no\.?\s*)?#?(\d{1,3})\s*(?:[:.)\]=\u2013\->]|\u2192)+\s*(.+)$/i.exec(l);
       if (m) { o.shelve.push({ paper: Number(m[1]), shelf: clean(m[2]) }); any = true; }
     });
@@ -268,7 +275,7 @@
   /** The AI's answer (lines or JSON) as proposals, checked against the library; p is what prompt() returned. */
   function parse(answer, p) {
     var o = jsonIn(answer);
-    if (!o || typeof o !== 'object' || !(o.merge || o.rename || o.shelve)) o = linesIn(answer);
+    if (!o || typeof o !== 'object' || !(o.merge || o.rename || o.shelve || o['delete'])) o = linesIn(answer);
     if (!o) return null;
     var list = shelves(p.refs), by = {}, out = [];
     list.forEach(function (s) { by[U.fold(s.tag)] = s; });
@@ -288,6 +295,12 @@
       if (!r || !to || used[U.fold(r)] || (U.fold(r) === U.fold(to) && r === to)) return;
       used[U.fold(r)] = true;
       out.push(make({ kind: 'rename', from: r, to: to, papers: by[U.fold(r)].count, why: 'Suggested by AI', ai: true }));
+    });
+    (onlyPapers || !Array.isArray(o['delete']) ? [] : o['delete']).forEach(function (t) {
+      var r = real(typeof t === 'string' ? t : (t && (t.shelf || t.tag)) || '');
+      if (!r || used[U.fold(r)]) return;
+      used[U.fold(r)] = true;
+      out.push(make({ kind: 'delete', tag: r, papers: by[U.fold(r)].count, why: 'Suggested by AI', ai: true }));
     });
     var refsById = {}, groups = {}, order = [];
     p.refs.forEach(function (r) { refsById[r.id] = r; });
@@ -325,6 +338,7 @@
       else seen[s.kind === 'merge' ? s.from.map(U.fold).sort().join('|') : U.fold(s.from)] = 1;
     });
     return ai.map(function (s) {
+      if (s.kind === 'delete') return s;
       if (s.kind === 'merge' && (seen[s.from.map(U.fold).sort().join('|')])) return null;
       if (s.kind === 'rename' && seen[U.fold(s.from)]) return null;
       if (s.kind === 'move') return s;

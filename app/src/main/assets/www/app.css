@@ -713,12 +713,6 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .search-mode { margin: 8px 16px 2px; }
 .search-mode button { min-height: 36px; font-size: 14px; }
 
-.ai-chat-entry { display: flex; align-items: center; gap: 12px; width: calc(100% - 32px); margin: 10px 16px 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; text-align: left; background: var(--surface); color: inherit; font: inherit; }
-.ai-chat-entry > .icon:first-child { color: var(--amber); flex: none; }
-.ai-chat-entry > span { flex: 1; min-width: 0; display: block; }
-.ai-chat-entry b { display: block; font-weight: 600; font-size: 15.5px; }
-.ai-chat-sub { display: block; font-size: 13px; color: var(--text-2); }
-.ai-chat-who { margin: 10px 16px 0; font-size: 13px; color: var(--text-2); }
 .msg.is-thinking { opacity: .7; font-style: italic; }
 .msg.is-error { border: 1px solid #a33; }
 .bar-actions { display: flex; }
@@ -962,3 +956,74 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .org-ask { margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; }
 .org-confirm { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.45; color: var(--text-2); max-height: 50vh; overflow: auto; }
 .org-confirm li + li { margin-top: 4px; }
+
+/* a chosen paper: the amber ring is drawn over the shaded header of an open paper too */
+.pcard.is-picked { box-shadow: none; outline: 2px solid var(--amber); outline-offset: -2px; }
+/* the corner buttons all have one height */
+.pcard-corner > .ltag, .pcard-corner > .ltag-add, .pcard-corner > .pcard-note, .pcard-corner > .pcard-pdf { box-sizing: border-box; height: 20px; line-height: 18px; padding-top: 0; padding-bottom: 0; }
+.pcard-corner .pcard-note .icon, .pcard-corner .pcard-pdf .icon { width: 13px; height: 13px; }
+/* your note inside the open paper, under the header */
+.pv-note-area:empty { display: none; }
+.pv-note-area { margin: 0 0 12px; }
+.pv-note-text { padding: 8px 10px; border-radius: 6px; background: rgba(217, 179, 106, .09); color: #e9cf8f; font-family: var(--serif, Georgia, serif); font-size: 14.5px; line-height: 1.5; }
+.pv-note-text p { margin: 0; }
+.pv-note-text p + p { margin-top: 4px; }
+.pv-note-input { width: 100%; box-sizing: border-box; min-height: 90px; }
+.pv-note-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+/* Organise tags: choosing tags, the three actions, a new tag typed in place */
+.org-cloud.is-choosing .label-chip:not(.is-on) { opacity: .75; }
+.org-new { display: inline-flex; align-items: center; gap: 6px; }
+.org-new-input { width: 130px; height: 30px; padding: 0 10px; font-size: 13.5px; border-style: dashed; }
+.org-bar-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 2px 0 12px; padding: 8px 10px; border-radius: 8px; background: #1d1d20; border: 1px solid #2a2a2e; }
+.org-bar-tools[hidden] { display: none; }
+.org-sel-count { font-size: 13px; color: var(--text-2); margin-right: auto; }
+.org-tool { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 11px; border: 1px solid #3a3a40; border-radius: 7px; background: none; color: var(--text); }
+.org-tool.is-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.org-tool.is-frozen, .org-tool:disabled { opacity: .35; }
+.org-rename { display: flex; align-items: center; gap: 6px; width: 100%; }
+.org-rename-input { flex: 1; min-width: 0; height: 34px; }
+.org-tools-close { width: 32px; height: 32px; }
+.org-bar-label { flex: 0 0 100%; margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
+.org-changes-head { display: flex; align-items: center; justify-content: space-between; }
+.org-tick-all { font-size: 13px; }
+.org-ask { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 6px; }
+.join-optional { margin: 6px 0 12px; padding: 10px 12px; border-radius: 8px; background: rgba(120, 170, 230, .10); color: var(--text-2); font-size: 14px; line-height: 1.45; }
+.org-tick-all[hidden] { display: none; }
+/* Organise tags: every tag one height; the tools in the lighter box below */
+.org-cloud .label-chip { box-sizing: border-box; height: 32px; min-height: 32px; padding-top: 0; padding-bottom: 0; }
+.org-tool { height: 32px; }
+.org-dialog-lead { margin: 0 0 10px; font-size: 14.5px; line-height: 1.45; color: var(--text-2); }
+.org-dialog-input { width: 100%; box-sizing: border-box; }
+.org-wand { width: 40px; padding: 0; justify-content: center; color: #f2c66a; border-color: rgba(242, 182, 64, .5); }
+/* Organise tags: five equal tools in one row, icon above its name */
+.org-bar-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 6px; flex-wrap: nowrap; }
+.org-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 58px; padding: 0; border: 0; border-radius: 8px;
+  background: rgba(255, 255, 255, .035); color: var(--text); font: inherit; cursor: pointer; }
+.org-tool:active { background: rgba(255, 255, 255, .08); }
+.org-tool-label { font-size: 12px; line-height: 14px; font-weight: 500; }
+.org-tool.is-add { color: #9fd0a8; }
+.org-tool.is-danger { color: var(--danger); border: 0; }
+.org-tool.is-ai { color: #f2c66a; background: rgba(242, 182, 64, .10); }
+.org-tool.is-frozen, .org-tool:disabled { opacity: .3; cursor: default; }
+.org-wand, .org-sel-count, .org-tools-close { display: none; }
+.journal-badge { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: rgba(86, 163, 222, .14); color: #8cc2ec; }
+.follow-journal-btn { display: inline-flex; align-items: center; gap: 6px; margin: 4px 16px 10px; }
+.journal-badge { margin-right: 12px; }
+.journal-badge { margin-right: 0; }
+/* authors you read or follow, in an open Public library paper */
+.pv-known { background: rgba(242, 182, 64, .2); color: #f5cf7a; border-radius: 3px; padding: 0 3px; }
+/* Add tags / Add note: the height of the PDF button */
+.pcard-tags > .ltag-add, .pcard-corner > .ltag-add { box-sizing: border-box; height: 20px; line-height: 18px; padding-top: 0; padding-bottom: 0; }
+/* Label with AI in the tag picker */
+.picker-ai-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.picker-ai { display: inline-flex; align-items: center; gap: 7px; color: #f2c66a; border-color: rgba(242, 182, 64, .5); }
+.picker-ai-note { margin: 0; font-size: 13px; color: var(--text-2); }
+.picker-ai-note:empty { display: none; }
+/* the wand tile: the icon alone */
+.org-tool.is-ai .icon { width: 24px; height: 24px; }
+.pcard-head > .pcard-tags { align-self: flex-end; padding-bottom: 0; }
+/* keywords of a followed journal, each in its own colour */
+.kw-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.kw-chip { display: inline-block; height: 20px; line-height: 18px; padding: 0 6px; border-radius: 5px; font-size: 12.5px; box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 16%, transparent); color: color-mix(in srgb, var(--c) 85%, white); }

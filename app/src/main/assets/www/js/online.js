@@ -237,6 +237,23 @@
     return { kind: 'search', label: q, oa: 'search=' + encodeURIComponent(q), keywords: keywords || [] };
   }
 
+  /** A journal's new papers (OpenAlex source id); keywords: optional, any one must appear in the title or abstract. */
+  function journalFollow(source, keywords) {
+    return { kind: 'journal', label: source.name, oa: 'filter=primary_location.source.id:' + source.id, keywords: keywords || [] };
+  }
+
+  /** Journals by name: [{ id, name, publisher, works }]. */
+  function findJournals(q, cb) {
+    L.get(OA + 'sources?per-page=12&filter=type:journal&search=' + encodeURIComponent(q) + oaKey(), 'application/json', function (ev) {
+      if (ev.status !== 200) { cb(new Error(ev.error || 'OpenAlex did not answer'), []); return; }
+      try {
+        cb(null, (JSON.parse(ev.body).results || []).map(function (r) {
+          return { id: String(r.id || '').replace(/^.*\//, ''), name: r.display_name || '', publisher: r.host_organization_name || '', works: r.works_count || 0 };
+        }).filter(function (j) { return j.id && j.name; }));
+      } catch (e) { cb(e, []); }
+    });
+  }
+
   /** A stored feed entry back to a reference. */
   function feedRef(item) {
     try {
@@ -459,6 +476,6 @@
     })();
   }
 
-  OWL.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, feedRef: feedRef, search: search,
+  OWL.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, journalFollow: journalFollow, findJournals: findJournals, feedRef: feedRef, search: search,
     resolveAuthor: resolveAuthor, authorWorks: authorWorks, findAuthors: findAuthors, keywordQuery: keywordQuery, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
 })(typeof window !== 'undefined' ? window : global);

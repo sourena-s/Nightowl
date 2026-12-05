@@ -2278,7 +2278,7 @@
     return isNaN(t) ? 0 : t;
   }
 
-  var ROLE = { shared: 'shared this', sent: 'sent this', published: 'published this', search: 'matched this' };
+  var ROLE = { shared: 'shared this', sent: 'sent this', published: 'published this', journal: 'published this', search: 'matched this' };
 
   /** A paper in the Public library as a box: like the Private library's, tagged with who brought it in, and how long ago. */
   function paperBox(x, ctx) {
@@ -2287,7 +2287,7 @@
     var who = first ? first + (r.authors.length > 1 ? ' et al.' : '') : '';
     var meta = [who, r.year ? '(' + r.year + ')' : ''].filter(function (v) { return v; }).join(' ');
     var role = x.sources && x.sources[0] ? x.sources[0].role : '';
-    var pubAt = r.published || (x.share && x.share.published) || (role === 'published' || role === 'search' ? x.at : '');
+    var pubAt = r.published || (x.share && x.share.published) || (role === 'published' || role === 'journal' || role === 'search' ? x.at : '');
     var pubDays = pubAt ? (Date.now() - whenOf(pubAt)) / 86400000 : Infinity;
     var ago = pubDays < 365 && /^\d{4}-\d/.test(String(pubAt)) ? 'published ' + agoText(pubAt) : '';
     var noteShown = false;
@@ -2332,11 +2332,29 @@
   }
 
   /** The open paper: authors, where it appeared, the abstract, who sent it and their note, Add to library, and a menu. */
+  var followedNames = [];   // people you follow on the network, as last loaded by the Public library
+
+  /** True for an author you read (privately) or follow on the network. */
+  function knownAuthor(name) {
+    var keys = S.follows().filter(function (f) { return f.kind === 'author'; }).map(function (f) { return f.label; }).concat(followedNames)
+      .map(function (n) { return O.authorKey(n); });
+    return keys.some(function (k) { return O.sameAuthor(k, name); });
+  }
+
   function feedPreview(x, ctx) {
     var r = x.ref, share = x.share;
     var box = h('div.pcard-preview');
-    var names = (r.authors || []).map(function (a) { var p = String(a).split(','); return p.length > 1 ? (p[1].trim() + ' ' + p[0].trim()) : a; });
-    if (names.length) box.appendChild(h('p.pv-authors.selectable', names.length > 12 ? names.slice(0, 12).join(', ') + ' and ' + (names.length - 12) + ' more' : names.join(', ')));
+    var raw = (r.authors || []).slice(0, 12);
+    if (raw.length) {
+      var line0 = h('p.pv-authors.selectable');
+      raw.forEach(function (a, i) {
+        var p = String(a).split(','), shown = p.length > 1 ? (p[1].trim() + ' ' + p[0].trim()) : a;
+        if (i) line0.appendChild(doc.createTextNode(', '));
+        line0.appendChild(knownAuthor(a) ? h('mark.pv-known', shown) : doc.createTextNode(shown));
+      });
+      if ((r.authors || []).length > 12) line0.appendChild(doc.createTextNode(' and ' + (r.authors.length - 12) + ' more'));
+      box.appendChild(line0);
+    }
     var line = [M.sourceLine(r), r.year, r.doi ? 'doi:' + r.doi : ''].filter(function (v) { return v; }).join(', ');
     if (line) box.appendChild(h('p.pv-source.selectable', line));
     if (share && share.by) {
@@ -2397,8 +2415,49 @@
     function openMenu() {
       D.actionSheet('Public library', [
         { icon: 'refresh', label: 'Check for new papers now', action: guard(function () { refreshing = true; render(); bridge.checkFeed(true); }) },
-        { icon: 'person', label: 'What you read', hint: 'Authors and searches', action: guard(openFollows) }
+        { icon: 'file', label: 'Follow a journal', hint: 'Its new papers, or only those mentioning your keywords', action: guard(followJournal) },
+        { icon: 'person', label: 'What you read', hint: 'Authors, journals and searches', action: guard(openFollows) }
       ]);
+    }
+
+    /** Find a journal, then optional keywords (any one in the title or abstract), then its new papers come here. */
+    function followJournal() {
+      var input = h('input.input', { type: 'search', placeholder: 'Journal name, e.g. Nature Neuroscience', 'aria-label': 'Journal name', enterkeyhint: 'search' });
+      var list = h('div.actions.journal-list', { role: 'list' });
+      var entry, timer = null, seq = 0;
+      function find() {
+        var q = input.value.trim(), mine = ++seq;
+        D.clear(list);
+        if (q.length < 3) { list.appendChild(h('p.note-line', 'Type at least three letters of the journal\u2019s name.')); return; }
+        list.appendChild(h('p.note-line', 'Searching\u2026'));
+        O.findJournals(q, guard(function (err, found) {
+          if (mine !== seq) return;
+          D.clear(list);
+          if (err) { list.appendChild(h('p.note-line', 'Could not search: ' + err.message)); return; }
+          if (!found.length) { list.appendChild(h('p.note-line', 'No journal by that name.')); return; }
+          var have = {};
+          S.follows().forEach(function (f) { have[f.oa] = 1; });
+          found.forEach(function (j) {
+            var follow = O.journalFollow(j, []), already = have[follow.oa];
+            list.appendChild(h('button.action', { type: 'button', role: 'listitem', onclick: guard(function () {
+              if (already) { D.toast('You already follow ' + j.name); return; }
+              entry.close();
+              keywordSheet('Follow ' + j.name, [], tagSuggestions(), 'Follow', function (kw) {
+                S.addFollow(O.journalFollow(j, kw));
+                bridge.scheduleFeed(true);
+                refreshing = true; render(); syncTabs();
+                bridge.checkFeed(true);
+                D.toast(kw.length ? 'Following ' + j.name + ': papers mentioning ' + kw.join(', ') : 'Following ' + j.name);
+                if (roots.network && rootName === 'network' && roots.network.onShow) roots.network.onShow();
+              }, 'Only papers whose title or abstract mentions one of these words come through, for example Alzheimer. Leave it empty for every new paper.');
+            }) }, icon('file'), h('span.action-text', h('span.action-label', j.name),
+              h('span.action-hint', already ? 'Following' : [j.publisher, j.works ? j.works.toLocaleString('en') + ' papers' : ''].filter(Boolean).join(', ')))));
+          });
+        }));
+      }
+      input.addEventListener('input', function () { if (timer) root.clearTimeout(timer); timer = root.setTimeout(guard(find), 450); });
+      entry = D.sheet({ title: 'Follow a journal' }, h('div.sheet-pad', input, list));
+      root.setTimeout(function () { input.focus(); }, 60);
     }
 
     function editTopics() {
@@ -2431,8 +2490,8 @@
         return { ref: r, at: r._item.date || '', fresh: r._item.fresh, text: U.fold([r.title, r.abstract, r.journal].join(' ')), feed: true,
           sources: (r._item.via || []).map(function (l) {
             var f = S.follows().filter(function (x) { return x.label === l; })[0];
-            var search = f && f.kind !== 'author';
-            return { key: 'r:' + U.fold(l), name: search ? l : displayName(l), role: search ? 'search' : 'published' };
+            var kind = f ? f.kind : 'author';
+            return { key: 'r:' + U.fold(l), name: kind === 'author' ? displayName(l) : l, role: kind === 'author' ? 'published' : kind === 'journal' ? 'journal' : 'search' };
           }) };
       });
     }
@@ -2442,7 +2501,7 @@
       var items = readItems();
       if (OWL.people && OWL.people.canShare() && OWL.people.followingNames && !following.loaded) {
         following.loaded = true;
-        OWL.people.followingNames(guard(function (names) { following = names || []; following.loaded = true; draw(lastItems, lastWaiting); }));
+        OWL.people.followingNames(guard(function (names) { following = names || []; following.loaded = true; followedNames = following.slice(); draw(lastItems, lastWaiting); }));
       }
       if (OWL.people && OWL.people.canShare()) {
         draw(items, true);   // what we have now; shares follow
@@ -2488,17 +2547,17 @@
     /** The labels on top, in groups: who shared papers with you (people you follow, and anyone who sent you one), whose papers you read, and your searches. */
     function drawLabels(items) {
       D.clear(cloud);
-      var seen = {}, groups = { shared: [], published: [], search: [] };
+      var seen = {}, groups = { shared: [], published: [], journal: [], search: [] };
       function add(src) {
         if (seen[src.key]) return;
         seen[src.key] = 1;
         groups[src.role === 'sent' ? 'shared' : src.role].push(src);
       }
-      S.follows().forEach(function (f) { add({ key: 'r:' + U.fold(f.label), name: f.kind === 'author' ? displayName(f.label) : f.label, role: f.kind === 'author' ? 'published' : 'search' }); });
+      S.follows().forEach(function (f) { add({ key: 'r:' + U.fold(f.label), name: f.kind === 'author' ? displayName(f.label) : f.label, role: f.kind === 'author' ? 'published' : f.kind === 'journal' ? 'journal' : 'search' }); });
       following.forEach(function (n) { add({ key: 'f:' + U.fold(n), name: n, role: 'shared' }); });
       items.forEach(function (x) { (x.sources || []).forEach(add); });
       picked = picked.filter(function (k) { return seen[k]; });
-      [['shared', 'Shared by:'], ['published', 'Published by:'], ['search', 'Your searches:']].forEach(function (g) {
+      [['shared', 'Shared by:'], ['published', 'Published by:'], ['journal', 'Journals:'], ['search', 'Your searches:']].forEach(function (g) {
         if (!groups[g[0]].length) return;
         var row = h('div.label-group', h('span.label-group-name', g[1]));
         groups[g[0]].forEach(function (src) {
@@ -2570,13 +2629,13 @@
       var follows = S.follows();
       if (!follows.length) { D.toast('You do not follow anything yet.'); return; }
       D.actionSheet('Following', follows.map(function (f) {
-        return { icon: f.kind === 'author' ? 'person' : 'search', label: f.kind === 'author' ? displayName(f.label) : f.label,
+        return { icon: f.kind === 'author' ? 'person' : f.kind === 'journal' ? 'file' : 'search', label: f.kind === 'author' ? displayName(f.label) : f.label,
           hint: f.keywords.length ? 'Only: ' + f.keywords.join(', ') : 'All new papers', action: guard(function () { manageFollow(f); }) };
       }));
     }
 
     function manageFollow(f) {
-      var who = f.kind === 'author' ? displayName(f.label) : '\u201c' + f.label + '\u201d';
+      var who = f.kind === 'author' ? displayName(f.label) : f.kind === 'journal' ? f.label : '\u201c' + f.label + '\u201d';
       var oaId = f.kind === 'author' ? f.oa.replace(/^filter=author\.id:/, '').replace(/;.*$/, '') : '';
       D.actionSheet(who, [
         oaId ? { icon: 'person', label: 'Open their page', hint: 'Their papers and profile', action: guard(function () { openPerson({ id: oaId, name: f.label, topics: [] }); }) } : null,
@@ -2600,6 +2659,7 @@
     }
 
     view.manageFollow = manageFollow;
+    view.followJournal = followJournal;
     view.onShow = guard(function () { render(); });
     view.onHide = function () { S.setFeedState(null, 1, 0); syncTabs(); };
     view.refresh = function (done) { refreshing = !done ? refreshing : false; render(); };
@@ -2734,10 +2794,26 @@
       draw();
     }
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addTyped(); } });
+    // the wand: AI picks from your tags and/or proposes new ones, from the title and abstract; you still save
+    var aiNote = h('p.picker-ai-note');
+    var aiBtn = h('button.btn.btn-outline.btn-small.picker-ai', { type: 'button', onclick: guard(function () {
+      if (!T.configured()) { entry.close(); openTagSetup(); return; }
+      aiBtn.disabled = true;
+      aiNote.textContent = 'Asking ' + T.chain()[0].name + '\u2026';
+      T.suggest(S.get(id) || r, guard(function (err, tags) {
+        aiBtn.disabled = false;
+        if (err) { aiNote.textContent = err.message || 'The AI did not answer.'; return; }
+        var added = 0;
+        tags.forEach(function (t) { var k = U.fold(t); if (k && !chosen[k]) { chosen[k] = t; order.push(k); added++; } });
+        aiNote.textContent = added ? 'The AI switched on ' + plural(added, 'tag') + '. Tap any to change it, then Save.' : 'The AI suggests the tags already chosen.';
+        draw();
+      }));
+    }) }, icon('wand', 16), 'Label with AI');
     var entry = D.sheet({ title: 'Tags' }, h('div.sheet-pad',
       h('p.sheet-note', r.title || 'Untitled'),
       list,
       h('div.picker-new', input, h('button.btn.btn-outline.btn-small', { type: 'button', onclick: addTyped }, 'Add')),
+      h('div.picker-ai-row', aiBtn, aiNote),
       h('div.sheet-buttons',
         h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
         h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
@@ -2811,6 +2887,7 @@
     var r = S.get(id);
     var box = h('div.pcard-preview');
     if (!r) return box;
+    box.appendChild(h('div.pv-note-area'));   // your note, shown or written here (My note / Add note)
     var names = (r.authors || []).map(function (a) { var p = String(a).split(','); return p.length > 1 ? (p[1].trim() + ' ' + p[0].trim()) : a; });
     if (names.length) {
       var shown = names.length > 12 ? names.slice(0, 12).join(', ') + ' and ' + (names.length - 12) + ' more' : names.join(', ');
@@ -2857,6 +2934,47 @@
     }
   }
 
+  /** The note inside an open paper, under its header: shown as faint yellow text, or written in a box right there. */
+  function noteInline(from, id, mode) {
+    var card = from.closest ? from.closest('.pcard') : null;
+    if (!card) return;
+    if (!card.classList.contains('is-open')) togglePreview(card, id);
+    var area = card.querySelector('.pv-note-area');
+    if (!area) return;
+    var r = S.get(id);
+    if (!r) return;
+    if (mode === 'show' && area.classList.contains('is-showing')) { D.clear(area); area.className = 'pv-note-area'; return; }   // a second tap hides it
+    D.clear(area);
+    area.className = 'pv-note-area';
+    function saveNote(text) {
+      patchRef(id, function (fresh) { fresh.notes = text; });
+      refreshLibrary(false);
+      if (roots.folders && roots.folders.render) roots.folders.render();
+      // the list was drawn again: open the paper once more, with the note showing
+      var again = roots.folders && roots.folders.el ? roots.folders.el.querySelector('.pcard[data-ref="' + id + '"]') : null;
+      if (again) { if (text) noteInline(again, id, 'show'); else togglePreview(again, id); }
+    }
+    if (mode === 'edit') {
+      area.classList.add('is-editing');
+      var box = h('textarea.input.is-serif.pv-note-input', { rows: '4', 'aria-label': 'Your note', placeholder: 'Your note on this paper' });
+      box.value = r.notes || '';
+      area.appendChild(box);
+      area.appendChild(h('div.pv-note-buttons',
+        h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () { D.clear(area); area.className = 'pv-note-area'; if (r.notes) noteInline(card, id, 'show'); }) }, 'Cancel'),
+        h('button.btn.btn-primary.btn-small', { type: 'button', onclick: guard(function () { saveNote(U.clean(box.value)); D.toast(box.value.trim() ? 'Note saved' : 'Note removed'); }) }, 'Save note')));
+      root.setTimeout(function () { box.focus(); }, 60);
+      return;
+    }
+    if (!r.notes) return;
+    area.classList.add('is-showing');
+    area.appendChild(h('div.pv-note-text.selectable', String(r.notes).split(/\n/).map(function (l) { return h('p', l || '\u00a0'); })));
+    area.appendChild(h('div.pv-note-buttons',
+      h('button.btn.btn-quiet.btn-small.is-danger', { type: 'button', onclick: guard(function () {
+        D.dialog({ title: 'Delete this note?', body: 'The note is removed; the paper stays.', confirm: 'Delete', danger: true, onConfirm: guard(function () { saveNote(''); D.toast('Note deleted'); }) });
+      }) }, 'Delete'),
+      h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () { noteInline(card, id, 'edit'); }) }, 'Edit')));
+  }
+
   /** The PDF button in a paper box's corner: Open PDF, Find PDF, or Attach PDF when there is nothing to look it up by. */
   function pdfTag(r) {
     if (r.pdf) return quiet(h('button.ltag.pcard-pdf.is-have', { type: 'button', onclick: guard(function () { openOrRefind(r.id); }) }, icon('file', 12), 'Open PDF'));
@@ -2888,8 +3006,8 @@
         // bottom right: the note and the PDF; Add note and Find PDF only on the open paper
         h('span.pcard-corner',
           r.hasNote
-            ? quiet(h('button.ltag.pcard-note', { type: 'button', onclick: guard(function () { openNote(r.id); }) }, 'My note', icon('quill', 14)))
-            : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function () { editNote(r.id); }) }, icon('quill', 13), 'Add note')),
+            ? quiet(h('button.ltag.pcard-note', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'show'); }) }, 'My note', icon('quill', 13)))
+            : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'edit'); }) }, icon('quill', 13), 'Add note')),
           pdfTag(r))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
   }
@@ -2909,7 +3027,6 @@
       D.actionSheet('Private library', [
         { icon: 'shelf', label: 'Organise tags', hint: 'Rename, merge, delete and add tags, yourself or with AI; you confirm at the end', action: guard(openOrganise) },
         { icon: 'sparkle', label: 'AI models and services', hint: T.configured() ? T.chain()[0].name : 'Not set up yet', action: guard(openTagSetup) },
-        { icon: 'send', label: 'AI chat', action: guard(openAiChat) },
         { icon: 'more', label: 'Import, back up and more', action: guard(openTools) }
       ]);
     }, 'Private library menu');
@@ -3134,95 +3251,6 @@
   }
 
 
-  // =====================================================================
-  // AI chat: a conversation with the model on the phone (or the online service, when that comes first)
-  // =====================================================================
-
-  var CHAT_KEEP = 40;
-
-  function chatHistory() { try { var a = JSON.parse(S.getMeta('ai_chat', '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-
-  /** The conversation as one prompt, newest turns kept when it is too long for a small model. */
-  function chatPrompt(turns, max) {
-    var head = 'You are a helpful assistant for a researcher, inside their reference-manager app. Answer clearly and briefly. ' +
-      'If you are not sure, say so.\n\n';
-    var parts = [], used = head.length;
-    for (var i = turns.length - 1; i >= 0; i--) {
-      var t = (turns[i].role === 'user' ? 'User: ' : 'Assistant: ') + turns[i].text + '\n\n';
-      if (used + t.length > max && parts.length) break;
-      parts.unshift(t.length > max ? t.slice(0, max) : t);
-      used += t.length;
-    }
-    return head + parts.join('') + 'Assistant:';
-  }
-
-  function openAiChat() {
-    var turns = chatHistory();
-    var list = h('div.msgs.ai-chat', { role: 'log', 'aria-live': 'polite' });
-    var input = h('textarea.msg-input', { rows: '1', maxlength: '4000', placeholder: 'Ask the AI', 'aria-label': 'Message to the AI' });
-    var send = D.iconButton('send', 'Send', null, 'msg-send');
-    var who = h('p.ai-chat-who');
-    var busy = false, timer = null;
-    var v = frame('AI chat', h('span.bar-actions',
-      D.iconButton('sparkle', 'AI models', guard(openTagSetup)),
-      D.iconButton('close', 'Clear the chat', guard(function () {
-        if (!turns.length) return;
-        D.dialog({ title: 'Clear the chat?', body: 'The conversation is deleted from this phone.', confirm: 'Clear', danger: true,
-          onConfirm: guard(function () { turns = []; S.setMeta('ai_chat', '[]'); paint(); }) });
-      }))), h('div', who, list), h('div.composer', input, send));
-    function model() {
-      if (!T.configured()) return null;
-      return T.chain()[0];
-    }
-    function paint(pending) {
-      var m = model();
-      D.clear(who);
-      who.appendChild(document.createTextNode(m ? 'Talking to ' + m.name + (m.local ? '. Nothing leaves the phone.' : '. Your messages go to this online service.') : 'No AI is set up yet. '));
-      if (!m) who.appendChild(h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(openTagSetup) }, 'Set up AI'));
-      D.clear(list);
-      if (!turns.length && !pending) list.appendChild(h('p.note-line.msgs-empty', 'Ask anything: explain a method, draft an email, brainstorm. Small on-phone models are quick but make mistakes; check what matters.'));
-      turns.forEach(function (t) {
-        list.appendChild(h('div.msg', { 'class': t.role === 'user' ? 'is-mine' : (t.error ? 'is-error' : '') },
-          h('span.msg-body', t.text), t.role === 'user' ? null : h('span.msg-time', t.by || '')));
-      });
-      if (pending) list.appendChild(h('div.msg.is-thinking', h('span.msg-body', pending)));
-      v.body.scrollTop = v.body.scrollHeight;
-      send.disabled = busy || !input.value.trim();
-    }
-    function ask() {
-      var text = input.value.trim();
-      if (!text || busy) return;
-      var m = model();
-      if (!m) { openTagSetup(); return; }
-      turns.push({ role: 'user', text: text });
-      input.value = '';
-      input.style.height = 'auto';
-      busy = true;
-      var t0 = Date.now();
-      function waiting() { paint('Thinking\u2026 ' + Math.round((Date.now() - t0) / 1000) + ' s'); }
-      waiting();
-      timer = root.setInterval(function () { if (v.el.isConnected) waiting(); else root.clearInterval(timer); }, 1000);
-      T.generate({ prompt: chatPrompt(turns, 5200) }, guard(function (err, answer, info) {
-        root.clearInterval(timer);
-        busy = false;
-        var secs = Math.round((Date.now() - t0) / 1000);
-        if (err) turns.push({ role: 'ai', text: err.message || 'The AI did not answer.', error: true, by: secs + ' s' });
-        else turns.push({ role: 'ai', text: String(answer || '').replace(/^\s*Assistant:\s*/i, '').trim() || '(no answer)', by: (info && info.name ? info.name + ', ' : '') + secs + ' s' });
-        turns = turns.slice(-CHAT_KEEP);
-        S.setMeta('ai_chat', JSON.stringify(turns));
-        if (v.el.isConnected) paint();
-      }));
-    }
-    input.addEventListener('input', function () {
-      send.disabled = busy || !input.value.trim();
-      input.style.height = 'auto';
-      input.style.height = Math.min(input.scrollHeight, 140) + 'px';
-    });
-    send.addEventListener('click', guard(ask));
-    v.onShow = function () { paint(); };
-    push(v);
-    paint();
-  }
 
   // =====================================================================
   // Organise: proposals to merge, rename and fill shelves, each accepted or skipped by the person
@@ -3235,15 +3263,23 @@
     var list = h('div.org-list');
     var aiRow = h('div.org-ai');
     var cloud = h('div.label-cloud.org-cloud');
+    var bar = h('div.org-bar-tools');
+    var tickAll = h('button.btn.btn-quiet.btn-small.org-tick-all', { type: 'button', onclick: guard(function () {
+      var all = items.length && items.every(function (it) { return it.on; });
+      items.forEach(function (it) { it.on = !all; it.check.checked = !all; it.card.classList.toggle('is-off', all); });
+      count();
+    }) }, 'Untick all');
     var apply = h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(confirmRun) });
     var form = h('div.form',
-      h('p.form-lead', 'Tap a tag to rename, merge or delete it, or add a new one. Suggestions from the phone (and from AI, if you ask) are listed with your changes. Untick what you do not want. Nothing changes until you tap Apply and confirm; no paper is deleted.'),
-      h('h2.form-section', 'Your tags'), cloud,
-      h('h2.form-section', 'Changes'), list, aiRow);
+      h('p.form-lead', 'Tap tags to choose them, then Delete, Merge or Rename. Add makes a new tag; the wand asks AI for proposals. Nothing changes until you tap Apply and confirm; no paper is deleted.'),
+      h('h2.form-section', 'Your tags'), cloud, bar, aiRow,
+      h('h2.form-section.org-changes-head', 'Changes', tickAll), list);
     function count() {
       var n = items.filter(function (it) { return it.on; }).length;
       apply.textContent = n ? 'Apply ' + plural(n, 'change') : 'Nothing chosen';
       apply.disabled = !n;
+      tickAll.hidden = !items.length;
+      tickAll.textContent = items.length && items.every(function (it) { return it.on; }) ? 'Untick all' : 'Tick all';
       drawCloud();
     }
     // the tags as they will be once the ticked changes are applied
@@ -3260,58 +3296,94 @@
       var seen = {};
       return names.filter(function (t) { var k = U.fold(t); if (!k || seen[k]) return false; seen[k] = 1; return true; });
     }
+    // hold a tag to start choosing tags; then Delete (one or more), Merge (two or more), Rename (one)
+    var choosing = false, sel = [];
+    function isSel(t) { return sel.some(function (x) { return U.fold(x) === U.fold(t); }); }
     function drawCloud() {
       D.clear(cloud);
       var now = preview();
+      sel = sel.filter(function (t) { return now.some(function (x) { return U.fold(x) === U.fold(t); }); });
+      if (choosing && !sel.length) choosing = false;
+      cloud.classList.toggle('is-choosing', choosing);
       now.forEach(function (t) {
-        cloud.appendChild(h('button.label-chip', { type: 'button', style: '--c:' + labelColour(t), onclick: guard(function () { tagSheet(t, now); }) }, t));
+        var on = choosing && isSel(t);
+        var chip = h('button.label-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(t) }, t);
+        var timer = null, held = false;
+        chip.addEventListener('pointerdown', function () {
+          held = false;
+          timer = root.setTimeout(guard(function () {
+            timer = null; held = true;
+            if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* none */ } }
+            if (!choosing) { choosing = true; sel = [t]; drawCloud(); }
+          }), HOLD_MS);
+        });
+        function stop() { if (timer) { root.clearTimeout(timer); timer = null; } }
+        chip.addEventListener('pointerup', stop);
+        chip.addEventListener('pointerleave', stop);
+        chip.addEventListener('pointercancel', stop);
+        chip.addEventListener('click', guard(function () {
+          if (held) { held = false; return; }
+          choosing = true;
+          if (isSel(t)) sel = sel.filter(function (x) { return U.fold(x) !== U.fold(t); }); else sel.push(t);
+          drawCloud();
+        }));
+        cloud.appendChild(chip);
       });
-      cloud.appendChild(h('button.label-chip.edit-new', { type: 'button', onclick: guard(newTagSheet) }, icon('plus', 13), 'New tag'));
+      drawBar();
     }
-    function manual(p) { p.why = 'Your change'; p.papers = p.papers || 0; add(p); }
-    function tagSheet(tag, now) {
-      var others = now.filter(function (t) { return U.fold(t) !== U.fold(tag); });
-      var input = h('input.input', { type: 'text', 'aria-label': 'Tag name', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
-      input.value = tag;
-      var save = h('button.btn.btn-primary', { type: 'button' }, 'Rename');
-      var entry;
-      function same() { var v = input.value.replace(/\s+/g, ' ').trim(); return others.filter(function (t) { return U.fold(t) === U.fold(v); })[0]; }
-      input.addEventListener('input', function () { save.textContent = same() ? 'Merge' : 'Rename'; });
-      save.addEventListener('click', guard(function () {
-        var v = input.value.replace(/\s+/g, ' ').trim();
-        if (!v || v === tag) { entry.close(); return; }
-        entry.close();
-        var into = same();
-        if (into) manual({ kind: 'merge', from: [tag], into: into });
-        else manual({ kind: 'rename', from: tag, to: v });
-      }));
-      var into = h('div.label-cloud.picker-cloud');
-      others.forEach(function (t) {
-        into.appendChild(h('button.label-chip', { type: 'button', style: '--c:' + labelColour(t), onclick: guard(function () { entry.close(); manual({ kind: 'merge', from: [tag], into: t }); }) }, t));
-      });
-      entry = D.sheet({ title: 'Tag \u201c' + tag + '\u201d' }, h('div.sheet-pad',
-        h('label.field', input),
-        others.length ? h('div', h('p.field-label.merge-label', 'Or merge into'), into) : null,
-        h('div.sheet-buttons',
-          h('button.btn.btn-quiet.is-danger', { type: 'button', onclick: guard(function () { entry.close(); manual({ kind: 'delete', tag: tag }); }) }, 'Delete'),
-          save)));
+    // one small window for a new tag, a merge and a rename: a line saying what happens, a name, and the button
+    function nameDialog(title, lead, start, confirmLabel, done) {
+      var input = h('input.input.org-dialog-input', { type: 'text', 'aria-label': title, autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done', placeholder: 'Tag name' });
+      input.value = start || '';
+      var entry = D.dialog({ title: title, confirm: confirmLabel,
+        body: h('div', lead ? h('p.org-dialog-lead', lead) : null, input),
+        onConfirm: guard(function () {
+          var v = input.value.replace(/\s+/g, ' ').trim();
+          if (v) done(v);
+        }) });
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var b = entry && entry.el ? entry.el.querySelector('.dialog .btn-primary') : null; if (b) b.click(); else { var x = document.querySelector('.dialog .btn-primary'); if (x) x.click(); } } });
+      root.setTimeout(function () { input.focus(); input.select(); }, 60);
     }
-    function newTagSheet() {
-      var input = h('input.input', { type: 'text', placeholder: 'Tag name', 'aria-label': 'New tag', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
-      var entry;
-      function go() {
-        var v = input.value.replace(/\s+/g, ' ').trim();
-        if (!v) { input.focus(); return; }
-        if (preview().some(function (t) { return U.fold(t) === U.fold(v); })) { D.toast('There is a tag with that name'); return; }
-        entry.close();
-        manual({ kind: 'new', tag: v });
+    function quoteList(list) { return list.map(function (t) { return '\u201c' + t + '\u201d'; }).join(', ').replace(/, ([^,]*)$/, ' and $1'); }
+    function drawBar() {
+      D.clear(bar);
+      var counts = {};
+      S.tagCounts().forEach(function (t) { counts[U.fold(t.tag)] = t.count; });
+      function tool(label, ic, enabled, fn, cls) {
+        return h('button.org-tool', { type: 'button', 'class': (cls || '') + (enabled ? '' : ' is-frozen'), disabled: enabled ? null : 'disabled', 'aria-label': label, onclick: guard(fn) },
+          icon(ic, 21), h('span.org-tool-label', label));
       }
-      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-      entry = D.sheet({ title: 'New tag' }, h('div.sheet-pad', h('label.field', input),
-        h('div.sheet-buttons', h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
-          h('button.btn.btn-primary', { type: 'button', onclick: guard(go) }, 'Add'))));
-      root.setTimeout(function () { input.focus(); }, 60);
+      bar.appendChild(tool('Add', 'plus', true, function () {
+        nameDialog('New tag', '', '', 'Add', function (v) {
+          if (preview().some(function (x) { return U.fold(x) === U.fold(v); })) { D.toast('There is a tag with that name'); return; }
+          manual({ kind: 'new', tag: v });
+        });
+      }, 'is-add'));
+      bar.appendChild(tool('Delete', 'trash', choosing && sel.length >= 1, function () {
+        var list = sel.slice(); choosing = false; sel = [];
+        list.forEach(function (t) { manual({ kind: 'delete', tag: t }); });
+      }, 'is-danger'));
+      bar.appendChild(tool('Merge', 'merge', choosing && sel.length >= 2, function () {
+        var group = sel.slice().sort(function (a, b) { return (counts[U.fold(b)] || 0) - (counts[U.fold(a)] || 0); });
+        nameDialog('Merge tags', 'Merging ' + quoteList(group) + ' into:', group[0], 'Merge', function (v) {
+          choosing = false; sel = [];
+          manual({ kind: 'merge', from: group, into: v });
+        });
+      }));
+      bar.appendChild(tool('Rename', 'edit', choosing && sel.length === 1, function () {
+        var from = sel[0];
+        nameDialog('Rename tag', 'Renaming \u201c' + from + '\u201d to:', from, 'Rename', function (v) {
+          if (v === from) return;
+          var into = preview().filter(function (x) { return U.fold(x) === U.fold(v) && U.fold(x) !== U.fold(from); })[0];
+          choosing = false; sel = [];
+          if (into) manual({ kind: 'merge', from: [from], into: into }); else manual({ kind: 'rename', from: from, to: v });
+        });
+      }));
+      var wand = tool('Organise with AI', 'wand', true, askAi, 'is-ai');
+      wand.removeChild(wand.lastChild);   // the wand alone
+      bar.appendChild(wand);
     }
+    function manual(p) { p.why = 'Your change'; p.papers = p.papers || 0; p.manual = true; add(p); }
     function quote(t) { return '\u201c' + t + '\u201d'; }
     function add(p) {
       var empty = list.querySelector('.org-empty');
@@ -3334,6 +3406,11 @@
         else if (p.kind === 'rename') head = 'Rename ' + quote(p.from);
         else if (p.kind === 'delete') head = 'Delete ' + quote(p.tag);
         else if (p.kind === 'new') head = 'New tag';
+        if (p.manual) {
+          if (p.kind === 'merge') head += ' into ' + quote(p.into);
+          else if (p.kind === 'rename') head += ' to ' + quote(p.to);
+          else if (p.kind === 'new') head += ' ' + quote(p.tag);
+        }
         else if (p.kind === 'move') head = 'Move ' + plural(p.papers, 'paper') + (p.fresh ? ' to a new tag' : ' to another tag');
         else head = 'Tag ' + plural(p.papers, 'untagged paper') + (p.fresh ? ' with a new tag' : '');
         headEl.textContent = head;
@@ -3350,10 +3427,11 @@
           headEl,
           h('span.org-why', p.why),
           titles,
-          p.kind === 'delete' ? null : h('span.org-field', h('span.org-label', detail), it.input)));
+          p.kind === 'delete' || p.manual ? null : h('span.org-field', h('span.org-label', detail), it.input)));
       it.input.addEventListener('input', function () { drawCloud(); });
       it.input.addEventListener('click', function (e) { e.preventDefault(); it.input.focus(); });
       it.card = card;
+      it.check = check;
       items.push(it);
       list.appendChild(card);
       count();
@@ -3367,17 +3445,24 @@
     }
     // AI proposals, when a service is set up: small steps, with progress, a running log and a time estimate
     if (T.configured()) {
-      var plan = G.steps(refs, local, 20);
-      var who = T.chain()[0].name;
       emptyNote();
-      if (plan.length) {
-        var ask = h('button.btn.btn-outline.org-ask', { type: 'button', onclick: guard(function () { ask.parentNode.removeChild(ask); runAi(plan, who); }) }, icon('sparkle', 16), 'Suggest with AI (' + who + ')');
-        aiRow.appendChild(ask);
-      }
     } else {
       emptyNote();
-      aiRow.appendChild(h('p.org-note', 'With AI set up (on this phone or online), you also get proposals for synonyms and better names.'));
-      aiRow.appendChild(h('button.btn.btn-quiet', { type: 'button', onclick: guard(openTagSetup) }, icon('sparkle', 16), 'Set up AI'));
+    }
+    // the wand in the tools: asks first, then AI proposes deletes, merges, renames and new tags as tick boxes
+    var aiStarted = false;
+    function askAi() {
+      if (!T.configured()) {
+        D.dialog({ title: 'Organise tags with AI?', body: 'AI is not set up yet. Set up a model on this phone or a free online service; then it proposes deletes, merges, renames and new tags for you to tick.',
+          confirm: 'Set up AI', onConfirm: guard(openTagSetup) });
+        return;
+      }
+      if (aiStarted) { D.toast('AI is already working on it'); return; }
+      var plan = G.steps(refs, local, 10), who = T.chain()[0].name;
+      if (!plan.length) { D.toast('Nothing for the AI to look at yet'); return; }
+      D.dialog({ title: 'Organise tags with AI?', confirm: 'Organise',
+        body: who + ' reads your tag names and the papers\u2019 titles and abstracts, and proposes deletes, merges, renames and new tags. Each comes as a tick box; nothing changes until you apply.',
+        onConfirm: guard(function () { aiStarted = true; runAi(plan, who); }) });
     }
     function clock(ms) {
       var t = Math.max(0, Math.round(ms / 1000));
@@ -3480,7 +3565,7 @@
     function confirmRun() {
       var chosen = items.filter(function (it) { return it.on; });
       if (!chosen.length) return;
-      var lines = chosen.map(function (it) { return it.card.querySelector('.org-head').textContent + (it.p.kind === 'delete' ? '' : ': ' + it.input.value); });
+      var lines = chosen.map(function (it) { return it.card.querySelector('.org-head').textContent + (it.p.kind === 'delete' || it.p.manual ? '' : ': ' + it.input.value); });
       D.dialog({ title: 'Apply ' + plural(chosen.length, 'change') + '?', confirm: 'Apply',
         body: h('ul.org-confirm', lines.map(function (l) { return h('li', l); })),
         onConfirm: guard(run) });
@@ -3513,7 +3598,7 @@
       var a = U.fold(from), b = U.fold(to);
       if (labelMap[a] !== undefined && labelMap[b] === undefined) { labelMap[b] = labelMap[a]; S.setMeta('label_colours', JSON.stringify(labelMap)); }
     }
-    drawCloud();
+    count();
     var view = frame('Organise tags', D.iconButton('sparkle', 'AI models', guard(openTagSetup)), form, apply);
     push(view);
   }
@@ -3601,9 +3686,9 @@
     if (OWL.people) {
       var built = OWL.people.build({
         push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
-        readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
+        readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, labelColour: labelColour, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
-        displayName: displayName, openAiChat: openAiChat, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }
+        displayName: displayName, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }
       });
       roots.network = built;
     }

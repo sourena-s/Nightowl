@@ -123,6 +123,11 @@
     // an envelope, solid, the flap cut out: send privately
     envelope: [['path', { 'fill-rule': 'evenodd', fill: 'currentColor', stroke: 'none',
       d: 'M4.6 5.4h14.8a1.8 1.8 0 0 1 1.8 1.8v9.6a1.8 1.8 0 0 1-1.8 1.8H4.6a1.8 1.8 0 0 1-1.8-1.8V7.2a1.8 1.8 0 0 1 1.8-1.8zM3.9 6.9 12 12.4l8.1-5.5v1.9L12 14.3 3.9 8.8z' }]],
+    // two lines joining into one: merge
+    merge: [['path', { d: 'M6 3.5v4.2c0 3.3 6 4.4 6 8.3v4.5M18 3.5v4.2c0 3.3-6 4.4-6 8.3' }], ['path', { d: 'M8.6 17.9 12 21.2l3.4-3.3' }]],
+    // a magic wand with sparkles: organise with AI
+    wand: [['path', { d: 'M4 20 14.5 9.5' }], ['path', { d: 'M13.2 8.2l2.6 2.6', 'stroke-width': '2.6' }],
+      ['path', { d: 'M18 2.8v3.4M16.3 4.5h3.4M20.4 9.6v2.2M19.3 10.7h2.2M11.4 2.6v2M10.4 3.6h2' }]],
     // a quill pen writing: a note
     quill: [['path', { d: 'M7.4 16.1C8.6 9 13.6 4.3 20 3.6c-.4 2.4-1.3 4.6-2.6 6.4l-2.3.3 1.2 1.1c-2.2 2.5-5.2 4.2-8.9 4.7z' }],
       ['path', { d: 'M14.4 9.3 4.2 19.8' }], ['path', { d: 'M11 20.3c1-.7 2-.7 3 0s2 .7 3 0' }]],

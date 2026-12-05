@@ -90,9 +90,7 @@
     }
     // My network: joining, then followers, following, reading and messages
     var main = h('div.people-main');
-    aiEntry = h('button.ai-chat-entry', { type: 'button', onclick: ui.guard(function () { ui.openAiChat(); }) },
-      icon('sparkle', 22), h('span', h('b', 'AI chat'), h('span.ai-chat-sub', 'Talk to the AI model on your phone')), icon('next', 18));
-    var body = h('div.view-body', buildSearch(), aiEntry, main);
+    var body = h('div.view-body', buildSearch(), main);
     var el = h('section.view.view-network',
       h('header.bar.ribbon', h('div.search.people-search.ribbon-search', icon('search', 20), finder.input, finder.clear),
         D.iconButton('menu', 'Account', ui.guard(openAccount), 'ribbon-menu')),
@@ -107,17 +105,28 @@
   }
 
   var section = 'messages';
-  var aiEntry = null;   // the part of My network on show
 
   /** The authors you read (privately, on this phone): their new papers come to your Public library. */
   function readingList(host) {
-    var reads = S.follows().filter(function (f) { return f.kind === 'author'; });
+    var reads = S.follows().filter(function (f) { return f.kind === 'author' || f.kind === 'journal'; });
+    reads.sort(function (a, b) { return (a.kind === 'journal') - (b.kind === 'journal') || (a.label < b.label ? -1 : 1); });
+    host.appendChild(h('button.btn.btn-outline.btn-small.follow-journal-btn', { type: 'button', onclick: ui.guard(function () { ui.followJournal(); }) }, icon('file', 15), 'Follow a journal'));
     if (!reads.length) {
-      host.appendChild(h('p.note-line', 'You do not read anyone yet. Search for an author above and tap Read: nobody is told, and their new papers come to your Public library.'));
+      host.appendChild(h('p.note-line', 'You do not read anyone yet. Search for an author above and tap Read, or follow a journal: nobody is told, and the new papers come to your Public library.'));
       return;
     }
     reads.forEach(function (f) {
-      host.appendChild(h('button.person-row', { type: 'button', role: 'listitem', onclick: ui.guard(function () { ui.manageFollow(f); }) },
+      if (f.kind === 'journal') {
+        host.appendChild(h('button.person-row.has-avatar', { type: 'button', role: 'listitem', onclick: ui.guard(function () { ui.manageFollow(f); }) },
+          h('span.journal-badge', { 'aria-hidden': 'true' }, icon('file', 22)),
+          h('span.person-text', h('span.person-name', f.label),
+            f.keywords.length
+              ? h('span.person-sub.kw-line', 'Journal: papers about ', f.keywords.map(function (k) { return h('span.kw-chip', { style: '--c:' + ui.labelColour(k) }, k); }))
+              : h('span.person-sub', 'Journal: every new paper'),
+            f.fresh ? h('span.person-rel', plural(f.fresh, 'new paper')) : null)));
+        return;
+      }
+      host.appendChild(h('button.person-row.has-avatar', { type: 'button', role: 'listitem', onclick: ui.guard(function () { ui.manageFollow(f); }) },
         D.avatar(null, 44),
         h('span.person-text', h('span.person-name', ui.displayName(f.label)),
           h('span.person-sub', [f.senior ? 'Only as senior or corresponding author' : 'All their new papers', f.keywords.length ? 'about ' + f.keywords.join(', ') : ''].filter(function (x) { return x; }).join(', ')),
@@ -158,7 +167,6 @@
     finder.clear.hidden = !text;
     finder.kwRow.hidden = !text;
     if (view && view.main) view.main.hidden = !!text;
-    if (aiEntry) aiEntry.hidden = !!text;
     if (finder.timer) root.clearTimeout(finder.timer);
     if (!text) { finder.seq++; D.clear(finder.results); return; }
     finder.timer = root.setTimeout(ui.guard(runSearch), ms);
@@ -282,7 +290,8 @@
 
     body.appendChild(h('div.join',
       h('h2.join-title', 'Join the Nightowl network'),
-      h('p.join-text', 'Follow other researchers, see the papers they share, and exchange short private messages. There is no posting.'),
+      h('p.join-note.join-optional', 'Joining is optional. Without an account, Nightowl still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
+      h('p.join-text', 'If you join, you can also follow other researchers, see the papers they share, and send short private messages. There is no public posting.'),
       h('p.join-text', 'Authors are verified. Sign in with the email address you gave as corresponding author on a PubMed journal paper. ' +
         'Coauthors can sign in with their institutional address and ask their corresponding author to confirm them.'),
       h('label.field', h('span.field-label', 'Email address'), email),
@@ -527,7 +536,7 @@
     function tabs() {
       D.clear(seg);
       [['messages', 'Messages'], ['following', 'Following'], ['followers', 'Followers'], ['reading', 'Reading']].forEach(function (t) {
-        var n = t[0] === 'messages' ? counts.messages : t[0] === 'reading' ? S.follows().filter(function (f) { return f.kind === 'author'; }).length
+        var n = t[0] === 'messages' ? counts.messages : t[0] === 'reading' ? S.follows().filter(function (f) { return f.kind === 'author' || f.kind === 'journal'; }).length
           : net ? net[t[0]].length : null;
         seg.appendChild(h('button', { type: 'button', role: 'tab', 'class': section === t[0] ? 'is-on' : '', 'aria-selected': section === t[0] ? 'true' : 'false',
           'data-section': t[0], onclick: ui.guard(function () { section = t[0]; tabs(); show(); }) },
@@ -1321,7 +1330,6 @@
     var st = C.state();
     var m = member();
     var items = [];
-    items.push({ icon: 'send', label: 'AI chat', hint: 'Talk to the AI model on your phone', action: ui.guard(function () { ui.openAiChat(); }) });
     items.push({ icon: 'sparkle', label: 'AI models and services', action: ui.guard(function () { ui.openTagSetup(); }) });
     if (st.signedIn && m) items.push({ icon: 'person', label: 'Your profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
     var blocked = S.getMeta('people_blocked', '');
