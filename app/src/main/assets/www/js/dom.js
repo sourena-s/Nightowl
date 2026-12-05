@@ -152,6 +152,7 @@
     bell: [['path', { d: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4' }]],
     refresh: [['path', { d: 'M19 12a7 7 0 1 1-2.1-5M19 4.5V8h-3.5' }]],
     down: [['path', { d: 'M6 9l6 6 6-6' }]],
+    filter: [['path', { d: 'M4 6h16M7 12h10M10 18h4' }]],
     camera: [['path', { d: 'M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z' }], ['circle', { cx: 12, cy: 13.3, r: 3.4 }]],
     image: [['path', { d: 'M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17' }], ['circle', { cx: 15.5, cy: 9, r: 1.3 }]],
     send: [['path', { d: 'M4 11.5L20 4l-5.5 16-3-6.5zM11.5 13.5L20 4' }]],

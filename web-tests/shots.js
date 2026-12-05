@@ -57,12 +57,7 @@ const HTTP = {
   await page.click('.sheet .btn-primary'); await wait();
   await page.evaluate(() => { const S = OWL.store; S.addFollow(OWL.online.journalFollow({ id: 'S9', name: 'Acta Neuropathologica' }, [])); S.addFollow(OWL.online.authorFollow({ id: 'A1', name: 'Athene Noctua' }, [])); });
   await page.fill('.view-network .search-input', ''); await wait(300);
-  if (await page.locator('.net-tabs button', { hasText: 'Reading' }).count()) { await page.locator('.net-tabs button', { hasText: 'Reading' }).click(); await wait(); }
-  await page.click('.all-journals'); await wait();
-  await page.fill('.sheet .picker-new input', 'tau, glia'); await page.click('.sheet .tag-plus');
-  await shot('09-all-journals-groups');
-  await page.click('.sheet .btn-primary'); await wait(600);
-  await shot('10-reading-list');
+  await page.evaluate(() => OWL.store.setJournalGroups(['tau, glia']));
   // public library
   await page.evaluate(() => { window.Android.__feedRows = [
     { follow: 1, key: 'doi:10.7777/x1', kind: 'epmc', date: '2026-12-01', raw: JSON.stringify({ source: 'MED', pmid: '1', doi: '10.7777/x1', title: 'Microglia and DNA damage in Alzheimer\u2019s disease.', pubYear: '2026', authorList: { author: [{ lastName: 'Noctua', firstName: 'Athene' }] }, journalInfo: { journal: { title: 'Nature Neuroscience' } } }) },
@@ -70,11 +65,14 @@ const HTTP = {
   await wait(300);
   await page.click('.tab[data-root=feed]'); await wait(3500);
   await shot('11-public-library-now');
-  await page.locator('.view-feed .filter-head', { hasText: 'Journal' }).click(); await wait(150);
-  await page.locator('.view-feed .filter-sec.is-open .label-chip', { hasText: 'Nature Neuroscience' }).click(); await wait(150);
-  await page.locator('.view-feed .filter-head', { hasText: 'Timeline' }).click(); await wait(150);
+  await page.click('.view-feed .feed-filter'); await wait(200);
+  await page.locator('.view-feed .filter-sec .label-chip', { hasText: /^glia$/ }).click(); await wait(150);
   await page.locator('.view-feed .year-chip', { hasText: 'Last month' }).click(); await wait(150);
-  await shot('12-public-library-sections');
+  await shot('12-public-library-filter');
+  await page.click('.tab[data-root=folders]'); await page.click('.tab[data-root=feed]'); await wait(300);
+  await page.click('.view-feed .ribbon-menu'); await wait(200);
+  await page.locator('.sheet .action', { hasText: 'Reading' }).click(); await wait(400);
+  await shot('13-reading');
   console.log(app.errors);
   await app.browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });

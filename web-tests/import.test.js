@@ -73,18 +73,79 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   await page.click('.sheet .btn-primary'); await wait();
   eq(await page.evaluate(() => OWL.store.follows().filter((f) => f.kind === 'journal').map((f) => f.keywords)), [['Alzheimer\u2019s, DNA', 'RNA, brain']], 'stored as groups');
   await page.fill('.view-network .search-input', ''); await wait(300);
-  if (await page.locator('.net-tabs button', { hasText: 'Reading' }).count()) { await page.locator('.net-tabs button', { hasText: 'Reading' }).click(); await wait(); }
-  ok(await page.$$eval('.all-journals', (n) => n.length) === 1, 'Reading lists All journals');
-  ok(await page.locator('.person-row', { hasText: 'Nature Neuroscience' }).locator('.kw-group').count() === 2, 'the journal row shows its groups');
-  await page.click('.all-journals'); await wait();
+  eq(await page.$$eval('.net-tabs button[data-section=reading]', (n) => n.length), 0, 'no Reading in My network');
+  // Reading: from the Public library menu
+  await page.click('.tab[data-root=feed]'); await wait();
+  await page.click('.view-feed .ribbon-menu'); await wait(200);
+  await page.locator('.sheet .action', { hasText: 'Reading: authors and journals' }).click(); await wait();
+  eq(await page.$eval('.view:not(.is-hidden) .bar-title', (e) => e.textContent), 'Reading', 'Reading opens from the Public library menu');
+  eq(await page.$$eval('.reading-view .section-title', (n) => n.map((e) => e.textContent)), ['Journals'], 'journals (no authors read yet)');
+  eq(await page.$eval('.reading-view .all-row .person-name', (e) => e.textContent), 'All journals', 'All journals before the first journal');
+  const nn = page.locator('.reading-row', { hasText: 'Nature Neuroscience' });
+  ok(await nn.locator('.kw-group').count() === 2, 'the journal row shows its groups');
+  eq(await nn.locator('.read-all').getAttribute('aria-checked'), 'false', 'Read all papers is off by default');
+  await page.click('.reading-view .all-row'); await wait();
   await page.fill('.sheet .picker-new input', 'tau, glia'); await page.click('.sheet .tag-plus');
   await page.click('.sheet .btn-primary'); await wait();
-  eq(await page.evaluate(() => OWL.store.journalGroups()), { groups: ['tau, glia'], on: true }, 'groups for all journals, switched on');
-  ok(/On: papers with/.test(await page.$eval('.all-journals', (e) => e.textContent)), 'the All journals row shows them');
+  eq(await page.evaluate(() => OWL.store.journalGroups()), { groups: ['tau, glia'] }, 'groups for all journals');
+  ok(/Papers with/.test(await page.$eval('.reading-view .all-row', (e) => e.textContent)), 'the All journals row shows them');
+  await nn.locator('.read-all').click(); await wait();
+  eq(await page.locator('.reading-row', { hasText: 'Nature Neuroscience' }).locator('.read-all').getAttribute('aria-checked'), 'true', 'Read all papers ticked');
+  ok(/Every new paper/.test(await page.locator('.reading-row', { hasText: 'Nature Neuroscience' }).textContent()), 'then no keywords for that journal');
+  ok(await page.evaluate(() => OWL.store.readsAll(OWL.store.follows().filter((f) => f.label === 'Nature Neuroscience')[0].id)), 'stored');
+  await page.locator('.reading-row', { hasText: 'Nature Neuroscience' }).locator('.read-all').click(); await wait();
+  // authors: the same, with All authors before the first author
+  await page.evaluate(() => { OWL.store.addFollow(OWL.online.authorFollow({ id: 'A1', name: 'Athene Noctua' }, ['owl'])); });
+  await page.evaluate(() => window.__owlBack()); await wait();
+  await page.click('.view-feed .ribbon-menu'); await wait(200);
+  await page.locator('.sheet .action', { hasText: 'Reading: authors and journals' }).click(); await wait();
+  eq(await page.$$eval('.reading-view .section-title', (n) => n.map((e) => e.textContent)), ['Journals', 'Authors'], 'journals, then authors');
+  eq(await page.$$eval('.reading-view .all-row .person-name', (n) => n.map((e) => e.textContent)), ['All journals', 'All authors'], 'All authors before the first author');
+  const an = page.locator('.reading-row', { hasText: 'Athene Noctua' });
+  eq(await an.locator('.read-all').getAttribute('aria-checked'), 'false', 'authors: Read all papers off by default');
+  await an.locator('.read-all').click(); await wait();
+  ok(await page.evaluate(() => OWL.store.readsAll(OWL.store.follows().filter((f) => f.kind === 'author')[0].id)), 'authors: Read all papers stored');
   await page.screenshot({ path: 'web-tests/out/import-reading.png' });
-  await page.click('.all-journals'); await wait();
-  await page.click('.sheet .kw-toggle input'); await page.click('.sheet .btn-primary'); await wait();
-  eq(await page.evaluate(() => OWL.store.journalGroups().on), false, 'they can be switched off');
+  await page.evaluate(() => window.__owlBack()); await wait();
+
+  // ---------------------------------------------------------------- the Public library: 100 at a time, older ones fetched on scrolling
+  await page.evaluate(() => {
+    const db = window.Android.__db;
+    const fid = OWL.store.follows().filter((f) => f.kind === 'journal')[0].id;
+    const row = (i, d) => [fid, 'doi:10.9/p' + i, 'epmc', JSON.stringify({ source: 'MED', pmid: String(5000 + i), doi: '10.9/p' + i, title: 'Paper number ' + i, pubYear: d.slice(0, 4),
+      firstPublicationDate: d, authorList: { author: [{ lastName: 'Noctua', firstName: 'A' }] }, journalInfo: { journal: { title: 'Nature Neuroscience' } } }), d];
+    for (let i = 0; i < 150; i++) {
+      const d = new Date(Date.UTC(2026, 10, 30) - i * 86400000).toISOString().slice(0, 10);
+      db.run('INSERT OR IGNORE INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, 0, 1)', row(i, d));
+    }
+    window.Android.__olderRows = Array.from({ length: 20 }, (x, j) => { const r = row(200 + j, '2025-0' + (1 + (j % 9)) + '-01'); return { follow: fid, key: r[1], kind: 'epmc', raw: r[3], date: r[4] }; });
+  });
+  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=feed]'); await wait(800);
+  const cardsNow = () => page.$$eval('.view-feed .pcard', (n) => n.length);
+  eq(await cardsNow(), 100, 'the newest 100 first');
+  eq(await page.$eval('.view-feed .pcard-title', (e) => e.textContent), 'Paper number 0', 'newest first');
+  const toEnd = () => page.evaluate(() => { const b = document.querySelector('.view-feed .view-body'); b.scrollTop = b.scrollHeight; b.dispatchEvent(new Event('scroll')); });
+  await toEnd(); await wait(400);
+  eq(await cardsNow(), 150, 'scrolling to the end shows the rest');
+  await toEnd(); await wait(600);
+  eq((await calls('feedMore')).length, 1, 'then asks the sources for older papers');
+  eq(await cardsNow(), 170, 'and shows them, in date order');
+  const titles = await page.$$eval('.view-feed .pcard-title', (n) => n.map((e) => e.textContent));
+  eq(titles[149], 'Paper number 149', 'older ones after');
+  await toEnd(); await wait(600);
+  ok(/No older papers/.test(await page.$eval('.view-feed .view-body', (e) => e.textContent)), 'says when there is nothing older');
+
+  // many authors: the middle ones give way to the authors you read and the senior author
+  await page.evaluate(() => {
+    const authors = Array.from({ length: 20 }, (x, i) => 'Author' + i + ', A');
+    authors[14] = 'Noctua, Athene'; authors[19] = 'Senior, Sam';
+    OWL.store.insert({ type: 'article', title: 'A big consortium paper', journal: 'Brain', year: 2025, authors });
+  });
+  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await wait(300);
+  await page.locator('.view-folders .pcard', { hasText: 'A big consortium paper' }).locator('.pcard-title').click(); await wait(400);
+  const line = await page.$eval('.view-folders .pcard.is-open .pv-authors', (e) => e.textContent);
+  ok(/A Author9, \u2026, Athene Noctua, \u2026, Sam Senior \(8 more\)$/.test(line), 'first authors, the author you read, the senior author: ' + line);
+  eq(await page.$eval('.view-folders .pcard.is-open .pv-authors mark', (e) => e.textContent), 'Athene Noctua', 'the author you read is highlighted');
 
   eq(app.errors, [], 'no page errors');
   await app.browser.close();

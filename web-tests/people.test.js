@@ -90,7 +90,7 @@ async function makePhoto(page) {
   eq(await text(page, '.view-network .empty-title'), 'The network is not set up', 'without a project the network part says so');
   ok(await page.isVisible('.view-network .owl-quill'), 'owl with a quill shown');
   ok(!(await page.$('.view-network .empty .btn')), 'no sample data any more');
-  eq(await texts(page, '.view-network .section-title'), ['Reading'], 'the authors you read are still listed');
+  eq(await texts(page, '.view-network .section-title'), [], 'what you read is in the Public library menu now');
   // author search sits at the top of My network
   ok(await page.isVisible('.view-network .people-search input'), 'author search at the top of My network');
   ok(!(await page.$('.search-mode')), 'Search is for papers only');
@@ -164,7 +164,7 @@ async function makePhoto(page) {
   await page.click('.profile-actions .btn:nth-child(2)');
   await settle(page, 200);
   eq(await text(page, '.sheet-title'), 'Read Ann M\u00fcller', 'read sheet');
-  eq(await texts(page, '.sheet .choice-title'), ['All their new papers', 'Only as senior or corresponding author'], 'paper choices');
+  eq(await texts(page, '.sheet .choice-title'), ['As any author', 'Only as senior or corresponding author'], 'paper choices');
   ok(!(await page.$('.sheet .switch')), 'no shares switch: shares come with following');
   ok((await text(page, '.sheet')).indexOf('Reading is private: they are not told.') >= 0, 'says reading is private');
   await shot(page, 'read-sheet');
@@ -190,16 +190,13 @@ async function makePhoto(page) {
   await settle(page, 300);
   eq(await text(page, '.people-home .section-title'), 'New follower', 'new follower listed');
   eq(await text(page, '.new-follower .person-sub:last-child'), 'Followed you back', 'says they followed back');
-  eq((await texts(page, '.net-tabs button')).map((t) => t.replace(/\d+$/, '')), ['Messages', 'Following', 'Followers', 'Reading'], 'My network: messages, following, followers, reading');
+  eq((await texts(page, '.net-tabs button')).map((t) => t.replace(/\d+$/, '')), ['Messages', 'Following', 'Followers'], 'My network: messages, following, followers');
   await page.click('.net-tabs button[data-section=following]');
   await settle(page, 300);
   ok((await texts(page, '.net-pane .person-name')).indexOf('Ann M\u00fcller') >= 0, 'the people I follow are listed');
   await page.click('.net-tabs button[data-section=followers]');
   await settle(page, 300);
   ok((await texts(page, '.net-pane .person-name')).indexOf('Ann M\u00fcller') >= 0, 'my followers are listed');
-  await page.click('.net-tabs button[data-section=reading]');
-  await settle(page, 200);
-  ok((await texts(page, '.net-pane .person-name, .net-pane .note-line')).length >= 1, 'the authors I read (or how to start)');
   await shot(page, 'my-network');
   await page.click('.net-tabs button[data-section=messages]');
   await settle(page, 300);

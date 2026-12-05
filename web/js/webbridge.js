@@ -55,6 +55,17 @@
   function fold(s) {
     return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
   }
+  /** For keywords: also possessives and apostrophes dropped, so "Alzheimer\u2019s" and "Alzheimer's" both match "alzheimer". */
+  function foldKw(s) {
+    return fold(s).replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'").replace(/'s\b/g, '').replace(/'/g, '');
+  }
+  /** The keyword groups as an OpenAlex search: ("a" AND "b") OR ("c"). */
+  function searchOf(groups) {
+    return groups.map(function (g) {
+      var words = g.split(',').map(function (w) { return w.trim().replace(/"/g, ''); }).filter(Boolean);
+      return words.length ? '(' + words.map(function (w) { return '"' + w + '"'; }).join(' AND ') + ')' : '';
+    }).filter(Boolean).join(' OR ');
+  }
 
   /** Picks a file with the system picker; cb(file) or nothing when cancelled. */
   function pickFile(accept, cb) {
@@ -219,7 +230,7 @@
     /** Each keyword line is a group: words separated by commas must all appear; any one group is enough. */
     function matches(text, kw) {
       if (!kw.length) return true;
-      var t = fold(text);
+      var t = foldKw(text);
       return kw.some(function (k) {
         var words = k.split(',').map(function (w) { return w.trim(); }).filter(Boolean);
         return words.length && words.every(function (w) { return t.indexOf(w) >= 0; });
@@ -238,23 +249,28 @@
       var t = d ? Date.parse(d) : NaN;
       return isNaN(t) || now - t > BASELINE;
     }
-    function store(follow, key, kindName, raw, date, first, now, wanted) {
-      var state = (!wanted || inLibrary(key)) ? 2 : (first && isOld(date, now) ? 3 : 0);
+    // first: older papers come in as already seen (shown, not counted as new); countShown: count every paper shown
+    function store(follow, key, kindName, raw, date, first, now, wanted, countShown) {
+      var state = (!wanted || inLibrary(key)) ? 2 : (first && isOld(date, now) ? 1 : 0);
       var had = rows('SELECT 1 FROM feed WHERE follow_id = ? AND key = ?', [follow, key]).length > 0;
       if (had) return 0;
       db.run('INSERT OR IGNORE INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, ?, ?)', [follow, key, kindName, raw, date || '', now, state]);
-      return state === 0 ? 1 : 0;
+      return countShown ? (state !== 2 ? 1 : 0) : (state === 0 ? 1 : 0);
     }
     function getJson(url) { return fetch(url, { headers: { Accept: 'application/json' } }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
-    function openalex(f, kw, first, now) {
+    // the first time: the newest 100; later: everything since the last check; before: 100 older than that date
+    function openalex(f, kw, first, now, raw, before) {
       var query = f.q_openalex, senior = /;senior$/.test(query);
       if (senior) query = query.replace(/;senior$/, '');
       var author = query.indexOf('filter=author.id:') === 0 ? query.slice('filter=author.id:'.length) : '';
-      var since = first ? now - 2 * BASELINE : Number(f.checked) - 7 * 24 * 3600 * 1000;
-      var filter = 'from_publication_date:' + new Date(since).toISOString().slice(0, 10), rest = '';
-      if (query.indexOf('filter=') === 0) filter = query.slice(7) + ',' + filter; else rest = '&' + query;
+      var filter = before ? 'to_publication_date:' + before
+        : first ? '' : 'from_publication_date:' + new Date(Number(f.checked) - 7 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+      var rest = '';
+      if (query.indexOf('filter=') === 0) filter = query.slice(7) + (filter ? ',' + filter : ''); else rest = '&' + query;
+      var search = rest.indexOf('&search=') === 0 ? '' : searchOf(raw || []);
       var key = rows("SELECT v FROM meta WHERE k = 'openalex_key'").map(function (r) { return r.v; })[0] || '';
-      var url = 'https://api.openalex.org/works?per-page=50&sort=publication_date:desc&select=' + OA_FIELDS + '&filter=' + filter + rest + (key ? '&api_key=' + encodeURIComponent(key) : '');
+      var url = 'https://api.openalex.org/works?per-page=100&sort=publication_date:desc&select=' + OA_FIELDS + (filter ? '&filter=' + filter : '') + rest +
+        (search ? '&search=' + encodeURIComponent(search) : '') + (key ? '&api_key=' + encodeURIComponent(key) : '');
       return getJson(url).then(function (j) {
         var added = 0;
         (j.results || []).forEach(function (o) {
@@ -265,7 +281,7 @@
             var aid = String((a.author && a.author.id) || '').replace(/^.*\//, '');
             return aid.toLowerCase() === author.toLowerCase() && (a.author_position === 'last' || a.is_corresponding);
           });
-          added += store(f.id, doi ? 'doi:' + doi : 'oa:' + id, 'openalex', JSON.stringify(o), o.publication_date || '', first, now, matches(text, kw) && seniorOk);
+          added += store(f.id, doi ? 'doi:' + doi : 'oa:' + id, 'openalex', JSON.stringify(o), o.publication_date || '', first || !!before, now, matches(text, kw) && seniorOk, !!before);
         });
         return added;
       });
@@ -296,23 +312,55 @@
           return added;
         });
     }
+    function metaOf(k) { try { return (rows('SELECT v FROM meta WHERE k = ?', [k])[0] || {}).v || ''; } catch (e) { return ''; } }
+    /** A follow's keyword groups (folded for checking, as typed for the search), with the groups for all journals. */
+    function isJournal(f) { return String(f.q_openalex || '').indexOf('filter=primary_location.source.id:') === 0; }
+    function isAuthor(f) { return String(f.q_openalex || '').indexOf('filter=author.id:') === 0; }
+    function readsAll(f) { return (isJournal(f) || isAuthor(f)) && metaOf('read_all').indexOf(',' + f.id + ',') >= 0; }
+    /** Nothing to bring: a journal or author not read in full, with no keyword groups at all. */
+    function nothingWanted(f) { return (isJournal(f) || isAuthor(f)) && !readsAll(f) && !groupsOf(f).kw.length; }
+    function groupsOf(f) {
+      if (readsAll(f)) return { kw: [], raw: [] };
+      var lines = String(f.keywords || '').split('\n');
+      if (isJournal(f)) lines = lines.concat(metaOf('journal_groups').split('\n'));
+      if (isAuthor(f)) lines = lines.concat(metaOf('author_groups').split('\n'));
+      lines = lines.map(function (k) { return k.trim(); }).filter(Boolean);
+      return { kw: lines.map(function (k) { return foldKw(k).trim(); }), raw: lines.map(function (k) { return k.toLowerCase().replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'"); }) };
+    }
+    /** Scrolling back: the next 100 papers before the oldest found, for every follow read through OpenAlex. */
+    var moreRunning = false;
+    function feedMore() {
+      if (moreRunning) return;
+      moreRunning = true;
+      var now = Date.now(), added = 0, list = [];
+      try { list = rows("SELECT f.id, f.q_openalex, f.keywords, f.checked, (SELECT MIN(pubdate) FROM feed WHERE follow_id = f.id AND pubdate <> '') AS oldest FROM follows f WHERE f.q_openalex <> ''"); } catch (e) { list = []; }
+      var chain = Promise.resolve();
+      list.forEach(function (f) {
+        if (!f.oldest || String(f.oldest).length < 10 || nothingWanted(f)) return;
+        var g = groupsOf(f);
+        chain = chain.then(function () { return openalex(f, g.kw, false, now, g.raw, String(f.oldest).slice(0, 10)).then(function (n) { added += n; }, function () {}); });
+      });
+      chain.then(function () { moreRunning = false; saveSoon(); push({ type: 'feedmore', added: added }); });
+    }
     var feedRunning = false;
     function checkFeed(force) {
       if (feedRunning) return;
       feedRunning = true;
       var now = Date.now(), added = 0, failed = false, list = [];
-      try { list = rows('SELECT id, q_epmc, q_arxiv, checked, q_openalex, keywords FROM follows'); } catch (e) { list = []; }
+      try {
+        db.run('UPDATE feed SET state = 1 WHERE state = 3');   // shown now, as already seen
+        list = rows('SELECT f.id, f.q_epmc, f.q_arxiv, f.checked, f.q_openalex, f.keywords, (SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state IN (0, 1)) AS showing FROM follows f');
+      } catch (e) { list = []; }
       var chain = Promise.resolve();
       function meta(k) { try { return (rows('SELECT v FROM meta WHERE k = ?', [k])[0] || {}).v || ''; } catch (e) { return ''; } }
-      var global = meta('journal_groups_on') === '1' ? meta('journal_groups').split('\n').map(function (k) { return fold(k).trim(); }).filter(Boolean) : [];
       list.forEach(function (f) {
         if (!force && now - Number(f.checked) < MIN_GAP) return;
-        var first = Number(f.checked) === 0;
-        var kw = String(f.keywords || '').split('\n').map(function (k) { return fold(k).trim(); }).filter(Boolean);
-        if (global.length && String(f.q_openalex || '').indexOf('filter=primary_location.source.id:') === 0) kw = kw.concat(global);
+        var first = Number(f.checked) === 0 || Number(f.showing) === 0;   // the first time, or nothing to show yet: the newest 100
+        var g = groupsOf(f);
+        var kw = g.kw;
         chain = chain.then(function () {
           var okAll = true, jobs = [];
-          if (f.q_openalex) jobs.push(openalex(f, kw, first, now).then(function (n) { added += n; }, function () { okAll = false; }));
+          if (f.q_openalex && !nothingWanted(f)) jobs.push(openalex(f, kw, first, now, g.raw).then(function (n) { added += n; }, function () { okAll = false; }));
           if (f.q_epmc) jobs.push(epmc(f, kw, first, now).then(function (n) { added += n; }, function () { okAll = false; }));
           if (f.q_arxiv) jobs.push(arxiv(f, kw, first, now).then(function (n) { added += n; }, function () { okAll = false; }));
           return Promise.all(jobs).then(function () {
@@ -436,6 +484,7 @@
 
       // ---- following
       checkFeed: function (force) { checkFeed(!!force); },
+      feedMore: function () { feedMore(); },
       scheduleFeed: function () { /* checked when the page opens */ },
 
       // ---- photos for the profile

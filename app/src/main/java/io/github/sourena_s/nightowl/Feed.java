@@ -78,10 +78,32 @@ final class Feed {
         }
     }
 
-    /** Lower case, accents removed, so keywords match however a title spells them. */
+    /**
+     * Lower case, accents removed, possessives and apostrophes dropped ("Alzheimer\u2019s" and "Alzheimer's" both become
+     * "alzheimer"), so keywords match however a title spells them.
+     */
     static String fold(String s) {
         String n = java.text.Normalizer.normalize(s == null ? "" : s, java.text.Normalizer.Form.NFKD).replaceAll("\\p{M}+", "");
-        return n.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        n = n.toLowerCase(Locale.ROOT).replaceAll("[\u2018\u2019\u02bc`\u00b4]", "'");
+        return n.replaceAll("'s\\b", "").replace("'", "").replaceAll("\\s+", " ");
+    }
+
+    /** The keyword groups as an OpenAlex search: ("a" AND "b") OR ("c"), so the server sends matching papers only. */
+    static String searchOf(String[] groups) {
+        StringBuilder q = new StringBuilder();
+        for (String g : groups) {
+            StringBuilder one = new StringBuilder();
+            for (String part : g.split(",")) {
+                String w = part.trim().replace("\"", "");
+                if (w.isEmpty()) continue;
+                if (one.length() > 0) one.append(" AND ");
+                one.append('"').append(w).append('"');
+            }
+            if (one.length() == 0) continue;
+            if (q.length() > 0) q.append(" OR ");
+            q.append('(').append(one).append(')');
+        }
+        return q.toString();
     }
 
     /**
@@ -122,25 +144,29 @@ final class Feed {
         long now = System.currentTimeMillis();
         int added = 0;
         String oaKey = meta(db, "openalex_key");
-        // keyword groups for every journal followed, when switched on (Reading > All journals)
-        String[] global = "1".equals(meta(db, "journal_groups_on")) ? keywords(meta(db, "journal_groups")) : new String[0];
-        Cursor c = db.rawQuery("SELECT id, q_epmc, q_arxiv, checked, q_openalex, keywords FROM follows", null);
+        // the groups for all journals and for all authors; those ticked "Read all papers" take every paper instead
+        String journalRaw = meta(db, "journal_groups");
+        String authorRaw = meta(db, "author_groups");
+        String readAll = meta(db, "read_all");
+        // papers an earlier version kept hidden as too old are shown now (as already seen)
+        db.execSQL("UPDATE feed SET state = 1 WHERE state = 3");
+        Cursor c = db.rawQuery("SELECT f.id, f.q_epmc, f.q_arxiv, f.checked, f.q_openalex, f.keywords, "
+                + "(SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state IN (0, 1)) FROM follows f", null);
         try {
             while (c.moveToNext()) {
                 long id = c.getLong(0);
                 long checked = c.getLong(3);
                 if (!force && now - checked < MIN_GAP) continue;
-                boolean first = checked == 0;
+                // the first time, or nothing to show yet: the newest 100
+                boolean first = checked == 0 || c.getLong(6) == 0;
                 boolean ok = true;
-                String[] kw = keywords(c.getString(5));
-                if (global.length > 0 && c.getString(4).startsWith(JOURNAL)) {
-                    String[] both = new String[kw.length + global.length];
-                    System.arraycopy(kw, 0, both, 0, kw.length);
-                    System.arraycopy(global, 0, both, kw.length, global.length);
-                    kw = both;
-                }
+                boolean all = readAll.contains("," + id + ",");
+                String globalRaw = globalFor(c.getString(4), journalRaw, authorRaw);
+                String[] kw = groupsOf(c.getString(5), c.getString(4), keywords(globalRaw), all);
+                // a journal or author not read in full, with no keyword groups at all: nothing to bring
+                boolean skip = scoped(c.getString(4)) && !all && kw.length == 0;
                 try {
-                    if (!c.getString(4).isEmpty()) added += openalex(db, id, c.getString(4), kw, first, checked, now, agent, oaKey);
+                    if (!c.getString(4).isEmpty() && !skip) added += openalex(db, id, c.getString(4), kw, raw(c.getString(5), c.getString(4), globalRaw, all), first, checked, now, agent, oaKey, "");
                 } catch (Exception e) {
                     ok = false;
                 }
@@ -158,6 +184,77 @@ final class Feed {
                     ContentValues v = new ContentValues();
                     v.put("checked", now);
                     db.update("follows", v, "id = ?", new String[] { String.valueOf(id) });
+                }
+            }
+        } finally {
+            c.close();
+        }
+        return added;
+    }
+
+    /** A follow's keyword groups, folded, with the groups for all journals when it is a journal. */
+    static final String AUTHOR = "filter=author.id:";
+
+    /** Journals and authors take keyword groups (their own and the groups for all of their kind), or Read all papers. */
+    private static boolean scoped(String query) {
+        return query.startsWith(JOURNAL) || query.startsWith(AUTHOR);
+    }
+
+    private static String globalFor(String query, String journalRaw, String authorRaw) {
+        return query.startsWith(JOURNAL) ? journalRaw : query.startsWith(AUTHOR) ? authorRaw : "";
+    }
+
+    private static String[] groupsOf(String own, String query, String[] global, boolean all) {
+        if (all && scoped(query)) return new String[0];
+        String[] kw = keywords(own);
+        if (global.length == 0 || !scoped(query)) return kw;
+        String[] both = new String[kw.length + global.length];
+        System.arraycopy(kw, 0, both, 0, kw.length);
+        System.arraycopy(global, 0, both, kw.length, global.length);
+        return both;
+    }
+
+    /** The same groups as typed, for the search sent to OpenAlex. */
+    private static String[] raw(String own, String query, String globalRaw, boolean all) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
+        if (all && scoped(query)) return new String[0];
+        String all = (own == null ? "" : own) + (scoped(query) && !globalRaw.isEmpty() ? "\n" + globalRaw : "");
+        for (String k : all.split("\n")) {
+            String t = k.trim().toLowerCase(Locale.ROOT).replaceAll("[\u2018\u2019\u02bc`\u00b4]", "'");
+            if (!t.isEmpty()) out.add(t);
+        }
+        return out.toArray(new String[0]);
+    }
+
+    /**
+     * The next 100 papers back in time for every follow read through OpenAlex, before the oldest one already found.
+     * Returns how many papers were added to the Public library.
+     */
+    static synchronized int more(Context context, String agent) {
+        SQLiteDatabase db = Library.get(context).db();
+        ensure(db);
+        long now = System.currentTimeMillis();
+        int added = 0;
+        String oaKey = meta(db, "openalex_key");
+        // the groups for all journals and for all authors; those ticked "Read all papers" take every paper instead
+        String journalRaw = meta(db, "journal_groups");
+        String authorRaw = meta(db, "author_groups");
+        String readAll = meta(db, "read_all");
+        Cursor c = db.rawQuery("SELECT f.id, f.q_openalex, f.keywords, (SELECT MIN(pubdate) FROM feed WHERE follow_id = f.id AND pubdate <> '') "
+                + "FROM follows f WHERE f.q_openalex <> ''", null);
+        try {
+            while (c.moveToNext()) {
+                String oldest = c.isNull(3) ? "" : c.getString(3);
+                if (oldest.length() < 10) continue;
+                boolean all = readAll.contains("," + c.getLong(0) + ",");
+                String globalRaw = globalFor(c.getString(1), journalRaw, authorRaw);
+                String[] kw = groupsOf(c.getString(2), c.getString(1), keywords(globalRaw), all);
+                if (scoped(c.getString(1)) && !all && kw.length == 0) continue;
+                try {
+                    added += openalex(db, c.getLong(0), c.getString(1), kw,
+                            raw(c.getString(2), c.getString(1), globalRaw, all), true, 0, now, agent, oaKey, oldest.substring(0, 10));
+                } catch (Exception e) {
+                    // the next scroll tries again
                 }
             }
         } finally {
@@ -231,9 +328,15 @@ final class Feed {
     }
 
     private static int store(SQLiteDatabase db, long follow, String key, String kind, String raw, String date, boolean first, long now, boolean wanted) {
+        return store(db, follow, key, kind, raw, date, first, now, wanted, false);
+    }
+
+    /** first: older papers come in as already seen (shown, not counted as new). countShown: count every paper shown. */
+    private static int store(SQLiteDatabase db, long follow, String key, String kind, String raw, String date, boolean first, long now, boolean wanted,
+                             boolean countShown) {
         int state;
         if (!wanted || inLibrary(db, key)) state = 2;
-        else if (first && old(date, now)) state = 3;
+        else if (first && old(date, now)) state = 1;
         else state = 0;
         ContentValues v = new ContentValues();
         v.put("follow_id", follow);
@@ -244,7 +347,8 @@ final class Feed {
         v.put("found", now);
         v.put("state", state);
         long row = db.insertWithOnConflict("feed", null, v, SQLiteDatabase.CONFLICT_IGNORE);
-        return row != -1 && state == 0 ? 1 : 0;
+        if (row == -1) return 0;
+        return countShown ? (state != 2 ? 1 : 0) : (state == 0 ? 1 : 0);
     }
 
     private static int epmc(SQLiteDatabase db, long follow, String query, String[] kw, boolean first, long now, String agent) throws Exception {
@@ -290,18 +394,24 @@ final class Feed {
      * query is "filter=author.id:A123" (a person) or "search=words" (a search), as stored by the page. A person's query
      * ending in ";senior" keeps only papers where they are the last or a corresponding author.
      */
-    private static int openalex(SQLiteDatabase db, long follow, String query, String[] kw, boolean first, long checked, long now, String agent,
-                                String key) throws Exception {
+    private static int openalex(SQLiteDatabase db, long follow, String query, String[] kw, String[] groups, boolean first, long checked, long now,
+                                String agent, String key, String before) throws Exception {
         boolean senior = query.endsWith(";senior");
         if (senior) query = query.substring(0, query.length() - ";senior".length());
         String author = query.startsWith("filter=author.id:") ? query.substring("filter=author.id:".length()) : "";
-        long since = first ? now - 2 * BASELINE : checked - 7L * 24 * 3600 * 1000;
-        String from = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date(since));
-        String filter = "from_publication_date:" + from;
+        // the first time: the newest 100; later: everything since the last check; scrolling back: 100 before the oldest
+        String filter;
+        if (!before.isEmpty()) filter = "to_publication_date:" + before;
+        else if (first) filter = "";
+        else filter = "from_publication_date:" + new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date(checked - 7L * 24 * 3600 * 1000));
         String rest = "";
-        if (query.startsWith("filter=")) filter = query.substring(7) + "," + filter;
+        if (query.startsWith("filter=")) filter = query.substring(7) + (filter.isEmpty() ? "" : "," + filter);
         else rest = "&" + query;
-        String url = "https://api.openalex.org/works?per-page=50&sort=publication_date:desc&select=" + OA_FIELDS + "&filter=" + filter + rest
+        // keyword groups go to OpenAlex as a search, so the 100 that come back are the ones that match
+        String search = rest.startsWith("&search=") ? "" : searchOf(groups);
+        String url = "https://api.openalex.org/works?per-page=100&sort=publication_date:desc&select=" + OA_FIELDS
+                + (filter.isEmpty() ? "" : "&filter=" + filter) + rest
+                + (search.isEmpty() ? "" : "&search=" + URLEncoder.encode(search, "UTF-8"))
                 + (key.isEmpty() ? "" : "&api_key=" + URLEncoder.encode(key, "UTF-8"));
         JSONArray list = new JSONObject(get(url, "application/json", agent)).getJSONArray("results");
         int added = 0;
@@ -317,7 +427,7 @@ final class Feed {
                 while (words.hasNext()) text.append(' ').append(words.next());
             }
             boolean wanted = matches(text.toString(), kw) && (!senior || seniorOrCorresponding(o.optJSONArray("authorships"), author));
-            added += store(db, follow, k, "openalex", o.toString(), o.optString("publication_date", ""), first, now, wanted);
+            added += store(db, follow, k, "openalex", o.toString(), o.optString("publication_date", ""), first, now, wanted, !before.isEmpty());
         }
         return added;
     }

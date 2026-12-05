@@ -161,6 +161,20 @@
         });
         setTimeout(function () { push({ type: 'feed', added: added }); }, 30);
       },
+      feedMore: function () {
+        calls.push(['feedMore']);
+        var added = 0;
+        var follows = db.exec('SELECT id FROM follows');
+        (follows.length ? follows[0].values : []).forEach(function (row) {
+          (api.__olderRows || []).forEach(function (it) {
+            if (it.follow && it.follow !== row[0]) return;
+            db.run('INSERT OR IGNORE INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, ?, 1)', [row[0], it.key, it.kind, it.raw, it.date, Date.now()]);
+            added += db.getRowsModified();
+          });
+        });
+        api.__olderRows = [];
+        setTimeout(function () { push({ type: 'feedmore', added: added }); }, 30);
+      },
       scheduleFeed: function (on) { calls.push(['scheduleFeed', on]); },
       takePhoto: function () { calls.push(['takePhoto']); },
       pickImage: function () { calls.push(['pickImage']); },

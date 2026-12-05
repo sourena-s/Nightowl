@@ -531,15 +531,41 @@
 
   /** Keyword groups for every journal followed (each line: words that must all appear), and whether they apply. */
   function journalGroups() {
-    return { groups: cleanKeywords(String(getMeta('journal_groups', '')).split('\n')), on: getMeta('journal_groups_on', '') === '1' };
+    return { groups: cleanKeywords(String(getMeta('journal_groups', '')).split('\n')) };
+  }
+  /** Keyword groups for every author read, on top of each author's own. */
+  function authorGroups() {
+    return { groups: cleanKeywords(String(getMeta('author_groups', '')).split('\n')) };
+  }
+  function setAuthorGroups(groups) {
+    setMeta('author_groups', cleanKeywords(groups).join('\n'));
+    batch([
+      { sql: "UPDATE follows SET checked = 0 WHERE kind = 'author'", args: [] },
+      { sql: "DELETE FROM feed WHERE state <> 2 AND follow_id IN (SELECT id FROM follows WHERE kind = 'author')", args: [] }
+    ]);
   }
   /** Changing them starts the journals afresh, so earlier papers are judged by the new groups. */
-  function setJournalGroups(groups, on) {
+  function setJournalGroups(groups) {
     setMeta('journal_groups', cleanKeywords(groups).join('\n'));
-    setMeta('journal_groups_on', on ? '1' : '0');
     batch([
       { sql: "UPDATE follows SET checked = 0 WHERE q_openalex LIKE 'filter=primary_location.source.id:%'", args: [] },
       { sql: "DELETE FROM feed WHERE state <> 2 AND follow_id IN (SELECT id FROM follows WHERE q_openalex LIKE 'filter=primary_location.source.id:%')", args: [] }
+    ]);
+  }
+
+  /**
+   * Journals and authors whose every new paper is read ("Read all papers"); the others bring only papers with their own
+   * keyword groups or the groups for all journals (or all authors). Kept as ",12,15," in meta read_all (read by the
+   * background check too).
+   */
+  function readsAll(id) { return String(getMeta('read_all', '')).indexOf(',' + Number(id) + ',') >= 0; }
+  function setReadsAll(id, on) {
+    var ids = String(getMeta('read_all', '')).split(',').filter(function (x) { return x && x !== String(Number(id)); });
+    if (on) ids.push(String(Number(id)));
+    setMeta('read_all', ids.length ? ',' + ids.join(',') + ',' : '');
+    batch([
+      { sql: 'UPDATE follows SET checked = 0 WHERE id = ?', args: [Number(id)] },
+      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state <> 2', args: [Number(id)] }
     ]);
   }
 
@@ -769,7 +795,7 @@
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
-    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, journalGroups: journalGroups, setJournalGroups: setJournalGroups, setFollow: setFollow,
+    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
     feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
     checkDuplicates: checkDuplicates, importRefs: importRefs,
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,

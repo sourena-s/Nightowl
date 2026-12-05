@@ -423,6 +423,28 @@ final class Bridge {
         });
     }
 
+    /** Scrolling back in the Public library: the next 100 papers before the oldest found, for every follow. */
+    @JavascriptInterface
+    public void feedMore() {
+        final String agent = "Nightowl/" + activity.versionName() + " (Android reference manager)";
+        network.execute(new Runnable() {
+            @Override
+            public void run() {
+                JSONObject ev = Library.event("feedmore");
+                try {
+                    ev.put("added", Feed.more(activity.getApplicationContext(), agent));
+                } catch (Throwable t) {
+                    try {
+                        ev.put("added", 0).put("error", true);
+                    } catch (JSONException ignored) {
+                        // constant keys
+                    }
+                }
+                lib.post(ev);
+            }
+        });
+    }
+
     @JavascriptInterface
     public void scheduleFeed(boolean on) {
         FeedJob.schedule(activity.getApplicationContext(), on);

@@ -116,7 +116,7 @@
    * The top of each tab: a search box for that tab's records and, on the right, the menu (three stripes).
    * onSearch(text) runs a moment after typing stops. Returns { node, input, set(text) }.
    */
-  function ribbon(placeholder, onSearch, onMenu, menuLabel) {
+  function ribbon(placeholder, onSearch, onMenu, menuLabel, extras) {
     var input = h('input.search-input', { type: 'search', placeholder: placeholder, 'aria-label': placeholder, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'search' });
     var timer = null;
     var clear = D.iconButton('close', 'Clear search', guard(function () { input.value = ''; clear.hidden = true; onSearch(''); input.focus(); }), 'search-clear');
@@ -127,6 +127,7 @@
       timer = root.setTimeout(guard(function () { onSearch(input.value.trim()); }), 220);
     });
     var node = h('header.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), input, clear),
+      extras || null,
       D.iconButton('menu', menuLabel || 'Menu', guard(onMenu), 'ribbon-menu'));
     return { node: node, input: input, set: function (t) { input.value = t; clear.hidden = !t; } };
   }
@@ -684,56 +685,101 @@
    * abstract; a paper comes through when it matches any one group. opts: { title, groups, confirm, note, onSave(groups, on),
    * toggle: { label, on } } (toggle: the switch of the groups for all journals).
    */
-  function groupSheet(opts) {
-    var groups = (opts.groups || []).slice();
-    var on = opts.toggle ? !!opts.toggle.on : true;
+  /** Keyword groups to edit: the groups shown as {a \u2229 b} \u222a {c}, each removable, and a box with + to add one. */
+  function groupEditor(initial, emptyText) {
+    var groups = (initial || []).slice();
     var list = h('div.kw-groups');
     var input = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done',
       placeholder: 'e.g. Alzheimer\u2019s, DNA', 'aria-label': 'Words that must all appear' });
     function draw() {
       D.clear(list);
-      if (!groups.length) list.appendChild(h('p.note-line', 'No keywords: every new paper comes through.'));
+      if (!groups.length) list.appendChild(h('p.note-line', emptyText || 'No keywords: every new paper comes through.'));
       groups.forEach(function (g, i) {
         if (i) list.appendChild(h('p.kw-or', '\u222a'));
         list.appendChild(h('div.kw-group-row', groupNode(g),
           D.iconButton('close', 'Remove ' + g, guard(function () { groups.splice(i, 1); draw(); }), 'kw-remove')));
       });
     }
-    function addGroup() {
-      var g = input.value.split(',').map(function (w) { return w.replace(/\s+/g, ' ').trim(); }).filter(function (w) { return w.length > 1; }).join(', ');
-      input.value = '';
+    function add(text) {
+      var g = String(text).split(',').map(function (w) { return w.replace(/\s+/g, ' ').trim(); }).filter(function (w) { return w.length > 1; }).join(', ');
       if (g && !groups.some(function (x) { return U.fold(x) === U.fold(g); })) { groups.push(g); draw(); }
-      input.focus();
     }
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); guard(addGroup)(); } });
+    function addTyped() { add(input.value); input.value = ''; input.focus(); }
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); guard(addTyped)(); } });
+    draw();
+    return {
+      node: h('div.kw-editor', list, h('div.picker-new', input, h('button.btn.btn-outline.tag-plus', { type: 'button', 'aria-label': 'Add this group', onclick: guard(addTyped) }, icon('plus', 20)))),
+      add: add,
+      /** The groups, with anything typed but not yet added. */
+      value: function () { if (input.value.trim()) { add(input.value); input.value = ''; } return groups.slice(); }
+    };
+  }
+
+  /**
+   * Keyword groups for a journal or an author: each group is words separated by commas that must all appear in the
+   * title or abstract; a paper comes through when it matches any one group. opts: { title, groups, confirm, note,
+   * onSave(groups, on), toggle: { label, on } } (toggle: the switch of the groups for all journals).
+   */
+  function groupSheet(opts) {
+    var on = opts.toggle ? !!opts.toggle.on : true;
+    var ed = groupEditor(opts.groups);
     var toggle = null;
     if (opts.toggle) {
       toggle = h('label.kw-toggle', h('input', { type: 'checkbox', checked: on ? 'checked' : null, onchange: function (e) { on = e.target.checked; } }), h('span', opts.toggle.label));
     }
     var entry = D.sheet({ title: opts.title }, h('div.sheet-pad',
       h('p.sheet-note.flush', opts.note || 'Add a group of words with +; commas join words that must all appear. A paper comes through when it matches any one group: {a \u2229 b} \u222a {c}.'),
-      list,
-      h('div.picker-new', input, h('button.btn.btn-outline.tag-plus', { type: 'button', 'aria-label': 'Add this group', onclick: guard(addGroup) }, icon('plus', 20))),
+      ed.node,
       toggle,
       h('div.sheet-buttons',
         h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
-        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { addGroup(); entry.close(); opts.onSave(groups, on); }) }, opts.confirm || 'Save'))));
-    draw();
+        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { var g = ed.value(); entry.close(); opts.onSave(g, on); }) }, opts.confirm || 'Save'))));
     return entry;
+  }
+
+  /** Redraws the reading settings if they are open. */
+  function refreshReading() {
+    var t = top();
+    if (t && t.isReading && t.refresh) t.refresh();
+  }
+
+  /** What you read: authors and journals, with their keyword groups; from the Public library menu. */
+  function openReading() {
+    var host = h('div', { role: 'list' });
+    var v = frame('Reading', null, [h('div.reading-view',
+      h('p.note-line.reading-lead', 'The authors and journals whose new papers come to your Public library. Find more with the search in My network.'), host)]);
+    v.isReading = true;
+    v.refresh = function () { D.clear(host); OWL.people.readingList(host); };
+    v.onShow = v.refresh;
+    v.refresh();
+    push(v);
+  }
+
+  /** The keyword groups for all authors at once (Reading > All authors). */
+  function editAuthorGroups() {
+    var ag = S.authorGroups();
+    groupSheet({ title: 'All authors', groups: ag.groups, confirm: 'Save',
+      note: 'These groups apply to every author you read, on top of each author\u2019s own, except authors set to Read all papers. Commas join words that must all appear; a paper comes through when it matches any one group.',
+      onSave: function (groups) {
+        S.setAuthorGroups(groups);
+        if (roots.feed) { roots.feed.render(); }
+        bridge.checkFeed(true);
+        refreshReading();
+        D.toast(groups.length ? 'All authors: ' + plural(groups.length, 'keyword group') : 'All authors: no shared keywords');
+      } });
   }
 
   /** The keyword groups for all journals at once (Reading > All journals). */
   function editJournalGroups() {
     var jg = S.journalGroups();
     groupSheet({ title: 'All journals', groups: jg.groups, confirm: 'Save',
-      note: 'These groups apply to every journal you follow, on top of each journal\u2019s own. Commas join words that must all appear; a paper comes through when it matches any one group.',
-      toggle: { label: 'Use these for all journals', on: jg.on || !jg.groups.length },
-      onSave: function (groups, on) {
-        S.setJournalGroups(groups, on && groups.length > 0);
+      note: 'These groups apply to every journal you follow, on top of each journal\u2019s own, except journals set to Read all papers. Commas join words that must all appear; a paper comes through when it matches any one group.',
+      onSave: function (groups) {
+        S.setJournalGroups(groups);
         if (roots.feed) { roots.feed.render(); }
         bridge.checkFeed(true);
-        if (roots.network && roots.network.onShow) roots.network.onShow();
-        D.toast(groups.length && on ? 'All journals: ' + plural(groups.length, 'keyword group') : 'All journals: no shared keywords');
+        refreshReading();
+        D.toast(groups.length ? 'All journals: ' + plural(groups.length, 'keyword group') : 'All journals: no shared keywords');
       } });
   }
 
@@ -770,20 +816,20 @@
    */
   function readSheet(opts) {
     var entry, st = { papers: opts.papers || 'all', shares: opts.shares };
-    var choices = [['all', 'All their new papers'], ['senior', 'Only as senior or corresponding author']];
+    var choices = [['all', 'As any author'], ['senior', 'Only as senior or corresponding author']];
+    var readAll = !!opts.readAll;
     if (opts.allowOff) choices.push(['off', 'None of their papers']);
     var radios = h('div.choices.read-papers', { role: 'radiogroup', 'aria-label': 'Their papers' });
-    var input = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'Only papers mentioning (optional), e.g. glia, tau', 'aria-label': 'Only papers mentioning' });
-    input.value = (opts.keywords || []).join(', ');
+    // only papers with these keyword groups (optional): {a \u2229 b} \u222a {c}, as for journals
+    var ed = groupEditor(opts.keywords, 'No keywords of their own: the keywords for all authors apply.');
     var chips = h('div.chip-wrap.flush');
     (opts.suggest || []).slice(0, 10).forEach(function (t) {
-      chips.appendChild(h('button.chip', { type: 'button', onclick: function () {
-        var have = input.value.split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
-        if (have.map(U.fold).indexOf(U.fold(t)) < 0) have.push(t);
-        input.value = have.join(', ');
-      } }, '+ ' + t));
+      chips.appendChild(h('button.chip', { type: 'button', onclick: function () { ed.add(t); } }, '+ ' + t));
     });
-    var kwBox = h('div.read-kw', input, opts.suggest && opts.suggest.length ? chips : null);
+    var kwInner = h('div', h('p.sheet-note.flush.read-label', 'Only papers with'), ed.node, opts.suggest && opts.suggest.length ? chips : null);
+    var allBox = h('button.read-all.read-all-row', { type: 'button', role: 'checkbox', onclick: function () { readAll = !readAll; sync(); } },
+      h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Read all papers'));
+    var kwBox = h('div.read-kw', allBox, kwInner);
     var sw = null;
     var save = h('button.btn.btn-primary', { type: 'button' }, opts.confirm || 'Read');
     function sync() {
@@ -794,6 +840,9 @@
         all[i].setAttribute('aria-checked', on ? 'true' : 'false');
       }
       kwBox.hidden = st.papers === 'off';
+      kwInner.hidden = readAll;
+      allBox.classList[readAll ? 'add' : 'remove']('is-on');
+      allBox.setAttribute('aria-checked', readAll ? 'true' : 'false');
       if (sw) { sw.classList[st.shares ? 'add' : 'remove']('is-on'); sw.setAttribute('aria-checked', st.shares ? 'true' : 'false'); }
       save.disabled = st.papers === 'off' && st.shares === false;
     }
@@ -809,7 +858,7 @@
     }
     save.addEventListener('click', guard(function () {
       entry.close();
-      opts.onSave({ papers: st.papers, shares: st.shares, keywords: input.value.split(/[,;\n]/).map(function (x) { return x.trim(); }).filter(function (x) { return x; }) });
+      opts.onSave({ papers: st.papers, shares: st.shares, keywords: readAll ? [] : ed.value(), readAll: readAll });
     }));
     entry = D.sheet({ title: opts.title }, h('div.sheet-pad',
       sharesRow,
@@ -841,9 +890,12 @@
         var cur = id === null ? null : S.follows().filter(function (x) { return x.id === id; })[0];
         readSheet({ title: (cur ? 'Reading ' : 'Read ') + who, papers: cur && cur.senior ? 'senior' : 'all', private: true,
           keywords: cur ? cur.keywords : (initial || []), suggest: suggest, reading: !!cur, confirm: cur ? 'Save' : 'Read',
+          readAll: cur ? S.readsAll(cur.id) : false,
           onSave: function (choice) {
             var next = make(choice.keywords, choice.papers === 'senior');
-            if (cur) S.setFollow(id, next.oa, choice.keywords); else S.addFollow(next);
+            var fid = id;
+            if (cur) S.setFollow(id, next.oa, choice.keywords); else fid = S.addFollow(next);
+            if (!cur || S.readsAll(fid) !== choice.readAll) S.setReadsAll(fid, choice.readAll);
             bridge.scheduleFeed(true);
             bridge.checkFeed(true);
             D.toast((choice.papers === 'senior' ? 'Their papers as senior or corresponding author' : 'New papers by ' + f.label) + ' will appear under New');
@@ -2545,10 +2597,46 @@
 
   var ROLE = { shared: 'shared this', sent: 'sent this', published: 'published this', journal: 'published this', search: 'matched this' };
 
+  // Standard abbreviations of words in journal titles (ISO 4 style, as in PubMed): Nature Neuroscience -> Nat Neurosci.
+  var JOURNAL_WORDS = {
+    academy: 'Acad', acta: 'Acta', advances: 'Adv', aging: 'Aging', alzheimers: 'Alzheimers', american: 'Am', analytical: 'Anal', anatomy: 'Anat',
+    annals: 'Ann', annual: 'Annu', applied: 'Appl', archives: 'Arch', association: 'Assoc', behavior: 'Behav', behavioral: 'Behav', behavioural: 'Behav',
+    biochemistry: 'Biochem', biochemical: 'Biochem', bioinformatics: 'Bioinformatics', biological: 'Biol', biology: 'Biol', biomedical: 'Biomed',
+    biomedicine: 'Biomed', biophysics: 'Biophys', biophysical: 'Biophys', biotechnology: 'Biotechnol', brain: 'Brain', british: 'Br', bulletin: 'Bull',
+    cancer: 'Cancer', cardiology: 'Cardiol', cell: 'Cell', cellular: 'Cell', cerebral: 'Cereb', chemical: 'Chem', chemistry: 'Chem', clinical: 'Clin',
+    cognitive: 'Cogn', communications: 'Commun', comparative: 'Comp', computational: 'Comput', current: 'Curr', dementia: 'Dement', development: 'Dev',
+    developmental: 'Dev', disease: 'Dis', diseases: 'Dis', disorders: 'Disord', ecology: 'Ecol', endocrinology: 'Endocrinol', engineering: 'Eng',
+    environmental: 'Environ', epidemiology: 'Epidemiol', european: 'Eur', evolution: 'Evol', evolutionary: 'Evol', experimental: 'Exp', frontiers: 'Front',
+    general: 'Gen', genetics: 'Genet', genomics: 'Genomics', geriatric: 'Geriatr', health: 'Health', human: 'Hum', immunology: 'Immunol', international: 'Int',
+    investigation: 'Invest', journal: 'J', letters: 'Lett', medical: 'Med', medicine: 'Med', metabolism: 'Metab', methods: 'Methods', microbiology: 'Microbiol',
+    molecular: 'Mol', national: 'Natl', nature: 'Nat', neural: 'Neural', neurobiology: 'Neurobiol', neurochemistry: 'Neurochem', neurodegeneration: 'Neurodegener',
+    neurological: 'Neurol', neurology: 'Neurol', neuropathologica: 'Neuropathol', neuropathology: 'Neuropathol', neurophysiology: 'Neurophysiol',
+    neuropsychopharmacology: 'Neuropsychopharmacol', neuroscience: 'Neurosci', neurosciences: 'Neurosci', neurosurgery: 'Neurosurg', nucleic: 'Nucleic',
+    oncology: 'Oncol', opinion: 'Opin', pathology: 'Pathol', pharmacology: 'Pharmacol', physical: 'Phys', physics: 'Phys', physiology: 'Physiol',
+    proceedings: 'Proc', psychiatric: 'Psychiatr', psychiatry: 'Psychiatry', psychological: 'Psychol', psychology: 'Psychol', public: 'Public',
+    quarterly: 'Q', research: 'Res', review: 'Rev', reviews: 'Rev', royal: 'R', science: 'Sci', sciences: 'Sci', scientific: 'Sci', society: 'Soc',
+    surgery: 'Surg', systems: 'Syst', technology: 'Technol', therapy: 'Ther', translational: 'Transl', united: 'U', states: 'S'
+  };
+  var JOURNAL_SKIP = { of: 1, the: 1, and: 1, '&': 1, in: 1, for: 1, on: 1 };
+
+  /** A journal's name for a tag: as it is when short, else abbreviated word by word (Acta Neuropathologica -> Acta Neuropathol). */
+  function shortJournal(name) {
+    name = String(name || '').replace(/\s*[:(].*$/, '').trim();
+    if (name.length <= 16) return name;
+    var words = name.split(/\s+/);
+    if (words.length === 1) return name;
+    return words.filter(function (w) { return !JOURNAL_SKIP[w.toLowerCase()]; }).map(function (w) {
+      var k = U.fold(w).replace(/[^a-z]/g, '');
+      return JOURNAL_WORDS[k] || w.replace(/[.,]$/, '');
+    }).join(' ');
+  }
+
   /** The keyword groups (words joined by commas, all must appear) that a folded title and abstract match. */
+  function kwFold(s) { return U.fold(s).replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'").replace(/'s\b/g, '').replace(/'/g, ''); }
   function matchedGroups(said, groups) {
+    said = kwFold(said);
     return U.uniq(groups).filter(function (g) {
-      var words = String(g).split(',').map(function (w) { return U.fold(w).trim(); }).filter(Boolean);
+      var words = String(g).split(',').map(function (w) { return kwFold(w).trim(); }).filter(Boolean);
       return words.length && words.every(function (w) { return said.indexOf(w) >= 0; });
     });
   }
@@ -2615,23 +2703,40 @@
   function knownAuthor(name) {
     var keys = S.follows().filter(function (f) { return f.kind === 'author'; }).map(function (f) { return f.label; }).concat(followedNames)
       .map(function (n) { return O.authorKey(n); });
-    return keys.some(function (k) { return O.sameAuthor(k, name); });
+    var p = String(name).split(','), flipped = p.length > 1 ? p[1].trim() + ' ' + p[0].trim() : name;   // "Noctua, Athene" as "Athene Noctua"
+    return keys.some(function (k) { return O.sameAuthor(k, name) || O.sameAuthor(k, flipped); });
+  }
+
+  /**
+   * The author line of an open paper. With many authors, the middle ones give way: the first ones, every author you
+   * read or follow (highlighted when mark is set), and the last (senior) author always show; a gap reads "\u2026".
+   */
+  var MAX_AUTHORS = 12;
+  function authorLine(authors, mark) {
+    var list = authors || [];
+    var line = h('p.pv-authors.selectable');
+    var known = list.map(function (a) { return knownAuthor(a); });
+    var keep = list.map(function (a, i) { return list.length <= MAX_AUTHORS || i === list.length - 1 || known[i]; });
+    // fill up with the first authors, as many as fit
+    var room = MAX_AUTHORS - keep.filter(Boolean).length;
+    for (var i = 0; i < list.length && room > 0; i++) if (!keep[i]) { keep[i] = true; room--; }
+    var gap = false, first = true, hidden = 0;
+    list.forEach(function (a, i) {
+      if (!keep[i]) { gap = true; hidden++; return; }
+      var p = String(a).split(','), name = p.length > 1 ? (p[1].trim() + ' ' + p[0].trim()) : a;
+      if (!first) line.appendChild(doc.createTextNode(gap ? ', \u2026, ' : ', '));
+      else if (gap) line.appendChild(doc.createTextNode('\u2026, '));
+      gap = false; first = false;
+      line.appendChild(mark && known[i] ? h('mark.pv-known', name) : doc.createTextNode(name));
+    });
+    if (hidden) line.appendChild(h('span.pv-more', ' (' + hidden + ' more)'));
+    return line;
   }
 
   function feedPreview(x, ctx) {
     var r = x.ref, share = x.share;
     var box = h('div.pcard-preview');
-    var raw = (r.authors || []).slice(0, 12);
-    if (raw.length) {
-      var line0 = h('p.pv-authors.selectable');
-      raw.forEach(function (a, i) {
-        var p = String(a).split(','), shown = p.length > 1 ? (p[1].trim() + ' ' + p[0].trim()) : a;
-        if (i) line0.appendChild(doc.createTextNode(', '));
-        line0.appendChild(knownAuthor(a) ? h('mark.pv-known', shown) : doc.createTextNode(shown));
-      });
-      if ((r.authors || []).length > 12) line0.appendChild(doc.createTextNode(' and ' + (r.authors.length - 12) + ' more'));
-      box.appendChild(line0);
-    }
+    if ((r.authors || []).length) box.appendChild(authorLine(r.authors, true));
     var line = [M.sourceLine(r), r.year, r.doi ? 'doi:' + r.doi : ''].filter(function (v) { return v; }).join(', ');
     if (line) box.appendChild(h('p.pv-source.selectable', line));
     if (share && share.by) {
@@ -2676,24 +2781,47 @@
   function buildFeed() {
     var body = h('div.view-body.paper-list', { role: 'list' });
     var feedQuery = '';
-    var top = ribbon('Search the Public library', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu');
+    // beside the menu: Filter (shows or hides the filters), check for new papers, and switch every filter off
+    var filterOpen = false;
+    var filterBtn = D.iconButton('filter', 'Filter', guard(function () { filterOpen = !filterOpen; drawLabels(lastItems); }), 'feed-filter');
+    var refreshBtn = D.iconButton('refresh', 'Check for new papers now', guard(function () {
+      refreshing = true; render(); bridge.checkFeed(true);
+      D.toast('Checking the authors, journals and searches you read');
+    }), 'feed-refresh');
+    var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () { picked = []; within = 0; draw(lastItems, lastWaiting); body.scrollTop = 0; }), 'labels-clear');
+    var top = ribbon('Search the Public library', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu',
+      [filterBtn, refreshBtn, clearBtn]);
     var cloud = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read and follow' });
     var timeRow = h('div.label-cloud.year-row', { role: 'group', 'aria-label': 'How recent' });
-    var labelsBox = h('div.labels-top', cloud, timeRow);
+    // the filters slide open under the search, pushing the papers down, and slide shut again
+    var labelsBox = h('div.labels-top.filter-panel', h('div.labels-inner', cloud, timeRow));
     var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, body);
-    var picked = [];       // source keys switched on
+    var picked = [];       // source keys switched off (every tag starts on)
     var within = 0;        // days, 0 = any time
-    var openSecs = {};     // which filter sections are open
     var following = [];    // names of the people you follow on the network (loaded when shown)
     var lastItems = [], lastWaiting = false;
     var refreshing = false;
     var view = { el: el, body: body };
     var renderSeq = 0;
+    var PAGE = 100;
+    var shown = PAGE;          // papers drawn; scrolling to the end draws the next 100
+    var loadingMore = false;   // older papers being fetched
+    var noMore = false;        // the sources had nothing older last time
+    // near the end of the list: draw the next 100, or fetch 100 older ones
+    body.addEventListener('scroll', function () {
+      if (body.scrollTop + body.clientHeight < body.scrollHeight - 600) return;
+      if (lastShownAll === false) { shown += PAGE; draw(lastItems, lastWaiting, true); return; }
+      if (loadingMore || noMore || feedQuery || !bridge.feedMore) return;
+      loadingMore = true;
+      draw(lastItems, lastWaiting, true);
+      bridge.feedMore();
+    });
+    var lastShownAll = true;
 
     function openMenu() {
       D.actionSheet('Public library', [
         { icon: 'refresh', label: 'Check for new papers now', action: guard(function () { refreshing = true; render(); bridge.checkFeed(true); }) },
-        { icon: 'person', label: 'What you read', hint: 'Authors, journals and searches', action: guard(openFollows) }
+        { icon: 'tome', label: 'Reading: authors and journals', hint: 'Who and what comes here, with their keywords', action: guard(openReading) }
       ]);
     }
 
@@ -2701,13 +2829,16 @@
     function followSource(j) {
       var have = S.follows().filter(function (f) { return f.oa === O.journalFollow(j, []).oa; })[0];
       if (have) { manageFollow(have); return; }
-      groupSheet({ title: 'Follow ' + j.name, groups: [], confirm: 'Follow', onSave: function (kw) {
-        S.addFollow(O.journalFollow(j, kw));
+      groupSheet({ title: 'Follow ' + j.name, groups: [], confirm: 'Follow',
+        note: 'Add keyword groups with +; commas join words that must all appear. Papers matching any group, or the groups for all journals, come through: {a \u2229 b} \u222a {c}. Or read every paper.',
+        toggle: { label: 'Read all papers', on: false }, onSave: function (kw, all) {
+        var fid = S.addFollow(O.journalFollow(j, all ? [] : kw));
+        if (all) S.setReadsAll(fid, true);
         bridge.scheduleFeed(true);
         refreshing = true; render(); syncTabs();
         bridge.checkFeed(true);
-        D.toast(kw.length ? 'Following ' + j.name + ' with ' + plural(kw.length, 'keyword group') : 'Following ' + j.name);
-        if (roots.network && rootName === 'network' && roots.network.onShow) roots.network.onShow();
+        D.toast(all ? 'Following ' + j.name + ': every paper' : kw.length ? 'Following ' + j.name + ' with ' + plural(kw.length, 'keyword group') : 'Following ' + j.name + ' with the keywords for all journals');
+        refreshReading();
       } });
     }
 
@@ -2761,7 +2892,7 @@
     /** Papers from authors and searches you read, not yet in your library. */
     function readItems() {
       var refs = [];
-      S.feedItems(300).forEach(function (it) {
+      S.feedItems(Math.max(400, shown + 200)).forEach(function (it) {
         var r = O.feedRef(it);
         if (r && r.title) { r._item = it; refs.push(r); }
       });
@@ -2771,15 +2902,15 @@
         S.setFeedState(r._item.key, 2);
         return false;
       }).map(function (r) {
-        var jg = S.journalGroups();
+        var jg = S.journalGroups(), ag = S.authorGroups();
         var said = U.fold([r.title, r.abstract].join(' '));
         return { ref: r, at: r._item.date || '', fresh: r._item.fresh, text: U.fold([r.title, r.abstract, r.journal].join(' ')), feed: true,
           sources: (r._item.via || []).map(function (l) {
             var f = S.follows().filter(function (x) { return x.label === l; })[0];
             var kind = f ? f.kind : 'author';
             // a journal: the keyword groups of its query that this paper matched
-            var matched = kind === 'journal' ? matchedGroups(said, f.keywords.concat(jg.on ? jg.groups : [])) : [];
-            return { key: 'r:' + U.fold(l), name: kind === 'author' ? displayName(l) : l, role: kind === 'author' ? 'published' : kind === 'journal' ? 'journal' : 'search', matched: matched };
+            var matched = f && (kind === 'journal' || kind === 'author') && !S.readsAll(f.id) ? matchedGroups(said, f.keywords.concat(kind === 'journal' ? jg.groups : ag.groups)) : [];
+            return { key: 'r:' + U.fold(l), name: kind === 'author' ? displayName(l) : kind === 'journal' ? shortJournal(l) : l, role: kind === 'author' ? 'published' : kind === 'journal' ? 'journal' : 'search', matched: matched };
           }) };
       });
     }
@@ -2841,50 +2972,69 @@
         seen[src.key] = 1;
         groups[src.role === 'sent' ? 'shared' : src.role].push(src);
       }
-      S.follows().forEach(function (f) { add({ key: 'r:' + U.fold(f.label), name: f.kind === 'author' ? displayName(f.label) : f.label, role: f.kind === 'author' ? 'published' : f.kind === 'journal' ? 'journal' : 'search' }); });
+      S.follows().forEach(function (f) { add({ key: 'r:' + U.fold(f.label), name: f.kind === 'author' ? displayName(f.label) : f.kind === 'journal' ? shortJournal(f.label) : f.label, role: f.kind === 'author' ? 'published' : f.kind === 'journal' ? 'journal' : 'search' }); });
       following.forEach(function (n) { add({ key: 'f:' + U.fold(n), name: n, role: 'shared' }); });
       items.forEach(function (x) { (x.sources || []).forEach(add); });
-      picked = picked.filter(function (k) { return seen[k]; });
-      // three sections, each opening to its tags: who brought the papers, which journal, and how recent
+      // the filters: the papers' keyword tags, which journal, and how recent; Filter shows or hides them
       function redraw() { draw(lastItems, lastWaiting); body.scrollTop = 0; }
-      function section(id, title, summary, chips) {
-        var open = !!openSecs[id];
-        var sec = h('div.filter-sec', { 'class': open ? 'is-open' : '' },
-          h('button.filter-head', { type: 'button', 'aria-expanded': open ? 'true' : 'false', onclick: guard(function () { openSecs[id] = !open; drawLabels(lastItems); }) },
-            h('span.filter-title', title), h('span.filter-sum', summary), icon('down', 16)));
-        if (open) sec.appendChild(chips.length ? h('div.label-cloud.filter-body', chips) : h('p.filter-none', 'None yet'));
-        return sec;
+      function section(title, summaryText, chips) {
+        return h('div.filter-sec.is-open', h('div.filter-head', h('span.filter-title', title), h('span.filter-sum', summaryText)),
+          chips.length ? h('div.label-cloud.filter-body', chips) : h('p.filter-none', 'None yet'));
       }
+      // every tag starts on (solid); tapping one switches it off
       function chipsOf(list) {
         return list.map(function (src) {
-          var on = picked.indexOf(src.key) >= 0;
+          var on = picked.indexOf(src.key) < 0;
           return h('button.label-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(src.name),
-            onclick: guard(function () { picked = on ? picked.filter(function (k) { return k !== src.key; }) : picked.concat([src.key]); redraw(); }) }, src.name);
+            onclick: guard(function () { picked = on ? picked.concat([src.key]) : picked.filter(function (k) { return k !== src.key; }); redraw(); }) }, src.name);
         });
       }
       function summary(list) {
-        var n = list.filter(function (src) { return picked.indexOf(src.key) >= 0; }).length;
-        return n ? n + ' on' : 'all';
+        var off = list.filter(function (src) { return picked.indexOf(src.key) >= 0; }).length;
+        return !off ? 'all' : off === list.length ? 'none' : (list.length - off) + ' of ' + list.length;
       }
-      var people = groups.published.concat(groups.shared, groups.search);
+      // the keyword tags the papers carry (what each journal's keywords matched)
+      var tagSeen = {}, tags = [];
+      items.forEach(function (x) {
+        tagsOf(x).forEach(function (t) {
+          var k = 't:' + U.fold(t);
+          if (!tagSeen[k]) { tagSeen[k] = 1; tags.push({ key: k, name: t }); }
+        });
+      });
+      tags.sort(function (a, b) { return a.name.localeCompare(b.name); });
+      picked = picked.filter(function (k) { return seen[k] || tagSeen[k]; });
       var span = SPANS.filter(function (sp) { return sp[0] === within; })[0];
-      var sections = h('div.filter-secs',
-        section('by', 'Published or shared by', summary(people), chipsOf(people)),
-        section('journal', 'Journal', summary(groups.journal), chipsOf(groups.journal)),
-        section('time', 'Timeline', span ? span[1] : 'any time', SPANS.map(function (sp) {
-          var on = within === sp[0];
-          return h('button.label-chip.year-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false',
-            onclick: guard(function () { within = on ? 0 : sp[0]; redraw(); }) }, sp[1]);
-        })));
-      var side = h('div.filter-side',
-        D.iconButton('refresh', 'Check for new papers now', guard(function () {
-          refreshing = true; render(); bridge.checkFeed(true);
-          D.toast('Checking the authors, journals and searches you read');
-        }), 'feed-refresh' + (refreshing ? ' is-spinning' : '')),
-        picked.length || within ? D.iconButton('close', 'Switch the filters off', guard(function () { picked = []; within = 0; redraw(); }), 'labels-clear') : null);
-      cloud.appendChild(h('div.feed-filters', sections, side));
+      if (true) {
+        cloud.appendChild(h('div.feed-filters', h('div.filter-secs',
+          section('Tags', summary(tags), chipsOf(tags)),
+          section('Journal', summary(groups.journal), chipsOf(groups.journal)),
+          section('Timeline', span ? span[1] : 'any time', SPANS.map(function (sp) {
+            var on = within === sp[0];
+            return h('button.label-chip.year-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false',
+              onclick: guard(function () { within = on ? 0 : sp[0]; redraw(); }) }, sp[1]);
+          })))));
+      }
+      filterBtn.classList[filterOpen ? 'add' : 'remove']('is-on');
+      filterBtn.setAttribute('aria-expanded', filterOpen ? 'true' : 'false');
+      filterBtn.classList[picked.length || within ? 'add' : 'remove']('has-filter');
+      clearBtn.hidden = !(picked.length || within);
+      refreshBtn.classList[refreshing ? 'add' : 'remove']('is-spinning');
       D.clear(timeRow);
       labelsBox.hidden = false;
+      labelsBox.classList[filterOpen ? 'add' : 'remove']('is-open');
+      labelsBox.setAttribute('aria-hidden', filterOpen ? 'false' : 'true');
+      if ('inert' in labelsBox) labelsBox.inert = !filterOpen;
+    }
+
+    /** The keyword tags on a paper: the words its journals' keyword groups matched. */
+    function tagsOf(x) {
+      var out = [];
+      (x.sources || []).forEach(function (src) {
+        (src.matched || []).forEach(function (g) {
+          String(g).split(',').forEach(function (w) { w = w.trim(); if (w && out.map(U.fold).indexOf(U.fold(w)) < 0) out.push(w); });
+        });
+      });
+      return out;
     }
 
     var boxCtx = { scroller: body, onChange: function () { render(); }, remove: function (x) { removeItem(x); } };
@@ -2902,9 +3052,10 @@
       D.toast('Removed from your Public library');
     }
 
-    function draw(items, waiting) {
+    function draw(items, waiting, keepScroll) {
       lastItems = items; lastWaiting = waiting;
       var scroll = body.scrollTop;
+      if (!keepScroll) shown = Math.max(PAGE, shown);
       D.clear(body);
       drawLabels(items);
       if (refreshing) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Checking what you read\u2026')));
@@ -2919,12 +3070,13 @@
       var list = items.slice();
       if (feedQuery) list = filtered(list);
       if (picked.length) {
-        // within a section any tag that is on; across the sections, all of them
-        var journalKeys = S.follows().filter(function (f) { return f.kind === 'journal'; }).map(function (f) { return 'r:' + U.fold(f.label); });
-        var pj = picked.filter(function (k) { return journalKeys.indexOf(k) >= 0; });
-        var pb = picked.filter(function (k) { return journalKeys.indexOf(k) < 0; });
-        var hasOne = function (x, keys) { return !keys.length || (x.sources || []).some(function (src) { return keys.indexOf(src.key) >= 0; }); };
-        list = list.filter(function (x) { return hasOne(x, pj) && hasOne(x, pb); });
+        // a paper stays while any of what brought it is still on, and any of its keyword tags (if it has some)
+        list = list.filter(function (x) {
+          var bySource = !(x.sources || []).length || (x.sources || []).some(function (src) { return picked.indexOf(src.key) < 0; });
+          var t = tagsOf(x);
+          var byTag = !t.length || t.some(function (w) { return picked.indexOf('t:' + U.fold(w)) < 0; });
+          return bySource && byTag;
+        });
       }
       if (within) {
         var since = Date.now() - within * 86400000;
@@ -2935,7 +3087,10 @@
         body.appendChild(h('p.case-status.search-note', feedQuery ? 'Nothing here matches \u201c' + feedQuery + '\u201d' + (waiting ? ' yet' : '') + '.' : 'No papers for these authors and times.'));
         return;
       }
-      list.forEach(function (x) { body.appendChild(feedCard(x)); });
+      lastShownAll = list.length <= shown;
+      list.slice(0, shown).forEach(function (x) { body.appendChild(feedCard(x)); });
+      if (loadingMore) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding older papers\u2026')));
+      else if (lastShownAll && noMore && !feedQuery) body.appendChild(h('p.case-status.search-note', 'No older papers.'));
       body.scrollTop = scroll;
     }
 
@@ -2953,14 +3108,14 @@
       var oaId = f.kind === 'author' ? f.oa.replace(/^filter=author\.id:/, '').replace(/;.*$/, '') : '';
       D.actionSheet(who, [
         oaId ? { icon: 'person', label: 'Open their page', hint: 'Their papers and profile', action: guard(function () { openPerson({ id: oaId, name: f.label, topics: [] }); }) } : null,
-        { icon: 'tag', label: 'Change keywords', hint: f.keywords.length ? f.keywords.map(function (g) { return '{' + g.split(',').map(function (w) { return w.trim(); }).join(' \u2229 ') + '}'; }).join(' \u222a ') : 'None: all new papers come through', action: guard(function () {
+        { icon: 'tag', label: 'Change keywords', hint: f.keywords.length ? f.keywords.map(function (g) { return '{' + g.split(',').map(function (w) { return w.trim(); }).join(' \u2229 ') + '}'; }).join(' \u222a ') : f.kind === 'journal' || f.kind === 'author' ? (S.readsAll(f.id) ? 'None: reading all papers' : 'None: only the keywords for all ' + f.kind + 's') : 'None: all new papers come through', action: guard(function () {
           function saved(kw) {
             S.setFollowKeywords(f.id, kw);
             refreshing = true; render();
             bridge.checkFeed(true);
-            if (roots.network && roots.network.onShow) roots.network.onShow();
+            refreshReading();
           }
-          if (f.kind === 'journal') groupSheet({ title: 'Keywords for ' + who, groups: f.keywords, onSave: saved });
+          if (f.kind === 'journal' || f.kind === 'author') groupSheet({ title: 'Keywords for ' + who, groups: f.keywords, onSave: saved });
           else keywordSheet('Keywords for ' + who, f.keywords, tagSuggestions(), 'Save', saved);
         }) },
         { icon: 'close', label: 'Stop following', danger: true, action: guard(function () {
@@ -2969,7 +3124,7 @@
                 S.removeFollow(f.id);
                 if (!S.follows().length) bridge.scheduleFeed(false);
                 render(); syncTabs();
-                if (roots.network && rootName === 'network' && roots.network.onShow) roots.network.onShow();
+                refreshReading();
               }) });
         }) }
       ]);
@@ -2983,7 +3138,13 @@
     view.onHide = function () { S.setFeedState(null, 1, 0); syncTabs(); };
     view.refresh = function (done) { refreshing = !done ? refreshing : false; render(); };
     view.render = render;
-    view.doneRefreshing = function () { refreshing = false; render(); };
+    view.doneRefreshing = function () { refreshing = false; noMore = false; render(); };
+    view.doneMore = function (ev) {
+      loadingMore = false;
+      if (!ev.added) noMore = true;
+      shown += PAGE;
+      render();
+    };
     return view;
   }
 
@@ -3206,11 +3367,7 @@
     var box = h('div.pcard-preview');
     if (!r) return box;
     box.appendChild(h('div.pv-note-area'));   // your note, shown or written here (My note / Add note)
-    var names = (r.authors || []).map(function (a) { var p = String(a).split(','); return p.length > 1 ? (p[1].trim() + ' ' + p[0].trim()) : a; });
-    if (names.length) {
-      var shown = names.length > 12 ? names.slice(0, 12).join(', ') + ' and ' + (names.length - 12) + ' more' : names.join(', ');
-      box.appendChild(h('p.pv-authors.selectable', shown));
-    }
+    if ((r.authors || []).length) box.appendChild(authorLine(r.authors, true));
     var src = M.sourceLine(r);
     var line = [src, r.year, r.doi ? 'doi:' + r.doi : ''].filter(function (x) { return x; }).join(', ');
     if (line) box.appendChild(h('p.pv-source.selectable', line));
@@ -3338,8 +3495,8 @@
         h('span.pick-side',
           quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, false); }) }, icon('envelope', 18), 'Send privately')),
           quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, true); }) }, icon('dish', 19), 'Share publicly'))),
-        // bottom right: the note and the PDF; Add note and Find PDF only on the open paper
-        h('span.pcard-corner',
+        // under the tags: the note on the left, the PDF on the right; Write a note and Find PDF only on the open paper
+        h('span.pcard-corner', { 'class': r.hasNote || r.pdf || pdfJobs[r.id] ? '' : 'is-quiet' },
           r.hasNote
             ? quiet(h('button.ltag.pcard-note', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'show'); }) }, 'My note', icon('quill', 13)))
             : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'edit'); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note'))),
@@ -3859,6 +4016,7 @@
         else if (ev.type === 'folderscan') folderProgress(ev);
         else if (ev.type === 'folderpdfs') folderPdfs(ev);
         else if (ev.type === 'ocr') handleOcr(ev);
+        else if (ev.type === 'feedmore') { if (roots.feed && roots.feed.doneMore) roots.feed.doneMore(ev); }
         else if (ev.type === 'feed') {
           if (roots.feed) roots.feed.doneRefreshing();
           syncTabs();
@@ -3908,7 +4066,7 @@
         push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, labelColour: labelColour, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
-        displayName: displayName, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, followSource: function (j) { roots.feed.followSource(j); }, editJournalGroups: editJournalGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
+        displayName: displayName, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
       });
       roots.network = built;
     }

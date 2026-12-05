@@ -1147,3 +1147,39 @@ p.kw-or { margin: 4px 0; }
 .pv-note-text { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .invite-left { margin: 0 2px 12px; font-size: 14px; color: var(--amber); }
 .invite-others .picker-new { margin-top: 10px; }
+/* under the tags: the note on the left, the PDF on the right */
+.pcard-head > .pcard-corner { flex: 0 0 100%; display: flex; justify-content: flex-start; margin-left: 0; margin-top: 6px; }
+.pcard-corner .pcard-note, .pcard-corner .pcard-note-add { margin-left: 0; margin-right: auto; }
+.pcard-corner .pcard-pdf { margin-left: auto; }
+.pcard-corner.is-quiet { display: none; }
+.pcard.is-open .pcard-corner.is-quiet { display: flex; }
+.is-picking .pcard-head > .pcard-corner { display: none; }
+/* Reading (Public library menu): journals with Read all papers, then authors */
+.reading-view { padding: 4px 0 24px; }
+.reading-lead { margin: 4px 20px 6px; }
+.reading-row { display: flex; align-items: center; padding-right: 12px; }
+.reading-row > .person-row { flex: 1; min-width: 0; }
+.read-all { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; color: var(--text-2); font: inherit; font-size: 11.5px; width: 64px; text-align: center; line-height: 1.2; }
+.read-all .pick-box { width: auto; padding: 0; }
+.read-all.is-on .check { background: var(--amber); border-color: var(--amber); color: var(--amber-ink); }
+.person-sub.is-warn { color: #e0a96f; }
+.kw-plus { font-size: 12.5px; color: var(--text-3); margin-left: 4px; }
+/* Public library: Filter, refresh and clear beside the menu; the filters all open when shown */
+.ribbon .feed-filter.is-on { color: var(--amber); }
+.ribbon .feed-filter.has-filter::after { content: ''; position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+.ribbon .feed-filter { position: relative; }
+.ribbon .labels-clear[hidden] { display: none; }
+.filter-head { min-height: 32px; cursor: default; }
+.view-feed .labels-top[hidden] { display: none; }
+.all-row .person-name { font-style: italic; }
+.reading-row .person-row, .all-row { padding-left: 20px; }
+.read-all-row { flex-direction: row; width: auto; gap: 10px; font-size: 14.5px; color: var(--text-1); margin: 6px 0 10px; padding: 0; }
+.read-kw [hidden] { display: none; }
+/* the filter panel slides open and shut */
+.view-feed .labels-top.filter-panel { display: grid; grid-template-rows: 0fr; max-height: none; overflow: hidden; padding-top: 0; padding-bottom: 0;
+  border-bottom-color: transparent; transition: grid-template-rows .28s ease, padding .28s ease, border-color .28s ease; }
+.view-feed .labels-top.filter-panel.is-open { grid-template-rows: 1fr; padding-top: 2px; padding-bottom: 10px; border-bottom-color: var(--line); }
+.view-feed .labels-inner { min-height: 0; overflow: hidden; }
+.view-feed .filter-panel.is-open .labels-inner { overflow-y: auto; max-height: 46vh; }
+@media (prefers-reduced-motion: reduce) { .view-feed .labels-top.filter-panel { transition: none; } }
+.pv-more { color: var(--text-3); }

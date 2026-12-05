@@ -540,8 +540,8 @@ async function main() {
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)), ['Tau in owl brains'], 'their papers that mention the keywords');
   ok((await $text('.person-all')) === 'Show all 40 papers', 'way to see everything');
   await tapText('.follow-btn', 'Read');
-  eq(await page.inputValue('.sheet input'), "Alzheimer's, tau", 'reading starts from the same keywords');
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .choice-title')).map(e => e.textContent)), ['All their new papers', 'Only as senior or corresponding author'], 'all papers or only as senior/corresponding author');
+  eq(await page.$$eval('.sheet .kw-group', (n) => n.map((e) => e.textContent)), ['{Alzheimer\'s}', '{tau}'], 'reading starts from the same keywords, one group each');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .choice-title')).map(e => e.textContent)), ['As any author', 'Only as senior or corresponding author'], 'all papers or only as senior/corresponding author');
   await tapText('.sheet .btn', 'Cancel');
   await back(); await settle();
   await page.fill('.people-search input', ''); await settle(300);
@@ -586,7 +586,8 @@ async function main() {
   await tapText('.follow-btn', 'Read');
   eq(await $text('.sheet-title'), 'Read Athene Noctua', 'asks what to read, with optional keywords');
   await page.click('.sheet .choice:nth-child(2)');
-  await page.fill('.sheet input', 'owl, glia');
+  for (const k of ['owl', 'glia']) { await page.fill('.sheet .picker-new input', k); await page.click('.sheet .picker-new .tag-plus'); }
+  eq(await page.$$eval('.sheet .kw-group', (n) => n.length), 2, 'author keywords as groups, like journals');
   await tapText('.sheet .btn-primary', 'Read');
   eq(await $text('.follow-btn'), 'Reading', 'author read');
   eq(await page.evaluate(() => OWL.store.follows().map(f => [f.kind, f.label, f.keywords, f.senior])), [['author', 'Athene Noctua', ['owl', 'glia'], true]], 'stored with its keywords, senior/corresponding only');
@@ -601,26 +602,23 @@ async function main() {
   const feedTitles = () => page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-title')).map(e => e.textContent));
   eq(await feedTitles(), ['Owls at dusk', 'Owl vision preprint'], 'public library: new papers newest first, skipping ones already in the library');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .label-group-name')).map(e => e.textContent)), [], 'no name tags on top: each paper says who brought it');
-  eq(await $count('.view-feed .feed-refresh'), 1, 'a refresh button beside the time tags');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .ribbon > .icon-btn')).map(e => e.getAttribute('aria-label'))),
+    ['Filter', 'Check for new papers now', 'Switch the filters off', 'Public library menu'], 'Filter, refresh and clear beside the menu');
   await page.click('.view-feed .feed-refresh'); await settle(200);
   ok((await calls('checkFeed')).pop()[1] === true, 'refresh checks everything you read now');
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-src')).map(e => e.textContent)), ['Athene Noctua published this', 'Athene Noctua published this'], 'each paper says what brought it');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-src')).map(e => e.textContent)), ['Athene Noctua published thisowl', 'Athene Noctua published thisowl'], 'each paper says what brought it, and the keywords it matched');
   ok(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-meta')).every(e => /\(published (today|yesterday|\d+ days ago|\d+ months? ago|this month)\)$/.test(e.textContent))), 'how long ago it was published follows the journal and year');
-  eq(await $count('.view-feed .labels-clear'), 0, 'no clear button while nothing is on');
-  eq(await texts('.view-feed .filter-title'), ['Published or shared by', 'Journal', 'Timeline'], 'three sections on top');
-  eq(await $count('.view-feed .year-chip'), 0, 'closed until tapped');
-  await page.locator('.view-feed .filter-head', { hasText: 'Published or shared by' }).click(); await settle(100);
-  eq(await texts('.view-feed .filter-sec.is-open .label-chip'), ['Athene Noctua'], 'who brought the papers');
-  await page.locator('.view-feed .filter-sec.is-open .label-chip', { hasText: 'Athene Noctua' }).click(); await settle(100);
-  eq(await $text('.view-feed .filter-sec.is-open .filter-sum'), '1 on', 'the section says what is on');
-  eq((await feedTitles()).length, 2, 'both papers are hers');
-  await page.click('.view-feed .labels-clear'); await settle(100);
-  await page.locator('.view-feed .filter-head', { hasText: 'Timeline' }).click(); await settle(100);
+  ok(await page.isHidden('.view-feed .labels-clear'), 'no clear button while nothing is off');
+  ok(!(await page.$eval('.view-feed .labels-top', (e) => e.classList.contains('is-open'))), 'the filters are shut until Filter is pressed');
+  await page.click('.view-feed .feed-filter'); await settle(150);
+  eq(await texts('.view-feed .filter-title'), ['Tags', 'Journal', 'Timeline'], 'tags, journal and timeline, all open');
   eq(await texts('.view-feed .year-chip'), ['Last week', 'Last month', 'Last 3 months', 'Last 6 months', 'Last year', 'Last 2 years'], 'the timeline choices');
   await page.locator('.view-feed .year-chip', { hasText: 'Last week' }).click(); await settle(100);
-  ok((await feedTitles()).length <= 2 && await $count('.view-feed .labels-clear') === 1, 'a time filter shows the clear button');
+  ok((await feedTitles()).length <= 2 && await page.isVisible('.view-feed .labels-clear'), 'a time filter shows the clear button');
   await page.click('.view-feed .labels-clear'); await settle(100);
   eq((await feedTitles()).length, 2, 'clear switches the filters off');
+  await page.click('.view-feed .feed-filter'); await settle(150);
+  await settle(400); ok(!(await page.$eval('.view-feed .labels-top', (e) => e.classList.contains('is-open'))) && (await page.$eval('.view-feed .labels-top', (e) => e.getBoundingClientRect().height)) < 3, 'Filter slides them shut again');
   await shot('23-public-library');
   await page.locator('.view-feed .pcard', { hasText: 'Owl vision' }).click(); await settle(300);
   ok(await page.evaluate(() => document.querySelector('.view-feed .pcard.is-open .pcard-title').textContent === 'Owl vision preprint'), 'tapping a paper opens its preview');
