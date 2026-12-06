@@ -241,7 +241,6 @@
         calls.push(['localAiRun', model, prompt]);
         setTimeout(function () { push({ type: 'localai', kind: 'result', id: reqId, ok: true, text: local.answer || 'ready' }); }, local.runDelay || 40);
       },
-      pickLibraryCopy: function () { calls.push(['pickLibraryCopy']); },
       pickPdfFolder: function () { calls.push(['pickPdfFolder']); },
       // the library kept in Download/Nightowl
       dataFolderInfo: function () { return JSON.stringify({ granted: api.__dataGranted !== false, label: 'Download/Nightowl', found: !!api.__dataFile }); },
@@ -287,10 +286,6 @@
       if (!net) return [0, { error: 'setup' }];
       var me = netMe();
       if (path === 'auth/v1/otp') { net.codeSentTo = body.email; return [200, {}]; }
-      if (path === 'functions/v1/pilot') {
-        if (body.email !== 'sourena.soheili@gmail.com' || body.code !== '111') return [403, { error: 'code', message: 'That code is not right.' }];
-        return [200, { otp: net.code }];
-      }
       if (auth && !me) return [401, { error: 'signin', message: 'Sign in again.' }];
       if (path === 'functions/v1/nightowl') {
         if (body.action === 'save_keys') { net.keys = body.keys; return [200, { saved: Object.keys(body.keys).length }]; }

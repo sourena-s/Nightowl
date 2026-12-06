@@ -41,7 +41,7 @@ Needs Android 7.0 or newer.
 - Tabs, in order: Private library, Public library, Paper search, Author search.
 - **Author search**: search published authors (OpenAlex), optionally only those with papers on given topics. An author's page shows their profile first, with **Read** and **Follow**, then their papers. **Read** is private: their new papers (all, or only as senior or corresponding author) come to the Public library, and nobody is told. On the optional network, verified researchers can also **Follow** each other: the followed author is told and can follow back, and followers get the papers that author shares (one tap, no text). Any two authors who have both switched messages on can exchange private messages of up to 500 characters (off when joining; following not needed). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or an owl with a quill).
 - **Tags, notes, stars** and sorting.
-- **Tag suggestions** (optional): the AI proposes up to 20 tags per reference, offering the tags you already use first; you switch on the ones to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your tag list are sent; never notes. Keys are stored outside the database. So that a reinstall does not ask for them again, they go into Android's own (encrypted) backup and into the library copy in Documents/Nightowl.
+- **Tag suggestions** (optional): the AI proposes up to 20 tags per reference, offering the tags you already use first; you switch on the ones to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your tag list are sent; never notes. Keys are stored outside the database. So that a reinstall does not ask for them again, they are kept on your Nightowl account, encrypted on the server (AES-256-GCM), and come back when you sign in.
 - **Export** the library as BibTeX or RIS. **Back up** everything, PDFs included, to one zip file and restore it
   on another phone.
 
@@ -113,9 +113,10 @@ then the copy on your account and the kept API keys give an error in the app; th
 - [x] **Deploy the database changes**: all migrations up to `20261205120000_thread_papers.sql` are on the server
       (shared papers' publication date, notes with shares, papers sent to one person, papers in message threads).
 - [x] **Deploy the functions** `nightowl` and `endorse` (`endorse` with `--no-verify-jwt`).
-- [x] **Pilot accounts: not deployed, on purpose.** A fixed code in this public repository would let anyone who knows a
-      pilot address sign in as that person. The app's pilot list (`cloud.js`) is empty, so every address gets an emailed
-      code. Testers who should skip the PubMed check go in the server setting `TEST_MEMBERS` (comma-separated).
+- [x] **No pilot accounts**: every address signs in with an emailed code. Testers who should skip the PubMed check go
+      in the server setting `TEST_MEMBERS` (comma-separated).
+- [ ] **Delete the old `pilot` function** if it was ever deployed (`supabase functions delete pilot`); the app no
+      longer calls it.
 - [x] **Sign-in email**: custom SMTP (Brevo) and the Magic Link template with `{{ .Token }}`.
 - [x] **Endorsement email**: `BREVO_API_KEY`, `MAIL_FROM`, GitHub Pages on `/docs`.
 - [ ] **Check on two phones**: sign in, follow someone, share a paper with a note, send a paper privately and see it in

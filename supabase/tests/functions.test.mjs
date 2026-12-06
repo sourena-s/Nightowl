@@ -1,7 +1,7 @@
 // Tests the membership server logic with fake PubMed, Europe PMC, Supabase and Brevo services.
 // Run: node supabase/tests/functions.test.mjs
 import assert from 'node:assert/strict';
-import { app, endorse, pilot, sha256, endorseLink, ENDORSE_DAYS } from '../functions/_shared/core.mjs';
+import { app, endorse, sha256, endorseLink, ENDORSE_DAYS } from '../functions/_shared/core.mjs';
 import {
   parsePubmedXml, emailsIn, cleanAffiliation, sameInstitution, freeMail, identityFrom, maskEmail, fold, paperContacts,
 } from '../functions/_shared/pubmed.mjs';
@@ -152,9 +152,6 @@ function services(opts = {}) {
 const call = (s, token, body) => app(new Request('https://x/functions/v1/nightowl', {
   method: 'POST', headers: token ? { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } : {}, body: JSON.stringify(body),
 }), s.deps).then(async (r) => ({ status: r.status, body: await r.json() }));
-
-const pilotCall = (s, body) => pilot(new Request('https://x/functions/v1/pilot', { method: 'POST', body: JSON.stringify(body) }), s.deps)
-  .then(async (r) => ({ status: r.status, body: await r.json() }));
 
 const page = (s, init, query) => endorse(new Request('https://x/functions/v1/endorse' + (query || ''), init), s.deps)
   .then(async (r) => ({ status: r.status, body: await r.json(), cors: r.headers.get('Access-Control-Allow-Origin') }));
@@ -390,19 +387,6 @@ await test('delete account', async () => {
   assert.equal(r.body.deleted, true);
   assert.deepEqual(s.deleted, ['u-bob']);
 });
-
-await test('the pilot account signs in with its fixed code, no email', async () => {
-  const s = services();
-  const wrong = await pilotCall(s, { email: 'sourena.soheili@gmail.com', code: '112' });
-  assert.equal(wrong.status, 403);
-  assert.equal((await pilotCall(s, { email: 'someone@else.org', code: '111' })).status, 403);
-  const r = await pilotCall(s, { email: ' Sourena.Soheili@gmail.com ', code: '111' });
-  assert.deepEqual(r.body, { otp: '424242' });
-  assert.equal(s.mails.length, 0);
-  assert.equal((await pilotCall(s, { email: 'sourena.soheili@gmail.com', code: '111' })).body.otp, '424242');
-});
-
-// ------------------------------------------------------------------ the endorsement page's function
 
 await test('endorser sees the request and approves', async () => {
   const s = services();

@@ -174,7 +174,7 @@
     }
 
     // ---- the Nightowl network (as Cloud.java)
-    var CLOUD_PATHS = ['auth/v1/otp', 'rest/v1/rpc/', 'rest/v1/follows', 'rest/v1/blocks', 'functions/v1/nightowl', 'functions/v1/pilot'];
+    var CLOUD_PATHS = ['auth/v1/otp', 'rest/v1/rpc/', 'rest/v1/follows', 'rest/v1/blocks', 'functions/v1/nightowl'];
     function cloudState() {
       return { configured: !!(cloudCfg.url && cloudCfg.key), signedIn: !!lsGet('cloud_refresh'), email: lsGet('cloud_email'), user: lsGet('cloud_user'), lastEmail: lsGet('cloud_last_email') };
     }
@@ -351,7 +351,6 @@
       var now = Date.now(), added = 0, failed = false, list = [];
       quota = false;
       try {
-        db.run('UPDATE feed SET state = 1 WHERE state = 3');   // shown now, as already seen
         list = rows('SELECT f.id, f.q_epmc, f.q_arxiv, f.checked, f.q_openalex, f.keywords, (SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state IN (0, 1)) AS showing FROM follows f');
       } catch (e) { list = []; }
       var chain = Promise.resolve();
@@ -434,7 +433,6 @@
         push({ type: 'saved', ok: true, what: 'backup', pdfs: 0 });
       },
       openUrl: function (url) { root.open(url, '_blank', 'noopener'); },
-      pickLibraryCopy: undefined,   // the Android copy in Documents: not on the web
 
       // ---- lookups and AI services
       httpGet: function (id, url, accept) { request(id, 'GET', url, accept, null, null, false); },

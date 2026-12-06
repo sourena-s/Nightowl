@@ -250,11 +250,6 @@ final class Bridge {
     }
 
     @JavascriptInterface
-    public void pickLibraryCopy() {
-        activity.pick(MainActivity.REQ_KEEPER, null);
-    }
-
-    @JavascriptInterface
     public void pickRestore() {
         activity.pick(MainActivity.REQ_RESTORE, null);
     }

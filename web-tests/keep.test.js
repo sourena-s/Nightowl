@@ -43,7 +43,7 @@ async function fill(page) {
   page = app.page;
   await page.evaluate((s) => { window.Android.__dataFile = s.file; window.Android.__dataPdfs = s.pdfs; window.Android.__dataGranted = false; }, saved);
   await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await page.waitForTimeout(300);
-  eq(await page.$$eval('.keeper .btn', (n) => n.map((e) => e.textContent)), ['From Download/Nightowl', 'From your Nightowl account', 'From an older copy in Documents/Nightowl'], 'ways to bring it back');
+  eq(await page.$$eval('.keeper .btn', (n) => n.map((e) => e.textContent)), ['From Download/Nightowl', 'From your Nightowl account'], 'ways to bring it back');
   await page.screenshot({ path: 'web-tests/out/keep-empty.png' });
   await page.locator('.keeper .btn', { hasText: 'From Download/Nightowl' }).click(); await page.waitForTimeout(200);
   await page.click('.dialog .btn-primary'); await page.waitForTimeout(600);

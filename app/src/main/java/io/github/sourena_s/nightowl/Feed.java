@@ -152,8 +152,6 @@ final class Feed {
         String journalRaw = meta(db, "journal_groups");
         String authorRaw = meta(db, "author_groups");
         String readAll = meta(db, "read_all");
-        // papers an earlier version kept hidden as too old are shown now (as already seen)
-        db.execSQL("UPDATE feed SET state = 1 WHERE state = 3");
         Cursor c = db.rawQuery("SELECT f.id, f.q_epmc, f.q_arxiv, f.checked, f.q_openalex, f.keywords, "
                 + "(SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state IN (0, 1)) FROM follows f", null);
         try {

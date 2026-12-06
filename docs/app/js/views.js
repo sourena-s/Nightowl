@@ -1073,7 +1073,7 @@
       if (!bridge.pickPdfFolder) { D.toast('This version cannot read folders.'); return; }
       status.textContent = '';
       bridge.pickPdfFolder();
-    }) }, icon('file', 18), 'Choose a folder of PDFs');
+    }) }, icon('file', 18), WEB ? 'Choose PDFs or a folder of them' : 'Choose a folder of PDFs');
     var form = h('div.form',
       h('p.form-lead', 'Paste links or DOIs; Nightowl looks each one up, and you tick which to add.'),
       h('label.field', area), find,
@@ -3683,8 +3683,8 @@
           h('div.keeper',
             h('p.empty-text', 'Reinstalled Nightowl? Bring back your papers, tags, notes and what you read.'),
             hasDataFolder() ? h('button.btn.btn-primary', { type: 'button', onclick: guard(restoreFromFolder) }, 'From Download/Nightowl') : null,
-            h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromAccount) }, 'From your Nightowl account'),
-            bridge.pickLibraryCopy ? h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.pickLibraryCopy(); }) }, 'From an older copy in Documents/Nightowl') : null)), more);
+            h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromAccount) }, 'From your Nightowl account')
+            )), more);
         return;
       }
       var res = page();
@@ -4092,7 +4092,6 @@
         else if (ev.type === 'localai') T.onLocalEvent(ev);
         else if (ev.type === 'photo') { if (OWL.people) OWL.people.onPhoto(ev); }
         else if (ev.type === 'error') D.toast(ev.message || 'Something went wrong.');
-        else if (ev.type === 'restored') { D.toast('Library restored'); root.setTimeout(function () { root.location.reload(); }, 600); }
         else if (ev.type === 'saved') {
           if (!ev.ok) D.toast(ev.message || 'The file could not be saved.');
           else if (ev.what === 'backup') D.toast('Backup saved' + (ev.pdfs ? ' with ' + plural(ev.pdfs, 'PDF') : ''));

@@ -82,6 +82,19 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await page.evaluate(() => new Promise((res) => { window.Android.checkFeed(true); setTimeout(res, 1200); }));
   ok(await page.evaluate(() => OWL.store.follows().length === 1), 'a journal can be followed');
 
+  // keeping the library on the web: the copy on your account (no folder in a browser), gzip in the browser
+  const tools2 = await page.evaluate(() => { OWL.views.keepNow(true); return true; });
+  ok(tools2, 'keeping runs in the browser');
+  ok(await page.evaluate(() => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function'), 'the browser can gzip the account copy');
+  const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await fresh.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 503, body: 'offline in the test' }));
+  const p2 = await fresh.newPage();
+  await p2.goto(base);
+  await p2.waitForSelector('.view-folders', { timeout: 20000 });
+  await p2.waitForTimeout(300);
+  eq(await p2.$$eval('.keeper .btn', (n) => n.map((e) => e.textContent)), ['From your Nightowl account'], 'an empty library on the web offers the copy on your account');
+  await fresh.close();
+
   eq(errors, [], 'no page errors');
   await browser.close();
   server.close();

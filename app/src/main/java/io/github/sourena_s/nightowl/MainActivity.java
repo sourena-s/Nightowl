@@ -53,7 +53,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15, REQ_FOLDER = 16, REQ_STORAGE = 17,
-            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_KEEPER = 22, REQ_MODELS = 23, REQ_PDF_FOLDER = 24, REQ_DATA_FOLDER = 25;
+            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_MODELS = 23, REQ_PDF_FOLDER = 24, REQ_DATA_FOLDER = 25;
     static final String EXTRA_OPEN = "nightowl.open";
 
     private static final String TAG = "Nightowl";
@@ -218,16 +218,6 @@ public class MainActivity extends Activity {
     protected void onPause() {
         if (web != null) web.onPause();
         super.onPause();
-    }
-
-    @Override
-    protected void onStop() {
-        super.onStop();
-        final android.content.Context app = getApplicationContext();
-        new Thread(new Runnable() {
-            @Override
-            public void run() { Keeper.snapshot(app); }
-        }, "keeper").start();
     }
 
     @Override
@@ -411,8 +401,6 @@ public class MainActivity extends Activity {
                 } else if (request == REQ_PDF) {
                     pdfToken = token;
                     i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/pdf", "application/octet-stream" });
-                } else if (request == REQ_KEEPER) {
-                    if (Keeper.documentsHint() != null) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, Keeper.documentsHint());
                 } else if (request == REQ_RESTORE) {
                     i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/zip", "application/x-zip-compressed", "application/octet-stream" });
                 } else {
@@ -537,19 +525,6 @@ public class MainActivity extends Activity {
                     @Override
                     public void run() {
                         FolderScan.scan(app, folder);
-                    }
-                });
-                return;
-            }
-            case REQ_KEEPER: {
-                if (!ok || data.getData() == null) return;
-                final Uri copy = data.getData();
-                io.execute(new Runnable() {
-                    @Override
-                    public void run() {
-                        String err = Keeper.restore(app, copy);
-                        JSONObject ev = err == null ? Library.event("restored") : Library.error(err);
-                        Library.get(app).post(ev);
                     }
                 });
                 return;

@@ -76,20 +76,6 @@
     call('POST', 'auth/v1/otp', { email: String(email).trim().toLowerCase(), create_user: true }, false, cb);
   }
 
-  // Test accounts that sign in with a fixed code and no email (also listed on the server, function pilot). Empty: the pilot
-  // function is not deployed, because a fixed code in this public code would let anyone sign in as that account.
-  var PILOTS = [];
-  function isPilot(email) { return PILOTS.indexOf(String(email || '').trim().toLowerCase()) >= 0; }
-
-  /** The pilot account: a fixed code, no email. The server hands back a one-time code, which signs in as usual. */
-  function pilotSignIn(email, code, cb) {
-    call('POST', 'functions/v1/pilot', { email: String(email).trim().toLowerCase(), code: String(code).trim() }, false, function (err, res) {
-      if (err) { cb(err); return; }
-      if (!res || !res.otp) { cb({ kind: 'server', message: 'Could not sign in' }); return; }
-      verify(email, res.otp, cb);
-    });
-  }
-
   function verify(email, code, cb) {
     bridge.cloudVerify(expect(cb), String(email).trim().toLowerCase(), String(code).replace(/\s+/g, ''));
   }
@@ -114,7 +100,7 @@
 
   OWL.cloud = {
     init: init, state: state, onEvent: onEvent, rpc: rpc, fn: fn, call: call,
-    validEmail: validEmail, sendCode: sendCode, verify: verify, isPilot: isPilot, pilotSignIn: pilotSignIn, PILOT_CODE: '111', signOut: signOut,
+    validEmail: validEmail, sendCode: sendCode, verify: verify, signOut: signOut,
     follow: follow, unfollow: unfollow, removeFollower: removeFollower, block: block, unblock: unblock,
     schedule: function (on) { try { bridge.cloudSchedule(!!on); } catch (e) { /* older shell */ } },
     seen: function (t) { try { bridge.cloudSeen(t || ''); } catch (e) { /* older shell */ } },

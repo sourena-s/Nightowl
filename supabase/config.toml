@@ -8,5 +8,3 @@ verify_jwt = true
 # opened from an email link by people who are not signed in
 verify_jwt = false
 
-[functions.pilot]
-verify_jwt = false
