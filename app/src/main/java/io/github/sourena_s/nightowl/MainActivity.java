@@ -53,7 +53,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15, REQ_FOLDER = 16, REQ_STORAGE = 17,
-            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_KEEPER = 22, REQ_MODELS = 23, REQ_PDF_FOLDER = 24;
+            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_KEEPER = 22, REQ_MODELS = 23, REQ_PDF_FOLDER = 24, REQ_DATA_FOLDER = 25;
     static final String EXTRA_OPEN = "nightowl.open";
 
     private static final String TAG = "Nightowl";
@@ -363,6 +363,23 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Asks the person to allow Download/Nightowl once: the library file and its PDFs are kept there. */
+    void pickDataFolder() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                if (Build.VERSION.SDK_INT >= 26) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, DataFolder.initialUri());
+                try {
+                    startActivityForResult(i, REQ_DATA_FOLDER);
+                } catch (ActivityNotFoundException e) {
+                    toast("This phone has no folder picker.");
+                }
+            }
+        });
+    }
+
     /** Asks the person to allow Download/Nightowl, where models from before a reinstall are. */
     void pickModelFolder() {
         runOnUiThread(new Runnable() {
@@ -491,6 +508,26 @@ public class MainActivity extends Activity {
                 }
                 LocalAi.setFolderGrant(app, tree);
                 try { Library.get(app).post(Library.event("localai").put("kind", "found")); } catch (org.json.JSONException ignored) { /* constant keys */ }
+                return;
+            }
+            case REQ_DATA_FOLDER: {
+                org.json.JSONObject ev = Library.event("datafolder");
+                if (ok && data.getData() != null) {
+                    Uri tree = data.getData();
+                    try {
+                        getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                        DataFolder.setTree(this, tree);
+                    } catch (SecurityException e) {
+                        toast("Nightowl could not get access to that folder.");
+                    }
+                }
+                try {
+                    org.json.JSONObject info = DataFolder.info(this);
+                    ev.put("granted", info.optBoolean("granted")).put("found", info.optBoolean("found"));
+                } catch (org.json.JSONException ignored) {
+                    // constant keys
+                }
+                lib.post(ev);
                 return;
             }
             case REQ_PDF_FOLDER: {

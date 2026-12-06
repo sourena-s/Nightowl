@@ -209,6 +209,17 @@ select public.set_profile('{"messages_on": true}');
 select public.t_eq(public.send_message('aaaaaaaa-0000-0000-0000-000000000001', 'Hello from a stranger') ->> 'body', 'Hello from a stranger', 'message without following');
 select public.t_err($$select public.send_message('cccccccc-0000-0000-0000-000000000003', 'me')$$, 'yourself', 'no messages to yourself');
 
+-- each member's backup: only theirs, replaced in place, not more than once a minute
+select public.t_eq(public.save_backup('H4sIAAAA', 'gzip+base64', 12) ->> 'saved', 'true', 'backup saved');
+select public.t_eq(public.backup_info() ->> 'papers', '12', 'backup info without the data');
+select public.t_eq(public.my_backup() ->> 'data', 'H4sIAAAA', 'the backup comes back');
+select public.t_err($$select public.save_backup('again')$$, 'less than a minute', 'not more than once a minute');
+select public.t_err($$select public.save_backup('x', 'zip')$$, 'Unknown encoding', 'known encodings only');
+select public.t_err($$select * from public.backups$$, 'permission denied', 'nobody reads the table directly');
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.t_eq(public.my_backup(), null::jsonb, 'nobody else sees it');
+select public.t_as('cccccccc-0000-0000-0000-000000000003');
+
 -- a reading list rides on a message
 select public.t_eq(public.send_reading_list('aaaaaaaa-0000-0000-0000-000000000001',
   '{"people":[{"kind":"author","label":"Athene Noctua","oa":"filter=author.id:A1","keywords":[]}],"journals":[{"kind":"journal","label":"Glia","oa":"filter=primary_location.source.id:S1","keywords":["tau, glia"]}]}') ->> 'body',

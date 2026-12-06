@@ -9,7 +9,7 @@ function eq(a, e, label) { if (JSON.stringify(a) === JSON.stringify(e)) { passed
   const page = app.page;
   await page.waitForTimeout(300);
   eq(await page.isVisible('.keeper .btn'), true, 'empty library offers to restore the copy');
-  await page.click('.keeper .btn');
+  await page.locator('.keeper .btn', { hasText: 'Documents/Nightowl' }).click();
   eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'pickLibraryCopy').length), 1, 'opens the picker');
   await page.evaluate(() => { window.__reloaded = false; });
   const nav = page.waitForEvent('framenavigated', { timeout: 3000 }).then(() => true).catch(() => false);

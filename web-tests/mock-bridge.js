@@ -243,6 +243,26 @@
       },
       pickLibraryCopy: function () { calls.push(['pickLibraryCopy']); },
       pickPdfFolder: function () { calls.push(['pickPdfFolder']); },
+      // the library kept in Download/Nightowl
+      dataFolderInfo: function () { return JSON.stringify({ granted: api.__dataGranted !== false, label: 'Download/Nightowl', found: !!api.__dataFile }); },
+      pickDataFolder: function () {
+        calls.push(['pickDataFolder']);
+        api.__dataGranted = true;
+        setTimeout(function () { push({ type: 'datafolder', granted: true, found: !!api.__dataFile }); }, 30);
+      },
+      saveData: function (json, pdfs) { calls.push(['saveData']); api.__dataFile = json; api.__dataPdfs = JSON.parse(pdfs || '[]'); },
+      loadData: function () {
+        calls.push(['loadData']);
+        setTimeout(function () {
+          push(api.__dataFile ? { type: 'dataload', ok: true, json: api.__dataFile, pdfs: (api.__dataPdfs || []).map(function (p) { return p.name; }) }
+            : { type: 'dataload', ok: false, message: 'There is no nightowl-library.json in Download/Nightowl.' });
+        }, 30);
+      },
+      takePdfs: function (itemsJson) {
+        calls.push(['takePdfs', itemsJson]);
+        var items = JSON.parse(itemsJson).map(function (it, i) { var f = 'back' + i + '.pdf'; files[f] = { size: 1000, modified: Date.now() }; return { id: it.id, file: f, name: it.name, size: 1000 }; });
+        setTimeout(function () { push({ type: 'pdfsback', items: items }); }, 30);
+      },
       pickPhoto: function () {
         calls.push(['pickPhoto']);
         var data = api.__photo;
@@ -273,6 +293,8 @@
       }
       if (auth && !me) return [401, { error: 'signin', message: 'Sign in again.' }];
       if (path === 'functions/v1/nightowl') {
+        if (body.action === 'save_keys') { net.keys = body.keys; return [200, { saved: Object.keys(body.keys).length }]; }
+        if (body.action === 'get_keys') return [200, { keys: net.keys || {} }];
         var f = (root.__netFn && root.__netFn[body.action]) || (net.fn && net.fn[body.action]);
         var r = typeof f === 'function' ? f(body, net) : f;
         return r || [400, { error: 'action' }];
@@ -409,6 +431,8 @@
           net.messages.push(lrow);
           return [200, { id: lrow.id, mine: true, body: lrow.body, at: lrow.at, read: false, list: a.list }];
         }
+        case 'save_backup': net.backup = { data: a.data, encoding: a.encoding, papers: a.papers, at: new Date().toISOString() }; return [200, { saved: true }];
+        case 'my_backup': return [200, net.backup || null];
         case 'report': net.reports.push(a); return [200, true];
       }
       return [404, { message: 'no rpc ' + name }];

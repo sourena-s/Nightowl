@@ -14,9 +14,16 @@
     return res;
   }
   function query(sql, args) { return unwrap(bridge.dbQuery(sql, JSON.stringify(args || []))).rows; }
-  function exec(sql, args) { return unwrap(bridge.dbExec(sql, JSON.stringify(args || []))); }
+  // when the library or what you read last changed, for the backups (Download/Nightowl and your account)
+  var changedAt = 0;
+  function touches(sql) { return /\b(refs|follows)\b/i.test(sql) && !/^\s*select/i.test(sql); }
+  function exec(sql, args) {
+    if (touches(sql)) changedAt = Date.now();
+    return unwrap(bridge.dbExec(sql, JSON.stringify(args || [])));
+  }
   function batch(stmts) {
     if (!stmts.length) return [];
+    if (stmts.some(function (s) { return touches(s.sql); })) changedAt = Date.now();
     return unwrap(bridge.dbBatch(JSON.stringify(stmts))).results;
   }
 
@@ -742,7 +749,50 @@
 
   function setMeta(k, v) {
     exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', [k, String(v)]);
+    if (BACKUP_META.indexOf(k) >= 0) changedAt = Date.now();
   }
+
+  // ---------------------------------------------------------------- the full backup: library, what you read, settings
+
+  // settings that travel with the backup (not the device's own state: what was seen, the network session, models)
+  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom'];
+
+  /** Everything worth keeping, as one JSON text: papers (with tags and notes), what you read with its keywords, settings. */
+  function fullBackup() {
+    var meta = {};
+    BACKUP_META.forEach(function (k) { var v = getMeta(k, null); if (v !== null && v !== '') meta[k] = v; });
+    return JSON.stringify({
+      app: 'nightowl', format: 2, exported: Date.now(),
+      refs: all({}),
+      follows: follows().map(function (f) {
+        var o = { kind: f.kind, label: f.label, oa: f.oa, keywords: f.keywords };
+        if (readsAll(f.id)) o.readAll = true;
+        return o;
+      }),
+      meta: meta
+    });
+  }
+
+  /** Brings a full backup in: papers added or merged, what you read added, settings filled where empty here. */
+  function restoreFull(jsonText, present) {
+    var data = JSON.parse(jsonText);
+    var res = restoreBackup(jsonText, {}, present);
+    var follows0 = 0;
+    (Array.isArray(data.follows) ? data.follows : []).forEach(function (f) {
+      if (!f || !f.label || (f.kind !== 'author' && f.kind !== 'journal' && f.kind !== 'search')) return;
+      var had = findFollow(f.kind, f.label) !== null;
+      var id = addFollow({ kind: f.kind, label: String(f.label), oa: String(f.oa || ''), keywords: Array.isArray(f.keywords) ? f.keywords : [] });
+      if (!had) { follows0++; if (f.readAll) setReadsAll(id, true); }
+    });
+    var meta = data.meta && typeof data.meta === 'object' ? data.meta : {};
+    Object.keys(meta).forEach(function (k) {
+      if (BACKUP_META.indexOf(k) >= 0 && !getMeta(k, '')) setMeta(k, meta[k]);
+    });
+    res.follows = follows0;
+    return res;
+  }
+
+  function lastChange() { return changedAt; }
 
   // ---------------------------------------------------------------- backup
 
@@ -795,7 +845,7 @@
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
-    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
+    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, fullBackup: fullBackup, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
     feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
     checkDuplicates: checkDuplicates, importRefs: importRefs,
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,

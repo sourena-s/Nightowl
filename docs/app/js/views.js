@@ -2171,6 +2171,16 @@
         bridge.backup('nightowl-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup());
       }));
       body.appendChild(tool('import', 'Restore from a backup', 'Adds what is missing; nothing is overwritten', function () { bridge.pickRestore(); }));
+      // the copies kept on their own: Download/Nightowl and your account
+      if (hasDataFolder()) {
+        var df = dataFolder();
+        body.appendChild(tool('shelf', df.granted ? 'Kept in Download/Nightowl' : 'Keep a copy in Download/Nightowl',
+          df.granted ? 'Papers, tags, notes, what you read and the PDFs, updated as you go. Tap to bring them back from there.' : 'So the library stays if the app is deleted. Android asks once.',
+          function () { if (df.granted) restoreFromFolder(); else bridge.pickDataFolder(); }));
+      }
+      var at = Number(S.getMeta('account_backup_at', '0'));
+      body.appendChild(tool('import', 'Copy on your Nightowl account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved every ten minutes after a change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
+        restoreFromAccount));
       var stray = [];
       try {
         var cutoff = Date.now() - 24 * 3600 * 1000;
@@ -3670,9 +3680,11 @@
         more.hidden = true;
         body.insertBefore(h('div.empty.bookcase-empty', h('h2.empty-title', 'Your library is empty'),
           h('p.empty-text', 'Add papers from Search. Their labels appear here; tap a label to see only its papers.'),
-          bridge.pickLibraryCopy ? h('div.keeper',
-            h('p.empty-text', 'Reinstalled Nightowl? Your library and AI keys were copied to Documents/Nightowl on this phone. Pick nightowl-library.db there to bring them back.'),
-            h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { bridge.pickLibraryCopy(); }) }, 'Restore your library')) : null), more);
+          h('div.keeper',
+            h('p.empty-text', 'Reinstalled Nightowl? Bring back your papers, tags, notes and what you read.'),
+            hasDataFolder() ? h('button.btn.btn-primary', { type: 'button', onclick: guard(restoreFromFolder) }, 'From Download/Nightowl') : null,
+            h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromAccount) }, 'From your Nightowl account'),
+            bridge.pickLibraryCopy ? h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.pickLibraryCopy(); }) }, 'From an older copy in Documents/Nightowl') : null)), more);
         return;
       }
       var res = page();
@@ -4089,6 +4101,10 @@
         else if (ev.type === 'config') applyTheme();
         else if (ev.type === 'download') downloaded(ev);
         else if (ev.type === 'dlprogress') pdfProgress(ev);
+        else if (ev.type === 'datafolder') dataFolderAnswer(ev);
+        else if (ev.type === 'dataload') dataLoaded(ev);
+        else if (ev.type === 'pdfsback') pdfsBack(ev);
+        else if (ev.type === 'datasaved') { if (!ev.ok && ev.message && !keep.toldFail) { keep.toldFail = true; D.toast(ev.message); } }
         else if (ev.type === 'folderscan') folderProgress(ev);
         else if (ev.type === 'folderpdfs') folderPdfs(ev);
         else if (ev.type === 'ocr') handleOcr(ev);
@@ -4153,6 +4169,11 @@
     applyTheme();
     syncTabs();
     if (S.follows().length) { bridge.scheduleFeed(true); bridge.checkFeed(false); }
+    // keep the library: every half minute what changed, and at once when the app goes to the background
+    root.setInterval(guard(function () { keepNow(false); }), 30000);
+    root.setTimeout(guard(function () { if (accountReady()) { keysOnStart(); } keepNow(true); }), 8000);   // a first copy, then on changes
+    doc.addEventListener('visibilitychange', guard(function () { if (doc.hidden) keepNow(false); }));
+    root.setTimeout(guard(askDataFolder), 2500);
     root.setTimeout(guard(function () {
       N.sweep(function (id) {
         refreshLibrary(false);
@@ -4162,6 +4183,191 @@
     }), 4000);
   }
 
+  // =====================================================================
+  // Keeping the library: a file in Download/Nightowl (with the PDFs in pdf/) and a copy on your account
+  // =====================================================================
+
+  var keep = { local: 0, server: 0, serverTry: 0, busy: false };
+  var SERVER_GAP = 10 * 60 * 1000;   // the account copy at most every ten minutes
+
+  function hasDataFolder() { return !!(bridge && bridge.saveData); }
+  function dataFolder() { try { return JSON.parse(bridge.dataFolderInfo()); } catch (e) { return {}; } }
+  function accountReady() { return !!(OWL.people && OWL.people.canShare && OWL.people.canShare()); }
+
+  /** The PDFs to keep in pdf/: each paper's PDF under its readable name. */
+  function keptPdfs() {
+    return S.all({}).filter(function (r) { return r.pdf; }).map(function (r) { return { file: r.pdf, name: M.pdfDisplayName(r) }; });
+  }
+
+  /** gzip and base64 where the phone can (CompressionStream), else the JSON as it is. cb({ data, encoding }) */
+  function pack(json, cb) {
+    if (!root.CompressionStream || !root.Blob || !root.Response) { cb({ data: json, encoding: 'json' }); return; }
+    try {
+      var stream = new root.Blob([json]).stream().pipeThrough(new root.CompressionStream('gzip'));
+      new root.Response(stream).arrayBuffer().then(function (buf) {
+        var bytes = new Uint8Array(buf), bin = '';
+        for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        cb({ data: root.btoa(bin), encoding: 'gzip+base64' });
+      }, function () { cb({ data: json, encoding: 'json' }); });
+    } catch (e) { cb({ data: json, encoding: 'json' }); }
+  }
+  function unpack(b, cb) {
+    if (b.encoding !== 'gzip+base64') { cb(b.data); return; }
+    try {
+      var bin = root.atob(b.data), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var stream = new root.Blob([bytes]).stream().pipeThrough(new root.DecompressionStream('gzip'));
+      new root.Response(stream).text().then(cb, function () { cb(null); });
+    } catch (e) { cb(null); }
+  }
+
+  /** Writes what changed: the file in Download/Nightowl now, the account copy when ten minutes have passed. */
+  function keepNow(force) {
+    var changed = S.lastChange();
+    if (!changed && !force) return;
+    if (hasDataFolder() && (force || changed > keep.local) && S.stats().count + S.follows().length > 0) {
+      keep.local = Date.now();
+      bridge.saveData(S.fullBackup(), JSON.stringify(keptPdfs()));
+    }
+    if (accountReady() && !keep.busy && (changed > keep.server || force) && Date.now() - keep.serverTry > (force ? 60000 : SERVER_GAP) && S.stats().count + S.follows().length > 0) {
+      keep.busy = true;
+      keep.serverTry = Date.now();
+      pack(S.fullBackup(), guard(function (b) {
+        OWL.cloud.rpc('save_backup', { data: b.data, encoding: b.encoding, papers: S.stats().count }, guard(function (err) {
+          keep.busy = false;
+          if (!err) { keep.server = Date.now(); S.setMeta('account_backup_at', String(keep.server)); }
+        }));
+      }));
+    }
+    if (accountReady()) { keysOnStart(); keepKeys(); }
+  }
+
+  // ---- the API keys, kept on your account encrypted (the server encrypts them; only you get them back)
+  function keyNames() {
+    return ['gemini_key'].concat(T.PROVIDERS.filter(function (p) { return p.id !== 'gemini'; }).map(function (p) { return 'ai_key_' + p.id; }), ['hf_token']);
+  }
+  function collectKeys() {
+    var out = {};
+    keyNames().forEach(function (n) {
+      var v = '';
+      try { v = JSON.parse(bridge.secretGet(n)).value || ''; } catch (e) { v = ''; }
+      if (v) out[n] = v;
+    });
+    var oa = S.getMeta('openalex_key', '');
+    if (oa) out.openalex_key = oa;
+    return out;
+  }
+  function hashOf(text) { var h = 5381; for (var i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0; return String(h); }
+  function keepKeys() {
+    var keys = collectKeys(), text = JSON.stringify(keys), hsh = hashOf(text);
+    if (!Object.keys(keys).length || S.getMeta('keys_kept', '') === hsh) return;
+    OWL.cloud.fn('save_keys', { keys: keys }, guard(function (err) { if (!err) S.setMeta('keys_kept', hsh); }));
+  }
+  /** Puts back the keys kept on your account, where this phone has none. */
+  function takeKeys(quiet) {
+    OWL.cloud.fn('get_keys', null, guard(function (err, r) {
+      if (err || !r || !r.keys) return;
+      var n = 0;
+      Object.keys(r.keys).forEach(function (k) {
+        var v = String(r.keys[k] || '');
+        if (!v) return;
+        if (k === 'openalex_key') { if (!S.getMeta('openalex_key', '')) { S.setMeta('openalex_key', v); n++; } return; }
+        if (keyNames().indexOf(k) < 0) return;
+        var cur = '';
+        try { cur = JSON.parse(bridge.secretGet(k)).value || ''; } catch (e) { cur = ''; }
+        if (!cur) { bridge.secretSet(k, v); n++; }
+      });
+      if (n && !quiet) D.toast(plural(n, 'key') + ' brought back from your account');
+      if (n && quiet) D.toast('Your keys are back from your Nightowl account');
+    }));
+  }
+  var keysAsked = false;
+  function keysOnStart() {
+    if (keysAsked || !accountReady()) return;
+    keysAsked = true;
+    if (!Object.keys(collectKeys()).length) takeKeys(true);
+  }
+
+  /** Brings a full backup in, then the PDFs kept in pdf/ for its papers. */
+  function bringBack(json, pdfNames, from) {
+    var data;
+    try { data = JSON.parse(json); } catch (e) { D.toast('That backup could not be read.'); return; }
+    var present = [];
+    try { present = (JSON.parse(bridge.listFiles()).files || []).map(function (f) { return f.name; }); } catch (e) { present = []; }
+    var res;
+    try { res = S.restoreFull(json, present); } catch (e) { D.toast('That backup could not be read.'); return; }
+    // PDFs: for papers without one here, the file of the same name in pdf/
+    var have = {};
+    (pdfNames || []).forEach(function (n) { have[n] = true; });
+    var want = [];
+    (data.refs || []).forEach(function (raw) {
+      if (!raw.pdf) return;
+      var ref = M.normalizeRef(raw), name = M.pdfDisplayName(ref);
+      if (!have[name]) return;
+      var id = S.checkDuplicates([ref])[0];
+      var cur = id === null ? null : S.get(id);
+      if (cur && !cur.pdf) want.push({ id: id, name: name });
+    });
+    if (want.length && bridge.takePdfs) bridge.takePdfs(JSON.stringify(want));
+    refreshLibrary(true);
+    if (roots.feed && roots.feed.render) roots.feed.render();
+    if (S.follows().length) { bridge.scheduleFeed(true); bridge.checkFeed(true); }
+    var parts = [];
+    if (res.added.length) parts.push(plural(res.added.length, 'paper'));
+    if (res.follows) parts.push(plural(res.follows, 'author or journal', 'authors and journals') + ' you read');
+    D.toast(parts.length ? 'Brought back from ' + from + ': ' + parts.join(', ') + (want.length ? '; PDFs follow' : '') : 'Everything in the ' + from + ' copy was already here');
+    keep.local = 0; keepNow(true);
+  }
+
+  function pdfsBack(ev) {
+    (ev.items || []).forEach(function (it) { if (S.get(it.id)) S.setPdf(it.id, it.file, it.name, it.size); });
+    if ((ev.items || []).length) { refreshLibrary(false); D.toast(plural(ev.items.length, 'PDF') + ' brought back'); }
+  }
+
+  /** From Download/Nightowl: allowing the folder once (the picker opens there), then the file is read. */
+  var wantLoad = false;
+  function restoreFromFolder() {
+    if (!hasDataFolder()) return;
+    if (dataFolder().granted) { bridge.loadData(); return; }
+    wantLoad = true;
+    D.dialog({ title: 'Allow Download/Nightowl', body: 'Android asks once: the folder picker opens at Download/Nightowl. Tap \u201cUse this folder\u201d, then Allow.',
+      confirm: 'Continue', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
+  }
+  function dataFolderAnswer(ev) {
+    if (ev.granted) { keep.local = 0; keepNow(true); }
+    if (wantLoad) {
+      wantLoad = false;
+      if (!ev.granted) return;
+      if (ev.found) bridge.loadData(); else D.toast('There is no nightowl-library.json in that folder.');
+    }
+  }
+  function dataLoaded(ev) {
+    if (!ev.ok) { D.toast(ev.message || 'The library file could not be read.'); return; }
+    bringBack(ev.json, ev.pdfs || [], 'Download/Nightowl');
+  }
+
+  function restoreFromAccount() {
+    if (!accountReady()) { D.toast('Sign in to the Nightowl network (My network) to use the copy on your account.'); return; }
+    takeKeys(false);
+    OWL.cloud.rpc('my_backup', {}, guard(function (err, b) {
+      if (err) { D.toast(err.message || 'The copy on your account could not be fetched.'); return; }
+      if (!b || !b.data) { D.toast('There is no copy on your account yet.'); return; }
+      unpack(b, guard(function (json) {
+        if (!json) { D.toast('The copy on your account could not be read.'); return; }
+        bringBack(json, [], 'your account');
+      }));
+    }));
+  }
+
+  /** Once, with something in the library: keep it in Download/Nightowl, where it outlives the app. */
+  function askDataFolder() {
+    if (!hasDataFolder() || WEB || dataFolder().granted || S.getMeta('datafolder_asked', '')) return;
+    if (!S.stats().count && !S.follows().length) return;
+    S.setMeta('datafolder_asked', '1');
+    D.dialog({ title: 'Keep your library safe?', body: 'Nightowl can keep your papers, tags, notes, what you read and its PDFs in Download/Nightowl, where they stay if the app is deleted or reinstalled. Android asks once: tap \u201cUse this folder\u201d, then Allow.',
+      cancel: 'Not now', confirm: 'Choose Download/Nightowl', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
+  }
+
   root.__openDetailForTest = function (id) { openDetail(id); };
-  OWL.views = { init: init, back: back, handleEvents: handleEvents, applyTheme: applyTheme, reportError: reportError };
+  OWL.views = { init: init, back: back, handleEvents: handleEvents, applyTheme: applyTheme, reportError: reportError, keepNow: function (f) { keepNow(!!f); } };
 })(window);

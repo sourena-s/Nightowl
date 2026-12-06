@@ -142,6 +142,8 @@ export async function app(req, deps) {
       case 'request_endorsement': return await requestEndorsement(rest, user, input, deps);
       case 'my_papers': return await myPapers(rest, user, deps);
       case 'invite_coauthors': return await inviteCoauthors(rest, user, input, deps);
+      case 'save_keys': return await saveKeys(rest, user, input, deps);
+      case 'get_keys': return await getKeys(rest, user, deps);
       case 'delete_account': return await deleteAccount(user, deps);
       default: return fail('action', 'Unknown action');
     }
@@ -457,6 +459,55 @@ async function sendInviteMail(deps, m) {
     '<p><a href="' + esc(web) + '">Open Nightowl in the browser</a> or <a href="' + esc(apk) + '">get the Android app</a>.</p>' +
     '<p>The invite works for ' + INVITE_DAYS + ' days. If you were not expecting it, ignore this email.</p>';
   await sendMail(deps, { to: m.to, toName: m.toName, subject: m.from + ' invites you to Nightowl', text, html });
+}
+
+// ------------------------------------------------------------------ API keys kept for their owner, encrypted
+
+/** The AES-256-GCM key from the server setting KEYS_SECRET (32 bytes, base64), or null when it is not set. */
+async function keysCipher(env) {
+  const raw = String(env.KEYS_SECRET || '');
+  if (!raw) return null;
+  let bytes;
+  try { bytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0)); } catch (e) { return null; }
+  if (bytes.length !== 32) return null;
+  return crypto.subtle.importKey('raw', bytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+function b64(bytes) { return btoa(String.fromCharCode(...new Uint8Array(bytes))); }
+function unb64(text) { return Uint8Array.from(atob(text), (c) => c.charCodeAt(0)); }
+
+/** Stores the keys the app sends ({ name: value }), encrypted; the user's id is bound in as associated data. */
+async function saveKeys(rest, user, input, deps) {
+  const key = await keysCipher(deps.env);
+  if (!key) return fail('setup', 'Keeping keys is not set up on the server (KEYS_SECRET)', 503);
+  const keys = input && input.keys && typeof input.keys === 'object' ? input.keys : null;
+  if (!keys) return fail('keys', 'Send the keys');
+  const clean = {};
+  for (const [k, v] of Object.entries(keys).slice(0, 40)) {
+    if (!/^[a-z0-9_]{1,40}$/.test(k) || typeof v !== 'string' || v.length > 1000) return fail('keys', 'A key name or value is not acceptable');
+    if (v) clean[k] = v;
+  }
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(user.id) }, key,
+    new TextEncoder().encode(JSON.stringify(clean)));
+  await rest('kept_keys?on_conflict=id', {
+    method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
+    body: { id: user.id, iv: b64(iv), data: b64(data), updated: nowOf(deps).toISOString() },
+  });
+  return json({ saved: Object.keys(clean).length });
+}
+
+async function getKeys(rest, user, deps) {
+  const key = await keysCipher(deps.env);
+  if (!key) return fail('setup', 'Keeping keys is not set up on the server (KEYS_SECRET)', 503);
+  const row = (await rest('kept_keys?select=iv,data&id=eq.' + user.id))[0];
+  if (!row) return json({ keys: {} });
+  try {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(row.iv), additionalData: new TextEncoder().encode(user.id) }, key, unb64(row.data));
+    return json({ keys: JSON.parse(new TextDecoder().decode(plain)) });
+  } catch (e) {
+    return fail('keys', 'The kept keys could not be read', 500);
+  }
 }
 
 async function deleteAccount(user, deps) {

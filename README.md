@@ -82,7 +82,20 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-Status on 6 December 2026: the server is up to date with the app.
+Status on 6 December 2026: two migrations, a new secret and the `nightowl` function are waiting to be deployed. Until
+then the copy on your account and the kept API keys give an error in the app; the copy in Download/Nightowl works.
+
+- [ ] **Deploy the new database changes** (`supabase db push`): `20261206140000_backups.sql` (each member's library
+      backup: one row, gzip+base64 JSON, only its owner can read or replace it; `save_backup`, `backup_info`,
+      `my_backup`) and `20261206150000_kept_keys.sql` (the API keys kept for their owner, encrypted).
+- [ ] **Set the secret `KEYS_SECRET`**: 32 random bytes, base64. For example
+      `supabase secrets set KEYS_SECRET="$(openssl rand -base64 32)"`. The function encrypts the keys with it
+      (AES-256-GCM, the member's id bound in). Keep it: if it changes, kept keys can no longer be read (people enter
+      them once more and they are kept again).
+- [ ] **Deploy the `nightowl` function again**: actions `save_keys` and `get_keys`.
+- [ ] **Try it**: in Nightowl, Import, back up and more shows "Copy on your Nightowl account" with when it was saved;
+      reinstall and bring the library and keys back from the account.
+
 
 - [x] **Deploy the new database changes**: `20261206100000_invites.sql` (invites from corresponding authors),
       `20261206110000_reading_lists.sql` (reading lists in messages) and `20261206130000_invite_colleagues.sql`

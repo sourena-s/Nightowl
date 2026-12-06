@@ -41,6 +41,7 @@ final class Bridge {
     private final MainActivity activity;
     private final Library lib;
     private final ExecutorService network = Executors.newFixedThreadPool(2);
+    private final ExecutorService io = Executors.newSingleThreadExecutor();   // the library file, one write at a time
 
     Bridge(MainActivity activity) {
         this.activity = activity;
@@ -49,6 +50,7 @@ final class Bridge {
 
     void shutdown() {
         network.shutdown();
+        io.shutdown();
     }
 
     private static String fail(Throwable t) {
@@ -420,6 +422,65 @@ final class Bridge {
                     }
                 }
                 lib.post(ev);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ the library kept in Download/Nightowl
+
+    @JavascriptInterface
+    public String dataFolderInfo() {
+        return DataFolder.info(activity.getApplicationContext()).toString();
+    }
+
+    @JavascriptInterface
+    public void pickDataFolder() {
+        activity.pickDataFolder();
+    }
+
+    /** Writes nightowl-library.json (in the background) and copies PDFs not there yet into pdf/. */
+    @JavascriptInterface
+    public void saveData(final String json, final String pdfsJson) {
+        io.execute(new Runnable() {
+            @Override
+            public void run() {
+                android.content.Context c = activity.getApplicationContext();
+                String problem = DataFolder.save(c, json);
+                try {
+                    if (pdfsJson != null && !pdfsJson.isEmpty()) DataFolder.keepPdfs(c, new JSONArray(pdfsJson));
+                } catch (JSONException ignored) {
+                    // no PDFs to keep
+                }
+                JSONObject ev = Library.event("datasaved");
+                try {
+                    ev.put("ok", problem == null);
+                    if (problem != null) ev.put("message", problem);
+                } catch (JSONException ignored) {
+                    // constant keys
+                }
+                lib.post(ev);
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void loadData() {
+        io.execute(new Runnable() {
+            @Override
+            public void run() { DataFolder.load(activity.getApplicationContext()); }
+        });
+    }
+
+    @JavascriptInterface
+    public void takePdfs(final String itemsJson) {
+        io.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    DataFolder.takePdfs(activity.getApplicationContext(), new JSONArray(itemsJson));
+                } catch (JSONException ignored) {
+                    // nothing to take
+                }
             }
         });
     }

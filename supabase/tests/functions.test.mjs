@@ -48,7 +48,7 @@ const pubmedXml = (ids) => '<?xml version="1.0"?><PubmedArticleSet>' + ids.map((
 // ------------------------------------------------------------------ fake services
 
 function services(opts = {}) {
-  const tables = { members: [], endorsements: [], address_codes: [], invites: [] };
+  const tables = { members: [], endorsements: [], address_codes: [], invites: [], kept_keys: [] };
   const users = { 'tok-ann': { id: 'u-ann', email: 'A.Muller@erasmusmc.nl', email_confirmed_at: 'x' },
     'tok-bob': { id: 'u-bob', email: 'bob@erasmusmc.nl', email_confirmed_at: 'x' },
     'tok-gm': { id: 'u-gm', email: 'sam@gmail.com', email_confirmed_at: 'x' },
@@ -490,6 +490,23 @@ await test('corresponding authors also invite colleagues who are not co-authors;
   assert.equal(more.body.invites_left, 0);
   assert.equal((await call(s, 'tok-ann', { action: 'invite_coauthors', invites: [col(9)] })).body.message, 'You have used your 7 invites');
   assert.equal((await call(s, 'tok-bob', { action: 'invite_coauthors', invites: [col(9)] })).body.error, 'not_corresponding', 'members who are not corresponding authors cannot');
+});
+
+await test('API keys are kept encrypted for their owner only', async () => {
+  const s = services();
+  assert.equal((await call(s, 'tok-bob', { action: 'save_keys', keys: { gemini_key: 'AIza-secret' } })).body.error, 'setup', 'needs KEYS_SECRET');
+  s.deps.env.KEYS_SECRET = btoa(String.fromCharCode(...new Uint8Array(32).map((x, i) => i * 7)));
+  assert.equal((await call(s, 'tok-bob', { action: 'save_keys', keys: { 'bad name': 'x' } })).body.error, 'keys');
+  const r = await call(s, 'tok-bob', { action: 'save_keys', keys: { gemini_key: 'AIza-secret', hf_token: 'hf_abc', empty: '' } });
+  assert.deepEqual(r.body, { saved: 2 });
+  const row = s.tables.kept_keys[0];
+  assert.equal(row.id, 'u-bob');
+  assert.ok(!JSON.stringify(row).includes('AIza-secret'), 'stored encrypted');
+  assert.deepEqual((await call(s, 'tok-bob', { action: 'get_keys' })).body, { keys: { gemini_key: 'AIza-secret', hf_token: 'hf_abc' } });
+  assert.deepEqual((await call(s, 'tok-ann', { action: 'get_keys' })).body, { keys: {} }, 'nobody else gets them');
+  // a row moved to another user cannot be read: the owner is bound into the encryption
+  s.tables.kept_keys.push({ ...row, id: 'u-ann' });
+  assert.equal((await call(s, 'tok-ann', { action: 'get_keys' })).body.error, 'keys');
 });
 
 await test('endorse link uses the project reference', () => {
