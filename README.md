@@ -82,29 +82,20 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-Status on 6 December 2026 (app 1.0.65): the steps below are waiting. Until they are done, the copy of the library on
-your account and the kept API keys give an error in the app; everything else works, including the copy in
-Download/Nightowl.
+Status on 6 December 2026 (app 1.0.65): the server is up to date with the app.
 
-Do them in this order, with the Supabase CLI (`supabase link --project-ref htvrvnigotovgyjgigzf` first):
-
-1. [ ] **Database** (`supabase db push`): adds
-   - `20261206140000_backups.sql`: each member's library backup, one row, gzip+base64 JSON (papers with tags and
-     notes, the authors and journals read with their keywords and Read all papers, settings); only its owner can read
-     or replace it, at most once a minute (`save_backup`, `backup_info`, `my_backup`). The app saves it at most every
-     ten minutes after a change.
-   - `20261206150000_kept_keys.sql`: the API keys (AI services, Hugging Face, OpenAlex) kept for their owner,
-     encrypted; nobody can read the table directly.
-2. [ ] **Secret `KEYS_SECRET`**: `supabase secrets set KEYS_SECRET="$(openssl rand -base64 32)"` (32 random bytes,
-   base64). The function encrypts the keys with it (AES-256-GCM, the member's id bound in). Keep it unchanged: if it
-   changes, kept keys can no longer be read and people enter them once more.
-3. [ ] **Function** `nightowl` again (`supabase functions deploy nightowl`): adds `save_keys` and `get_keys`; the
-   pilot code is gone from it.
-4. [ ] **Remove the old `pilot` function** if it was ever deployed (`supabase functions delete pilot`); the app no
-   longer calls it and it is no longer in `supabase/config.toml` or the deploy workflow.
+1. [x] **Database**: `20261206140000_backups.sql` (each member's library backup, owner only, at most once a minute)
+   and `20261206150000_kept_keys.sql` (API keys kept encrypted; no signed-in user can read the table) are on the server.
+2. [x] **Secret `KEYS_SECRET`** is set: 32 random bytes made on the deploying computer and never shown or stored
+   anywhere else. Do not change it: kept keys would no longer open, and people would type their keys once more.
+3. [x] **Function** `nightowl` deployed with `save_keys` and `get_keys`, without the pilot code.
+4. [x] **Old `pilot` function**: it was never deployed, so there was nothing to delete.
 5. [ ] **Try it on a phone**: Import, back up and more shows "Copy on your Nightowl account" with when it was saved;
    uninstall, reinstall, sign in, and the AI keys come back by themselves; "From your Nightowl account" on the empty
    library brings the papers and what you read back.
+
+Keep an eye on the free plan's 500 MB database: a backup can be up to 8 MB per member (Supabase dashboard, Database,
+usage).
 
 Done before:
 
