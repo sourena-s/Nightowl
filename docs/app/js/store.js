@@ -675,8 +675,13 @@
   }
 
   /** For the import preview: which incoming references already exist. Returns an array of ids (or null) aligned with refs. */
+  // the library's index of DOIs, PMIDs and titles, kept until the library changes (the Public library asks on every visit)
+  var cachedIndex = null, cachedAt = -1;
+  /** The library may have changed outside this page (an import or restore in the app itself): look again next time. */
+  function forgetIndex() { cachedIndex = null; }
   function checkDuplicates(refs) {
-    var index = loadIndex();
+    if (!cachedIndex || cachedAt !== changedAt) { cachedIndex = loadIndex(); cachedAt = changedAt; }
+    var index = cachedIndex;
     return refs.map(function (r) { return findDuplicate(index, r); });
   }
 
@@ -845,7 +850,7 @@
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
-    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, fullBackup: fullBackup, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
+    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, fullBackup: fullBackup, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
     feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
     checkDuplicates: checkDuplicates, importRefs: importRefs,
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,

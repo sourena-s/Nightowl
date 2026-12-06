@@ -2989,26 +2989,38 @@
     }
 
     /** Papers from authors and searches you read, not yet in your library. */
+    // papers already read from the feed, by key: parsing each one's record again on every visit is what made the tab slow
+    var parsed = {};
     function readItems() {
       var refs = [];
-      S.feedItems(Math.max(400, shown + 200)).forEach(function (it) {
-        var r = O.feedRef(it);
+      // only as many as are shown, and the next page
+      S.feedItems(shown + PAGE).forEach(function (it) {
+        var c = parsed[it.key];
+        if (!c || c.raw !== it.raw) { c = parsed[it.key] = { raw: it.raw, ref: O.feedRef(it) }; }
+        var r = c.ref;
         if (r && r.title) { r._item = it; refs.push(r); }
       });
       var dups = S.checkDuplicates(refs);
+      // looked up once per visit, not once per paper
+      var jg = S.journalGroups().groups, ag = S.authorGroups().groups;
+      var byLabel = {};
+      S.follows().forEach(function (f) { byLabel[f.label] = { f: f, all: S.readsAll(f.id) }; });
       return refs.filter(function (r, i) {
         if (dups[i] === null) return true;
         S.setFeedState(r._item.key, 2);
         return false;
       }).map(function (r) {
-        var jg = S.journalGroups(), ag = S.authorGroups();
-        var said = U.fold([r.title, r.abstract].join(' '));
+        var said = null;
         return { ref: r, at: r._item.date || '', fresh: r._item.fresh, text: U.fold([r.title, r.abstract, r.journal].join(' ')), feed: true,
           sources: (r._item.via || []).map(function (l) {
-            var f = S.follows().filter(function (x) { return x.label === l; })[0];
+            var e = byLabel[l], f = e ? e.f : null;
             var kind = f ? f.kind : 'author';
-            // a journal: the keyword groups of its query that this paper matched
-            var matched = f && (kind === 'journal' || kind === 'author') && !S.readsAll(f.id) ? matchedGroups(said, f.keywords.concat(kind === 'journal' ? jg.groups : ag.groups)) : [];
+            // the keyword groups of its query that this paper matched
+            var matched = [];
+            if (f && (kind === 'journal' || kind === 'author') && !e.all) {
+              if (said === null) said = U.fold([r.title, r.abstract].join(' '));
+              matched = matchedGroups(said, f.keywords.concat(kind === 'journal' ? jg : ag));
+            }
             return { key: 'r:' + U.fold(l), name: kind === 'author' ? displayName(l) : kind === 'journal' ? shortJournal(l) : l, role: kind === 'author' ? 'published' : kind === 'journal' ? 'journal' : 'search', matched: matched };
           }) };
       });
@@ -4105,6 +4117,7 @@
   // =====================================================================
 
   function handleEvents(events) {
+    if (S.forgetIndex) S.forgetIndex();   // whatever happened in the app may have changed the library
     var texts = [];
     events.forEach(function (ev) {
       try {
