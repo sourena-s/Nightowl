@@ -82,20 +82,31 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-Status on 6 December 2026: two migrations, a new secret and the `nightowl` function are waiting to be deployed. Until
-then the copy on your account and the kept API keys give an error in the app; the copy in Download/Nightowl works.
+Status on 6 December 2026 (app 1.0.65): the steps below are waiting. Until they are done, the copy of the library on
+your account and the kept API keys give an error in the app; everything else works, including the copy in
+Download/Nightowl.
 
-- [ ] **Deploy the new database changes** (`supabase db push`): `20261206140000_backups.sql` (each member's library
-      backup: one row, gzip+base64 JSON, only its owner can read or replace it; `save_backup`, `backup_info`,
-      `my_backup`) and `20261206150000_kept_keys.sql` (the API keys kept for their owner, encrypted).
-- [ ] **Set the secret `KEYS_SECRET`**: 32 random bytes, base64. For example
-      `supabase secrets set KEYS_SECRET="$(openssl rand -base64 32)"`. The function encrypts the keys with it
-      (AES-256-GCM, the member's id bound in). Keep it: if it changes, kept keys can no longer be read (people enter
-      them once more and they are kept again).
-- [ ] **Deploy the `nightowl` function again**: actions `save_keys` and `get_keys`.
-- [ ] **Try it**: in Nightowl, Import, back up and more shows "Copy on your Nightowl account" with when it was saved;
-      reinstall and bring the library and keys back from the account.
+Do them in this order, with the Supabase CLI (`supabase link --project-ref htvrvnigotovgyjgigzf` first):
 
+1. [ ] **Database** (`supabase db push`): adds
+   - `20261206140000_backups.sql`: each member's library backup, one row, gzip+base64 JSON (papers with tags and
+     notes, the authors and journals read with their keywords and Read all papers, settings); only its owner can read
+     or replace it, at most once a minute (`save_backup`, `backup_info`, `my_backup`). The app saves it at most every
+     ten minutes after a change.
+   - `20261206150000_kept_keys.sql`: the API keys (AI services, Hugging Face, OpenAlex) kept for their owner,
+     encrypted; nobody can read the table directly.
+2. [ ] **Secret `KEYS_SECRET`**: `supabase secrets set KEYS_SECRET="$(openssl rand -base64 32)"` (32 random bytes,
+   base64). The function encrypts the keys with it (AES-256-GCM, the member's id bound in). Keep it unchanged: if it
+   changes, kept keys can no longer be read and people enter them once more.
+3. [ ] **Function** `nightowl` again (`supabase functions deploy nightowl`): adds `save_keys` and `get_keys`; the
+   pilot code is gone from it.
+4. [ ] **Remove the old `pilot` function** if it was ever deployed (`supabase functions delete pilot`); the app no
+   longer calls it and it is no longer in `supabase/config.toml` or the deploy workflow.
+5. [ ] **Try it on a phone**: Import, back up and more shows "Copy on your Nightowl account" with when it was saved;
+   uninstall, reinstall, sign in, and the AI keys come back by themselves; "From your Nightowl account" on the empty
+   library brings the papers and what you read back.
+
+Done before:
 
 - [x] **Deploy the new database changes**: `20261206100000_invites.sql` (invites from corresponding authors),
       `20261206110000_reading_lists.sql` (reading lists in messages) and `20261206130000_invite_colleagues.sql`
@@ -115,8 +126,6 @@ then the copy on your account and the kept API keys give an error in the app; th
 - [x] **Deploy the functions** `nightowl` and `endorse` (`endorse` with `--no-verify-jwt`).
 - [x] **No pilot accounts**: every address signs in with an emailed code. Testers who should skip the PubMed check go
       in the server setting `TEST_MEMBERS` (comma-separated).
-- [ ] **Delete the old `pilot` function** if it was ever deployed (`supabase functions delete pilot`); the app no
-      longer calls it.
 - [x] **Sign-in email**: custom SMTP (Brevo) and the Magic Link template with `{{ .Token }}`.
 - [x] **Endorsement email**: `BREVO_API_KEY`, `MAIL_FROM`, GitHub Pages on `/docs`.
 - [ ] **Check on two phones**: sign in, follow someone, share a paper with a note, send a paper privately and see it in
