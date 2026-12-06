@@ -852,7 +852,7 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .label-chip.is-dashed { border-style: dashed; }
 .label-chip.is-dashed.is-on { border-style: solid; }
 .ltag.is-dashed { background: none; border: 1px dashed color-mix(in srgb, var(--c) 70%, transparent); box-sizing: border-box; height: 18px; line-height: 16px; padding: 0 5px; }
-.pcard-ago { margin-left: auto; font-size: 11px; color: var(--text-3); white-space: nowrap; }
+.pcard-ago { margin-left: auto; font-size: 11px; color: var(--amber); white-space: nowrap; }
 .pcard-ago.is-new { color: var(--amber); font-weight: 600; }
 .pv-from { margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
 .pv-person { background: none; border: 0; padding: 0; font: inherit; color: var(--amber); text-decoration: underline; text-underline-offset: 2px; }
@@ -1199,3 +1199,22 @@ p.kw-or { margin: 4px 0; }
 .kw-offer-label { flex-basis: 100%; margin: 8px 0 2px; }
 .label-chip.kw-offer { border-style: dashed; opacity: .85; }
 
+
+/* My network: your own account first */
+.me-card { display: flex; align-items: flex-start; gap: 14px; width: calc(100% - 32px); margin: 10px 16px 2px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-align: left; }
+.me-card:active { background: var(--raised); }
+.me-card > .icon { flex: none; align-self: center; color: var(--text-3); }
+.me-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.me-name { font-family: var(--serif); font-size: 19px; font-weight: 600; line-height: 1.25; margin-bottom: 2px; }
+.me-line { font-size: 13.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-mail { color: var(--text); }
+.me-orcid { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.me-orcid-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #a6ce39; color: #fff; font-size: 9px; font-weight: 700; letter-spacing: -.02em; }
+.me-orcid.is-empty { color: var(--link); }
+.me-orcid.is-empty .me-orcid-mark { background: none; border: 1px dashed var(--text-3); color: var(--text-3); box-sizing: border-box; }
+.me-facts { font-size: 12.5px; color: var(--text-3); white-space: normal; }
+/* My network: the papers you shared */
+.shared-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px 4px 20px; }
+.shared-count { font-size: 13.5px; color: var(--text-2); }
+.share-note { white-space: normal; }
+.shared-foot { position: sticky; bottom: 0; padding: 10px 16px 14px; background: linear-gradient(transparent, var(--bg) 30%); }

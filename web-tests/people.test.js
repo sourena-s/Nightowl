@@ -185,12 +185,13 @@ async function makePhoto(page) {
   eq(await page.evaluate(() => { const b = document.querySelector('.tab-badge[data-for=network]'); return [b.hidden, b.textContent]; }), [false, '1'], 'badge counts the new follower');
   await back(page);
   await settle(page);
+  await page.evaluate(() => { const n = window.Android.__net; n.shares.push({ id: 901, sharer: 'u-me', doi: '10.7777/s1', title: 'Shared one', journal: 'Brain', year: 2025, at: '2026-12-01T10:00:00Z' }, { id: 902, sharer: 'u-me', doi: '10.7777/s2', title: 'Shared two', journal: 'Cell', year: 2024, at: '2026-12-02T10:00:00Z' }); });
   await page.fill('.people-search input', '');
   await openAuthors(page);
   await settle(page, 300);
   eq(await text(page, '.people-home .section-title'), 'New follower', 'new follower listed');
   eq(await text(page, '.new-follower .person-sub:last-child'), 'Followed you back', 'says they followed back');
-  eq((await texts(page, '.net-tabs button')).map((t) => t.replace(/\d+$/, '')), ['Messages', 'Following', 'Followers'], 'My network: messages, following, followers');
+  eq((await texts(page, '.net-tabs button')).map((t) => t.replace(/\d+$/, '')), ['Messages', 'Following', 'Followers', 'Shared'], 'My network: messages, following, followers, shared');
   await page.click('.net-tabs button[data-section=following]');
   await settle(page, 300);
   ok((await texts(page, '.net-pane .person-name')).indexOf('Ann M\u00fcller') >= 0, 'the people I follow are listed');
@@ -198,6 +199,25 @@ async function makePhoto(page) {
   await settle(page, 300);
   ok((await texts(page, '.net-pane .person-name')).indexOf('Ann M\u00fcller') >= 0, 'my followers are listed');
   await shot(page, 'my-network');
+  // ---- your own account first: name, email, ORCID (or its placeholder), how you were verified
+  ok(await page.isVisible('.people-home > .me-card'), 'my own account comes first');
+  eq(await page.evaluate(() => document.querySelector('.people-home').firstElementChild.className), 'me-card', 'before everything else');
+  ok((await text(page, '.me-card .me-mail')).indexOf('@') > 0, 'shows my email address');
+  ok(await page.isVisible('.me-card .avatar'), 'with my photo or its placeholder');
+  ok((await page.locator('.me-card .me-orcid').count()) === 1, 'ORCID, or a place to add it');
+  // ---- Shared: what I shared; choose some and stop sharing them
+  await page.click('.net-tabs button[data-section=shared]'); await settle(page, 300);
+  const mine = await texts(page, '.net-pane .pick-title');
+  ok(mine.indexOf('Shared one') >= 0 && mine.indexOf('Shared two') >= 0, 'Shared lists the papers I shared');
+  ok(!(await page.isVisible('.shared-foot')), 'nothing chosen, no Stop sharing');
+  await page.locator('.net-pane .pick', { hasText: 'Shared one' }).click(); await settle(page, 150);
+  eq(await text(page, '.shared-foot .btn'), 'Stop sharing 1 paper', 'choosing one offers Stop sharing');
+  await shot(page, 'my-network-shared');
+  await page.click('.shared-foot .btn'); await settle(page, 200);
+  await page.click('.dialog .btn-danger'); await settle(page, 400);
+  eq(await page.evaluate(() => window.Android.__net.shares.filter((x) => x.sharer === 'u-me').map((x) => x.title).indexOf('Shared one')), -1, 'it leaves the share history on the server');
+  ok((await texts(page, '.net-pane .pick-title')).indexOf('Shared one') < 0, 'and the list');
+  ok((await texts(page, '.net-pane .pick-title')).indexOf('Shared two') >= 0, 'the others stay');
   await page.click('.net-tabs button[data-section=messages]');
   await settle(page, 300);
 
@@ -296,7 +316,7 @@ async function makePhoto(page) {
   await page.fill('.sheet .note-area', 'The methods are worth a look');
   await page.click('.sheet .btn-primary');
   await settle(page);
-  eq(await page.evaluate(() => window.Android.__net.shares.map((x) => [x.sharer, x.doi, x.title, x.note])), [['u-me', '10.7777/owls.night', 'Owls at night: a reading study', 'The methods are worth a look']], 'shared with a short note');
+  eq(await page.evaluate(() => window.Android.__net.shares.filter((x) => x.id < 900).map((x) => [x.sharer, x.doi, x.title, x.note])), [['u-me', '10.7777/owls.night', 'Owls at night: a reading study', 'The methods are worth a look']], 'shared with a short note');
   ok((await text(page, '#toasts')).indexOf('Shared with your followers') >= 0, 'confirmed');
   await page.evaluate(() => window.Android.__net.shares.push({ id: 7, sharer: 'u-ann', doi: '10.5555/shared.1', title: 'A paper Ann shared', journal: 'Brain', year: 2026, note: 'Look at figure 2', at: new Date().toISOString() }));
   await page.evaluate(() => window.OWL.people.poll());

@@ -662,8 +662,27 @@
     }));
   }
 
+  /** Your own account, first in My network: photo, name, institute, email, ORCID; tap to open your profile. */
+  function meCard() {
+    var m = member() || {};
+    var st = C.state();
+    var lines = [];
+    if (m.affiliation) lines.push(h('span.me-line', m.affiliation));
+    if (st.email) lines.push(h('span.me-line.me-mail', st.email));
+    lines.push(m.orcid
+      ? h('span.me-line.me-orcid', h('span.me-orcid-mark', 'iD'), m.orcid)
+      : h('span.me-line.me-orcid.is-empty', h('span.me-orcid-mark', 'iD'), 'Add your ORCID'));
+    lines.push(h('span.me-line.me-facts', verifiedLine(m)));
+    if (m.pmids && m.pmids.length) lines.push(h('span.me-line.me-facts', plural(m.pmids.length, 'paper') + ' on PubMed'));
+    return h('button.me-card', { type: 'button', 'aria-label': 'Your profile', onclick: ui.guard(openOwnProfile) },
+      D.avatar(m.photo, 64),
+      h('span.me-text', h('span.me-name', m.name || 'You'), lines),
+      icon('next', 18));
+  }
+
   function renderHome(home) {
     D.clear(home);
+    home.appendChild(meCard());
     var fresh = shownFollowers.concat((inbox.followers || []).filter(function (f) {
       return !shownFollowers.some(function (x) { return x.id === f.id; });
     }));
@@ -690,8 +709,8 @@
     function tabs() {
       D.clear(seg);
       if (section === 'reading') section = 'messages';
-      [['messages', 'Messages'], ['following', 'Following'], ['followers', 'Followers']].forEach(function (t) {
-        var n = t[0] === 'messages' ? counts.messages : net ? net[t[0]].length : null;
+      [['messages', 'Messages'], ['following', 'Following'], ['followers', 'Followers'], ['shared', 'Shared']].forEach(function (t) {
+        var n = t[0] === 'messages' ? counts.messages : t[0] === 'shared' ? (shares ? shares.length : null) : net ? net[t[0]].length : null;
         seg.appendChild(h('button', { type: 'button', role: 'tab', 'class': section === t[0] ? 'is-on' : '', 'aria-selected': section === t[0] ? 'true' : 'false',
           'data-section': t[0], onclick: ui.guard(function () { section = t[0]; tabs(); show(); }) },
           t[1], n ? h('span.net-count', String(n)) : null));
@@ -700,7 +719,64 @@
     function show() {
       D.clear(pane);
       if (section === 'messages') messages(pane);
+      else if (section === 'shared') sharedPane(pane);
       else people(pane, section);
+    }
+    // the papers you shared publicly: choose some and stop sharing them; followers no longer get them at their next sync
+    var shares = null, chosen = {};
+    function loadShares(after) {
+      C.rpc('my_shares', {}, ui.guard(function (err, items) {
+        if (err) { if (!signedOutBy(err) && section === 'shared') { D.clear(pane); pane.appendChild(h('p.note-line', err.message)); } return; }
+        shares = items || [];
+        var ids = shares.map(function (x) { return x.id; });
+        Object.keys(chosen).forEach(function (k) { if (ids.indexOf(Number(k)) < 0 && ids.indexOf(k) < 0) delete chosen[k]; });
+        tabs();
+        if (section === 'shared') show();
+        if (after) after();
+      }));
+    }
+    function sharedPane(host) {
+      if (!shares) { host.appendChild(h('p.note-line', 'Loading\u2026')); return; }
+      if (!shares.length) { host.appendChild(h('p.note-line', 'You have not shared any papers. Open a paper in your Private library, choose it with a long press and tap Share publicly.')); return; }
+      var n = Object.keys(chosen).length;
+      var all = n === shares.length;
+      var bar = h('div.shared-bar',
+        h('span.shared-count', n ? plural(n, 'paper') + ' chosen' : 'Papers your followers see'),
+        h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: ui.guard(function () {
+          chosen = {};
+          if (!all) shares.forEach(function (x) { chosen[x.id] = true; });
+          show();
+        }) }, all ? 'Choose none' : 'Choose all'));
+      host.appendChild(bar);
+      var list = h('div', { role: 'list' });
+      shares.forEach(function (sh) {
+        var on = !!chosen[sh.id];
+        list.appendChild(h('button.pick', { type: 'button', role: 'checkbox', 'aria-checked': on ? 'true' : 'false', 'class': on ? 'is-on' : '',
+          onclick: ui.guard(function () { if (chosen[sh.id]) delete chosen[sh.id]; else chosen[sh.id] = true; show(); }) },
+          h('span.pick-box', h('span.check', icon('check', 16))),
+          h('span.pick-main',
+            h('span.pick-title', sh.title || 'Untitled'),
+            h('span.pick-sub', [sh.journal, sh.year, 'shared ' + when(sh.at)].filter(function (x) { return x; }).join(', ')),
+            sh.note ? h('span.pick-state.share-note', '\u201c' + sh.note + '\u201d') : null)));
+      });
+      host.appendChild(list);
+      if (n) {
+        host.appendChild(h('div.shared-foot', h('button.btn.btn-danger.btn-block', { type: 'button', onclick: ui.guard(function () {
+          D.dialog({ title: 'Stop sharing ' + plural(n, 'paper') + '?',
+            body: [h('p', 'They leave your share history, and your followers no longer see them in their Public library from their next sync. Copies they already saved in their own Private library stay with them.')],
+            confirm: 'Stop sharing', danger: true, onConfirm: ui.guard(function () {
+              var ids = Object.keys(chosen);
+              (function next(i) {
+                if (i >= ids.length) { chosen = {}; loadShares(); return; }
+                var sh = shares.filter(function (x) { return String(x.id) === ids[i]; })[0];
+                C.rpc('unshare', { share_id: sh ? sh.id : Number(ids[i]) }, ui.guard(function (e) {
+                  if (e) { fail(e); chosen = {}; loadShares(); return; }
+                  next(i + 1);
+                }));
+              })(0);
+            }) });
+        }) }, 'Stop sharing ' + plural(n, 'paper'))));
+      }
     }
     function people(host, which) {
       if (!net) { host.appendChild(h('p.note-line', 'Loading\u2026')); return; }
@@ -743,6 +819,7 @@
     }
     tabs();
     show();
+    loadShares();
     C.rpc('my_network', {}, ui.guard(function (err, res) {
       if (err || !res) return;
       net = { following: res.following || [], followers: res.followers || [] };
@@ -1177,27 +1254,6 @@
     return box;
   }
 
-  function openMyShares() {
-    var list = h('div', { role: 'list' });
-    var v = ui.frame('Papers you shared', null, list);
-    function load() {
-      C.rpc('my_shares', {}, ui.guard(function (err, items) {
-        D.clear(list);
-        if (err) { fail(err); return; }
-        if (!items || !items.length) { list.appendChild(h('p.note-line', 'Nothing yet. On a paper, open its menu and tap Share.')); return; }
-        items.forEach(function (sh) {
-          list.appendChild(h('div.share-row.is-static',
-            h('span.share-text', h('span.share-title', sh.title), h('span.share-sub', [sh.journal, sh.year, when(sh.at)].filter(function (x) { return x; }).join(', ')), sh.note ? h('span.share-by', '\u201c' + sh.note + '\u201d') : null),
-            D.iconButton('trash', 'Stop sharing', ui.guard(function () {
-              C.rpc('unshare', { share_id: sh.id }, ui.guard(function (e) { if (e) { fail(e); return; } D.toast('No longer shared'); load(); }));
-            }))));
-        });
-      }));
-    }
-    v.onShow = load;
-    ui.push(v);
-  }
-
   function myMessagesOn() { var m = member(); return !!(m && m.messages_on); }
 
   function openUrl(url) {
@@ -1299,7 +1355,6 @@
         var edits = [];
         if (p.orcid) edits.push({ icon: 'edit', label: 'Change ORCID', action: ui.guard(function () { editField('ORCID', 'Leave empty to remove it.', p.orcid, cleanOrcid, 'orcid', '0000-0002-1825-0097'); }) });
         if (p.scholar) edits.push({ icon: 'edit', label: 'Change Google Scholar profile', action: ui.guard(function () { editField('Google Scholar', 'Leave empty to remove it.', 'https://scholar.google.com/citations?user=' + p.scholar, cleanScholar, 'scholar', ''); }) });
-        head.appendChild(h('button.btn.btn-quiet.profile-edit', { type: 'button', onclick: ui.guard(openMyShares) }, 'Papers you shared'));
         if (edits.length) head.appendChild(h('button.btn.btn-quiet.profile-edit', { type: 'button', onclick: ui.guard(function () { D.actionSheet('Your links', edits); }) }, 'Edit links'));
         return;
       }

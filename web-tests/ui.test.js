@@ -607,7 +607,8 @@ async function main() {
   await page.click('.view-feed .feed-refresh'); await settle(200);
   ok((await calls('checkFeed')).pop()[1] === true, 'refresh checks everything you read now');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-src')).map(e => e.textContent)), ['Athene Noctua published thisowl', 'Athene Noctua published thisowl'], 'each paper says what brought it, and the keywords it matched');
-  ok(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-meta')).every(e => /\(published (today|yesterday|\d+ days ago|\d+ months? ago|this month)\)$/.test(e.textContent))), 'how long ago it was published follows the journal and year');
+  ok(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-meta')).every(e => /\((today|yesterday|\d+ days ago|\d+ months? ago|this month)\)$/.test(e.textContent))), 'how long ago it was published follows the journal and year');
+  ok(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-ago')).every(e => getComputedStyle(e).color === 'rgb(243, 182, 63)')), 'how long ago is always in amber');
   ok(await page.isHidden('.view-feed .labels-clear'), 'no clear button while nothing is off');
   ok(!(await page.$eval('.view-feed .labels-top', (e) => e.classList.contains('is-open'))), 'the filters are shut until Filter is pressed');
   await page.click('.view-feed .feed-filter'); await settle(150);

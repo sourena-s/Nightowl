@@ -2750,7 +2750,7 @@
     var role = x.sources && x.sources[0] ? x.sources[0].role : '';
     var pubAt = r.published || (x.share && x.share.published) || (role === 'published' || role === 'journal' || role === 'search' ? x.at : '');
     var pubDays = pubAt ? (Date.now() - whenOf(pubAt)) / 86400000 : Infinity;
-    var ago = pubDays < 365 && /^\d{4}-\d/.test(String(pubAt)) ? 'published ' + agoText(pubAt) : '';
+    var ago = pubDays < 365 && /^\d{4}-\d/.test(String(pubAt)) ? agoText(pubAt) : '';
     var noteShown = false;
     function openNote() {
       if (!card.classList.contains('is-open')) toggleFeedPreview(card, x, ctx);
@@ -2761,7 +2761,7 @@
       h('div.pcard-head',
         h('span.pcard-title', r.title || 'Untitled'),
         meta || r.journal || ago ? h('span.pcard-meta', meta, r.journal ? h('i', (meta ? ' ' : '') + r.journal) : null,
-          ago ? h('span.pcard-ago', { 'class': x.fresh ? 'is-new' : '' }, ((meta || r.journal) ? ' ' : '') + '(' + ago + ')') : null) : null,
+          ago ? h('span.pcard-ago', ((meta || r.journal) ? ' ' : '') + '(' + ago + ')') : null) : null,
         h('span.pcard-tags', sourceLines(x, function (src) {
           var withNote = !noteShown && x.share && x.share.note && (src.role === 'shared' || src.role === 'sent');
           if (withNote) noteShown = true;
