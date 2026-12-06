@@ -225,7 +225,7 @@
     }
 
     // ---- new papers from what you follow (as Feed.java)
-    var BASELINE = 30 * 24 * 3600 * 1000, MIN_GAP = 20 * 3600 * 1000;
+    var BASELINE = 30 * 24 * 3600 * 1000, MIN_GAP = 6 * 3600 * 1000;   // a follow is asked again after six hours; refresh asks all
     var OA_FIELDS = 'id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,biblio,ids,abstract_inverted_index,best_oa_location,open_access';
     /** Each keyword line is a group: words separated by commas must all appear; any one group is enough. */
     function matches(text, kw) {

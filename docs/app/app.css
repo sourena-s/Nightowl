@@ -1148,9 +1148,8 @@ p.kw-or { margin: 4px 0; }
 .invite-left { margin: 0 2px 12px; font-size: 14px; color: var(--amber); }
 .invite-others .picker-new { margin-top: 10px; }
 /* under the tags: the note on the left, the PDF on the right */
-.pcard-head > .pcard-corner { flex: 0 0 100%; display: flex; justify-content: flex-start; margin-left: 0; margin-top: 6px; }
-.pcard-corner .pcard-note, .pcard-corner .pcard-note-add { margin-left: 0; margin-right: auto; }
-.pcard-corner .pcard-pdf { margin-left: auto; }
+.pcard-head > .pcard-corner { flex: 0 0 100%; display: flex; justify-content: flex-end; gap: 14px; margin: 6px 0 0; align-self: auto; }
+.pcard-corner .pcard-note, .pcard-corner .pcard-note-add, .pcard-corner .pcard-pdf { margin-left: 0; margin-right: 0; }
 .pcard-corner.is-quiet { display: none; }
 .pcard.is-open .pcard-corner.is-quiet { display: flex; }
 .is-picking .pcard-head > .pcard-corner { display: none; }
@@ -1197,3 +1196,6 @@ p.kw-or { margin: 4px 0; }
 @keyframes pdf-seek { from { transform: translateX(0); } to { transform: translateX(200%); } }
 @media (prefers-reduced-motion: reduce) { .pcard-pdf.is-busy .pdf-bar { animation: none; width: 100%; opacity: .5; } }
 .pcard-src { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.kw-offer-label { flex-basis: 100%; margin: 8px 0 2px; }
+.label-chip.kw-offer { border-style: dashed; opacity: .85; }
+

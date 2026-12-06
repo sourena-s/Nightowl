@@ -40,7 +40,8 @@ final class Feed {
             + "PRIMARY KEY (follow_id, key))";
 
     /** state: 0 new, 1 seen, 2 added or dismissed, 3 older than the follow (kept only so it never shows as new) */
-    private static final long MIN_GAP = 20L * 3600 * 1000;
+    /** A follow is asked again after six hours; the refresh button asks every one at once. */
+    private static final long MIN_GAP = 6L * 3600 * 1000;
     private static final long BASELINE = 30L * 24 * 3600 * 1000;
     private static final String CHANNEL = "feed";
     private static final Pattern ARXIV_ID = Pattern.compile("<id>\\s*https?://arxiv\\.org/abs/([^<\\s]+?)(?:v\\d+)?\\s*</id>");

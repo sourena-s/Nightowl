@@ -42,11 +42,11 @@ async function hold(page, box) {
   eq(await shown('With a PDF'), ['PDF'], 'closed: PDF when there is one');
   eq(await shown('Beta one'), [], 'closed, no note, no PDF: nothing');
   await page.locator('.pcard', { hasText: 'Alpha one' }).locator('.pcard-title').click(); await settle(page, 350);
-  eq(await shown('Alpha one'), ['My note', 'Find PDF'], 'open: My note, then Find PDF');
+  eq(await shown('Alpha one'), ['Find PDF', 'My note'], 'open: Find PDF, then My note');
   await page.locator('.pcard', { hasText: 'Beta one' }).locator('.pcard-title').click(); await settle(page, 350);
-  eq(await shown('Beta one'), ['Write a note', 'Attach PDF'], 'open, no note and nothing to look it up by: Write a note, Attach PDF');
+  eq(await shown('Beta one'), ['Attach PDF', 'Write a note'], 'open, no note and nothing to look it up by: Attach PDF, Write a note');
   await page.locator('.pcard', { hasText: 'Beta one' }).locator('.pcard-title').click(); await settle(page, 350);
-  eq(await page.evaluate(() => { const c = document.querySelector('.pcard-corner .pcard-pdf').getBoundingClientRect(), b = document.querySelector('.pcard-corner .pcard-pdf').closest('.pcard').getBoundingClientRect(); return [Math.round(b.right - c.right) <= 8, Math.round(b.bottom - c.bottom) <= 8]; }), [true, true], 'the corner buttons sit in the corner');
+  eq(await corner('With a PDF').evaluate((n) => { const card = n.closest('.pcard'), b = card.getBoundingClientRect(), t = card.querySelector('.pcard-tags').getBoundingClientRect(), p = n.querySelector('.pcard-pdf').getBoundingClientRect(); return [Math.round(b.right - p.right) <= 8, p.top >= t.bottom - 1]; }), [true, true], 'the PDF sits on the right, in a row of its own under the tags');
   eq(await corner('With a PDF').locator('.pcard-pdf').textContent(), 'PDF', 'PDF when there is one');
   eq(await page.evaluate(() => { const a = document.querySelector('.pcard-pdf').getBoundingClientRect(), b = document.querySelector('.pcard-note').getBoundingClientRect(); return [Math.round(a.height), Math.round(b.height)]; }), [20, 20], 'the PDF button has the height of My note');
   await corner('With a PDF').locator('.pcard-pdf').click(); await settle(page);

@@ -1896,22 +1896,6 @@
       return p;
     }
 
-    function keywordsNode(words) {
-      var p = h('p.d-keywords.selectable');
-      var LIMIT = 10;
-      function fill(all) {
-        D.clear(p);
-        p.appendChild(h('b', 'Keywords: '));
-        p.appendChild(doc.createTextNode((all ? words : words.slice(0, LIMIT)).join('; ')));
-        if (!all && words.length > LIMIT) {
-          p.appendChild(doc.createTextNode(' '));
-          p.appendChild(h('button.d-more', { type: 'button', onclick: function () { fill(true); } }, 'and ' + (words.length - LIMIT) + ' more'));
-        }
-      }
-      fill(false);
-      return p;
-    }
-
     function pdfNode(r) {
       if (WEB) {
         return (r.doi || r.pmid || r.pmcid || r.url) ? h('div.pdf-box', h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () { getPdf(id, []); }) }, icon('open', 20), 'Open the PDF online')) : null;
@@ -2055,6 +2039,16 @@
           onclick: function () { setTags(on ? tagList.filter(function (x) { return U.fold(x) !== U.fold(t); }) : tagList.concat([t])); } }, t));
       });
       if (!all.length) tagCloud.appendChild(h('p.note-line', 'No tags yet. Type one below and tap +.'));
+      // the paper's own keywords (from where it came from) are not shown as such: they are offered as tags to add
+      var offer = U.uniq((r.keywords || []).map(function (k) { return String(k).replace(/\s+/g, ' ').trim(); }).filter(function (k) {
+        return k.length > 1 && k.length <= 40 && !all.some(function (x) { return U.fold(x) === U.fold(k); });
+      })).slice(0, 12);
+      if (offer.length) {
+        tagCloud.appendChild(h('p.note-line.kw-offer-label', 'From the paper\u2019s keywords:'));
+        offer.forEach(function (k) {
+          tagCloud.appendChild(h('button.label-chip.kw-offer', { type: 'button', style: '--c:' + labelColour(k), onclick: function () { setTags(tagList.concat([k])); } }, '+ ' + k));
+        });
+      }
     }
 
     var typeSelect = h('select.input', { onchange: function () { touch(); relabel(); } });
@@ -2233,7 +2227,7 @@
       sec('From another reference manager',
         p('Export a ', ['code', '.bib'], ', ', ['code', '.ris'], ' or ', ['code', '.enw'], ' file from Zotero, EndNote, Mendeley or Scopus and open it here. You choose which entries to add; ones you already have are completed, never doubled.')),
       sec('New papers',
-        p('On an author page or an online search, tap ', ['b', 'Follow'], '. You can give keywords: then only papers mentioning at least one of them come through. Nightowl checks twice a day and lists new papers under ', ['b', 'New'], '.')),
+        p('On an author page or an online search, tap ', ['b', 'Follow'], '. You can give keywords: then only papers mentioning at least one of them come through. Nightowl checks every six hours and lists new papers under ', ['b', 'New'], '.')),
       sec('Authors',
         p('On the ', ['b', 'Authors'], ' tab you find authors and ', ['b', 'Read'], ' them: privately, their new papers (all, or only as senior or corresponding author) come to New. Nobody is told.'),
         p('Authors on the Nightowl network can also be ', ['b', 'followed'], ': they are told, and the papers they share come to your New tab. Any two authors who have both switched messages on can exchange private messages of up to 500 characters; following is not needed. Sign in with the email address you gave as corresponding author on a PubMed paper; coauthors ask their corresponding author to confirm them.')),
@@ -3244,11 +3238,18 @@
     view.followJournal = followJournal;
     view.followSource = followSource;
     view.render = render;
-    view.onShow = guard(function () { render(); });
+    // a visit shows what is stored; the sources are asked again only after six hours (or a change to what you read),
+    // which the check itself decides follow by follow; the refresh button asks all of them now
+    view.onShow = guard(function () { render(); if (S.follows().length) bridge.checkFeed(false); });
     view.onHide = function () { S.setFeedState(null, 1, 0); syncTabs(); };
     view.refresh = function (done) { refreshing = !done ? refreshing : false; render(); };
     view.render = render;
-    view.doneRefreshing = function () { refreshing = false; noMore = false; render(); };
+    view.doneRefreshing = function (ev) {
+      var was = refreshing;
+      refreshing = false; noMore = false;
+      // a quiet check that found nothing new changes nothing on screen
+      if (was || !ev || ev.added || ev.error) render();
+    };
     view.doneMore = function (ev) {
       loadingMore = false;
       if (!ev.added && !ev.quota) noMore = true;
@@ -3488,7 +3489,6 @@
     } else {
       box.appendChild(h('p.pv-none', 'No abstract saved for this paper.'));
     }
-    if (r.keywords && r.keywords.length) box.appendChild(h('p.pv-keywords', h('b', 'Keywords: '), r.keywords.slice(0, 12).join('; ')));
     // taps inside the preview (reading, selecting text, the buttons) leave the box open
     box.addEventListener('click', function (e) { e.stopPropagation(); });
     box.addEventListener('pointerdown', function (e) { e.stopPropagation(); });   // holding to select text is not holding the paper
@@ -3614,12 +3614,12 @@
         h('span.pick-side',
           quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, false); }) }, icon('envelope', 18), 'Send privately')),
           quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, true); }) }, icon('dish', 19), 'Share publicly'))),
-        // under the tags: the note on the left, the PDF on the right; Write a note and Find PDF only on the open paper
+        // a row of its own under the tags, on the right: the PDF, then the note; Write a note and Find PDF only on the open paper
         h('span.pcard-corner', { 'class': r.hasNote || r.pdf || pdfJobs[r.id] ? '' : 'is-quiet' },
+          pdfTag(r),
           r.hasNote
             ? quiet(h('button.ltag.pcard-note', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'show'); }) }, 'My note', icon('quill', 13)))
-            : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'edit'); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note'))),
-          pdfTag(r))),
+            : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'edit'); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note'))))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
   }
 
@@ -4146,7 +4146,7 @@
         else if (ev.type === 'feedmore') { if (roots.feed && roots.feed.doneMore) roots.feed.doneMore(ev); if (ev.quota) quotaReached(); }
         else if (ev.type === 'feed') {
           if (ev.quota) quotaReached();
-          if (roots.feed) roots.feed.doneRefreshing();
+          if (roots.feed) roots.feed.doneRefreshing(ev);
           syncTabs();
         } else if (ev.type === 'open' && (ev.what === 'feed' || ((ev.what === 'people' || ev.what === 'network') && roots.network))) showRoot(ev.what === 'people' ? 'network' : ev.what);
         else if (ev.type === 'folder') {
