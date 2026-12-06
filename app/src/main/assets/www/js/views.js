@@ -19,6 +19,7 @@
   /** The top-level places. Only shown while no other screen is open. */
   function syncTabs() {
     if (!tabbar) return;
+    if (OWL.people && OWL.people.syncFound) OWL.people.syncFound();
     var show = stack.length === 1;
     doc.body.classList[show ? 'add' : 'remove']('has-tabs');
     var btns = tabbar.querySelectorAll('.tab');
@@ -459,7 +460,7 @@
     var searchTimer = null;
     lib.sort = S.getMeta('sort', 'added');
     lib.input = h('input.search-input', {
-      type: 'search', placeholder: 'Search papers: title, author, journal, year', 'aria-label': 'Search your library',
+      type: 'search', placeholder: 'Search papers, authors, journals', 'aria-label': 'Search papers, authors and journals',
       autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
       oninput: function () {
         root.clearTimeout(searchTimer);
@@ -467,6 +468,7 @@
           lib.q = lib.input.value;
           lib.clear.hidden = !lib.q;
           refreshLibrary(true);
+          findSoon();
         }), 140);
       }
     });
@@ -482,20 +484,51 @@
     lib.count = h('span.list-count');
     lib.list = h('div.list', { role: 'list' });
     lib.end = h('div.list-end');
+    // online: papers (a button), people on Nightowl, journals and published authors, each with Read (and Follow)
+    lib.kw = h('input.input.kw-input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
+      placeholder: 'Authors with papers about (optional), e.g. Alzheimer\u2019s, tau', 'aria-label': 'Authors with papers about',
+      oninput: function () { findSoon(700); } });
+    lib.found = h('div.author-results.online-found');
+    lib.online = h('div.search-online', { hidden: true }, h('div.online-papers'), h('div.kw-row', lib.kw), lib.found, h('h2.in-library', 'In your library'));
     lib.body = h('div.view-body', { onscroll: guard(function () {
       if (lib.loaded < lib.total && lib.body.scrollTop + lib.body.clientHeight > lib.body.scrollHeight - 700) loadMore();
-    }) }, lib.list, lib.end);
+    }) }, lib.online, lib.list, lib.end);
     lib.meta = h('div.list-meta', lib.count, h('label.sort', lib.select));
+    // Reading: every author and journal you read, with their keywords (as it was under the Public library menu)
+    var readHost = h('div', { role: 'list' });
+    var readBody = h('div.view-body.reading-body', { hidden: true }, h('div.reading-view',
+      h('p.note-line.reading-lead', 'The authors and journals whose new papers come to your Public library. Find more under Search.'), readHost));
+    var sub = 'search';
+    var seg = h('div.segment.search-tabs', { role: 'tablist' });
+    function drawSeg() {
+      D.clear(seg);
+      [['search', 'Search'], ['reading', 'Reading']].forEach(function (t) {
+        seg.appendChild(h('button', { type: 'button', role: 'tab', 'data-sub': t[0], 'class': sub === t[0] ? 'is-on' : '', 'aria-selected': sub === t[0] ? 'true' : 'false',
+          onclick: guard(function () { showSub(t[0]); }) }, t[1]));
+      });
+    }
+    var bar = h('div.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), lib.input, lib.clear),
+      D.iconButton('menu', 'Library tools', guard(openTools), 'ribbon-menu'));
+    var fab = h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28));
+    function showSub(name) {
+      sub = name;
+      drawSeg();
+      var reading = sub === 'reading';
+      bar.hidden = reading; lib.meta.hidden = reading; lib.body.hidden = reading; fab.hidden = reading;
+      readBody.hidden = !reading;
+      lib.view.isReading = reading;
+      if (reading) lib.view.refresh();
+    }
     var el = h('section.view.view-library',
-      h('header.lib-head',
-        h('div.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), lib.input, lib.clear),
-          D.iconButton('menu', 'Library tools', guard(openTools), 'ribbon-menu')),
-        lib.meta),
-      lib.body,
-      h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28)));
+      h('header.lib-head', seg, bar, lib.meta),
+      lib.body, readBody, fab);
+    drawSeg();
     lib.view = {
       el: el, body: lib.body,
+      showSub: showSub,
+      refresh: function () { D.clear(readHost); OWL.people.readingList(readHost); },
       onBack: function () {
+        if (sub === 'reading') { showSub('search'); return true; }
         if (lib.q) { setQuery(''); return true; }
         return false;
       },
@@ -509,6 +542,22 @@
 
   function libQuery() {
     return lib.q;
+  }
+
+  /** Search online as you type (after a pause): a button for papers, and the authors and journals with Read. */
+  function findSoon(ms) {
+    root.clearTimeout(lib.findTimer);
+    var q = onlineQuery();
+    lib.online.hidden = !q;
+    if (!q) { lib.findSeq = (lib.findSeq || 0) + 1; D.clear(lib.found); lib.kw.value = ''; return; }
+    var papers = lib.online.firstChild;
+    D.clear(papers);
+    papers.appendChild(onlineButton());
+    lib.findTimer = root.setTimeout(guard(function () {
+      if (onlineQuery() !== q) return;
+      var kw = lib.kw.value.split(/[,;]/).map(function (k) { return k.trim(); }).filter(function (k) { return k.length > 1; });
+      if (OWL.people && OWL.people.findOnline) OWL.people.findOnline(q, kw, lib.found);
+    }), ms === undefined ? 600 : ms);
   }
 
   function openTagsSheet() {
@@ -533,6 +582,7 @@
     lib.input.value = q;
     lib.clear.hidden = !q;
     refreshLibrary(true);
+    findSoon();
   }
 
   function appendRows(rows) {
@@ -559,8 +609,6 @@
       lib.end.appendChild(searching ? emptySearch() : emptyLibrary());
     } else {
       if (lib.loaded >= lib.total && lib.total > 12) lib.end.appendChild(h('p', 'End of list'));
-      var ob = onlineButton();
-      if (ob) lib.end.appendChild(ob);
     }
     lib.body.scrollTop = keep;
   }
@@ -577,8 +625,6 @@
       if (lib.loaded >= lib.total) {
         D.clear(lib.end);
         lib.end.appendChild(h('p', 'End of list'));
-        var ob = onlineButton();
-        if (ob) lib.end.appendChild(ob);
       }
     } finally {
       lib.busy = false;
@@ -606,14 +652,13 @@
     if (!q) return null;
     var short = q.length > 40 ? q.slice(0, 38) + '\u2026' : q;
     return h('button.btn.btn-outline.online-btn', { type: 'button', onclick: guard(function () { openOnline(q); }) },
-      icon('search', 18), 'Search online for \u201c' + short + '\u201d');
+      icon('search', 18), 'Search online for papers: \u201c' + short + '\u201d');
   }
 
   function emptySearch() {
     return h('div.empty',
       h('h2.empty-title', 'No matches'),
       h('p.empty-text', 'Nothing in your library matches \u201c' + lib.q.trim() + '\u201d.'),
-      onlineButton(),
       h('div', h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { setQuery(''); }) }, 'Show everything')));
   }
 
@@ -741,18 +786,6 @@
   function refreshReading() {
     var t = top();
     if (t && t.isReading && t.refresh) t.refresh();
-  }
-
-  /** What you read: authors and journals, with their keyword groups; from the Public library menu. */
-  function openReading() {
-    var host = h('div', { role: 'list' });
-    var v = frame('Reading', null, [h('div.reading-view',
-      h('p.note-line.reading-lead', 'The authors and journals whose new papers come to your Public library. Find more with the search in My network.'), host)]);
-    v.isReading = true;
-    v.refresh = function () { D.clear(host); OWL.people.readingList(host); };
-    v.onShow = v.refresh;
-    v.refresh();
-    push(v);
   }
 
   /** The keyword groups for all authors at once (Reading > All authors). */
@@ -938,7 +971,16 @@
       });
     }));
     sync();
+    btn.sync = sync;
     return btn;
+  }
+
+  /** The yellow Read button for a published author in Search: Reading once on; tags as for any author you read. */
+  function readButton(author, kw) {
+    var b = followButton(function (k, senior) { return O.authorFollow(author, k, senior); }, [], kw);
+    b.classList.remove('btn-quiet', 'follow-btn');
+    b.classList.add('btn-small', 'read-btn');
+    return { node: b, sync: b.sync };
   }
 
   /**
@@ -2768,8 +2810,17 @@
           return withNote;
         }, openNote))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
+    if (x.copied) markCopied(card);
     card.addEventListener('click', guard(function () { toggleFeedPreview(card, x, ctx); }));
     return card;
+  }
+
+  /** A Public library paper copied to the Private library: a green border, and a line saying so. */
+  function markCopied(card) {
+    if (card.classList.contains('is-copied')) return;
+    card.classList.add('is-copied');
+    var head = card.querySelector('.pcard-head');
+    if (head) head.appendChild(h('span.pcard-copied', icon('check', 12), 'Copied to your Private library'));
   }
 
   function toggleFeedPreview(card, x, ctx) {
@@ -2849,7 +2900,7 @@
       ? h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () { openDetail(have); }) }, icon('shelf', 12), 'In your library')
       : h('button.btn.btn-primary.btn-small', { type: 'button', onclick: guard(function () {
         var res = S.importRefs([r]);
-        if (x.feed && r._item) S.setFeedState(r._item.key, 2);
+        if (x.feed && r._item) { S.setFeedState(r._item.key, 4); r._item.copied = true; }
         var id = res.ids[0];
         // the note that came with it is kept as the paper's own note
         if (share && share.note && id) patchRef(id, function (fresh) { fresh.notes = U.clean((fresh.notes ? fresh.notes + '\n\n' : '') + (share.by ? 'From ' + share.by.name + ': ' : '') + share.note); });
@@ -2857,7 +2908,11 @@
         if (roots.folders && roots.folders.render) roots.folders.render();
         autoSuggest(id);
         x.have = id;
-        if (ctx.onChange) ctx.onChange(); else box.parentNode.replaceChild(feedPreview(x, ctx), box);
+        // it stays where it is, open, with a green border saying it was copied
+        x.copied = true;
+        var card = box.closest('.pcard');
+        if (card) markCopied(card);
+        box.parentNode.replaceChild(feedPreview(x, ctx), box);
       }) }, icon('plus', 12), 'Add to library');
     var url = M.bestUrl(r);
     box.appendChild(h('div.pv-actions', main, D.iconButton('more', 'More', guard(function () {
@@ -2913,8 +2968,7 @@
 
     function openMenu() {
       D.actionSheet('Public library', [
-        { icon: 'refresh', label: 'Check for new papers now', action: guard(function () { refreshing = true; render(); bridge.checkFeed(true); }) },
-        { icon: 'tome', label: 'Reading: authors and journals', hint: 'Who and what comes here, with their keywords', action: guard(openReading) }
+        { icon: 'refresh', label: 'Check for new papers now', action: guard(function () { refreshing = true; render(); bridge.checkFeed(true); }) }
       ]);
     }
 
@@ -2922,7 +2976,7 @@
     function followSource(j) {
       var have = S.follows().filter(function (f) { return f.oa === O.journalFollow(j, []).oa; })[0];
       if (have) { manageFollow(have); return; }
-      groupSheet({ title: 'Follow ' + j.name, groups: [], confirm: 'Follow',
+      groupSheet({ title: 'Read ' + j.name, groups: [], confirm: 'Read',
         note: 'Add keyword groups with +; commas join words that must all appear. Papers matching any group, or the groups for all journals, come through: {a \u2229 b} \u222a {c}. Or read every paper.',
         toggle: { label: 'Read all papers', on: false }, onSave: function (kw, all) {
         var fid = S.addFollow(O.journalFollow(j, all ? [] : kw));
@@ -2930,7 +2984,7 @@
         bridge.scheduleFeed(true);
         refreshing = true; render(); syncTabs();
         bridge.checkFeed(true);
-        D.toast(all ? 'Following ' + j.name + ': every paper' : kw.length ? 'Following ' + j.name + ' with ' + plural(kw.length, 'keyword group') : 'Following ' + j.name + ' with the keywords for all journals');
+        D.toast(all ? 'Reading ' + j.name + ': every paper' : kw.length ? 'Reading ' + j.name + ' with ' + plural(kw.length, 'keyword group') : 'Reading ' + j.name + ' with the keywords for all journals');
         refreshReading();
       } });
     }
@@ -3000,12 +3054,12 @@
       var byLabel = {};
       S.follows().forEach(function (f) { byLabel[f.label] = { f: f, all: S.readsAll(f.id) }; });
       return refs.filter(function (r, i) {
-        if (dups[i] === null) return true;
+        if (dups[i] === null || r._item.copied) return true;   // copied to the Private library from here: it stays, marked
         S.setFeedState(r._item.key, 2);
         return false;
       }).map(function (r) {
         var said = null;
-        return { ref: r, at: r._item.date || '', fresh: r._item.fresh, text: U.fold([r.title, r.abstract, r.journal].join(' ')), feed: true,
+        return { ref: r, at: r._item.date || '', fresh: r._item.fresh, copied: !!r._item.copied, text: U.fold([r.title, r.abstract, r.journal].join(' ')), feed: true,
           sources: (r._item.via || []).map(function (l) {
             var e = byLabel[l], f = e ? e.f : null;
             var kind = f ? f.kind : 'author';
@@ -3038,7 +3092,7 @@
           list.forEach(function (sh, i) {
             // shared papers are dated by when they were published, papers sent to you by when they were sent
             items.push({ ref: refs[i], at: sh.private ? sh.at : (sh.published || (sh.year ? String(sh.year) : '')), fresh: sh.fresh, text: U.fold([sh.title, sh.journal].join(' ')),
-              by: sh.by.name, sent: !!sh.private, share: sh, have: have[i],
+              by: sh.by.name, sent: !!sh.private, share: sh, have: have[i], copied: have[i] !== null,
               sources: [{ key: 'f:' + U.fold(sh.by.name), name: sh.by.name, role: sh.private ? 'sent' : 'shared' }] });
           });
           draw(items, false);
@@ -4193,7 +4247,7 @@
         push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, labelColour: labelColour, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
-        displayName: displayName, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
+        displayName: displayName, readButton: readButton, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
       });
       roots.network = built;
     }

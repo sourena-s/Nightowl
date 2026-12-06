@@ -92,11 +92,12 @@ async function makePhoto(page) {
   ok(!(await page.$('.view-network .empty .btn')), 'no sample data any more');
   eq(await texts(page, '.view-network .section-title'), [], 'what you read is in the Public library menu now');
   // author search sits at the top of My network
-  ok(await page.isVisible('.view-network .people-search input'), 'author search at the top of My network');
-  ok(!(await page.$('.search-mode')), 'Search is for papers only');
+  ok(await page.isVisible('.view-network .people-search input'), 'a search box at the top of My network');
+  eq(await page.getAttribute('.view-network .people-search input', 'placeholder'), 'Search your network, reading and shares', 'it searches what is already yours');
   await page.fill('.people-search input', 'noctua');
   await settle(page, 300);
-  ok(await page.isVisible('.view-network .kw-row'), 'topic field appears while searching');
+  ok(!(await page.$('.view-network .kw-row')), 'no online author search here any more');
+  ok((await text(page, '.view-network .local-results')).indexOf('use Search') >= 0, 'nothing of yours matches: points to Search');
   ok(!(await page.isVisible('.people-main')), 'the rest of My network is hidden while searching');
   eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'cloudCall').length), 0, 'no network calls when not set up');
   await back(page);
@@ -141,13 +142,23 @@ async function makePhoto(page) {
   ok(await page.isVisible('.msg-off'), 'home says messages are off');
 
   // ------------------------------------------------------------------ search, profile, read
-  await goSearch(page, 'people');
-  await page.fill('.people-search input', 'mul');
-  await page.waitForSelector('.author-results .person-row.has-avatar');
-  eq(await texts(page, '.author-results .person-row.has-avatar .person-name'), ['Ann M\u00fcller'], 'network search folds accents');
-  ok((await texts(page, '.author-results .section-title')).indexOf('On Nightowl') >= 0, 'network results labelled');
-  ok((await texts(page, '.author-results .section-title')).indexOf('Published authors') >= 0, 'published authors searched too');
-  await page.click('.author-results .person-row.has-avatar');
+  await goSearch(page, 'library');
+  await page.fill('.view-library .search-input', 'mul');
+  await page.waitForSelector('.view-library .author-results .result-row .person-row.has-avatar');
+  eq(await texts(page, '.view-library .author-results .result-row .person-row.has-avatar .person-name'), ['Ann M\u00fcller'], 'network search (in Search) folds accents');
+  ok((await texts(page, '.view-library .author-results .section-title')).indexOf('On Nightowl') >= 0, 'network results labelled');
+  eq(await texts(page, '.view-library .author-results .result-row .result-actions .btn'), ['Read', 'Follow'], 'a member on Nightowl: Read and Follow');
+  await shot(page, 'search-member');
+  await page.click('.view-library .author-results .result-row .follow-net');
+  await settle(page);
+  eq(await page.evaluate(() => window.Android.__net.follows.map((f) => [f[0], f[1]])), [['u-me', 'u-ann']], 'Follow from the search result');
+  eq(await text(page, '.view-library .author-results .follow-net'), 'Following', 'then it says Following');
+  await page.click('.view-library .author-results .follow-net');
+  await settle(page, 150);
+  await page.click('.sheet .action');
+  await settle(page);
+  eq(await page.evaluate(() => window.Android.__net.follows.length), 0, 'and unfollow again');
+  await page.click('.view-library .author-results .result-row .person-row.has-avatar');
   await settle(page);
   eq(await text(page, '.profile-name'), 'Ann M\u00fcller', 'profile opens');
   eq(await texts(page, '.profile-sub'), ['Department of Neurology, Erasmus MC', 'Verified address at erasmusmc.nl'], 'profile shows the verified domain, not papers');
@@ -186,7 +197,7 @@ async function makePhoto(page) {
   await back(page);
   await settle(page);
   await page.evaluate(() => { const n = window.Android.__net; n.shares.push({ id: 901, sharer: 'u-me', doi: '10.7777/s1', title: 'Shared one', journal: 'Brain', year: 2025, at: '2026-12-01T10:00:00Z' }, { id: 902, sharer: 'u-me', doi: '10.7777/s2', title: 'Shared two', journal: 'Cell', year: 2024, at: '2026-12-02T10:00:00Z' }); });
-  await page.fill('.people-search input', '');
+  await page.evaluate(() => { const i = document.querySelector('.view-library .search-input'); i.value = ''; i.dispatchEvent(new Event('input')); });
   await openAuthors(page);
   await settle(page, 300);
   eq(await text(page, '.people-home .section-title'), 'New follower', 'new follower listed');
@@ -205,19 +216,45 @@ async function makePhoto(page) {
   ok((await text(page, '.me-card .me-mail')).indexOf('@') > 0, 'shows my email address');
   ok(await page.isVisible('.me-card .avatar'), 'with my photo or its placeholder');
   ok((await page.locator('.me-card .me-orcid').count()) === 1, 'ORCID, or a place to add it');
+  ok((await text(page, '.me-card')).indexOf('PubMed') < 0, 'no count of PubMed papers');
   // ---- Shared: what I shared; choose some and stop sharing them
   await page.click('.net-tabs button[data-section=shared]'); await settle(page, 300);
-  const mine = await texts(page, '.net-pane .pick-title');
-  ok(mine.indexOf('Shared one') >= 0 && mine.indexOf('Shared two') >= 0, 'Shared lists the papers I shared');
+  const mine = await texts(page, '.net-pane .pcard-title');
+  ok(mine.indexOf('Shared one') >= 0 && mine.indexOf('Shared two') >= 0, 'Shared lists the papers I shared, as boxes like in the Public library');
+  eq(await page.locator('.net-pane .pcard', { hasText: 'Shared one' }).locator('.pcard-src').textContent(), 'You shared this', 'says I shared it');
   ok(!(await page.isVisible('.shared-foot')), 'nothing chosen, no Stop sharing');
-  await page.locator('.net-pane .pick', { hasText: 'Shared one' }).click(); await settle(page, 150);
+  // the note: add, then change
+  await page.locator('.net-pane .pcard', { hasText: 'Shared one' }).locator('.share-note-btn').click(); await settle(page, 300);
+  await page.fill('.sheet .note-area', 'Look at figure 4');
+  await page.click('.sheet .btn-primary'); await settle(page, 400);
+  eq(await page.evaluate(() => window.Android.__net.shares.filter((x) => x.id === 901)[0].note), 'Look at figure 4', 'the note is saved on the server');
+  eq(await page.locator('.net-pane .pcard', { hasText: 'Shared one' }).locator('.share-note-btn').textContent(), 'Change note', 'then it can be changed');
+  // a tap opens it, as followers see it
+  await page.locator('.net-pane .pcard', { hasText: 'Shared one' }).locator('.pcard-title').click(); await settle(page, 400);
+  eq(await page.locator('.net-pane .pcard', { hasText: 'Shared one' }).locator('.sender-note').textContent(), 'Look at figure 4', 'open: the note, as followers see it');
+  // hold to choose
+  const sb = await page.locator('.net-pane .pcard', { hasText: 'Shared one' }).locator('.pcard-title').boundingBox();
+  await page.mouse.move(sb.x + 20, sb.y + 6); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up(); await settle(page, 200);
+  ok(await page.locator('.net-pane .pcard.is-picked', { hasText: 'Shared one' }).count() === 1, 'holding a paper chooses it');
   eq(await text(page, '.shared-foot .btn'), 'Stop sharing 1 paper', 'choosing one offers Stop sharing');
+  await page.locator('.net-pane .pcard', { hasText: 'Shared two' }).locator('.pcard-title').click(); await settle(page, 200);
+  eq(await text(page, '.shared-foot .btn'), 'Stop sharing 2 papers', 'while choosing, a tap chooses');
+  await page.locator('.net-pane .pcard', { hasText: 'Shared two' }).locator('.pcard-title').click(); await settle(page, 200);
   await shot(page, 'my-network-shared');
   await page.click('.shared-foot .btn'); await settle(page, 200);
   await page.click('.dialog .btn-danger'); await settle(page, 400);
   eq(await page.evaluate(() => window.Android.__net.shares.filter((x) => x.sharer === 'u-me').map((x) => x.title).indexOf('Shared one')), -1, 'it leaves the share history on the server');
-  ok((await texts(page, '.net-pane .pick-title')).indexOf('Shared one') < 0, 'and the list');
-  ok((await texts(page, '.net-pane .pick-title')).indexOf('Shared two') >= 0, 'the others stay');
+  ok((await texts(page, '.net-pane .pcard-title')).indexOf('Shared one') < 0, 'and the list');
+  ok((await texts(page, '.net-pane .pcard-title')).indexOf('Shared two') >= 0, 'the others stay');
+  // My network's search box: people, reading and shares only
+  await page.fill('.people-search input', 'cell');
+  await settle(page, 400);
+  ok((await texts(page, '.local-results .share-title')).indexOf('Shared two') >= 0, 'my search finds papers I shared');
+  await page.fill('.people-search input', 'ann');
+  await settle(page, 400);
+  ok((await texts(page, '.local-results .person-name')).indexOf('Ann M\u00fcller') >= 0, 'and people in my network');
+  await page.fill('.people-search input', '');
+  await settle(page, 300);
   await page.click('.net-tabs button[data-section=messages]');
   await settle(page, 300);
 

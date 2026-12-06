@@ -61,25 +61,31 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   await page.evaluate(() => window.__owlBack()); await wait();
 
   // ---------------------------------------------------------------- search finds journals and authors
-  await page.click('.tab[data-root=network]'); await wait();
-  eq(await page.getAttribute('.view-network .search-input', 'placeholder'), 'Search authors or journals', 'one search box for authors and journals');
-  await page.fill('.view-network .search-input', 'nature'); await wait(800);
-  eq(await page.$$eval('.view-network .journal-badge', (n) => n.length), 1, 'journals carry the book');
-  ok(await page.$$eval('.view-network .scholar-badge', (n) => n.length) >= 1, 'authors carry the scholar');
-  await page.locator('.view-network .person-row', { hasText: 'Nature Neuroscience' }).click(); await wait();
-  eq(await page.$eval('.sheet-title', (e) => e.textContent), 'Follow Nature Neuroscience', 'tapping a journal offers to follow it');
+  await page.click('.tab[data-root=library]'); await wait();
+  eq(await page.getAttribute('.view-library .search-input', 'placeholder'), 'Search papers, authors, journals', 'Search looks for papers, authors and journals');
+  await page.fill('.view-library .search-input', 'nature'); await wait(1200);
+  eq(await page.$$eval('.view-library .journal-badge', (n) => n.length), 1, 'journals carry the book');
+  ok(await page.$$eval('.view-library .scholar-badge', (n) => n.length) >= 1, 'authors carry the scholar');
+  const nrow = page.locator('.view-library .result-row', { hasText: 'Nature Neuroscience' });
+  eq(await nrow.locator('.read-btn').textContent(), 'Read', 'a yellow Read button in front of the journal');
+  ok(await nrow.locator('.read-btn').evaluate((b) => getComputedStyle(b).backgroundColor === 'rgb(243, 182, 63)'), 'highlighted in yellow');
+  await nrow.locator('.read-btn').click(); await wait();
+  eq(await page.$eval('.sheet-title', (e) => e.textContent), 'Read Nature Neuroscience', 'Read offers the keyword groups for the journal');
   for (const g of ['Alzheimer\u2019s, DNA', 'RNA, brain']) { await page.fill('.sheet .picker-new input', g); await page.click('.sheet .tag-plus'); }
   eq(await page.$$eval('.sheet .kw-group-row', (n) => n.map((e) => Array.from(e.querySelectorAll('.kw-chip')).map((c) => c.textContent))), [['Alzheimer\u2019s', 'DNA'], ['RNA', 'brain']], 'each group of words is its own criterion');
   await page.screenshot({ path: 'web-tests/out/import-groups.png' });
   await page.click('.sheet .btn-primary'); await wait();
   eq(await page.evaluate(() => OWL.store.follows().filter((f) => f.kind === 'journal').map((f) => f.keywords)), [['Alzheimer\u2019s, DNA', 'RNA, brain']], 'stored as groups');
-  await page.fill('.view-network .search-input', ''); await wait(300);
-  eq(await page.$$eval('.net-tabs button[data-section=reading]', (n) => n.length), 0, 'no Reading in My network');
-  // Reading: from the Public library menu
+  eq(await nrow.locator('.read-btn').textContent(), 'Reading', 'then it says Reading');
+  await page.fill('.view-library .search-input', ''); await wait(300);
+  // Reading: the second part of Search (no longer in the Public library menu)
   await page.click('.tab[data-root=feed]'); await wait();
   await page.click('.view-feed .ribbon-menu'); await wait(200);
-  await page.locator('.sheet .action', { hasText: 'Reading: authors and journals' }).click(); await wait();
-  eq(await page.$eval('.view:not(.is-hidden) .bar-title', (e) => e.textContent), 'Reading', 'Reading opens from the Public library menu');
+  eq(await page.locator('.sheet .action', { hasText: 'Reading' }).count(), 0, 'not in the Public library menu');
+  await page.evaluate(() => window.__owlBack()); await wait();
+  await page.click('.tab[data-root=library]'); await wait();
+  eq(await page.$$eval('.view-library .search-tabs button', (n) => n.map((e) => e.textContent)), ['Search', 'Reading'], 'Search has Search and Reading');
+  await page.click('.view-library .search-tabs button[data-sub=reading]'); await wait();
   eq(await page.$$eval('.reading-view .section-title', (n) => n.map((e) => e.textContent)), ['Journals'], 'journals (no authors read yet)');
   eq(await page.$eval('.reading-view .all-row .person-name', (e) => e.textContent), 'All journals', 'All journals before the first journal');
   const nn = page.locator('.reading-row', { hasText: 'Nature Neuroscience' });
@@ -97,9 +103,8 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   await page.locator('.reading-row', { hasText: 'Nature Neuroscience' }).locator('.read-all').click(); await wait();
   // authors: the same, with All authors before the first author
   await page.evaluate(() => { OWL.store.addFollow(OWL.online.authorFollow({ id: 'A1', name: 'Athene Noctua' }, ['owl'])); });
-  await page.evaluate(() => window.__owlBack()); await wait();
-  await page.click('.view-feed .ribbon-menu'); await wait(200);
-  await page.locator('.sheet .action', { hasText: 'Reading: authors and journals' }).click(); await wait();
+  await page.click('.view-library .search-tabs button[data-sub=search]'); await wait();
+  await page.click('.view-library .search-tabs button[data-sub=reading]'); await wait();
   eq(await page.$$eval('.reading-view .section-title', (n) => n.map((e) => e.textContent)), ['Journals', 'Authors'], 'journals, then authors');
   eq(await page.$$eval('.reading-view .all-row .person-name', (n) => n.map((e) => e.textContent)), ['All journals', 'All authors'], 'All authors before the first author');
   const an = page.locator('.reading-row', { hasText: 'Athene Noctua' });
@@ -107,7 +112,7 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   await an.locator('.read-all').click(); await wait();
   ok(await page.evaluate(() => OWL.store.readsAll(OWL.store.follows().filter((f) => f.kind === 'author')[0].id)), 'authors: Read all papers stored');
   await page.screenshot({ path: 'web-tests/out/import-reading.png' });
-  await page.evaluate(() => window.__owlBack()); await wait();
+  eq(await page.evaluate(() => window.__owlBack()), true, 'back returns to Search'); await wait();
 
   // ---------------------------------------------------------------- the Public library: 100 at a time, older ones fetched on scrolling
   await page.evaluate(() => {

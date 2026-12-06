@@ -1218,3 +1218,34 @@ p.kw-or { margin: 4px 0; }
 .shared-count { font-size: 13.5px; color: var(--text-2); }
 .share-note { white-space: normal; }
 .shared-foot { position: sticky; bottom: 0; padding: 10px 16px 14px; background: linear-gradient(transparent, var(--bg) 30%); }
+/* Public library: a paper copied to the Private library stays, with a bright green border */
+.pcard.is-copied { border-color: #3ddc84; box-shadow: inset 0 0 0 1px #3ddc84; }
+.pcard-copied { flex: 0 0 100%; display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 12px; font-weight: 500; color: #3ddc84; }
+.pcard-copied .icon { width: 12px; height: 12px; }
+html[data-theme="day"] .pcard.is-copied { border-color: #1a9e55; box-shadow: inset 0 0 0 1px #1a9e55; }
+html[data-theme="day"] .pcard-copied { color: #1a7f45; }
+.shared-list { padding: 6px 12px 8px; }
+.shared-bar.is-choosing { background: var(--surface); }
+.shared-tools { display: inline-flex; gap: 4px; }
+.share-corner .share-note-btn { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border: 0; border-radius: 5px; background: rgba(217, 179, 106, .16); color: #d9b36a; font-size: 11.5px; cursor: pointer; }
+.share-corner .share-note-btn .icon { width: 12px; height: 12px; }
+.shared-list.is-choosing .pcard { cursor: default; }
+/* Search tab: Search and Reading */
+.search-tabs { margin: 8px 16px 6px; }
+.search-tabs button { min-height: 38px; }
+.reading-body .reading-view { padding-top: 4px; }
+.search-online { padding-bottom: 4px; }
+.search-online[hidden], .lib-head [hidden], .view-library > [hidden] { display: none !important; }
+.online-papers { padding: 10px 16px 2px; }
+.online-papers .online-btn { width: 100%; justify-content: center; }
+.search-online .kw-row { padding: 8px 16px 0; }
+.search-online .in-library { padding: 22px 20px 4px; font-size: 14px; font-weight: 500; color: var(--text-2); }
+.online-status.is-small { padding: 12px 20px; font-size: 13.5px; }
+.result-row { display: flex; align-items: center; }
+.result-row > .person-row { flex: 1 1 auto; min-width: 0; padding-right: 8px; }
+.result-actions { flex: none; display: inline-flex; flex-direction: column; align-items: stretch; gap: 6px; padding-right: 16px; }
+.result-actions .btn-small { min-width: 84px; justify-content: center; }
+.btn.read-btn { background: var(--amber); border: 1px solid var(--amber); color: var(--amber-ink, #111); font-weight: 600; }
+.btn.read-btn.is-on { background: none; color: var(--amber); }
+.btn.follow-net.is-on { background: var(--raised); border-color: var(--line); color: var(--text); }
+.more-authors { margin: 4px 0 8px; }

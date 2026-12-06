@@ -375,6 +375,7 @@
         }
         case 'my_shares': return [200, net.shares.filter(function (x) { return x.sharer === me; })];
         case 'unshare': net.shares = net.shares.filter(function (x) { return !(x.sharer === me && x.id === a.share_id); }); return [200, true];
+        case 'set_share_note': { var ns = (a.note || '').trim(); if (ns.length > 280) return [400, { code: 'P0001', message: 'Notes are limited to 280 characters' }]; net.shares.forEach(function (x) { if (x.sharer === me && x.id === a.share_id) x.note = ns || null; }); return [200, true]; }
         case 'search_members': {
           var words = String(a.q || '').split(/\s+/).filter(function (w) { return w; });
           return [200, others.filter(function (id) { return words.every(function (w) { return fold(net.members[id].name).indexOf(w) >= 0; }); }).map(personRow)];

@@ -548,7 +548,7 @@
     setMeta('author_groups', cleanKeywords(groups).join('\n'));
     batch([
       { sql: "UPDATE follows SET checked = 0 WHERE kind = 'author'", args: [] },
-      { sql: "DELETE FROM feed WHERE state <> 2 AND follow_id IN (SELECT id FROM follows WHERE kind = 'author')", args: [] }
+      { sql: "DELETE FROM feed WHERE state NOT IN (2, 4) AND follow_id IN (SELECT id FROM follows WHERE kind = 'author')", args: [] }
     ]);
   }
   /** Changing them starts the journals afresh, so earlier papers are judged by the new groups. */
@@ -556,7 +556,7 @@
     setMeta('journal_groups', cleanKeywords(groups).join('\n'));
     batch([
       { sql: "UPDATE follows SET checked = 0 WHERE q_openalex LIKE 'filter=primary_location.source.id:%'", args: [] },
-      { sql: "DELETE FROM feed WHERE state <> 2 AND follow_id IN (SELECT id FROM follows WHERE q_openalex LIKE 'filter=primary_location.source.id:%')", args: [] }
+      { sql: "DELETE FROM feed WHERE state NOT IN (2, 4) AND follow_id IN (SELECT id FROM follows WHERE q_openalex LIKE 'filter=primary_location.source.id:%')", args: [] }
     ]);
   }
 
@@ -572,7 +572,7 @@
     setMeta('read_all', ids.length ? ',' + ids.join(',') + ',' : '');
     batch([
       { sql: 'UPDATE follows SET checked = 0 WHERE id = ?', args: [Number(id)] },
-      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state <> 2', args: [Number(id)] }
+      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state NOT IN (2, 4)', args: [Number(id)] }
     ]);
   }
 
@@ -580,7 +580,7 @@
   function setFollowKeywords(id, list) {
     batch([
       { sql: 'UPDATE follows SET keywords = ?, checked = 0 WHERE id = ?', args: [cleanKeywords(list).join('\n'), Number(id)] },
-      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state <> 2', args: [Number(id)] }
+      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state NOT IN (2, 4)', args: [Number(id)] }
     ]);
   }
 
@@ -588,7 +588,7 @@
   function setFollow(id, oa, list) {
     batch([
       { sql: 'UPDATE follows SET q_openalex = ?, keywords = ?, checked = 0 WHERE id = ?', args: [oa, cleanKeywords(list).join('\n'), Number(id)] },
-      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state <> 2', args: [Number(id)] }
+      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state NOT IN (2, 4)', args: [Number(id)] }
     ]);
   }
 
@@ -599,11 +599,11 @@
   /** Feed entries to show (new and seen), newest first, one per paper. */
   function feedItems(limit) {
     var rows = query('SELECT feed.key, feed.kind, feed.raw, feed.pubdate, feed.state, follows.label, follows.kind AS fkind FROM feed ' +
-      'JOIN follows ON follows.id = feed.follow_id WHERE feed.state IN (0, 1) ORDER BY feed.pubdate DESC, feed.found DESC LIMIT ' + (limit || 300));
+      'JOIN follows ON follows.id = feed.follow_id WHERE feed.state IN (0, 1, 4) ORDER BY feed.pubdate DESC, feed.found DESC LIMIT ' + (limit || 300));
     var seen = {}, out = [];
     rows.forEach(function (r) {
-      if (has(seen, r.key)) { seen[r.key].via.push(r.label); if (Number(r.state) === 0) seen[r.key].fresh = true; return; }
-      seen[r.key] = { key: r.key, kind: r.kind, raw: r.raw, date: r.pubdate, fresh: Number(r.state) === 0, via: [r.label] };
+      if (has(seen, r.key)) { seen[r.key].via.push(r.label); if (Number(r.state) === 0) seen[r.key].fresh = true; if (Number(r.state) === 4) seen[r.key].copied = true; return; }
+      seen[r.key] = { key: r.key, kind: r.kind, raw: r.raw, date: r.pubdate, fresh: Number(r.state) === 0, copied: Number(r.state) === 4, via: [r.label] };
       out.push(seen[r.key]);
     });
     return out;

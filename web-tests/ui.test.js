@@ -526,16 +526,20 @@ async function main() {
 
   // ---------------------------------------------------------------- searching by author
   ok(!(await page.$('.view-library .modes')), 'the library search has no author mode any more');
-  await goSearch(page, 'people'); await settle();
-  await page.fill('.people-search input', 'noctua');
-  await page.fill('.view-network .kw-input', "Alzheimer's, tau");
-  await page.waitForSelector('.author-results .online-status p');
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.author-results .person-row .person-name')).map(e => e.textContent)), ['Athene Noctua'], 'only the namesake with matching papers remains');
-  eq(await $text('.author-results .online-status p'), "1 person with papers mentioning Alzheimer's or tau. Open one to see their papers and read them.", 'summary');
-  ok((await $text('.author-results .person-row')).indexOf('2 matching papers of 40') > 0, 'how many papers match');
+  await page.fill('.view-library .search-input', 'noctua'); await settle(200);
+  ok(await page.isVisible('.view-library .online-btn'), 'Search offers papers online');
+  await page.fill('.view-library .kw-input', "Alzheimer's, tau");
+  await page.waitForSelector('.view-library .author-results .online-note');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-library .author-results .person-row .person-name')).map(e => e.textContent)), ['Athene Noctua'], 'only the namesake with matching papers remains');
+  eq(await $text('.view-library .author-results .online-note'), "1 person with papers mentioning Alzheimer's or tau. Read one to get their new papers, or open them to see their papers.", 'summary');
+  ok((await $text('.view-library .author-results .person-row')).indexOf('2 matching papers of 40') > 0, 'how many papers match');
+  eq(await page.$$eval('.view-library .author-results .result-row .read-btn', (n) => n.map((b) => b.textContent)), ['Read'], 'a yellow Read button in front of the author');
+  await page.click('.view-library .author-results .read-btn'); await settle();
+  eq(await page.$$eval('.sheet .kw-group', (n) => n.map((e) => e.textContent)), ['{Alzheimer\'s}', '{tau}'], 'Read starts from the keywords searched');
+  await tapText('.sheet .btn', 'Cancel'); await settle();
   ok((await calls('httpGet')).some(c => c[2].indexOf(encodeURIComponent('"Alzheimer\'s" OR "tau"')) > 0), 'keywords sent as one OR search');
   await shot('28-author-search');
-  await page.click('.author-results .person-row'); await settle();
+  await page.click('.view-library .author-results .person-row'); await settle();
   await page.waitForSelector('.view:not(.is-hidden) .pick-title');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)), ['Tau in owl brains'], 'their papers that mention the keywords');
   ok((await $text('.person-all')) === 'Show all 40 papers', 'way to see everything');
@@ -544,8 +548,8 @@ async function main() {
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .choice-title')).map(e => e.textContent)), ['As any author', 'Only as senior or corresponding author'], 'all papers or only as senior/corresponding author');
   await tapText('.sheet .btn', 'Cancel');
   await back(); await settle();
-  await page.fill('.people-search input', ''); await settle(300);
-  await goSearch(page, 'library'); await settle();
+  await page.fill('.view-library .kw-input', '');
+  await page.fill('.view-library .search-input', ''); await settle(300);
 
   // ---------------------------------------------------------------- an author's papers
   await page.fill('.view-library .search-input', 'owls at night'); await settle(400);
@@ -626,7 +630,11 @@ async function main() {
   await page.locator('.view-feed .pcard.is-open .pv-actions .btn', { hasText: 'Add to library' }).click(); await settle();
   ok((await toast()) !== 'Added to your Private library', 'no message when a paper is added');
   ok(await page.evaluate(() => OWL.store.list({ q: 'Owl vision preprint' }).rows.length === 1), 'it is in the library');
-  eq(await feedTitles(), ['Owls at dusk'], 'added paper leaves the public library');
+  eq(await feedTitles(), ['Owls at dusk', 'Owl vision preprint'], 'added paper stays in the public library, where it was');
+  await shot('23b-copied-to-private');
+  ok(await page.evaluate(() => { const c = document.querySelector('.view-feed .pcard.is-copied'); return !!c && c.classList.contains('is-open') && /Copied to your Private library/.test(c.textContent); }), 'open still, with a green border saying it was copied');
+  await page.evaluate(() => OWL.views && 0); await page.click('.tab[data-root=folders]'); await settle(); await page.click('.tab[data-root=feed]'); await settle(300);
+  ok(await page.evaluate(() => { const c = Array.from(document.querySelectorAll('.view-feed .pcard')).filter(e => /Owl vision preprint/.test(e.textContent))[0]; return !!c && c.classList.contains('is-copied'); }), 'and still marked on the next visit');
   await goSearch(page, 'library'); await settle();
   eq(await page.evaluate(() => document.querySelector('.tab-badge').hidden), true, 'leaving New marks the rest as seen');
 
@@ -745,7 +753,7 @@ async function main() {
   await tapText('.tool', 'Back up library and PDFs');
   const backup = JSON.parse((await calls('backup'))[0][2]);
   ok(backup.app === 'nightowl' && backup.refs.length >= 5 && backup.refs.some(r => r.pdf === 'bbb.pdf' && r.starred), 'backup carries records, stars and PDF names');
-  eq(await $count('.segment button'), 0, 'no appearance choice: one palette everywhere');
+  eq(await $count('.view:not(.is-hidden) .segment button'), 0, 'no appearance choice: one palette everywhere');
   eq(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'night', 'the dark palette whatever the phone says');
   await shot('11-tools-day');
   await tapText('.tool', 'How adding works');
