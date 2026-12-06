@@ -1196,3 +1196,4 @@ p.kw-or { margin: 4px 0; }
 .pcard-pdf.is-busy .pdf-bar-text { position: relative; font-variant-numeric: tabular-nums; }
 @keyframes pdf-seek { from { transform: translateX(0); } to { transform: translateX(200%); } }
 @media (prefers-reduced-motion: reduce) { .pcard-pdf.is-busy .pdf-bar { animation: none; width: 100%; opacity: .5; } }
+.pcard-src { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }

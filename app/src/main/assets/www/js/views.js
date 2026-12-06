@@ -2717,6 +2717,36 @@
     });
   }
 
+  /**
+   * Who brought a paper in, pooled: every author and journal that published it, then "published this" once and the
+   * keyword tags it matched once; searches likewise ("matched this"); each share or send on its own line.
+   */
+  function sourceLines(x, noteFor, openNote) {
+    var lines = [];
+    function pool(role, list) {
+      if (!list.length) return;
+      var words = [];
+      list.forEach(function (src) {
+        (src.matched || []).forEach(function (g) {
+          String(g).split(',').forEach(function (w) { w = w.trim(); if (w && words.map(U.fold).indexOf(U.fold(w)) < 0) words.push(w); });
+        });
+      });
+      lines.push(h('span.pcard-src',
+        list.map(function (src) { return h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name); }),
+        ' ' + ROLE[role],
+        words.length ? h('span.src-matched', words.map(function (w) { return h('span.ltag', { style: '--c:' + labelColour(w) }, w); })) : null));
+    }
+    var srcs = x.sources || [];
+    pool('published', srcs.filter(function (s) { return s.role === 'published' || s.role === 'journal'; }));
+    pool('search', srcs.filter(function (s) { return s.role === 'search'; }));
+    srcs.filter(function (s) { return s.role === 'shared' || s.role === 'sent'; }).forEach(function (src) {
+      var withNote = noteFor(src);
+      lines.push(h('span.pcard-src', h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name), ' ' + ROLE[src.role] + (withNote ? ' ' : ''),
+        withNote ? quiet(h('button.feed-note', { type: 'button', 'aria-label': 'Open their note', onclick: openNote }, 'with a note', icon('quill', 14))) : null));
+    });
+    return lines;
+  }
+
   /** A paper in the Public library as a box: like the Private library's, tagged with who brought it in, and how long ago. */
   function paperBox(x, ctx) {
     var r = x.ref;
@@ -2738,17 +2768,11 @@
         h('span.pcard-title', r.title || 'Untitled'),
         meta || r.journal || ago ? h('span.pcard-meta', meta, r.journal ? h('i', (meta ? ' ' : '') + r.journal) : null,
           ago ? h('span.pcard-ago', { 'class': x.fresh ? 'is-new' : '' }, ((meta || r.journal) ? ' ' : '') + '(' + ago + ')') : null) : null,
-        h('span.pcard-tags',
-          (x.sources || []).map(function (src) {
-            var withNote = !noteShown && x.share && x.share.note && (src.role === 'shared' || src.role === 'sent');
-            if (withNote) noteShown = true;
-            return h('span.pcard-src', h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name), ' ' + ROLE[src.role] + (withNote ? ' ' : ''),
-              // the journal's keywords this paper matched, pooled as plain tags
-              src.matched && src.matched.length ? h('span.src-matched', U.uniq([].concat.apply([], src.matched.map(function (g) {
-                return String(g).split(',').map(function (w) { return w.trim(); }).filter(Boolean);
-              }))).map(function (w) { return h('span.ltag', { style: '--c:' + labelColour(w) }, w); })) : null,
-              withNote ? quiet(h('button.feed-note', { type: 'button', 'aria-label': 'Open their note', onclick: openNote }, 'with a note', icon('quill', 14))) : null);
-          }))),
+        h('span.pcard-tags', sourceLines(x, function (src) {
+          var withNote = !noteShown && x.share && x.share.note && (src.role === 'shared' || src.role === 'sent');
+          if (withNote) noteShown = true;
+          return withNote;
+        }, openNote))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
     card.addEventListener('click', guard(function () { toggleFeedPreview(card, x, ctx); }));
     return card;
@@ -2838,7 +2862,6 @@
         refreshLibrary(false);
         if (roots.folders && roots.folders.render) roots.folders.render();
         autoSuggest(id);
-        D.toast('Added to your Private library', 'Get the PDF', guard(function () { getPdf(id, r._pdf); }));
         x.have = id;
         if (ctx.onChange) ctx.onChange(); else box.parentNode.replaceChild(feedPreview(x, ctx), box);
       }) }, icon('plus', 12), 'Add to library');

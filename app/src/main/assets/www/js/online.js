@@ -243,8 +243,9 @@
   }
 
   /** Journals by name: [{ id, name, publisher, works }]. */
+  /** Journals, and preprint servers (bioRxiv, medRxiv, arXiv: repositories in OpenAlex), by name. */
   function findJournals(q, cb) {
-    L.get(OA + 'sources?per-page=12&filter=type:journal&search=' + encodeURIComponent(q) + oaKey(), 'application/json', function (ev) {
+    L.get(OA + 'sources?per-page=12&filter=type:journal|repository&search=' + encodeURIComponent(q) + oaKey(), 'application/json', function (ev) {
       if (ev.status !== 200) { cb(new Error(ev.error || 'OpenAlex did not answer'), []); return; }
       try {
         cb(null, (JSON.parse(ev.body).results || []).map(function (r) {

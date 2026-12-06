@@ -623,7 +623,7 @@ async function main() {
   await page.locator('.view-feed .pcard', { hasText: 'Owl vision' }).click(); await settle(300);
   ok(await page.evaluate(() => document.querySelector('.view-feed .pcard.is-open .pcard-title').textContent === 'Owl vision preprint'), 'tapping a paper opens its preview');
   await page.locator('.view-feed .pcard.is-open .pv-actions .btn', { hasText: 'Add to library' }).click(); await settle();
-  eq(await toast(), 'Added to your Private library', 'feed paper added');
+  ok((await toast()) !== 'Added to your Private library', 'no message when a paper is added');
   ok(await page.evaluate(() => OWL.store.list({ q: 'Owl vision preprint' }).rows.length === 1), 'it is in the library');
   eq(await feedTitles(), ['Owls at dusk'], 'added paper leaves the public library');
   await goSearch(page, 'library'); await settle();

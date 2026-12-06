@@ -136,7 +136,23 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   await toEnd(); await wait(600);
   ok(/No older papers/.test(await page.$eval('.view-feed .view-body', (e) => e.textContent)), 'says when there is nothing older');
 
-  // many authors: the middle ones give way to the authors you read and the senior author
+  // a paper brought by two (a journal and an author): their names pooled, "published this" once, its tags once
+  await page.evaluate(() => {
+    const db = window.Android.__db;
+    const fs = OWL.store.follows();
+    OWL.store.setReadsAll(fs.filter((f) => f.kind === 'author')[0].id, false);
+    const raw = JSON.stringify({ source: 'MED', pmid: '7777', doi: '10.9/pooled', title: 'Tau and glia, pooled', pubYear: '2026', firstPublicationDate: '2026-11-29',
+      authorList: { author: [{ lastName: 'Noctua', firstName: 'Athene' }] }, journalInfo: { journal: { title: 'Nature Neuroscience' } } });
+    fs.forEach((f) => db.run('INSERT OR IGNORE INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, 0, 1)', [f.id, 'doi:10.9/pooled', 'epmc', raw, '2026-11-29']));
+  });
+  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=feed]'); await wait(500);
+  const pooled = page.locator('.view-feed .pcard', { hasText: 'Tau and glia, pooled' });
+  eq(await pooled.locator('.pcard-src').count(), 1, 'one line for everyone who published it');
+  const srcLine = await pooled.locator('.pcard-src').textContent();
+  eq((srcLine.match(/published this/g) || []).length, 1, '"published this" once: ' + srcLine);
+  ok(/Athene Noctua/.test(srcLine) && /Nat Neurosci/.test(srcLine), 'both names in it: ' + srcLine);
+
+    // many authors: the middle ones give way to the authors you read and the senior author
   await page.evaluate(() => {
     const authors = Array.from({ length: 20 }, (x, i) => 'Author' + i + ', A');
     authors[14] = 'Noctua, Athene'; authors[19] = 'Senior, Sam';
