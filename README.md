@@ -82,11 +82,10 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-Status on 6 December 2026: one database change waits.
+Status on 6 December 2026: the server is up to date with the app.
 
-0. [ ] **Database**: `20261206160000_share_note.sql` (`set_share_note`: change or remove the note on a paper you
-   shared, from My network, Shared). Run `supabase db push`. Until then, changing a note says the function is missing;
-   everything else works.
+0. [x] **Database**: `20261206160000_share_note.sql` (`set_share_note`: change or remove the note on a paper you
+   shared, from My network, Shared) is on the server.
 1. [x] **Database**: `20261206140000_backups.sql` (each member's library backup, owner only, at most once a minute)
    and `20261206150000_kept_keys.sql` (API keys kept encrypted; no signed-in user can read the table) are on the server.
 2. [x] **Secret `KEYS_SECRET`** is set: 32 random bytes made on the deploying computer and never shown or stored
