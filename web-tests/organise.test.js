@@ -90,5 +90,11 @@ eq(O.apply({ id: 4, tags: ['tau', 'tauopathy'] }, { kind: 'move', shelf: 'x', id
 eq(O.steps(refs, O.propose(refs), 20).map(function (x) { return x.label.split(' ').slice(0, 2).join(' '); }),
   ['Checking 6', 'Reading papers', 'Checking papers'], 'steps: shelf names, untagged papers, shelved papers');
 
+// the Private library's ten keywords: greedy maximum coverage, the fewest papers left with none of them
+function ix(list) { return list.map(function (ks, i) { var k = {}; ks.forEach(function (x) { k[x] = 1; }); return { id: i + 1, keys: k }; }); }
+var cov = O.cover(ix([['tau', 'pet'], ['tau'], ['tau', 'sleep'], ['sleep'], ['sleep', 'mri'], ['mri'], ['epilepsy']]), {}, {}, 10);
+eq(cov.map(function (c) { return c.key + ':' + c.gain; }), ['tau:3', 'sleep:2', 'mri:1', 'epilepsy:1'], 'the keyword covering most first, then what is left');
+eq(O.cover(ix([['a', 'b'], ['a'], ['a', 'c']]), {}, { c: 1 }, 10).map(function (c) { return c.key; }), ['b'], 'a keyword on every paper says nothing; chosen ones are skipped');
+eq(O.cover(ix([['a'], ['b'], ['c']]), {}, {}, 2).length, 2, 'at most n');
 console.log('organise: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

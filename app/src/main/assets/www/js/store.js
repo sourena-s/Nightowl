@@ -381,6 +381,48 @@
     return { rows: rows, total: ids.length, inAbstract: inAbstract };
   }
 
+  /**
+   * Every paper's keywords and publication date, newest added first, for the Private library's keyword overview:
+   * { list: [{ id, tags, date }], inAbstract }. opts.q keeps only papers the search finds; opts.since ('2025-06-08')
+   * only those published on or after it (a paper with only a year counts as published in the middle of it).
+   */
+  function tagIndex(opts) {
+    opts = opts || {};
+    var allow = null, inAbstract = false;
+    if (opts.q && U.fold(opts.q)) {
+      var hit = find(opts.q, 100000);
+      allow = {};
+      hit.rows.forEach(function (r) { allow[r.id] = 1; });
+      inAbstract = hit.inAbstract;
+    }
+    var out = [];
+    query('SELECT id, tags, year, date FROM refs ORDER BY added DESC, id DESC').forEach(function (row) {
+      var id = Number(row.id);
+      if (allow && !allow[id]) return;
+      var d = /^\d{4}-\d{2}(-\d{2})?/.test(String(row.date || '')) ? String(row.date).slice(0, 10) : (row.year ? String(row.year) + '-07-01' : '');
+      if (d.length === 7) d += '-15';
+      if (opts.since && (!d || d < opts.since)) return;
+      out.push({ id: id, tags: String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); }), date: d });
+    });
+    return { list: out, inAbstract: inAbstract };
+  }
+
+  /** Light rows (as labelled gives them) for these ids, in this order. */
+  function rowsFor(ids) {
+    if (!ids.length) return [];
+    var byId = {};
+    for (var i = 0; i < ids.length; i += 400) {
+      query('SELECT ' + LIGHT + ', tags, notes, doi, pmid, pmcid, url FROM refs WHERE id IN (' + ids.slice(i, i + 400).map(Number).join(',') + ')').forEach(function (row) {
+        var r = lightRow(row);
+        r.doi = row.doi || ''; r.pmid = row.pmid || ''; r.pmcid = row.pmcid || ''; r.url = row.url || '';
+        r.hasNote = !!String(row.notes || '').trim();
+        r.tags = String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); });
+        byId[r.id] = r;
+      });
+    }
+    return ids.map(function (id) { return byId[id]; }).filter(Boolean);
+  }
+
   /** opts: { q, filter: ''|'pdf'|'nopdf'|'starred', sort, limit, offset } -> { rows, total } */
   function list(opts) {
     opts = opts || {};
@@ -930,7 +972,7 @@
     return gone.length;
   }
 
-  OWL.store = { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled,
+  OWL.store = { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,

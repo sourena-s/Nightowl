@@ -399,5 +399,34 @@
     return out;
   }
 
-  OWL.organise = { linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
+  /**
+   * The keywords that together cover the most papers (greedy maximum coverage, so the fewest papers are left with
+   * none of them): at most n, each { key, name, ids, gain }. index: [{ id, keys }] where keys is a set of folded
+   * keywords (Concepts count as keywords, as '@name'); skip: keys not to offer (those already chosen).
+   */
+  function cover(index, names, skip, n) {
+    skip = skip || {};
+    var sets = {};
+    index.forEach(function (p) { Object.keys(p.keys).forEach(function (k) { if (!skip[k]) (sets[k] = sets[k] || []).push(p.id); }); });
+    var left = {}, picks = [];
+    index.forEach(function (p) { left[p.id] = 1; });
+    var keys = Object.keys(sets);
+    while (picks.length < n && keys.length) {
+      var best = null, bestGain = 0;
+      keys.forEach(function (k) {
+        var g = 0;
+        sets[k].forEach(function (id) { if (left[id]) g++; });
+        // a keyword on every paper says nothing here; ties go to the larger keyword
+        if (sets[k].length === index.length && index.length > 1) g = 0;
+        if (g > bestGain || (g === bestGain && g > 0 && best && sets[k].length > sets[best].length)) { best = k; bestGain = g; }
+      });
+      if (!best) break;
+      picks.push({ key: best, name: names[best] || best, ids: sets[best], gain: bestGain });
+      sets[best].forEach(function (id) { delete left[id]; });
+      keys = keys.filter(function (k) { return k !== best; });
+    }
+    return picks;
+  }
+
+  OWL.organise = { cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
 })(typeof window !== 'undefined' ? window : global);
