@@ -44,6 +44,11 @@ async function goSearch(page, mode) {
   const root = mode === 'people' ? 'network' : 'library';
   await page.click('.tab[data-root=' + root + ']');
   await page.waitForSelector('.view-' + root + ':not(.is-hidden)', { timeout: 5000 });
+  // Search opens on its first subtab (Reading authors): tapping it again goes back to the search itself
+  if (root === 'library') {
+    const on = page.locator('.view-library .search-tabs button.is-on');
+    if (await on.count()) await on.first().click();
+  }
 }
 
 module.exports = { goSearch, openApp, fixture, push, ROOT };

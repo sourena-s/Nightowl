@@ -95,7 +95,7 @@
       h('header.bar.ribbon', h('div.search.people-search.ribbon-search', icon('search', 20), finder.input, finder.clear),
         D.iconButton('menu', 'Account', ui.guard(openAccount), 'ribbon-menu')),
       body);
-    view = { el: el, body: body, main: main, onShow: function () { render(); }, onReselect: function () { render(); },
+    view = { el: el, body: body, main: main, onShow: function () { render(); }, onReselect: function () { render(); }, onEnter: function () { section = 'shared'; },
       onHide: function () { shownFollowers = []; },
       onBack: function () { if (finder.input.value) { setSearch(''); return true; } return false; } };
     if (C.state().signedIn && member()) C.schedule(true);
@@ -161,9 +161,7 @@
             f.fresh ? h('span.person-rel', plural(f.fresh, 'new paper')) : null)),
         ticks));
     });
-    // sending what you read: at the very end of the logic
-    host.appendChild(h('div.logic-send', h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(openSendReading) },
-      icon('envelope', 18), 'Send my reading logic to a follower')));
+    // sending what you read: in the Search tab's menu
     function nameOf(x) { return journal ? x.label : ui.displayName(x.label); }
   }
 
@@ -2240,6 +2238,6 @@
     C.rpc('my_network', {}, ui.guard(function (err, res) { cb(!err && res && Array.isArray(res.following) ? res.following.map(function (p) { return p.name; }) : []); }));
   }
 
-  OWL.people = { build: build, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
+  OWL.people = { build: build, sendReading: function () { openSendReading(); }, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
     openMember: openMember, canShare: canShare, sharePaper: sharePaper, askShare: askShare, askSend: askSend, dropReceived: function (id, cb) { C.rpc('drop_received', { send_id: id }, ui.guard(function (err) { cb(err); })); }, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
 })(window);

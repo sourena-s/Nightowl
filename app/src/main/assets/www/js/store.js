@@ -448,13 +448,14 @@
       inAbstract = hit.inAbstract;
     }
     var out = [];
-    query('SELECT id, tags, year, date FROM refs ORDER BY added DESC, id DESC').forEach(function (row) {
+    query('SELECT id, tags, year, date, journal, authors FROM refs ORDER BY added DESC, id DESC').forEach(function (row) {
       var id = Number(row.id);
       if (allow && !allow[id]) return;
       var d = /^\d{4}-\d{2}(-\d{2})?/.test(String(row.date || '')) ? String(row.date).slice(0, 10) : (row.year ? String(row.year) + '-07-01' : '');
       if (d.length === 7) d += '-15';
       if (opts.since && (!d || d < opts.since)) return;
-      out.push({ id: id, tags: String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); }), date: d });
+      out.push({ id: id, tags: String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); }), date: d,
+        journal: String(row.journal || '').trim(), authors: row.authors ? String(row.authors).split('\n').filter(Boolean) : [] });
     });
     return { list: out, inAbstract: inAbstract };
   }
