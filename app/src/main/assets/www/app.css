@@ -1284,3 +1284,53 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .msg-switch.is-on .check { background: var(--amber); border-color: var(--amber); color: var(--amber-ink); }
 .pcard-tags > .pcard-src { flex: 1 1 100%; }
 .pcard-src > .src-matched { flex-basis: 90px; }
+
+/* ---- Priority stars */
+.stars { display: inline-flex; gap: 0; color: var(--amber); font-size: 11px; line-height: 1; letter-spacing: 0; vertical-align: 1px; margin-left: 5px; }
+.stars .star-dot { opacity: .9; }
+.stars .star-dot:not(.is-on) { opacity: .35; }
+.stars-bar { font-size: 15px; margin: 0; }
+.row-flags .stars { margin: 0; }
+
+/* ---- Public library: swiping a paper */
+.pcard.is-swipeable { position: relative; }
+.pcard.is-swipeable .pcard-head { position: relative; z-index: 1; background: inherit; touch-action: pan-y; will-change: transform; }
+.pcard.is-swipeable .pcard-head.is-returning { transition: transform .2s ease; }
+.swipe-under { position: absolute; left: 0; right: 0; top: 0; height: var(--swipe-h, 100%); max-height: 100%; display: none; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 13px; font-weight: 600; z-index: 0; }
+.pcard.is-swiping .swipe-under { display: flex; }
+.swipe-under.to-right { background: color-mix(in srgb, var(--amber) 14%, transparent); }
+.swipe-under.to-right.is-armed { background: color-mix(in srgb, var(--amber) 28%, transparent); }
+.swipe-under.to-left { background: rgba(220, 60, 60, .14); justify-content: flex-end; }
+.swipe-under.to-left.is-armed { background: rgba(220, 60, 60, .32); }
+.swipe-under .swipe-add, .swipe-under .swipe-low { display: none; align-items: center; gap: 8px; }
+.swipe-under.to-right .swipe-add, .swipe-under.to-left .swipe-low { display: inline-flex; }
+.swipe-stars { display: inline-flex; gap: 2px; font-size: 22px; color: var(--amber); }
+.swipe-star:not(.is-on) { opacity: .35; }
+.swipe-star.is-on { animation: star-pop .18s ease; }
+@keyframes star-pop { from { transform: scale(1.5); } to { transform: scale(1); } }
+.swipe-word { color: var(--amber); }
+.swipe-low-word { color: #ff8a8a; }
+@media (prefers-reduced-motion: reduce) { .pcard.is-swipeable .pcard-head.is-returning { transition: none; } .swipe-star.is-on { animation: none; } }
+/* low priority: red outline, faint text */
+.pcard.is-low { border-color: #d94848; }
+.pcard.is-low .pcard-title, .pcard.is-low .pcard-meta, .pcard.is-low .pcard-tags { opacity: .45; }
+.pcard-lowline { flex: 0 0 100%; font-size: 11.5px; color: #ff8a8a; margin-top: 3px; }
+/* under the orange line: the low-priority papers, folded away unless ticked */
+.low-part { margin-top: 18px; border-top: 2px solid #f08a24; padding-top: 6px; }
+.low-line { display: flex; align-items: center; gap: 8px; padding: 6px 2px 10px; background: none; border: 0; color: #f0a050; font: inherit; font-size: 13px; }
+.low-line .pick-box { width: auto; padding: 0; }
+.low-line .check { width: 16px; height: 16px; border-radius: 4px; border-color: #f08a24; }
+.low-part.is-open .low-line .check { background: #f08a24; color: #111; }
+/* new papers of this update, on top */
+.new-banner { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 7px 11px; border-radius: 8px; background: color-mix(in srgb, var(--amber) 13%, transparent); border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent); }
+.new-banner-count { font-size: 13px; font-weight: 600; color: var(--amber); }
+.new-banner-why { font-size: 11.5px; color: var(--text-3); }
+.fresh-end { height: 1px; margin: 4px 0 11px; background: color-mix(in srgb, var(--amber) 35%, transparent); }
+/* the open paper: swipe hint on phones; with a mouse, the same choices as buttons */
+.pv-swipe { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pv-swipe-hint { font-size: 12px; color: var(--text-3); }
+.pv-mouse { display: none; gap: 6px; align-items: center; }
+@media (hover: hover) and (pointer: fine) { .pv-swipe-hint { display: none; } .pv-mouse { display: inline-flex; } }
+.pv-star-btn { color: var(--amber); letter-spacing: 1px; }
+.copied-stars { margin-left: 6px; }
+.pcard-stars { margin-left: 6px; }

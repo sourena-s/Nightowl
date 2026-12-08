@@ -188,7 +188,7 @@
         h('span.row-title', r.title || 'Untitled'),
         names.length ? h('span.row-authors', M.authorsLine(names, 3)) : null,
         sourceNode(r, 'span.row-source', false)),
-      h('span.row-flags', noticeBadge(r), r.starred ? icon('star-fill', 16) : null, r.pdf ? h('span.badge-pdf', 'PDF') : null));
+      h('span.row-flags', noticeBadge(r), r.priority ? starsNode(r.priority) : r.starred ? icon('star-fill', 16) : null, r.pdf ? h('span.badge-pdf', 'PDF') : null));
   }
 
   function noticeBadge(r) {
@@ -198,6 +198,28 @@
   }
 
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
+
+  /** Ask every source for new papers now; reason says, in the Public library, what brought them. */
+  function feedNow(reason) {
+    S.setMeta('feed_reason', reason || '');
+    bridge.checkFeed(true);
+  }
+
+  // Priority: three stars (low, middle, high); 0 is none
+  var PRIORITY = ['No priority', 'Low priority', 'Middle priority', 'High priority'];
+  /** n filled stars of three, small, for a paper's line. */
+  function starsNode(n, cls) {
+    if (!n) return null;
+    var box = h('span.stars' + (cls || ''), { 'aria-label': PRIORITY[n], title: PRIORITY[n] });
+    for (var i = 1; i <= 3; i++) box.appendChild(h('span.star-dot', { 'class': i <= n ? 'is-on' : '' }, i <= n ? '\u2605' : '\u2606'));
+    return box;
+  }
+  /** A sheet to choose a paper's priority. done(level) */
+  function choosePriority(current, done) {
+    D.actionSheet('Priority', [3, 2, 1, 0].map(function (n) {
+      return { icon: n ? 'star-fill' : 'close', label: (n ? new Array(n + 1).join('\u2605') + '  ' : '') + PRIORITY[n] + (n === current ? ' (now)' : ''), action: guard(function () { done(n); }) };
+    }));
+  }
 
   // ---------------------------------------------------------------- choosing several papers
   // Hold a paper (in Paper search or on a shelf) to start choosing; then each tap adds or removes a paper, and the bar
@@ -796,7 +818,7 @@
       onSave: function (groups) {
         S.setAuthorGroups(groups);
         if (roots.feed) { roots.feed.render(); }
-        bridge.checkFeed(true);
+        feedNow('after you changed the keywords for all authors');
         refreshReading();
         D.toast(groups.length ? 'All authors: ' + plural(groups.length, 'keyword group') : 'All authors: no shared keywords');
       } });
@@ -810,7 +832,7 @@
       onSave: function (groups) {
         S.setJournalGroups(groups);
         if (roots.feed) { roots.feed.render(); }
-        bridge.checkFeed(true);
+        feedNow('after you changed the keywords for all journals');
         refreshReading();
         D.toast(groups.length ? 'All journals: ' + plural(groups.length, 'keyword group') : 'All journals: no shared keywords');
       } });
@@ -930,7 +952,7 @@
             if (cur) S.setFollow(id, next.oa, choice.keywords); else fid = S.addFollow(next);
             if (!cur || S.readsAll(fid) !== choice.readAll) S.setReadsAll(fid, choice.readAll);
             bridge.scheduleFeed(true);
-            bridge.checkFeed(true);
+            feedNow('after you changed what you read of an author');
             D.toast((choice.papers === 'senior' ? 'Their papers as senior or corresponding author' : 'New papers by ' + f.label) + ' will appear under New');
             sync(); syncTabs();
           },
@@ -948,7 +970,7 @@
             var cur = S.follows().filter(function (x) { return x.id === id; })[0];
             keywordSheet('Keywords for ' + who, cur ? cur.keywords : [], suggest || [], 'Save', function (kw) {
               S.setFollowKeywords(id, kw);
-              bridge.checkFeed(true);
+              feedNow('after you changed an author\u2019s keywords');
               D.toast(kw.length ? 'Only papers mentioning ' + kw.join(' or ') : 'All new papers will come through');
             });
           }) },
@@ -1469,7 +1491,7 @@
         if (onDone) onDone();
         if (!k) { pop(); return; }
         check(k);
-        bridge.checkFeed(true);
+        feedNow('after you added an OpenAlex key');
       }) }, 'Save'));
     if (input.value) check(input.value);
     push(view);
@@ -1852,12 +1874,15 @@
 
   function openDetail(id) {
     var body = h('div.detail');
-    var star = D.iconButton('star', 'Star', guard(function () {
+    var star = D.iconButton('star', 'Priority', guard(function () {
       var r = S.get(id);
       if (!r) return;
-      S.setStar(id, !r.starred);
-      render();
-      refreshLibrary(false);
+      choosePriority(r.priority || 0, function (n) {
+        S.setPriority(id, n);
+        render();
+        refreshPrivate();
+        D.toast(PRIORITY[n]);
+      });
     }));
     var actions = [star,
       D.iconButton('edit', 'Edit', guard(function () { openEdit(id, null); })),
@@ -1873,8 +1898,9 @@
       D.clear(star);
       star.appendChild(icon(r.starred ? 'star-fill' : 'star'));
       star.classList[r.starred ? 'add' : 'remove']('is-on');
-      star.setAttribute('aria-label', r.starred ? 'Remove star' : 'Star');
+      star.setAttribute('aria-label', 'Priority: ' + PRIORITY[r.priority || 0]);
       star.setAttribute('aria-pressed', r.starred ? 'true' : 'false');
+      D.clear(star); star.appendChild(r.priority ? starsNode(r.priority, '.stars-bar') : icon('star'));
       D.clear(body);
       body.appendChild(h('p.d-type', M.TYPE_LABEL[r.type] || 'Reference'));
       body.appendChild(h('h1.d-title.selectable', r.title || 'Untitled'));
@@ -2815,17 +2841,127 @@
           return withNote;
         }, openNote))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
-    if (x.copied) markCopied(card);
-    card.addEventListener('click', guard(function () { toggleFeedPreview(card, x, ctx); }));
+    if (x.copied) markCopied(card, x.priority);
+    if (ctx.isLow && ctx.isLow(x)) markLow(card, true);
+    card.addEventListener('click', guard(function (e) {
+      if (card.swipedAt && Date.now() - card.swipedAt < 400) { e.preventDefault(); return; }
+      toggleFeedPreview(card, x, ctx);
+    }));
+    if (ctx.swipe) swipeable(card, x, ctx);
     return card;
   }
 
-  /** A Public library paper copied to the Private library: a green border, and a line saying so. */
-  function markCopied(card) {
-    if (card.classList.contains('is-copied')) return;
-    card.classList.add('is-copied');
+  /** A low-priority paper: red outline, faint text, and a line saying so. */
+  function markLow(card, on) {
+    card.classList.toggle('is-low', on);
+    var head = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-lowline');
+    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'This paper is low priority'));
+    if (!on && line) line.parentNode.removeChild(line);
+  }
+
+  /**
+   * Swiping a Public library paper (finger or mouse): to the right adds it to the Private library, with one, two or
+   * three stars by how far it went (shown live as each mark is passed); to the left marks it low priority, or takes
+   * that back. A low-priority paper swiped either way is no longer low priority.
+   */
+  function swipeable(card, x, ctx) {
     var head = card.querySelector('.pcard-head');
-    if (head) head.appendChild(h('span.pcard-copied', icon('check', 12), 'Copied to your Private library'));
+    var under = h('div.swipe-under', { 'aria-hidden': 'true' },
+      h('span.swipe-add', h('span.swipe-stars'), h('span.swipe-word')), h('span.swipe-low', h('span.swipe-low-word')));
+    card.insertBefore(under, card.firstChild);
+    card.classList.add('is-swipeable');
+    var st = null;
+    function step() { return Math.max(48, card.clientWidth * 0.16); }
+    function levelOf(dx) { var t = step(); return dx >= 3 * t ? 3 : dx >= 2 * t ? 2 : dx >= t ? 1 : 0; }
+    function show(dx) {
+      var low = ctx.isLow(x);
+      head.style.transform = 'translateX(' + dx + 'px)';
+      var right = dx > 0;
+      under.classList.toggle('to-right', right);
+      under.classList.toggle('to-left', !right);
+      var stars = under.querySelector('.swipe-stars'), word = under.querySelector('.swipe-word');
+      if (right) {
+        var n = low ? 0 : levelOf(dx);
+        if (st.level !== n && n > (st.level || 0) && bridge && bridge.vibrate) { try { bridge.vibrate(12); } catch (e) { /* no vibration */ } }
+        st.level = n;
+        D.clear(stars);
+        if (!low) for (var i = 1; i <= 3; i++) stars.appendChild(h('span.swipe-star', { 'class': i <= n ? 'is-on' : '' }, i <= n ? '\u2605' : '\u2606'));
+        word.textContent = low ? (dx >= step() ? 'Not low priority' : '') : n ? PRIORITY[n] : 'Keep going to add';
+        under.classList.toggle('is-armed', low ? dx >= step() : n > 0);
+      } else {
+        var armed = -dx >= step();
+        st.level = armed ? -1 : 0;
+        under.querySelector('.swipe-low-word').textContent = low ? 'Not low priority' : 'Low priority';
+        under.classList.toggle('is-armed', armed);
+      }
+    }
+    function end(commit) {
+      if (!st) return;
+      var s0 = st;
+      st = null;
+      head.classList.add('is-returning');
+      head.style.transform = '';
+      root.setTimeout(function () { head.classList.remove('is-returning'); card.classList.remove('is-swiping'); under.className = 'swipe-under'; }, 220);
+      if (!commit || !s0.on) return;
+      card.swipedAt = Date.now();
+      var low = ctx.isLow(x);
+      if (s0.dx > 0 && low && s0.dx >= step()) { ctx.setLow(x, false, card); return; }
+      if (s0.dx < 0 && s0.level === -1) { ctx.setLow(x, !low, card); return; }
+      if (s0.dx > 0 && !low && s0.level > 0) ctx.add(x, s0.level, card);
+    }
+    head.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || card.classList.contains('is-open') && e.target.closest('.pcard-preview')) return;
+      if (e.target.closest('button, a, input, textarea')) return;
+      st = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, dx: 0, level: 0 };
+    });
+    head.addEventListener('pointermove', function (e) {
+      if (!st || e.pointerId !== st.id) return;
+      var dx = e.clientX - st.x, dy = e.clientY - st.y;
+      if (!st.on) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { st = null; return; }   // a scroll
+        if (Math.abs(dx) < 12 || Math.abs(dx) < 1.4 * Math.abs(dy)) return;
+        st.on = true;
+        under.style.setProperty('--swipe-h', head.offsetHeight + 'px');
+        card.classList.add('is-swiping');
+        try { head.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
+      }
+      st.dx = dx;
+      if (e.cancelable) e.preventDefault();
+      show(dx);
+    });
+    head.addEventListener('pointerup', guard(function (e) { if (st && e.pointerId === st.id) end(true); }));
+    head.addEventListener('pointercancel', function () { end(false); });
+  }
+
+  /** A Public library paper copied to the Private library: a green border, and a line saying so (with its stars). */
+  function markCopied(card, priority) {
+    card.classList.add('is-copied');
+    var head = card.querySelector('.pcard-head'), old = card.querySelector('.pcard-copied');
+    if (old) old.parentNode.removeChild(old);
+    if (head) head.appendChild(h('span.pcard-copied', icon('check', 12), 'In your Private library', starsNode(priority || 0, '.copied-stars')));
+  }
+
+  /** Adds a Public library paper to the Private library (or changes its priority there). Returns its id. */
+  function addFromPublic(x, priority) {
+    var r = x.ref, share = x.share;
+    var have = x.have;
+    if (have === undefined) have = S.checkDuplicates([r])[0];
+    var id = have;
+    if (have === null || have === undefined) {
+      var res = S.importRefs([r]);
+      id = res.ids[0];
+      // the note that came with it is kept as the paper's own note
+      if (share && share.note && id) patchRef(id, function (fresh) { fresh.notes = U.clean((fresh.notes ? fresh.notes + '\n\n' : '') + (share.by ? 'From ' + share.by.name + ': ' : '') + share.note); });
+      autoSuggest(id);
+    }
+    if (x.feed && r._item) { S.setFeedState(r._item.key, 4); r._item.copied = true; }
+    if (priority !== undefined && id) S.setPriority(id, priority);
+    x.have = id;
+    x.copied = true;
+    x.priority = priority;
+    refreshLibrary(false);
+    if (roots.folders && roots.folders.render) roots.folders.render();
+    return id;
   }
 
   function toggleFeedPreview(card, x, ctx) {
@@ -2896,24 +3032,26 @@
     } else box.appendChild(h('p.pv-none', 'No abstract came with this paper.'));
     var have = x.have;
     if (have === undefined) { var d = S.checkDuplicates([r]); have = d[0]; }
-    var main = have !== null && have !== undefined
-      ? h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () { openDetail(have); }) }, icon('shelf', 12), 'In your library')
-      : h('button.btn.btn-primary.btn-small', { type: 'button', onclick: guard(function () {
-        var res = S.importRefs([r]);
-        if (x.feed && r._item) { S.setFeedState(r._item.key, 4); r._item.copied = true; }
-        var id = res.ids[0];
-        // the note that came with it is kept as the paper's own note
-        if (share && share.note && id) patchRef(id, function (fresh) { fresh.notes = U.clean((fresh.notes ? fresh.notes + '\n\n' : '') + (share.by ? 'From ' + share.by.name + ': ' : '') + share.note); });
-        refreshLibrary(false);
-        if (roots.folders && roots.folders.render) roots.folders.render();
-        autoSuggest(id);
-        x.have = id;
-        // it stays where it is, open, with a green border saying it was copied
-        x.copied = true;
-        var card = box.closest('.pcard');
-        if (card) markCopied(card);
-        box.parentNode.replaceChild(feedPreview(x, ctx), box);
-      }) }, icon('plus', 12), 'Add to library');
+    function added(n) {
+      addFromPublic(x, n);
+      // it stays where it is, open, with a green border saying it was copied
+      var card = box.closest('.pcard');
+      if (card) markCopied(card, n);
+      box.parentNode.replaceChild(feedPreview(x, ctx), box);
+    }
+    var main;
+    if (have !== null && have !== undefined) {
+      main = h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () { openDetail(have); }) }, icon('shelf', 12), 'In your library');
+    } else if (ctx.swipe) {
+      // swiping does it; with a mouse (a computer) the same choices are buttons too
+      main = h('span.pv-swipe',
+        h('span.pv-swipe-hint', 'Swipe right to add (\u2605 to \u2605\u2605\u2605), left for low priority'),
+        h('span.pv-mouse', [1, 2, 3].map(function (n) {
+          return h('button.btn.btn-outline.btn-small.pv-star-btn', { type: 'button', 'aria-label': 'Add with ' + PRIORITY[n].toLowerCase(), onclick: guard(function () { added(n); }) }, new Array(n + 1).join('\u2605'));
+        }), h('button.btn.btn-quiet.btn-small.pv-low-btn', { type: 'button', onclick: guard(function () { var card = box.closest('.pcard'); ctx.setLow(x, !ctx.isLow(x), card); }) }, ctx.isLow(x) ? 'Not low priority' : 'Low priority')));
+    } else {
+      main = h('button.btn.btn-primary.btn-small', { type: 'button', onclick: guard(function () { added(0); }) }, icon('plus', 12), 'Add to library');
+    }
     var url = M.bestUrl(r);
     box.appendChild(h('div.pv-actions', main, D.iconButton('more', 'More', guard(function () {
       D.actionSheet('', shareActions([r]).concat([
@@ -2934,7 +3072,7 @@
     var filterBtn = D.iconButton('filter', 'Filter', guard(function () { filterOpen = !filterOpen; drawLabels(lastItems); }), 'feed-filter');
     var refreshBtn = D.iconButton('refresh', 'Check for new papers now', guard(function () {
       if (refreshing) return;
-      refreshing = true; render(); bridge.checkFeed(true);   // the icon turns until the papers are in
+      refreshing = true; render(); feedNow('when you asked');   // the icon turns until the papers are in
     }), 'feed-refresh');
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () { picked = []; within = 0; draw(lastItems, lastWaiting); body.scrollTop = 0; }), 'labels-clear');
     var top = ribbon('Search the Public library', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu',
@@ -2968,7 +3106,7 @@
 
     function openMenu() {
       D.actionSheet('Public library', [
-        { icon: 'refresh', label: 'Check for new papers now', action: guard(function () { refreshing = true; render(); bridge.checkFeed(true); }) }
+        { icon: 'refresh', label: 'Check for new papers now', action: guard(function () { refreshing = true; render(); feedNow('when you asked'); }) }
       ]);
     }
 
@@ -2983,7 +3121,7 @@
         if (all) S.setReadsAll(fid, true);
         bridge.scheduleFeed(true);
         refreshing = true; render(); syncTabs();
-        bridge.checkFeed(true);
+        feedNow('from a journal you started reading');
         D.toast(all ? 'Reading ' + j.name + ': every paper' : kw.length ? 'Reading ' + j.name + ' with ' + plural(kw.length, 'keyword group') : 'Reading ' + j.name + ' with the keywords for all journals');
         refreshReading();
       } });
@@ -3208,8 +3346,41 @@
       return out;
     }
 
-    var boxCtx = { scroller: body, onChange: function () { render(); }, remove: function (x) { removeItem(x); } };
+    // low priority (swiped left): kept on this phone only. Marked during this visit, a paper stays where it is, in red;
+    // at the next visit it goes down, under the orange line, with the others (folded away unless opened)
+    function lowMap() { try { var o = JSON.parse(S.getMeta('public_low', '{}')); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+    var low = lowMap(), lowNow = {}, lowOpen = false;
+    function keyOf(x) { return x.feed && x.ref._item ? x.ref._item.key : x.share ? 's:' + x.share.key : 'd:' + (x.ref.doi || x.ref.title); }
+    function isLow(x) { return !!low[keyOf(x)]; }
+    function setLow(x, on, card) {
+      var k = keyOf(x);
+      if (on) { low[k] = Date.now(); lowNow[k] = 1; } else { delete low[k]; delete lowNow[k]; }
+      var keys = Object.keys(low);
+      if (keys.length > 5000) keys.sort(function (a, b) { return low[a] - low[b]; }).slice(0, keys.length - 5000).forEach(function (o) { delete low[o]; });
+      S.setMeta('public_low', JSON.stringify(low));
+      // taken back in the low-priority part: it goes up among the others at once
+      if (!on && card && card.closest('.low-part')) { draw(lastItems, lastWaiting, true); return; }
+      if (card) markLow(card, on);
+      else draw(lastItems, lastWaiting, true);
+    }
+    var boxCtx = { scroller: body, onChange: function () { render(); }, remove: function (x) { removeItem(x); },
+      swipe: true, isLow: isLow, setLow: setLow,
+      add: function (x, n, card) {
+        var had = x.have !== undefined && x.have !== null ? x.have : S.checkDuplicates([x.ref])[0];
+        addFromPublic(x, n);
+        markCopied(card, n);
+        D.toast((had !== null && had !== undefined ? 'Priority in your Private library: ' : 'Added to your Private library: ') + PRIORITY[n].toLowerCase());
+      } };
     function feedCard(x) { return paperBox(x, boxCtx); }
+
+    /** How many new papers came, and what brought them (a change you made, or the regular check). */
+    function updates() { try { var l = JSON.parse(S.getMeta('feed_updates', '[]')); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+    function newBanner(n) {
+      var why = updates().filter(function (u) { return u.added > 0; }).slice(-4).reverse();
+      return h('div.new-banner', { role: 'status' },
+        h('span.new-banner-count', plural(n, 'new paper') + ' on top'),
+        why.length ? h('span.new-banner-why', why.map(function (u) { return '+' + u.added + ' ' + u.reason; }).join(' \u00b7 ')) : null);
+    }
 
     function removeItem(x) {
       if (x.feed) { S.setFeedState(x.ref._item.key, 2); render(); D.toast('Removed from your Public library'); return; }
@@ -3252,15 +3423,32 @@
         var since = Date.now() - within * 86400000;
         list = list.filter(function (x) { return whenOf(x.at) >= since; });
       }
-      list.sort(function (a, b) { return whenOf(b.at) - whenOf(a.at); });
+      // new papers of this update first (whatever their date), then the rest by date; low priority at the bottom
+      list.sort(function (a, b) { return (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || whenOf(b.at) - whenOf(a.at); });
       if (!list.length) {
         body.appendChild(h('p.case-status.search-note', feedQuery ? 'Nothing here matches \u201c' + feedQuery + '\u201d' + (waiting ? ' yet' : '') + '.' : 'No papers for these authors and times.'));
         return;
       }
+      var lowPart = list.filter(function (x) { var k = keyOf(x); return low[k] && !lowNow[k]; });
+      list = list.filter(function (x) { var k = keyOf(x); return !(low[k] && !lowNow[k]); });
+      var fresh = list.filter(function (x) { return x.fresh; }).length;
+      if (fresh && !feedQuery) body.appendChild(newBanner(fresh));
       lastShownAll = list.length <= shown;
-      list.slice(0, shown).forEach(function (x) { body.appendChild(feedCard(x)); });
+      list.slice(0, shown).forEach(function (x, i) {
+        if (fresh && i === fresh && !feedQuery) body.appendChild(h('div.fresh-end', { 'aria-hidden': 'true' }));
+        body.appendChild(feedCard(x));
+      });
+      var part = null;
+      if (lowPart.length && lastShownAll) {
+        part = h('div.low-part', { 'class': lowOpen ? 'is-open' : '' });
+        part.appendChild(h('button.low-line', { type: 'button', role: 'checkbox', 'aria-checked': lowOpen ? 'true' : 'false',
+          onclick: guard(function () { lowOpen = !lowOpen; draw(lastItems, lastWaiting, true); }) },
+          h('span.pick-box', h('span.check', icon('check', 12))), h('span.low-line-text', plural(lowPart.length, 'low-priority paper') + (lowOpen ? '' : ' (hidden)'))));
+        if (lowOpen) lowPart.slice(0, 300).forEach(function (x) { part.appendChild(feedCard(x)); });
+      }
       if (loadingMore) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding older papers\u2026')));
       else if (lastShownAll && noMore && !feedQuery) body.appendChild(h('p.case-status.search-note', 'No older papers.'));
+      if (part) body.appendChild(part);
       body.scrollTop = scroll;
     }
 
@@ -3282,7 +3470,7 @@
           function saved(kw) {
             S.setFollowKeywords(f.id, kw);
             refreshing = true; render();
-            bridge.checkFeed(true);
+            feedNow('after you changed keywords');
             refreshReading();
           }
           if (f.kind === 'journal' || f.kind === 'author') groupSheet({ title: 'Keywords for ' + who, groups: f.keywords, onSave: saved });
@@ -3307,11 +3495,22 @@
     // a visit shows what is stored; the sources are asked again only after six hours (or a change to what you read),
     // which the check itself decides follow by follow; the refresh button asks all of them now
     view.onShow = guard(function () { render(); if (S.follows().length) bridge.checkFeed(false); });
-    view.onHide = function () { S.setFeedState(null, 1, 0); syncTabs(); };
+    view.onHide = function () {
+      S.setFeedState(null, 1, 0);
+      S.setMeta('feed_updates', '[]');
+      lowNow = {}; lowOpen = false;   // what was marked low goes down at the next visit
+      syncTabs();
+    };
     view.refresh = function (done) { refreshing = !done ? refreshing : false; render(); };
     view.render = render;
     view.doneRefreshing = function (ev) {
       var was = refreshing;
+      if (ev && ev.added > 0) {
+        var log = updates();
+        log.push({ added: ev.added, reason: S.getMeta('feed_reason', '') || 'from the regular check', at: Date.now() });
+        S.setMeta('feed_updates', JSON.stringify(log.slice(-12)));
+      }
+      S.setMeta('feed_reason', '');
       refreshing = false; noMore = false;
       // a quiet check that found nothing new changes nothing on screen
       if (was || !ev || ev.added || ev.error) render();
@@ -3680,7 +3879,7 @@
     return h('div.pcard', { role: 'listitem', tabindex: '0', 'aria-label': (r.title || 'Untitled') + (meta ? ', ' + meta : '') },
       h('div.pcard-head',
         h('span.pcard-title', r.title || 'Untitled'),
-        meta || r.journal ? h('span.pcard-meta', meta, r.journal ? h('i', (meta ? ' ' : '') + r.journal) : null) : null,
+        meta || r.journal || r.priority ? h('span.pcard-meta', meta, r.journal ? h('i', (meta ? ' ' : '') + r.journal) : null, starsNode(r.priority, '.pcard-stars')) : null,
         h('span.pcard-tags',
           (r.tags || []).map(function (t) { return h('span.ltag', { style: '--c:' + labelColour(t) }, t); }),
           // while choosing: what can be done with this paper (and the others chosen with it)
@@ -4271,7 +4470,7 @@
         push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, labelColour: labelColour, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
-        displayName: displayName, readButton: readButton, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
+        displayName: displayName, readButton: readButton, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, feedNow: feedNow, starsNode: starsNode, PRIORITY: PRIORITY, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
       });
       roots.network = built;
     }

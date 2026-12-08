@@ -143,7 +143,7 @@
           'aria-label': 'Read all papers of ' + nameOf(f),
           onclick: ui.guard(function () {
             S.setReadsAll(f.id, !all);
-            ui.bridge().checkFeed(true);
+            ui.feedNow('after you changed what you read');
             D.clear(host); readingList(host);
             if (ui.feedChanged) ui.feedChanged();
           }) }, h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Read all papers'));
@@ -1026,7 +1026,7 @@
         if (cur) {
           S.setFollow(cur.id, cur.oa.replace(/;senior$/, '') + (senior ? ';senior' : ''), choice.keywords);
           if (S.readsAll(cur.id) !== choice.readAll) S.setReadsAll(cur.id, choice.readAll);
-          ui.bridge().checkFeed(true);
+          ui.feedNow('after you changed what you read');
           after();
           return;
         }
@@ -1036,7 +1036,7 @@
           var fid = S.addFollow(O.authorFollow({ id: res.author.id, name: p.name }, choice.keywords, senior));
           if (choice.readAll) S.setReadsAll(fid, true);
           ui.bridge().scheduleFeed(true);
-          ui.bridge().checkFeed(true);
+          ui.feedNow('after you changed what you read');
           ui.syncTabs();
           D.toast('Their new papers will appear under New');
           after();
@@ -1302,7 +1302,7 @@
             added++;
           });
           ui.bridge().scheduleFeed(true);
-          ui.bridge().checkFeed(true);
+          ui.feedNow('after you changed what you read');
           ui.pop();
           D.toast(added === 1 ? 'Reading 1 more' : 'Reading ' + added + ' more');
           if (isRoot()) render();
