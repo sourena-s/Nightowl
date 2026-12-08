@@ -4251,7 +4251,6 @@
       return { t1: Array.isArray(t.t1) ? t.t1 : [], t2: Array.isArray(t.t2) ? t.t2 : [] };
     }
     function saveTiers(t) { S.setMeta('kw_tiers', JSON.stringify({ t1: t.t1, t2: t.t2 })); }
-    var t2Open = S.getMeta('kw_t2_open', '0') === '1';
     // as in the Public library: Filter opens and shuts the filters (how recent, then the keywords); X takes them off
     var filterOpen = S.getMeta('library_filter_open', '1') !== '0';
     var filterBtn = D.iconButton('filter', 'Filter', guard(function () {
@@ -4272,9 +4271,10 @@
     }, 'Private library menu', [filterBtn, clearBtn]);
     var cloud1 = h('div.label-cloud.kw-tier1', { role: 'group', 'aria-label': 'Tier 1 keywords' });
     var cloud2 = h('div.label-cloud.kw-tier2', { role: 'group', 'aria-label': 'Tier 2 keywords' });
-    var t2Toggle = h('button.kw-more', { type: 'button', onclick: guard(function () {
-      t2Open = !t2Open; S.setMeta('kw_t2_open', t2Open ? '1' : '0'); render();
-    }) });
+    // two pages side by side: tier 1, then (swiped to, past an orange line) tier 2, which scrolls up and down
+    var page2 = h('div.kw-page.kw-page2', cloud2);
+    var kwPages = h('div.kw-pages', h('div.kw-page.kw-page1', cloud1), page2);
+    var pagedOnce = false;
     // the group's name: tap it to switch its keywords off (those chosen); none are on to begin with
     var kwHead = h('button.filter-head.is-toggle.kw-head', { type: 'button', 'aria-label': 'Keywords: switch the chosen ones off', onclick: guard(function () { if (path.length) go([]); }) },
       h('span.filter-title', 'Keywords'));
@@ -4282,7 +4282,7 @@
     var slider = spanSlider(span, function (i) { setSpan(i); });
     var labelsBox = h('div.labels-top.filter-panel.lib-top',
       h('div.labels-inner', slider.node, h('div.feed-filters', h('div.filter-secs', h('div.filter-sec.is-open', kwHead,
-        h('div.filter-body', cloud1, h('div.kw-line', { 'aria-hidden': 'true' }), t2Toggle, cloud2))))));
+        h('div.filter-body', kwPages))))));
     var body = h('div.view-body.paper-list', { role: 'list' });
     var el = h('section.view.view-folders', top.node, labelsBox, body);
     var view = { el: el, body: body, canMove: true };
@@ -4401,13 +4401,12 @@
       return { list: out, names: names };
     }
 
-    /** The filters: tier 1 on top, a faint line, then tier 2 folded under ">"; a chosen keyword is solid, the rest outlined. */
+    /** The filters: tier 1 on the first page, tier 2 on the second; a chosen keyword is solid, the rest outlined. */
     function drawLabels(ix, inside, t1) {
       D.clear(cloud1); D.clear(cloud2);
       var names = ix.names;
       kwHead.classList.toggle('has-on', path.length > 0);
       t1.forEach(function (k) { cloud1.appendChild(chip(names[k] || k, k, path.indexOf(k) >= 0)); });
-      if (!t1.length) cloud1.appendChild(h('p.kw-hint', 'Hold a keyword and choose Move to tier 1 to keep it on top'));
       // tier 2: the keywords of these papers (and those chosen), in the order you left them, then by how many have them
       var counts = {};
       inside.forEach(function (p) { Object.keys(p.keys).forEach(function (k) { counts[k] = (counts[k] || 0) + 1; }); });
@@ -4420,15 +4419,15 @@
         var ia = at[a] === undefined ? 1e9 : at[a], ib = at[b] === undefined ? 1e9 : at[b];
         return ia - ib || counts[b] - counts[a] || String(names[a]).localeCompare(String(names[b]));
       });
-      var chosen2 = rest.filter(function (k) { return path.indexOf(k) >= 0; });
-      // with no tier 1 yet, tier 2 is all there is: never folded
-      var open2 = t2Open || !t1.length;
-      (open2 ? rest : chosen2).forEach(function (k) { cloud2.appendChild(chip(names[k] || k, k, path.indexOf(k) >= 0)); });
-      t2Toggle.hidden = !rest.length || !t1.length;
-      t2Toggle.setAttribute('aria-expanded', t2Open ? 'true' : 'false');
-      t2Toggle.setAttribute('aria-label', t2Open ? 'Fold the other keywords' : 'Show the other keywords');
-      D.clear(t2Toggle);
-      t2Toggle.appendChild(h('span.kw-more-arrow', { 'class': open2 ? 'is-open' : '' }, '\u203a'));
+      rest.forEach(function (k) { cloud2.appendChild(chip(names[k] || k, k, path.indexOf(k) >= 0)); });
+      if (!t1.length) cloud1.appendChild(h('p.kw-hint', rest.length ? 'No tier 1 keywords yet. Swipe left for all the others; hold one and choose Move to tier 1 to keep it here.' : 'No keywords here.'));
+      else if (rest.length) cloud1.appendChild(h('span.kw-swipe', { 'aria-hidden': 'true' }, '\u203a'));
+      if (!rest.length) cloud2.appendChild(h('p.kw-hint', 'Every keyword is in tier 1.'));
+      // the first time, with no tier 1 yet, open on the second page
+      if (!pagedOnce && S.stats().count) {
+        pagedOnce = true;
+        if (!t1.length && rest.length) root.setTimeout(function () { kwPages.scrollLeft = page2.offsetLeft; }, 0);
+      }
       paintFilter();
       labelsBox.hidden = !S.stats().count;
     }
