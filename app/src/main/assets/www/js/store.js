@@ -95,6 +95,18 @@
     if (!fhave.q_openalex) exec("ALTER TABLE follows ADD COLUMN q_openalex TEXT NOT NULL DEFAULT ''");
     if (!fhave.keywords) exec("ALTER TABLE follows ADD COLUMN keywords TEXT NOT NULL DEFAULT ''");
     if (!getMeta('schema', '')) setMeta('schema', '1');
+    // one star became three levels: a paper starred before is high priority
+    if (!getMeta('priority_levels', '')) { exec('UPDATE refs SET starred = 3 WHERE starred = 1'); setMeta('priority_levels', '1'); }
+    // preprint servers without their host's name: bioRxiv, not bioRxiv (Cold Spring Harbor Laboratory)
+    if (!getMeta('preprint_names', '')) {
+      query("SELECT id, journal FROM refs WHERE journal LIKE '%Cold Spring Harbor%'").forEach(function (r) {
+        exec('UPDATE refs SET journal = ? WHERE id = ?', [M.cleanJournal(r.journal), Number(r.id)]);
+      });
+      query("SELECT id, label FROM follows WHERE label LIKE '%Cold Spring Harbor%'").forEach(function (r) {
+        exec('UPDATE follows SET label = ? WHERE id = ?', [M.cleanJournal(r.label), Number(r.id)]);
+      });
+      setMeta('preprint_names', '1');
+    }
   }
 
   // ---------------------------------------------------------------- rows <-> records
@@ -108,7 +120,8 @@
       else r[c[0]] = (v === null || v === undefined) ? '' : String(v);
     });
     r.id = Number(row.id);
-    r.starred = Number(row.starred) === 1;
+    r.priority = priorityOf(row.starred);
+    r.starred = r.priority > 0;
     r.pdf = row.pdf || '';
     r.pdfName = row.pdf_name || '';
     r.pdfSize = Number(row.pdf_size) || 0;
@@ -160,7 +173,7 @@
     var cv = columnValues(ref);
     var now = Date.now();
     cv.cols.push('starred', 'pdf', 'pdf_name', 'pdf_size', 'added', 'modified');
-    cv.vals.push(extra.starred ? 1 : 0, extra.pdf || '', extra.pdfName || '', extra.pdfSize || 0, extra.added || now, extra.modified || now);
+    cv.vals.push(priorityOf(extra.priority !== undefined ? extra.priority : (extra.starred ? 3 : 0)), extra.pdf || '', extra.pdfName || '', extra.pdfSize || 0, extra.added || now, extra.modified || now);
     return {
       sql: 'INSERT INTO refs (' + cv.cols.join(', ') + ') VALUES (' + cv.cols.map(function () { return '?'; }).join(', ') + ')',
       args: cv.vals
@@ -197,9 +210,12 @@
     return rows.length ? (rows[0].pdf || '') : '';
   }
 
-  function setStar(id, on) {
-    exec('UPDATE refs SET starred = ?, modified = ? WHERE id = ?', [on ? 1 : 0, Date.now(), Number(id)]);
+  /** Priority 0 (none) to 3 (high), kept in the starred column; the old single star became 3. */
+  function priorityOf(v) { var n = Math.round(Number(v) || 0); return n < 0 ? 0 : n > 3 ? 3 : n; }
+  function setPriority(id, level) {
+    exec('UPDATE refs SET starred = ?, modified = ? WHERE id = ?', [priorityOf(level), Date.now(), Number(id)]);
   }
+  function setStar(id, on) { setPriority(id, on ? 3 : 0); }
 
   /** Attach (or with file '' detach) a PDF. Returns the previously attached file name, if it differs. */
   function setPdf(id, file, name, size) {
@@ -262,7 +278,7 @@
     });
     if (opts.filter === 'pdf') where.push("pdf <> ''");
     else if (opts.filter === 'nopdf') where.push("pdf = ''");
-    else if (opts.filter === 'starred') where.push('starred = 1');
+    else if (opts.filter === 'starred') where.push('starred > 0');
     return { sql: where.length ? ' WHERE ' + where.join(' AND ') : '', args: args, rank: rank, rankArgs: rankArgs };
   }
 
@@ -286,7 +302,7 @@
       editors: row.editors ? String(row.editors).split('\n') : [],
       year: (row.year === null || row.year === undefined || row.year === '') ? null : Number(row.year),
       journal: row.journal, journalAbbr: row.journal_abbr, volume: row.volume, issue: row.issue, pages: row.pages,
-      publisher: row.publisher, starred: Number(row.starred) === 1, pdf: row.pdf || '', added: Number(row.added) || 0,
+      publisher: row.publisher, priority: priorityOf(row.starred), starred: priorityOf(row.starred) > 0, pdf: row.pdf || '', added: Number(row.added) || 0,
       notices: parseNotices(row.notices)
     };
   }
@@ -385,7 +401,7 @@
   }
 
   function stats() {
-    var r = query("SELECT COUNT(*) AS n, SUM(CASE WHEN pdf <> '' THEN 1 ELSE 0 END) AS pdfs, SUM(pdf_size) AS bytes, SUM(starred) AS stars FROM refs")[0];
+    var r = query("SELECT COUNT(*) AS n, SUM(CASE WHEN pdf <> '' THEN 1 ELSE 0 END) AS pdfs, SUM(pdf_size) AS bytes, SUM(CASE WHEN starred > 0 THEN 1 ELSE 0 END) AS stars FROM refs")[0];
     return { count: Number(r.n) || 0, withPdf: Number(r.pdfs) || 0, pdfBytes: Number(r.bytes) || 0, starred: Number(r.stars) || 0 };
   }
 
@@ -720,7 +736,8 @@
       base.ref = m.ref;
       if (m.changed.length) base.changed = true;
       if (!base.ref.pdf && !base.pdf && extra.pdf) base.pdf = { file: extra.pdf, name: extra.pdfName || '', size: extra.pdfSize || 0 };
-      if (extra.starred && !base.ref.starred) { base.star = true; }
+      var want = priorityOf(extra.priority !== undefined ? extra.priority : (extra.starred ? 3 : 0));
+      if (want > (base.ref.priority || 0) && want > (base.star || 0)) { base.star = want; }
       updates[dup] = base;
       slots.push({ id: dup });
     });
@@ -736,7 +753,7 @@
         stmts.push({ sql: 'UPDATE refs SET pdf = ?, pdf_name = ?, pdf_size = ?, modified = ? WHERE id = ?', args: [u.pdf.file, u.pdf.name, u.pdf.size, Date.now(), id] });
         touched = true;
       }
-      if (u.star) { stmts.push({ sql: 'UPDATE refs SET starred = 1 WHERE id = ?', args: [id] }); touched = true; }
+      if (u.star) { stmts.push({ sql: 'UPDATE refs SET starred = ? WHERE id = ?', args: [u.star, id] }); touched = true; }
       if (touched) merged.push(id); else unchanged.push(id);
     }
     var results = batch(stmts);
@@ -760,7 +777,7 @@
   // ---------------------------------------------------------------- the full backup: library, what you read, settings
 
   // settings that travel with the backup (not the device's own state: what was seen, the network session, models)
-  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom'];
+  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared'];
 
   /** Everything worth keeping, as one JSON text: papers (with tags and notes), what you read with its keywords, settings. */
   function fullBackup() {
@@ -823,7 +840,7 @@
       var file = raw.pdf ? (has(renamed, raw.pdf) ? renamed[raw.pdf] : raw.pdf) : '';
       if (file && present && !has(have, file)) file = '';
       items.push({ ref: ref, extra: {
-        starred: !!raw.starred, pdf: file, pdfName: file ? (raw.pdfName || '') : '', pdfSize: file ? (Number(raw.pdfSize) || 0) : 0,
+        priority: raw.priority !== undefined ? priorityOf(raw.priority) : (raw.starred ? 3 : 0), pdf: file, pdfName: file ? (raw.pdfName || '') : '', pdfSize: file ? (Number(raw.pdfSize) || 0) : 0,
         added: Number(raw.added) || 0, modified: Number(raw.modified) || 0
       } });
     });
@@ -847,7 +864,7 @@
   }
 
   OWL.store = { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled,
-    init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPdf: setPdf,
+    init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, priorityOf: priorityOf, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
     shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, fullBackup: fullBackup, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,

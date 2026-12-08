@@ -151,7 +151,16 @@
     }).join(' ');
   }
 
+  /** A journal's name without a preprint server's host: "bioRxiv (Cold Spring Harbor Laboratory)" -> "bioRxiv". */
+  function cleanJournal(s) {
+    var t = String(s || '');
+    if (!/cold spring harbor/i.test(t) || !/(bio|med)rxiv/i.test(t)) return t;
+    return t.replace(/\s*[(\[]\s*cold spring harbor laborator(y|ies)\s*[)\]]/ig, '')
+      .replace(/^\s*cold spring harbor laborator(y|ies)\s*[-:,]?\s*/i, '').replace(/\s*[-:,]?\s*cold spring harbor laborator(y|ies)\s*$/i, '').trim();
+  }
+
   function cleanContainer(s, type) {
+    s = cleanJournal(s);
     if (type === 'article' || type === 'preprint') return journalCase(s);
     return U.cleanLine(U.stripTags(s));
   }
@@ -373,6 +382,7 @@
   }
 
   OWL.model = {
+    cleanJournal: cleanJournal,
     TYPES: TYPES, TYPE_LABEL: TYPE_LABEL,
     normalizeName: normalizeName, nameParts: nameParts, shortName: shortName, authorsLine: authorsLine, cleanNames: cleanNames,
     normalizeRef: normalizeRef, isEmptyRef: isEmptyRef, mergeRefs: mergeRefs,

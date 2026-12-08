@@ -239,7 +239,7 @@
 
   /** A journal's new papers (OpenAlex source id); keywords: optional, any one must appear in the title or abstract. */
   function journalFollow(source, keywords) {
-    return { kind: 'journal', label: source.name, oa: 'filter=primary_location.source.id:' + source.id, keywords: keywords || [] };
+    return { kind: 'journal', label: M.cleanJournal(source.name), oa: 'filter=primary_location.source.id:' + source.id, keywords: keywords || [] };
   }
 
   /** Journals by name: [{ id, name, publisher, works }]. */
@@ -249,7 +249,7 @@
       if (ev.status !== 200) { cb(new Error(ev.error || 'OpenAlex did not answer'), []); return; }
       try {
         cb(null, (JSON.parse(ev.body).results || []).map(function (r) {
-          return { id: String(r.id || '').replace(/^.*\//, ''), name: r.display_name || '', publisher: r.host_organization_name || '', works: r.works_count || 0 };
+          return { id: String(r.id || '').replace(/^.*\//, ''), name: M.cleanJournal(r.display_name || ''), publisher: r.host_organization_name || '', works: r.works_count || 0 };
         }).filter(function (j) { return j.id && j.name; }));
       } catch (e) { cb(e, []); }
     });

@@ -757,7 +757,6 @@
 
   function renderHome(home) {
     D.clear(home);
-    home.appendChild(meCard());
     var fresh = shownFollowers.concat((inbox.followers || []).filter(function (f) {
       return !shownFollowers.some(function (x) { return x.id === f.id; });
     }));
@@ -784,8 +783,8 @@
     function tabs() {
       D.clear(seg);
       if (section === 'reading') section = 'messages';
-      [['messages', 'Messages'], ['following', 'Following'], ['followers', 'Followers'], ['shared', 'Shared']].forEach(function (t) {
-        var n = t[0] === 'messages' ? counts.messages : t[0] === 'shared' ? (shares ? shares.length : null) : net ? net[t[0]].length : null;
+      [['profile', 'Profile'], ['messages', 'Messages'], ['followers', 'Followers'], ['following', 'Following'], ['shared', 'Shared']].forEach(function (t) {
+        var n = t[0] === 'profile' ? null : t[0] === 'messages' ? counts.messages : t[0] === 'shared' ? (shares ? shares.length : null) : net ? net[t[0]].length : null;
         seg.appendChild(h('button', { type: 'button', role: 'tab', 'class': section === t[0] ? 'is-on' : '', 'aria-selected': section === t[0] ? 'true' : 'false',
           'data-section': t[0], onclick: ui.guard(function () { section = t[0]; tabs(); show(); }) },
           t[1], n ? h('span.net-count', String(n)) : null));
@@ -793,7 +792,8 @@
     }
     function show() {
       D.clear(pane);
-      if (section === 'messages') messages(pane);
+      if (section === 'profile') pane.appendChild(meCard());
+      else if (section === 'messages') messages(pane);
       else if (section === 'shared') sharedPane(pane);
       else people(pane, section);
     }
@@ -907,10 +907,20 @@
     }
     function messages(host) {
       var self = member();
-      if (self && !self.messages_on) {
-        host.appendChild(h('div.msg-off', h('p', 'Your messages are off: nobody can message you and you cannot send. Turn them on in your profile.'),
-          h('button.btn.btn-outline.btn-small', { type: 'button', onclick: ui.guard(openOwnProfile) }, 'Open your profile')));
-      }
+      // receiving messages, right above them: off, nobody can message you and you cannot send
+      var on = !!(self && self.messages_on);
+      host.appendChild(h('button.msg-switch', { type: 'button', role: 'checkbox', 'aria-checked': on ? 'true' : 'false', 'class': on ? 'is-on' : '',
+        onclick: ui.guard(function (e) {
+          var b = e.currentTarget;
+          b.disabled = true;
+          saveProfile({ messages_on: !on }, function (fresh) {
+            on = fresh ? !!fresh.messages_on : !on;
+            b.disabled = false;
+            b.classList.toggle('is-on', on);
+            b.setAttribute('aria-checked', on ? 'true' : 'false');
+            D.toast(on ? 'Messages are on' : 'Messages are off');
+          });
+        }) }, h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Enable receiving messages on my Nightowl profile')));
       var convHost = h('div', { role: 'list' });
       host.appendChild(convHost);
       convHost.appendChild(h('p.note-line', 'Loading\u2026'));
@@ -921,6 +931,8 @@
           convHost.appendChild(h('p.note-line', 'No messages yet. You can message any author who has messages switched on: find them in Search, open their page and tap Message.'));
           return;
         }
+        list = list.filter(function (c) { var t = clearedAt(c.id); return !t || String(c.last_at) > t; });
+        if (!list.length) { convHost.appendChild(h('p.note-line', 'No messages.')); return; }
         list.forEach(function (c) {
           convHost.appendChild(h('button.conv-row', { type: 'button', role: 'listitem', 'class': c.unread ? 'is-unread' : '', onclick: ui.guard(function () { openThread(c); }) },
             D.avatar(c.photo, 44),
@@ -1690,7 +1702,18 @@
     } else if (blocked === 'theirs') {
       footer = h('div.composer-off', h('span', p.name + ' does not take messages.'));
     }
-    var v = ui.frame(p.name, D.iconButton('person', 'Profile', ui.guard(function () { openMember(p); })), list, footer);
+    var v = ui.frame(p.name, [D.iconButton('person', 'Profile', ui.guard(function () { openMember(p); })),
+      D.iconButton('more', 'More', ui.guard(function () {
+        D.actionSheet(p.name, [{ icon: 'close', label: 'Delete this conversation', hint: 'Only for you: ' + p.name + ' keeps their copy', danger: true, action: ui.guard(function () {
+          D.dialog({ title: 'Delete this conversation?', body: 'Its messages leave your phone. ' + p.name + ' still has them. New messages will show again.', confirm: 'Delete', danger: true,
+            onConfirm: ui.guard(function () {
+              var last = lastMsgs.reduce(function (a, m) { return String(m.at) > a ? String(m.at) : a; }, '');
+              clearThread(p.id, last || new Date().toISOString());
+              ui.pop();
+              D.toast('Conversation deleted');
+            }) });
+        }) }]);
+      }))], list, footer);
     var shown = null, timer = null, sending = false;
 
     function syncCount() {
@@ -1713,6 +1736,9 @@
     }
     var lastMsgs = [];
     function paint(msgs) {
+      // messages you deleted, and everything before you deleted the conversation, stay away
+      var cut = clearedAt(p.id), gone = hiddenMsgs();
+      msgs = msgs.filter(function (m) { return (!cut || String(m.at) > cut) && gone.indexOf(String(m.id)) < 0; });
       lastMsgs = msgs;
       msgs = msgs.concat(papers.map(function (x) { return { paper: x, id: 'p' + x.id, at: x.at, mine: x.mine }; }))
         .sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
@@ -1737,7 +1763,7 @@
             h('span.msg-time', new Date(m.at).toTimeString().slice(0, 5))));
           return;
         }
-        list.appendChild(h('div.msg', { 'class': m.mine ? 'is-mine' : '', onclick: m.mine ? null : ui.guard(function () { messageMenu(p, m); }) },
+        list.appendChild(h('div.msg', { 'class': m.mine ? 'is-mine' : '', onclick: ui.guard(function () { messageMenu(p, m, function () { shown = null; paint(lastMsgs); }); }) },
           h('span.msg-body', m.body),
           h('span.msg-time', when(m.at).indexOf(':') > 0 ? when(m.at) : new Date(m.at).toTimeString().slice(0, 5),
             m.mine && last && m.read ? ' \u2013 read' : '')));
@@ -1790,12 +1816,24 @@
     ui.push(v);
   }
 
-  function messageMenu(p, m) {
-    D.actionSheet('Message from ' + p.name, [
+  function messageMenu(p, m, after) {
+    D.actionSheet(m.mine ? 'Your message' : 'Message from ' + p.name, [
       { icon: 'copy', label: 'Copy', action: ui.guard(function () { ui.bridge().copyText(m.body); D.toast('Copied'); }) },
-      { icon: 'help', label: 'Report message', hint: 'Spam, abuse or anything else', action: ui.guard(function () { report(p, m); }) }
+      { icon: 'close', label: 'Delete for me', hint: m.mine ? p.name + ' keeps it' : 'Only from your view', danger: true, action: ui.guard(function () {
+        hideMsg(m.id);
+        if (after) after();
+        D.toast('Message deleted');
+      }) },
+      m.mine ? null : { icon: 'help', label: 'Report message', hint: 'Spam, abuse or anything else', action: ui.guard(function () { report(p, m); }) }
     ]);
   }
+
+  // messages deleted for yourself only: kept on this phone (and in your library's backups), never on the server
+  function jsonMeta(k, fallback) { try { var v = JSON.parse(S.getMeta(k, '')); return v && typeof v === 'object' ? v : fallback; } catch (e) { return fallback; } }
+  function hiddenMsgs() { var l = jsonMeta('msgs_deleted', []); return Array.isArray(l) ? l : []; }
+  function hideMsg(id) { var l = hiddenMsgs(); if (l.indexOf(String(id)) < 0) l.push(String(id)); S.setMeta('msgs_deleted', JSON.stringify(l.slice(-3000))); }
+  function clearedAt(other) { var o = jsonMeta('threads_cleared', {}); return o[other] || ''; }
+  function clearThread(other, at) { var o = jsonMeta('threads_cleared', {}); o[other] = at; S.setMeta('threads_cleared', JSON.stringify(o)); }
 
   // ---------------------------------------------------------------- account
 

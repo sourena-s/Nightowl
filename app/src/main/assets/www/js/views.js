@@ -460,17 +460,17 @@
     var searchTimer = null;
     lib.sort = S.getMeta('sort', 'added');
     lib.input = h('input.search-input', {
-      type: 'search', placeholder: 'Search papers, authors, journals', 'aria-label': 'Search papers, authors and journals',
-      autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+      type: 'search', placeholder: 'Search papers, people, authors, journals', 'aria-label': 'Search papers, people, authors and journals online',
+      autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search',
       oninput: function () {
         root.clearTimeout(searchTimer);
         searchTimer = root.setTimeout(guard(function () {
           lib.q = lib.input.value;
           lib.clear.hidden = !lib.q;
-          refreshLibrary(true);
           findSoon();
         }), 140);
-      }
+      },
+      onkeydown: function (e) { if (e.key === 'Enter') { lib.q = lib.input.value; lib.clear.hidden = !lib.q; guard(findSoon)(0); } }
     });
     lib.clear = D.iconButton('close', 'Clear search', guard(function () { setQuery(''); lib.input.focus(); }), 'search-clear');
     lib.clear.hidden = true;
@@ -484,15 +484,13 @@
     lib.count = h('span.list-count');
     lib.list = h('div.list', { role: 'list' });
     lib.end = h('div.list-end');
-    // online: papers (a button), people on Nightowl, journals and published authors, each with Read (and Follow)
-    lib.kw = h('input.input.kw-input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
-      placeholder: 'Authors with papers about (optional), e.g. Alzheimer\u2019s, tau', 'aria-label': 'Authors with papers about',
-      oninput: function () { findSoon(700); } });
+    // everything here is online: people on the network, journals and published authors (with Read), then papers.
+    // Your own papers are searched in the Private library.
     lib.found = h('div.author-results.online-found');
-    lib.online = h('div.search-online', { hidden: true }, h('div.online-papers'), h('div.kw-row', lib.kw), lib.found, h('h2.in-library', 'In your library'));
-    lib.body = h('div.view-body', { onscroll: guard(function () {
-      if (lib.loaded < lib.total && lib.body.scrollTop + lib.body.clientHeight > lib.body.scrollHeight - 700) loadMore();
-    }) }, lib.online, lib.list, lib.end);
+    lib.papers = h('div.online-papers');
+    lib.online = h('div.search-online', { hidden: true }, lib.found, lib.papers);
+    lib.hint = h('div.empty.search-hint', icon('search', 40), h('p.empty-text', 'Search online for papers, people on the network, authors and journals. To search your own papers, use the Private library.'));
+    lib.body = h('div.view-body', lib.online, lib.hint);
     lib.meta = h('div.list-meta', lib.count, h('label.sort', lib.select));
     // Reading: every author and journal you read, with their keywords (as it was under the Public library menu)
     var readHost = h('div', { role: 'list' });
@@ -520,7 +518,7 @@
       if (reading) lib.view.refresh();
     }
     var el = h('section.view.view-library',
-      h('header.lib-head', seg, bar, lib.meta),
+      h('header.lib-head', seg, bar),
       lib.body, readBody, fab);
     drawSeg();
     lib.view = {
@@ -544,19 +542,19 @@
     return lib.q;
   }
 
-  /** Search online as you type (after a pause): a button for papers, and the authors and journals with Read. */
+  /** Search online as you type (after a pause): people, journals and authors with Read, then the papers found. */
   function findSoon(ms) {
     root.clearTimeout(lib.findTimer);
     var q = onlineQuery();
     lib.online.hidden = !q;
-    if (!q) { lib.findSeq = (lib.findSeq || 0) + 1; D.clear(lib.found); lib.kw.value = ''; return; }
-    var papers = lib.online.firstChild;
-    D.clear(papers);
-    papers.appendChild(onlineButton());
+    lib.hint.hidden = !!q;
+    if (!q) { lib.findSeq = (lib.findSeq || 0) + 1; D.clear(lib.found); D.clear(lib.papers); lib.lastFind = ''; return; }
+    if (q === lib.lastFind) return;
     lib.findTimer = root.setTimeout(guard(function () {
       if (onlineQuery() !== q) return;
-      var kw = lib.kw.value.split(/[,;]/).map(function (k) { return k.trim(); }).filter(function (k) { return k.length > 1; });
-      if (OWL.people && OWL.people.findOnline) OWL.people.findOnline(q, kw, lib.found);
+      lib.lastFind = q;
+      if (OWL.people && OWL.people.findOnline) OWL.people.findOnline(q, [], lib.found);
+      onlinePapers(q, lib.papers);
     }), ms === undefined ? 600 : ms);
   }
 
@@ -581,8 +579,14 @@
     lib.q = q;
     lib.input.value = q;
     lib.clear.hidden = !q;
-    refreshLibrary(true);
-    findSoon();
+    findSoon(0);
+  }
+
+  /** The Search tab, searching online for q. */
+  function searchOnline(q) {
+    showRoot('library');
+    if (lib.view.showSub) lib.view.showSub('search');
+    setQuery(q);
   }
 
   function appendRows(rows) {
@@ -647,14 +651,6 @@
     return q.replace(/(^|\s)-\S+/g, ' ').replace(/"/g, '').replace(/\s+/g, ' ').trim();
   }
 
-  function onlineButton() {
-    var q = onlineQuery();
-    if (!q) return null;
-    var short = q.length > 40 ? q.slice(0, 38) + '\u2026' : q;
-    return h('button.btn.btn-outline.online-btn', { type: 'button', onclick: guard(function () { openOnline(q); }) },
-      icon('search', 18), 'Search online for papers: \u201c' + short + '\u201d');
-  }
-
   function emptySearch() {
     return h('div.empty',
       h('h2.empty-title', 'No matches'),
@@ -666,19 +662,23 @@
   // Online search
   // =====================================================================
 
-  function openOnline(q) {
+  /** Papers found online for q, into host: a Follow for the search, then each paper (tap to add). */
+  function onlinePapers(q, host) {
+    var seq = lib.findSeq = (lib.findSeq || 0) + 1;
+    D.clear(host);
     var list = h('div', { role: 'list' });
-    var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Searching\u2026'));
-    var view = frame('Online: ' + q, followButton(function (kw) { return O.searchFollow(q, kw); }, tagSuggestions()), [status, list]);
-    push(view);
+    var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Searching papers\u2026'));
+    host.appendChild(h('div.online-papers-head', h('h2.section-title', 'Papers'), followButton(function (kw) { return O.searchFollow(q, kw); }, tagSuggestions())));
+    host.appendChild(status);
+    host.appendChild(list);
     O.search(q, guard(function (res) {
-      if (top() !== view) return;
+      if (seq !== lib.findSeq) return;
       D.clear(status);
       if (!res.results.length) {
-        status.appendChild(h('p', res.failed >= 2 ? 'The search services could not be reached. Check the internet connection.' : 'Nothing was found online for \u201c' + q + '\u201d.'));
+        status.appendChild(h('p', res.failed >= 2 ? 'The search services could not be reached. Check the internet connection.' : 'No papers were found online for \u201c' + q + '\u201d.'));
         return;
       }
-      status.appendChild(h('p', plural(res.results.length, 'result') + ' from ' + res.source + '. Tap one to add it.' +
+      status.appendChild(h('p', plural(res.results.length, 'paper') + ' from ' + res.source + '. Tap one to add it.' +
         (res.failed ? ' OpenAlex did not answer; a free OpenAlex key in Library tools, Downloads, fixes that.' : '')));
       res.results.forEach(function (r, i) {
         if (i) list.appendChild(h('div.list-divider'));
@@ -1759,7 +1759,10 @@
         results.appendChild(h('p.note-line', q ? 'No reference matches that.' : 'Every reference already has a PDF. Search above to replace one.'));
         return;
       }
-      res.rows.forEach(function (r, i) {
+      // the matched paper is shown above, in green: not again here
+      var rows = res.rows.filter(function (r) { return matchId === null || r.id !== matchId; });
+      if (!rows.length) { results.appendChild(h('p.note-line', q ? 'No other reference matches that.' : 'Search for the reference to attach it to.')); return; }
+      rows.forEach(function (r, i) {
         if (i) results.appendChild(h('div.list-divider'));
         results.appendChild(rowNode(r, guard(function () { choose(r); })));
       });
@@ -1802,8 +1805,10 @@
     var suggestion = null;
     if (matchId !== null) {
       var m = S.get(matchId);
+      var matchRow = rowNode(S.list({ q: m.doi, limit: 1 }).rows[0] || m, guard(function () { choose(m); }));
+      matchRow.classList.add('is-match');
       suggestion = [h('h2.section-title', 'This PDF matches a reference you have'),
-        rowNode(S.list({ q: m.doi, limit: 1 }).rows[0] || m, guard(function () { choose(m); }))];
+        h('div.attach-match', matchRow), h('p.attach-tap', 'Tap it to attach the PDF')];
     } else if (doi) {
       suggestion = [h('h2.section-title', 'This PDF names DOI ' + doi),
         h('div.stack', h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(lookUp) }, 'Look it up and add it'))];
@@ -1816,13 +1821,14 @@
     var view = frame('Attach PDF', null, [
       h('div.file-card', icon('file', 26), h('div', h('div.file-name', ev.name || 'PDF file'), h('div.file-sub', U.formatBytes(ev.size || 0)))),
       suggestion,
-      h('h2.section-title', 'Attach it to a reference'),
-      h('div.search', icon('search', 20), input),
-      results,
-      h('h2.section-title', 'Or'),
-      h('div.stack',
-        h('button.btn.btn-outline.btn-block', { type: 'button', onclick: guard(createNew) }, 'Make a new reference for it'),
-        h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: guard(discard) }, 'Discard this PDF'))
+      // finding another reference by hand: further down, set apart from the match
+      h('div.attach-manual', { 'class': suggestion ? 'is-apart' : '' },
+        h('h2.section-title', suggestion ? 'Or attach it to another reference' : 'Attach it to a reference'),
+        h('div.search', icon('search', 20), input),
+        results,
+        h('div.stack',
+          h('button.btn.btn-outline.btn-block', { type: 'button', onclick: guard(createNew) }, 'Make a new reference for it'),
+          h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: guard(discard) }, 'Discard this PDF')))
     ]);
     view.onBack = function () {
       if (settled) return false;
@@ -1834,7 +1840,7 @@
       pdfBusy = false;
       root.setTimeout(guard(nextPdf), 0);
     };
-    show('');
+    if (matchId === null) show(''); else results.appendChild(h('p.note-line', 'Search to choose another reference.'));
     push(view);
   }
 
@@ -1892,7 +1898,7 @@
         body.appendChild(h('div.d-abstract.selectable', r.abstract.split(/\n+/).map(function (p) { return h('p', p); })));
       }
       body.appendChild(h('div.d-tags', r.tags.map(function (t) {
-        return h('button.tag', { type: 'button', onclick: guard(function () { while (stack.length > 1) pop(); setQuery('tag:"' + t + '"'); }) }, t);
+        return h('button.tag', { type: 'button', onclick: guard(function () { showRoot('folders'); if (roots.folders.showTag) roots.folders.showTag(t); }) }, t);
       }), h('button.tag.tag-add', { type: 'button', onclick: guard(function () { suggestTags(id, false); }) }, icon('plus', 16), 'Suggest tags')));
       body.appendChild(noteNode(r));
       var foot = 'Added ' + U.formatDay(r.added);
@@ -2680,7 +2686,7 @@
           var q = U.cleanLine(area.value);
           if (q.length < 3) { area.focus(); return; }
           entry.close();
-          openOnline(q);
+          searchOnline(q);
         }) }, 'Search online'))));
   }
 
@@ -2768,8 +2774,7 @@
         });
       });
       lines.push(h('span.pcard-src',
-        list.map(function (src) { return h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name); }),
-        ' ' + ROLE[role],
+        h('span.src-who', list.map(function (src) { return h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name); }), h('span', ROLE[role])),
         words.length ? h('span.src-matched', words.map(function (w) { return h('span.ltag', { style: '--c:' + labelColour(w) }, w); })) : null));
     }
     var srcs = x.sources || [];
@@ -2827,18 +2832,13 @@
     var body = ctx.scroller;
     var wrap = card.querySelector('.pcard-fold');
     var open = !card.classList.contains('is-open');
-    if (open) {
-      var others = body.querySelectorAll('.pcard.is-open');
-      for (var i = 0; i < others.length; i++) if (others[i] !== card) others[i].classList.remove('is-open');
-      if (!wrap.firstChild.firstChild) wrap.firstChild.appendChild(feedPreview(x, ctx));
-    }
-    card.classList.toggle('is-open', open);
-    if (open) {
-      root.setTimeout(function () {
-        var cr = card.getBoundingClientRect(), lr = body.getBoundingClientRect();
-        if (cr.bottom > lr.bottom) body.scrollBy({ top: Math.min(cr.bottom - lr.bottom + 12, cr.top - lr.top - 8), behavior: 'smooth' });
-      }, 240);
-    }
+    keepInPlace(card, body, function () {
+      if (open) {
+        snapClose(body.querySelectorAll('.pcard.is-open'), card);
+        if (!wrap.firstChild.firstChild) wrap.firstChild.appendChild(feedPreview(x, ctx));
+      }
+      card.classList.toggle('is-open', open);
+    });
   }
 
   /** The open paper: authors, where it appeared, the abstract, who sent it and their note, Add to library, and a menu. */
@@ -3136,8 +3136,20 @@
       items.forEach(function (x) { (x.sources || []).forEach(add); });
       // the filters: the papers' keyword tags, which journal, and how recent; Filter shows or hides them
       function redraw() { draw(lastItems, lastWaiting); body.scrollTop = 0; }
-      function section(title, summaryText, chips) {
-        return h('div.filter-sec.is-open', h('div.filter-head', h('span.filter-title', title), h('span.filter-sum', summaryText)),
+      // tapping a group's name (or its all / none) switches every chip of the group on, or all of them off
+      function section(title, summaryText, chips, list) {
+        var head = list && list.length
+          ? h('button.filter-head.is-toggle', { type: 'button', 'aria-label': title + ': switch all ' + (summaryText === 'all' ? 'off' : 'on'),
+              onclick: guard(function () {
+                var keys = list.map(function (src) { return src.key; });
+                var allOn = keys.every(function (k) { return picked.indexOf(k) < 0; });
+                picked = picked.filter(function (k) { return keys.indexOf(k) < 0; });
+                if (allOn) picked = picked.concat(keys);
+                redraw();
+              }) },
+              h('span.filter-title', title), h('span.filter-sum', summaryText), h('span.filter-all', summaryText === 'all' ? 'None' : 'All'))
+          : h('div.filter-head', h('span.filter-title', title), h('span.filter-sum', summaryText));
+        return h('div.filter-sec.is-open', head,
           chips.length ? h('div.label-cloud.filter-body', chips) : h('p.filter-none', 'None yet'));
       }
       // every tag starts on (solid); tapping one switches it off
@@ -3165,8 +3177,8 @@
       var span = SPANS.filter(function (sp) { return sp[0] === within; })[0];
       if (true) {
         cloud.appendChild(h('div.feed-filters', h('div.filter-secs',
-          section('Tags', summary(tags), chipsOf(tags)),
-          section('Journal', summary(groups.journal), chipsOf(groups.journal)),
+          section('Keywords', summary(tags), chipsOf(tags), tags),
+          section('Journal', summary(groups.journal), chipsOf(groups.journal), groups.journal),
           section('Timeline', span ? span[1] : 'any time', SPANS.map(function (sp) {
             var on = within === sp[0];
             return h('button.label-chip.year-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false',
@@ -3551,29 +3563,40 @@
 
   /** The \u22ef menu in a paper's preview: a note, the AI summary, editing the record, deleting it. */
   /** Opens or closes a paper box's preview, smoothly, keeping the box in view while it opens. It stays open while scrolling, until another paper is opened. */
+  /**
+   * Opening a paper keeps it where it is on the screen: the box only grows downward. Another open box is closed at once
+   * (no animation), and the scroll is corrected by however far that moved this one.
+   */
+  function keepInPlace(card, scroller, change) {
+    var before = card.getBoundingClientRect().top;
+    change();
+    var after = card.getBoundingClientRect().top;
+    if (scroller && after !== before) scroller.scrollTop += after - before;
+  }
+  function snapClose(others, except) {
+    for (var i = 0; i < others.length; i++) {
+      var o = others[i];
+      if (o === except) continue;
+      o.classList.add('is-snap');
+      o.classList.remove('is-open');
+      o.setAttribute('aria-expanded', 'false');
+      void o.offsetHeight;
+      o.classList.remove('is-snap');
+    }
+  }
+
   function togglePreview(card, id) {
     var wrap = card.querySelector('.pcard-fold');
     if (!wrap) return;
     var open = !card.classList.contains('is-open');
-    if (open) {
+    var scroller = card.closest ? card.closest('.view-body') : null;
+    keepInPlace(card, scroller, function () {
       // one open paper at a time: opening another closes the one before (wherever it has been scrolled to)
-      var list = card.parentNode, others = list ? list.querySelectorAll('.pcard.is-open') : [];
-      for (var i = 0; i < others.length; i++) if (others[i] !== card) { others[i].classList.remove('is-open'); others[i].setAttribute('aria-expanded', 'false'); }
-    }
-    if (open && !wrap.firstChild.firstChild) wrap.firstChild.appendChild(cardPreview(id));
-    card.classList.toggle('is-open', open);
-    card.setAttribute('aria-expanded', open ? 'true' : 'false');
-    // in the Private library an open paper folds the tags away, leaving the room to the papers
-    var view = card.closest ? card.closest('.view') : null;
-    if (view) view.classList.toggle('has-open', !!view.querySelector('.pcard.is-open'));
-    if (open) {
-      root.setTimeout(function () {
-        var list = card.closest('.view-body'), cr = card.getBoundingClientRect();
-        if (!list) return;
-        var lr = list.getBoundingClientRect();
-        if (cr.bottom > lr.bottom) list.scrollBy({ top: Math.min(cr.bottom - lr.bottom + 12, cr.top - lr.top - 8), behavior: 'smooth' });
-      }, 240);
-    }
+      if (open) { var list = card.parentNode; while (list && list.parentNode && !/view-body/.test(list.className || '')) list = list.parentNode; snapClose(list ? list.querySelectorAll('.pcard.is-open') : [], card); }
+      if (open && !wrap.firstChild.firstChild) wrap.firstChild.appendChild(cardPreview(id));
+      card.classList.toggle('is-open', open);
+      card.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
   }
 
   /** The note inside an open paper, under its header: shown as faint yellow text, or written in a box right there. */
@@ -3703,6 +3726,8 @@
     var el = h('section.view.view-folders', top.node, labelsBox, body);
     var view = { el: el, body: body, canMove: true };
     var observer = null;
+    /** Only the papers with this keyword (a keyword tapped on a paper's page). */
+    view.showTag = function (t) { on = [U.fold(t)]; years = []; untagged = false; render(); body.scrollTop = 0; };
 
     function chip(tag, colour, isOn, onTap, untaggedChip) {
       var n = h('button.label-chip', { type: 'button', 'class': isOn ? 'is-on' : '', 'aria-pressed': isOn ? 'true' : 'false', style: '--c:' + colour, onclick: guard(onTap) }, tag);
@@ -3760,7 +3785,6 @@
 
     function render() {
       if (observer) { observer.disconnect(); observer = null; }
-      if (el) el.classList.remove('has-open');   // the list is drawn afresh, with no paper open
       drawLabels();
       D.clear(body);
       shown = 0;
