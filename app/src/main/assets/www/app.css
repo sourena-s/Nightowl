@@ -1289,10 +1289,6 @@ html[data-theme="day"] .pcard-copied { color: #1a7f45; }
 html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .segment.search-tabs button.is-on { background: #fff; border-bottom-color: #fff; }
 .net-count { margin-left: 5px; }
 /* Messages: the switch for receiving them, above the conversations */
-.msg-switch { display: flex; align-items: center; gap: 8px; margin: 12px 16px 6px; padding: 0; background: none; border: 0; color: var(--text-2); font: inherit; font-size: 13.5px; text-align: left; }
-.msg-switch .pick-box { width: auto; padding: 0; }
-.msg-switch .check { width: 16px; height: 16px; border-radius: 4px; }
-.msg-switch.is-on .check { background: var(--amber); border-color: var(--amber); color: var(--amber-ink); }
 .pcard-tags > .pcard-src { flex: 1 1 100%; }
 .pcard-src > .src-matched { flex-basis: 90px; }
 
@@ -1466,9 +1462,8 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .lib-top .lib-all { margin-top: 6px; }
 .labels-top.filter-panel[hidden] { display: none; }
 
-/* Private library keywords: tier 1 on top, a faint line, tier 2 folded under > */
+/* Private library keywords */
 .kw-head { cursor: pointer; }
-.kw-tier1 { min-height: 22px; align-items: flex-start; align-content: flex-start; }
 .kw-hint { margin: 0; font-size: 12px; color: var(--text-3); font-style: italic; }
 .lib-top .label-chip { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .shelf-loose { margin: 10px 10px 4px; }
@@ -1485,15 +1480,13 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 .join-paper { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .join-who { margin: 4px 0 10px; }
 .join-confirm { margin-top: 8px; }
-/* Private library keywords: two pages side by side, swiped between; tier 2 past an orange line, scrolling up and down */
+/* the filter pages of both libraries, side by side, swiped between; each scrolls up and down */
 .kw-pages { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .kw-pages::-webkit-scrollbar { display: none; }
 .kw-page { flex: 0 0 100%; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; min-width: 0;
   max-height: calc((100vh - 170px) / 3 - 70px); min-height: 60px; overflow-y: auto; overscroll-behavior-y: contain; }
 .feed-pages .filter-sec { margin: 0; }
 .kw-page1 { flex-basis: calc(100% - 10px); padding-right: 8px; }
-.kw-page2 { border-left: 2px solid var(--amber); padding-left: 10px; }
-.kw-swipe { align-self: center; margin-left: auto; color: var(--amber); font-size: 18px; line-height: 17px; opacity: .8; }
 
 /* the search box on top of every tab: lower, so more of the chips and papers fit */
 .ribbon { height: 44px; min-height: 44px; padding-top: 3px; padding-bottom: 3px; }
@@ -1509,7 +1502,6 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 .kw-page { max-height: calc((100vh - 150px) / 3 - 40px); min-height: 44px; }
 .kw-page + .kw-page { border-left: 2px solid var(--line); padding-left: 10px; }
 .kw-page.kw-page1 { flex-basis: calc(100% - 10px); padding-right: 8px; border-left: 0; padding-left: 0; }
-.kw-tier-line { height: 0; margin: 6px 0; border-top: 2px solid var(--amber); }
 .lib-pager { display: flex; justify-content: center; gap: 5px; margin: 3px 0 0; }
 .lib-pager span { width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); opacity: .35; }
 .lib-pager span.is-on { opacity: 1; background: var(--amber); }
@@ -1528,3 +1520,16 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 .view.has-filter-open > .view-body { flex: 1 1 0; }
 .lib-span:focus-within .lib-span-knob { outline: none; }
 .lib-span:has(.lib-span-input:focus-visible) .lib-span-knob { outline: 2px solid var(--text-2); outline-offset: 1px; }
+
+/* where the chips meet the papers: a faint line with a round arrow button in the middle (no filter icon on top) */
+.labels-top.filter-panel, .labels-top.filter-panel.is-open { border-bottom-color: transparent; }
+.fold-handle { flex: none; display: flex; align-items: center; gap: 8px; height: 20px; padding: 0 12px; }
+.fold-handle[hidden] { display: none; }
+.fold-line { flex: 1; height: 1px; background: var(--line); }
+.fold-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 20px; padding: 0; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--surface); color: var(--text-3); cursor: pointer; transition: color .2s, border-color .2s; }
+.fold-btn .icon { transition: transform .28s ease; }
+.fold-handle.is-open .fold-btn .icon { transform: rotate(180deg); }
+.fold-btn:active { background: var(--raised); }
+.fold-handle.has-filter .fold-btn { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 60%, transparent); }
+@media (prefers-reduced-motion: reduce) { .fold-btn .icon { transition: none; } }

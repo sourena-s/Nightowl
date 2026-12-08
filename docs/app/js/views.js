@@ -3329,21 +3329,21 @@
     var feedQuery = '';
     // beside the menu: Filter (shows or hides the filters), check for new papers, and switch every filter off
     var filterOpen = false;
-    var filterBtn = D.iconButton('filter', 'Filter', guard(function () { filterOpen = !filterOpen; drawLabels(lastItems); }), 'feed-filter');
+    var fold = foldHandle(function () { filterOpen = !filterOpen; drawLabels(lastItems); });
     var refreshBtn = D.iconButton('refresh', 'Check for new papers now', guard(function () {
       if (refreshing) return;
       refreshing = true; render(); feedNow('when you asked');   // the icon turns until the papers are in
     }), 'feed-refresh');
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () { picked = []; within = 0; draw(lastItems, lastWaiting); body.scrollTop = 0; }), 'labels-clear');
     var top = ribbon('Search the Public library', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu',
-      [filterBtn, refreshBtn, clearBtn]);
+      [refreshBtn, clearBtn]);
     var cloud = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read and follow' });
     var timeRow = h('div.label-cloud.year-row', { role: 'group', 'aria-label': 'How recent' });
     // the filters slide open under the search, pushing the papers down, and slide shut again
     var feedSpan = spanSlider(0, function (i) { if (SPANS[i][0] === within) return; within = SPANS[i][0]; draw(lastItems, lastWaiting); body.scrollTop = 0; });
     // the chips on top, then how recent, just above the papers
     var labelsBox = h('div.labels-top.filter-panel', h('div.labels-inner', cloud, feedSpan.node, timeRow));
-    var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, body);
+    var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, fold.node, body);
     var picked = [];       // source keys switched off (every tag starts on)
     var feedPage = -1;     // the filter page shown: 0 Concepts, 1 Keywords, 2 Journals, 3 Authors (-1: not chosen yet)
     var within = 0;        // days, 0 = any time
@@ -3647,9 +3647,7 @@
       cloud.appendChild(pager);
       var startAt = feedPage;
       if (startAt) root.setTimeout(function () { pages.scrollLeft = pages.children[startAt].offsetLeft; }, 0);
-      filterBtn.classList[filterOpen ? 'add' : 'remove']('is-on');
-      filterBtn.setAttribute('aria-expanded', filterOpen ? 'true' : 'false');
-      filterBtn.classList[picked.length || within ? 'add' : 'remove']('has-filter');
+      fold.paint(filterOpen, picked.length || within);
       clearBtn.hidden = !(picked.length || within);
       refreshBtn.classList[refreshing ? 'add' : 'remove']('is-spinning');
       D.clear(timeRow);
@@ -4265,6 +4263,21 @@
 
   // publication-date windows of the slider: days, tick, and how it reads in a sentence (0: any time)
   /** The time slider of both libraries: all on the left, ever more recent to the right, its ticks under it. onSet(i) */
+  /**
+   * Where the chips meet the papers: a faint line with an arrow in its middle that opens the chips (pointing down) or
+   * folds them away (pointing up). Lit when filters are on while folded.
+   */
+  function foldHandle(onTap) {
+    var btn = h('button.fold-btn', { type: 'button', onclick: guard(onTap) }, icon('down', 16));
+    var node = h('div.fold-handle', h('span.fold-line'), btn, h('span.fold-line'));
+    return { node: node, paint: function (open, active) {
+      node.classList.toggle('is-open', open);
+      node.classList.toggle('has-filter', !!active && !open);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.setAttribute('aria-label', open ? 'Fold the filters away' : 'Show the filters');
+    } };
+  }
+
   function spanSlider(at, onSet) {
     // the ticks sit on a faint line (broken where their words are); the knob, a pill, slides over them and takes in the word it is on
     var input = h('input.lib-span-input', { type: 'range', min: '0', max: String(SPANS.length - 1), step: '1', 'aria-label': 'Published within' });
@@ -4304,18 +4317,11 @@
     var hist = [[]], hi = 0;  // the choices made, for the phone's back button
     var span = Number(S.getMeta('library_span_at', '0'));
     if (!(span >= 0 && span < SPANS.length)) span = 0;
-    // the keywords in two tiers: tier 1 on top (hold a keyword: Move to tier 1); tier 2 (all the others) folded under ">"
-    function tiers() {
-      var t = {};
-      try { t = JSON.parse(S.getMeta('kw_tiers', '') || '{}') || {}; } catch (e) { t = {}; }
-      return { t1: Array.isArray(t.t1) ? t.t1 : [], t2: Array.isArray(t.t2) ? t.t2 : [] };
-    }
-    function saveTiers(t) { S.setMeta('kw_tiers', JSON.stringify({ t1: t.t1, t2: t.t2 })); }
-    // as in the Public library: Filter opens and shuts the filters (how recent, then the keywords); X takes them off
+    // as in the Public library: the arrow between the chips and the papers opens and folds the filters; X takes them off
     var filterOpen = S.getMeta('library_filter_open', '1') !== '0';
-    var filterBtn = D.iconButton('filter', 'Filter', guard(function () {
+    var fold = foldHandle(function () {
       filterOpen = !filterOpen; S.setMeta('library_filter_open', filterOpen ? '1' : '0'); paintFilter();
-    }), 'feed-filter');
+    });
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () {
       span = 0; S.setMeta('library_span_at', '0'); slider.paint(0); go([]);
     }), 'labels-clear');
@@ -4328,16 +4334,14 @@
         { icon: 'sparkle', label: 'AI models and services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up yet', action: guard(openTagSetup) },
         { icon: 'more', label: 'Import, back up and more', action: guard(openTools) }
       ]);
-    }, 'Private library menu', [filterBtn, clearBtn]);
-    // four pages side by side, swiped between: Concepts, Keywords (tier 1, an orange line, tier 2), Journals, then the
+    }, 'Private library menu', [clearBtn]);
+    // four pages side by side, swiped between: Concepts, Keywords, Journals, then the
     // authors you read or follow. Each page's name switches off what is chosen on it. The time strip sits under them.
     var cloudC = h('div.label-cloud', { role: 'group', 'aria-label': 'Concepts' });
-    var cloud1 = h('div.label-cloud.kw-tier1', { role: 'group', 'aria-label': 'Tier 1 keywords' });
-    var cloud2 = h('div.label-cloud.kw-tier2', { role: 'group', 'aria-label': 'Tier 2 keywords' });
+    var cloudK = h('div.label-cloud', { role: 'group', 'aria-label': 'Keywords' });
     var cloudJ = h('div.label-cloud', { role: 'group', 'aria-label': 'Journals' });
     var cloudA = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read or follow' });
-    var tierLine = h('div.kw-tier-line', { 'aria-hidden': 'true' });
-    var PAGES = [['c:', 'Concepts', [cloudC]], ['', 'Keywords', [cloud1, tierLine, cloud2]], ['j:', 'Journals', [cloudJ]], ['a:', 'Authors you read or follow', [cloudA]]];
+    var PAGES = [['c:', 'Concepts', [cloudC]], ['', 'Keywords', [cloudK]], ['j:', 'Journals', [cloudJ]], ['a:', 'Authors you read or follow', [cloudA]]];
     function onPage(k, prefix) { return prefix ? k.indexOf(prefix) === 0 : !/^[cja]:/.test(k); }
     var heads = PAGES.map(function (pg) {
       return h('button.filter-head.is-toggle.kw-head', { type: 'button', 'aria-label': pg[1] + ': switch the chosen ones off',
@@ -4361,13 +4365,11 @@
     var labelsBox = h('div.labels-top.filter-panel.lib-top',
       h('div.labels-inner', h('div.feed-filters', h('div.filter-secs', kwPages)), pager, slider.node));
     var body = h('div.view-body.paper-list', { role: 'list' });
-    var el = h('section.view.view-folders', top.node, labelsBox, body);
+    var el = h('section.view.view-folders', top.node, labelsBox, fold.node, body);
     var view = { el: el, body: body, canMove: true };
     function paintFilter() {
       var on = path.length > 0 || span > 0;
-      filterBtn.classList.toggle('is-on', filterOpen);
-      filterBtn.setAttribute('aria-expanded', filterOpen ? 'true' : 'false');
-      filterBtn.classList.toggle('has-filter', on);
+      fold.paint(filterOpen, on);
       clearBtn.hidden = !on;
       labelsBox.classList.toggle('is-open', filterOpen);
       el.classList.toggle('has-filter-open', filterOpen);
@@ -4409,11 +4411,9 @@
       go(path.indexOf(key) >= 0 ? path.filter(function (k) { return k !== key; }) : path.concat([key]));
     }
 
-    /** What holding a keyword offers: put it in a Concept, or move it between the tiers. */
+    /** What holding a keyword offers: put it in a Concept, or take it out of one. */
     function chipMenu(name, key) {
       var cs = S.concepts();
-      var t = tiers();
-      var inT1 = t.t1.indexOf(key) >= 0;
       var items = cs.map(function (c, i) {
         var has = c.words.some(function (w) { return U.fold(w) === key; });
         return { icon: 'shelf', label: (has ? 'In Concept ' : 'Add to Concept ') + c.name, hint: has ? 'Tap to take it out' : c.words.slice(0, 4).join(', '),
@@ -4428,17 +4428,10 @@
           }) };
       });
       if (!cs.length) items.push({ icon: 'plus', label: 'New Concept', hint: 'No Concepts yet', action: guard(function () { editConcept(null, null, name); }) });
-      items.push({ icon: inT1 ? 'down' : 'star', label: inT1 ? 'Move to tier 2' : 'Move to tier 1', action: guard(function () {
-        var tt = tiers();
-        tt.t1 = tt.t1.filter(function (k) { return k !== key; });
-        tt.t2 = tt.t2.filter(function (k) { return k !== key; });
-        if (inT1) tt.t2.unshift(key); else tt.t1.push(key);
-        saveTiers(tt); render();
-      }) });
       D.actionSheet(name, items);
     }
 
-    // holding a keyword opens its menu (Concepts, tier 1 or 2); a tap chooses it. No dragging.
+    // holding a keyword opens its menu (Concepts); a tap chooses it. No dragging.
     var CHIP_HOLD_MS = 450;
     function chip(name, key, isOn, kind) {
       var c = h('button.label-chip', { type: 'button', 'class': (isOn ? 'is-on' : '') + (kind === 'concept' ? ' is-concept' : ''), 'aria-pressed': isOn ? 'true' : 'false',
@@ -4499,8 +4492,8 @@
     }
 
     /** The filters, page by page; a chosen chip is solid, the rest outlined. Concepts: the same chips, dashed. */
-    function drawLabels(ix, inside, t1) {
-      [cloudC, cloud1, cloud2, cloudJ, cloudA].forEach(D.clear);
+    function drawLabels(ix, inside) {
+      [cloudC, cloudK, cloudJ, cloudA].forEach(D.clear);
       var names = ix.names;
       PAGES.forEach(function (pg, i) { heads[i].classList.toggle('has-on', path.some(function (k) { return onPage(k, pg[0]); })); });
       // how many of these papers carry each key (and those chosen, even at none)
@@ -4511,19 +4504,10 @@
       // Concepts, in the order they were made
       ix.concepts.forEach(function (c) { cloudC.appendChild(chip(c.name, c.key, path.indexOf(c.key) >= 0, 'concept')); });
       if (!ix.concepts.length) cloudC.appendChild(h('p.kw-hint', 'No Concepts yet. Hold a keyword and choose New Concept, or make them in Organise keywords.'));
-      // Keywords: tier 1, the orange line, then tier 2 (in the order you left them, then by how many papers have them)
-      t1.forEach(function (k) { cloud1.appendChild(chip(names[k] || k, k, path.indexOf(k) >= 0)); });
-      var inT1 = {};
-      t1.forEach(function (k) { inT1[k] = 1; });
-      var at = {};
-      tiers().t2.forEach(function (k, i) { at[k] = i; });
-      var rest = Object.keys(counts).filter(function (k) { return onPage(k, '') && !inT1[k]; }).sort(function (a, b) {
-        var ia = at[a] === undefined ? 1e9 : at[a], ib = at[b] === undefined ? 1e9 : at[b];
-        return ia - ib || byCount(a, b);
-      });
-      rest.forEach(function (k) { cloud2.appendChild(chip(names[k] || k, k, path.indexOf(k) >= 0)); });
-      if (!t1.length) cloud1.appendChild(h('p.kw-hint', rest.length ? 'No tier 1 keywords yet: hold one below and choose Move to tier 1.' : 'No keywords here.'));
-      tierLine.hidden = !rest.length;
+      // Keywords: those these papers have, most papers first
+      Object.keys(counts).filter(function (k) { return onPage(k, ''); }).sort(byCount)
+        .forEach(function (k) { cloudK.appendChild(chip(names[k] || k, k, path.indexOf(k) >= 0)); });
+      if (!cloudK.firstChild) cloudK.appendChild(h('p.kw-hint', 'No keywords here.'));
       // Journals, then the authors you read or follow: those these papers have, most papers first
       Object.keys(counts).filter(function (k) { return k.indexOf('j:') === 0; }).sort(byCount)
         .forEach(function (k) { cloudJ.appendChild(chip(names[k] || k.slice(2), k, path.indexOf(k) >= 0, 'plain')); });
@@ -4539,6 +4523,7 @@
       paintPager();
       paintFilter();
       labelsBox.hidden = !S.stats().count;
+      fold.node.hidden = labelsBox.hidden;
     }
 
     /** A shelf: a large coloured box around its papers, the first few shown, then all on request. Loose papers: no box. */
@@ -4625,6 +4610,7 @@
       shown = 0;
       if (!S.stats().count) {
         labelsBox.hidden = true;
+        fold.node.hidden = true;
         body.appendChild(h('div.empty.bookcase-empty', h('h2.empty-title', 'Your library is empty'),
           h('p.empty-text', 'Add papers from Search. Their keywords appear here; tap one to see only its papers.'),
           h('div.keeper',
@@ -4641,9 +4627,8 @@
       S.tagCounts().forEach(function (t) { var k = U.fold(t.tag); exist[k] = 1; if (!ix.names[k]) ix.names[k] = t.tag; });
       ix.concepts.forEach(function (c) { exist[c.key] = 1; });
       path = path.filter(function (k) { return exist[k] || /^[ja]:/.test(k); });
-      var t1 = tiers().t1.filter(function (k) { return exist[k]; });
       var inside = ix.list.filter(function (p) { return path.every(function (k) { return p.keys[k]; }); });
-      drawLabels(ix, inside, t1);
+      drawLabels(ix, inside);
       if (!inside.length) {
         body.appendChild(h('p.case-status.search-note', folderQuery ? 'Nothing matches \u201c' + folderQuery + '\u201d' + (path.length || SPANS[span][0] ? ' here.' : ', not even in the abstracts.')
           : SPANS[span][0] && !path.length ? 'No paper published in the ' + SPANS[span][2] + '.' : 'No paper has all of these keywords' + (SPANS[span][0] ? ' in this time.' : '.')));
@@ -4661,18 +4646,15 @@
         }
         return;
       }
-      // the shelves: one box per tier 1 keyword (or, with none yet, the keywords that cover most), then the papers on none
+      // the shelves: the keywords that cover most of these papers, then the papers on none
       var order = {};
       inside.forEach(function (p, i) { order[p.id] = i; });
       function byAdded(ids) { return ids.slice().sort(function (a, b) { return order[a] - order[b]; }); }
       var skip = {};
       path.forEach(function (k) { skip[k] = 1; });
-      var picks;
-      if (t1.length) {
-        picks = t1.filter(function (k) { return !skip[k]; }).map(function (k) {
-          return { key: k, name: ix.names[k] || k, ids: inside.filter(function (p) { return p.keys[k]; }).map(function (p) { return p.id; }) };
-        }).filter(function (pk) { return pk.ids.length; });
-      } else picks = G.cover(inside, ix.names, skip, 10);
+      // only keywords make shelves (not Concepts, journals or authors)
+      var kwOnly = inside.map(function (p) { var k = {}; Object.keys(p.keys).forEach(function (x) { if (onPage(x, '')) k[x] = 1; }); return { id: p.id, keys: k }; });
+      var picks = G.cover(kwOnly, ix.names, skip, 10);
       var covered = {};
       picks.forEach(function (pk) {
         pk.ids.forEach(function (id) { covered[id] = 1; });

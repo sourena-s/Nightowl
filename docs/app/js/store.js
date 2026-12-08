@@ -933,7 +933,7 @@
   // settings that travel with the backup (not the device's own state: what was seen, the network session, models)
   // the switches on each author or journal you read: kept in the backup through follows, so a change to them is a change too
   var FOLLOW_META = ['read_all', 'global_off', 'notify_off'];
-  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts', 'kw_tiers'];
+  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts'];
 
   /** Everything worth keeping, as one JSON text: papers (with tags and notes), what you read with its keywords, settings. */
   function fullBackup() {

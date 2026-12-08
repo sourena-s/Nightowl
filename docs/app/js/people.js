@@ -146,7 +146,7 @@
       var ticks = h('span.logic-ticks',
         tick('Global keywords', op.global && !all, 'global', all),
         journal ? null : tick('All papers', all, 'all', false, 'Every new paper (no keywords)'),
-        tick('Notify', op.notify, 'notify', false, 'A notification on the phone for each new paper'));
+        tick('Notify me of new papers', op.notify, 'notify', false, 'A notification on the phone for each new paper'));
       // the formula: {a \u2229 b} \u222a {c} \u222a global keywords
       var formula;
       var own = op.own ? f.keywords : [], useGlobal = op.global && global.length;
@@ -1018,7 +1018,11 @@
     }
     function show() {
       D.clear(pane);
-      if (section === 'profile') pane.appendChild(meCard());
+      if (section === 'profile') {
+        var me = member();
+        if (me) openMember(me.id ? me : { id: C.state().user, name: me.name }, pane);
+        else pane.appendChild(meCard());
+      }
       else if (section === 'messages') messages(pane);
       else if (section === 'shared') sharedPane(pane);
       else people(pane, section);
@@ -1133,20 +1137,9 @@
     }
     function messages(host) {
       var self = member();
-      // receiving messages, right above them: off, nobody can message you and you cannot send
-      var on = !!(self && self.messages_on);
-      host.appendChild(h('button.msg-switch', { type: 'button', role: 'checkbox', 'aria-checked': on ? 'true' : 'false', 'class': on ? 'is-on' : '',
-        onclick: ui.guard(function (e) {
-          var b = e.currentTarget;
-          b.disabled = true;
-          saveProfile({ messages_on: !on }, function (fresh) {
-            on = fresh ? !!fresh.messages_on : !on;
-            b.disabled = false;
-            b.classList.toggle('is-on', on);
-            b.setAttribute('aria-checked', on ? 'true' : 'false');
-            D.toast(on ? 'Messages are on' : 'Messages are off');
-          });
-        }) }, h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Enable receiving messages on my Eagle profile')));
+      // messages are switched on and off in Profile; off, only a line saying so
+      if (!(self && self.messages_on)) host.appendChild(h('p.note-line', 'Your messages are off: nobody can message you, and you cannot send. ',
+        h('button.inline-link', { type: 'button', onclick: ui.guard(function () { section = 'profile'; tabs(); show(); }) }, 'Turn them on in Profile.')));
       var convHost = h('div', { role: 'list' });
       host.appendChild(convHost);
       convHost.appendChild(h('p.note-line', 'Loading\u2026'));
@@ -1678,11 +1671,13 @@
     }));
   }
 
-  function openMember(p) {
+  /** A member's profile on a page of its own; with host, drawn into it (your own, on the Profile subtab). */
+  function openMember(p, host) {
     var mine = C.state().user === p.id;
     var head = h('div.profile');
     var papersBox = mine ? null : h('div.member-papers');
-    var v = ui.frame(mine ? 'Your profile' : p.name, mine ? null : D.iconButton('more', 'More', ui.guard(function () { memberMenu(p); })), [head, papersBox]);
+    var v = host ? {} : ui.frame(mine ? 'Your profile' : p.name, mine ? null : D.iconButton('more', 'More', ui.guard(function () { memberMenu(p); })), [head, papersBox]);
+    if (host) { host.appendChild(head); if (papersBox) host.appendChild(papersBox); }
     if (papersBox) loadPapers(p, papersBox);
     v.refresh = function () {
       C.rpc(mine ? 'me' : 'member', mine ? {} : { who: p.id }, ui.guard(function (err, fresh) {
@@ -1775,7 +1770,7 @@
     }
 
     paint();
-    ui.push(v);
+    if (host) v.refresh(); else ui.push(v);
   }
 
   // ---------------------------------------------------------------- profile photo: pick, crop, save
