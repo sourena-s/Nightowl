@@ -2938,14 +2938,27 @@
    * Who brought a paper in, pooled: every author and journal that published it, then "published this" once and the
    * keyword tags it matched once; searches likewise ("matched this"); each share or send on its own line.
    */
+  /** Each keyword of a Concept (folded) to the Concept's name (the first Concept that has it). */
+  function conceptOfWord() {
+    var out = {};
+    S.concepts().forEach(function (c) { c.words.forEach(function (w) { var k = U.fold(w); if (k && !out[k]) out[k] = c.name; }); });
+    return out;
+  }
+
   function sourceLines(x, noteFor, openNote) {
     var lines = [];
     function pool(role, list) {
       if (!list.length) return;
-      var words = [];
+      // the keywords that brought it in; one that belongs to a Concept shows as that Concept only
+      var words = [], cmap = conceptOfWord();
       list.forEach(function (src) {
         (src.matched || []).forEach(function (g) {
-          String(g).split(',').forEach(function (w) { w = w.trim(); if (w && words.map(U.fold).indexOf(U.fold(w)) < 0) words.push(w); });
+          String(g).split(',').forEach(function (w) {
+            w = w.trim();
+            if (!w) return;
+            w = cmap[U.fold(w)] || w;
+            if (words.map(U.fold).indexOf(U.fold(w)) < 0) words.push(w);
+          });
         });
       });
       lines.push(h('span.pcard-src',
@@ -3022,6 +3035,9 @@
    */
   function swipeable(card, x, ctx) {
     var head = card.querySelector('.pcard-head');
+    // an open paper moves as a whole: its head and its opened part (abstract, buttons)
+    function moving() { var f = card.classList.contains('is-open') ? card.querySelector('.pcard-fold') : null; return f ? [head, f] : [head]; }
+    function slide(v) { moving().forEach(function (n) { n.style.transform = v; }); }
     var under = h('div.swipe-under', { 'aria-hidden': 'true' },
       h('span.swipe-add', h('span.swipe-stars'), h('span.swipe-word')), h('span.swipe-low', h('span.swipe-low-word')));
     card.insertBefore(under, card.firstChild);
@@ -3031,7 +3047,7 @@
     function levelOf(dx) { var t = step(); return dx >= 3 * t ? 3 : dx >= 2 * t ? 2 : dx >= t ? 1 : 0; }
     function show(dx) {
       var low = ctx.isLow(x);
-      head.style.transform = 'translateX(' + dx + 'px)';
+      slide('translateX(' + dx + 'px)');
       var right = dx > 0;
       under.classList.toggle('to-right', right);
       under.classList.toggle('to-left', !right);
@@ -3062,10 +3078,10 @@
       if (!st) return;
       var s0 = st;
       st = null;
-      head.classList.add('is-returning');
-      head.style.transform = '';
+      var moved = moving();
+      moved.forEach(function (n) { n.classList.add('is-returning'); n.style.transform = ''; });
       card.classList.remove('arm-ok', 'arm-low');
-      root.setTimeout(function () { head.classList.remove('is-returning'); card.classList.remove('is-swiping'); under.className = 'swipe-under'; }, 220);
+      root.setTimeout(function () { moved.forEach(function (n) { n.classList.remove('is-returning'); }); card.classList.remove('is-swiping'); under.className = 'swipe-under'; }, 220);
       if (!commit || !s0.on) return;
       card.swipedAt = Date.now();
       var low = ctx.isLow(x);
@@ -3073,28 +3089,30 @@
       if (s0.dx < 0 && s0.level === -1) { if (ctx.left) ctx.left(x, card); else ctx.setLow(x, !low, card); return; }
       if (s0.dx > 0 && !low && s0.level > 0) ctx.add(x, s0.level, card);
     }
-    head.addEventListener('pointerdown', function (e) {
-      if (e.button !== 0 || card.classList.contains('is-open') && e.target.closest('.pcard-preview')) return;
-      if (e.target.closest('button, a, input, textarea') || ctx.off && ctx.off()) return;
+    // a swipe starts on the paper's head or, when it is open, anywhere on it (not on its buttons, links or fields)
+    card.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || e.target.closest('.swipe-under')) return;
+      if (!e.target.closest('.pcard-head') && !(card.classList.contains('is-open') && e.target.closest('.pcard-fold'))) return;
+      if (e.target.closest('button, a, input, textarea, select') || ctx.off && ctx.off()) return;
       st = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, dx: 0, level: 0 };
     });
-    head.addEventListener('pointermove', function (e) {
+    card.addEventListener('pointermove', function (e) {
       if (!st || e.pointerId !== st.id) return;
       var dx = e.clientX - st.x, dy = e.clientY - st.y;
       if (!st.on) {
         if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { st = null; return; }   // a scroll
         if (Math.abs(dx) < 12 || Math.abs(dx) < 1.4 * Math.abs(dy)) return;
         st.on = true;
-        under.style.setProperty('--swipe-h', head.offsetHeight + 'px');
+        under.style.setProperty('--swipe-h', moving().reduce(function (t, n) { return t + n.offsetHeight; }, 0) + 'px');
         card.classList.add('is-swiping');
-        try { head.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
+        try { card.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
       }
       st.dx = dx;
       if (e.cancelable) e.preventDefault();
       show(dx);
     });
-    head.addEventListener('pointerup', guard(function (e) { if (st && e.pointerId === st.id) end(true); }));
-    head.addEventListener('pointercancel', function () { end(false); });
+    card.addEventListener('pointerup', guard(function (e) { if (st && e.pointerId === st.id) end(true); }));
+    card.addEventListener('pointercancel', function () { end(false); });
   }
 
   /** A Public library paper copied to the Private library: a green border, and a line saying so (with its stars). */
@@ -3330,14 +3348,19 @@
     var feedQuery = '';
     // beside the menu: Filter (shows or hides the filters), check for new papers, and switch every filter off
     var filterOpen = false;
-    var fold = foldHandle(function () { filterOpen = !filterOpen; drawLabels(lastItems); });
+    var fold = foldHandle(function () { filterOpen = !filterOpen; if (boxView) draw(lastItems, lastWaiting); else drawLabels(lastItems); });
     var refreshBtn = D.iconButton('refresh', 'Check for new papers now', guard(function () {
       if (refreshing) return;
       refreshing = true; render(); feedNow('when you asked');   // the icon turns until the papers are in
     }), 'feed-refresh');
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () { picked = []; within = 0; draw(lastItems, lastWaiting); body.scrollTop = 0; }), 'labels-clear');
+    // beside refresh, while the filters are folded: the papers one by one, or in boxes by the filter page shown
+    var boxView = S.getMeta('public_boxes', '') === '1';
+    var boxBtn = D.iconButton('shelf', 'Show the papers in boxes', guard(function () {
+      boxView = !boxView; S.setMeta('public_boxes', boxView ? '1' : ''); draw(lastItems, lastWaiting); body.scrollTop = 0;
+    }), 'feed-boxes');
     var top = ribbon('Search the Public library', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu',
-      [refreshBtn, clearBtn]);
+      [boxBtn, refreshBtn, clearBtn]);
     var cloud = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read and follow' });
     var timeRow = h('div.label-cloud.year-row', { role: 'group', 'aria-label': 'How recent' });
     // the filters slide open under the search, pushing the papers down, and slide shut again
@@ -3729,6 +3752,10 @@
       var startAt = feedPage;
       if (startAt) root.setTimeout(function () { pages.scrollLeft = pages.children[startAt].offsetLeft; }, 0);
       fold.paint(filterOpen, picked.length || within);
+      boxBtn.hidden = filterOpen;
+      boxBtn.classList.toggle('is-on', boxView);
+      boxBtn.setAttribute('aria-pressed', boxView ? 'true' : 'false');
+      boxBtn.setAttribute('aria-label', boxView ? 'Show the papers one by one' : 'Show the papers in boxes by ' + PAGE_TITLES[feedPage < 0 ? 0 : feedPage].toLowerCase());
       clearBtn.hidden = !(picked.length || within);
       refreshBtn.classList[refreshing ? 'add' : 'remove']('is-spinning');
       D.clear(timeRow);
@@ -3766,6 +3793,68 @@
         });
       });
       return out;
+    }
+
+    var PAGE_TITLES = ['Concepts', 'Keywords', 'Journals', 'Authors'];
+    var openBoxes = {};   // the boxes opened during this visit (all start folded)
+    /** What a paper is filed under on a filter page: [{ key, name }]. */
+    function filedUnder(x, page) {
+      if (page === 0) { var cs = {}; S.concepts().forEach(function (c) { cs['c:' + U.fold(c.name)] = c.name; }); return conceptKeys(x).map(function (k) { return { key: k, name: cs[k] || k.slice(2) }; }); }
+      if (page === 1) return tagsOf(x).map(function (t) { return { key: 't:' + U.fold(t), name: t }; });
+      var roles = page === 2 ? ['journal'] : ['published', 'shared', 'sent'];
+      return (x.sources || []).filter(function (src) { return roles.indexOf(src.role) >= 0; }).map(function (src) { return { key: src.key, name: src.name }; });
+    }
+    /** The papers in coloured boxes, one per Concept, keyword, journal or author (by the page shown), then Uncategorized. */
+    function drawBoxes(list) {
+      var page = feedPage < 0 ? 0 : feedPage, groups = {}, order = [], none = [];
+      list.forEach(function (x) {
+        var under = filedUnder(x, page);
+        if (!under.length) { none.push(x); return; }
+        under.forEach(function (u) {
+          if (!groups[u.key]) { groups[u.key] = { key: u.key, name: u.name, items: [] }; order.push(u.key); }
+          groups[u.key].items.push(x);
+        });
+      });
+      // Concepts in the order they were made; the rest by how many papers
+      var gs = order.map(function (k) { return groups[k]; });
+      if (page === 0) { var at = {}; S.concepts().forEach(function (c, i) { at['c:' + U.fold(c.name)] = i; }); gs.sort(function (a, b) { return at[a.key] - at[b.key]; }); }
+      else gs.sort(function (a, b) { return b.items.length - a.items.length || a.name.localeCompare(b.name); });
+      if (!gs.length && !none.length) return;
+      gs.forEach(function (g) { body.appendChild(feedBox(g.name, page + '|' + g.key, g.items, false)); });
+      if (none.length) body.appendChild(feedBox('Uncategorized', page + '|\u0000none', none, true));
+    }
+    function feedBox(name, key, items, uncategorised) {
+      var open = !!openBoxes[key], CITES = 8;
+      var list = h('div.shelf-papers'), cites = h('div.shelf-cites', { role: 'list' });
+      var head = h('button.shelf-head', { type: 'button', onclick: guard(function () { open = !open; openBoxes[key] = open; paint(); }) },
+        h('span.shelf-name', name), h('span.shelf-count', String(items.length)), h('span.shelf-arrow', icon('down', 16)));
+      var box = h('section.shelf-box.feed-box', { style: '--c:' + (uncategorised ? '#8a8b93' : labelColour(name)), 'class': uncategorised ? 'is-uncategorised' : '' }, head, cites, list);
+      function cite(x) {
+        var r = x.ref || {}, a = r.authors || [];
+        var who = a.length ? M.nameParts(a[0]).family : (r.title || 'Untitled');
+        return who + (a.length > 1 ? ' et al.' : '') + (r.year ? ' (' + r.year + ')' : '');
+      }
+      function paint() {
+        box.classList.toggle('is-open', open);
+        head.setAttribute('aria-expanded', open ? 'true' : 'false');
+        head.setAttribute('aria-label', (open ? 'Fold ' : 'Open ') + name + ', ' + plural(items.length, 'paper'));
+        list.hidden = !open; cites.hidden = open;
+        if (open && !list.firstChild) items.forEach(function (x) { list.appendChild(feedCard(x)); });
+        if (!open && !cites.firstChild) {
+          // folded: each paper as a row, first author et al. (year); tapped, the box opens on that paper
+          items.slice(0, CITES).forEach(function (x, i) {
+            cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', title: (x.ref && x.ref.title) || '', onclick: guard(function () {
+              open = true; openBoxes[key] = true; paint();
+              var card = list.children[i];
+              if (card) { if (!card.classList.contains('is-open')) toggleFeedPreview(card, x, boxCtx); root.setTimeout(function () { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); }
+            }) }, cite(x)));
+          });
+          if (items.length > CITES) cites.appendChild(h('button.shelf-cite.is-more', { type: 'button', onclick: guard(function () { open = true; openBoxes[key] = true; paint(); }) },
+            'and ' + plural(items.length - CITES, 'more paper')));
+        }
+      }
+      paint();
+      return box;
     }
 
     // low priority (swiped left): kept on this phone only. Marked during this visit, a paper stays where it is, in red;
@@ -3884,11 +3973,17 @@
       if (done.length) list = list.filter(function (x) { return !(x.copied && !copiedNow[keyOf(x)]); }).concat(done);
       var fresh = list.filter(function (x) { return x.fresh; }).length;
       if (fresh && !feedQuery) body.appendChild(newBanner(fresh));
-      lastShownAll = list.length <= shown;
-      list.slice(0, shown).forEach(function (x, i) {
-        if (fresh && i === fresh && !feedQuery) body.appendChild(h('div.fresh-end', { 'aria-hidden': 'true' }));
-        body.appendChild(feedCard(x));
-      });
+      if (boxView && !filterOpen && !feedQuery) {
+        // folded filters, boxes on: the papers in coloured boxes by the filter page shown, as in the Private library
+        lastShownAll = true;
+        drawBoxes(list);
+      } else {
+        lastShownAll = list.length <= shown;
+        list.slice(0, shown).forEach(function (x, i) {
+          if (fresh && i === fresh && !feedQuery) body.appendChild(h('div.fresh-end', { 'aria-hidden': 'true' }));
+          body.appendChild(feedCard(x));
+        });
+      }
       var part = null;
       if (lowPart.length && lastShownAll) {
         part = h('div.low-part', { 'class': lowOpen ? 'is-open' : '' });

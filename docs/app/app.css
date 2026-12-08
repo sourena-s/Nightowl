@@ -1605,3 +1605,13 @@ html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-
 
 /* the profile photo: a square with softly rounded corners */
 .avatar.is-rect, .profile-photo { border-radius: 12px; }
+
+/* an open paper swipes as a whole: its opened part moves with its head */
+.pcard.is-swipeable .pcard-fold { position: relative; z-index: 1; background: inherit; touch-action: pan-y; }
+.pcard.is-swipeable .pcard-fold.is-returning { transition: transform .2s ease; }
+@media (prefers-reduced-motion: reduce) { .pcard.is-swipeable .pcard-fold.is-returning { transition: none; } }
+
+/* the Public library's box toggle, beside refresh */
+.ribbon .feed-boxes.is-on { color: var(--amber); }
+.ribbon .feed-boxes[hidden] { display: none; }
+.feed-box .pcard { margin-left: 4px; margin-right: 4px; }
