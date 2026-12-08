@@ -1183,7 +1183,10 @@ p.kw-or { margin: 4px 0; }
   border-bottom-color: transparent; transition: grid-template-rows .28s ease, padding .28s ease, border-color .28s ease; }
 .labels-top.filter-panel.is-open { grid-template-rows: 1fr; padding-top: 2px; padding-bottom: 10px; border-bottom-color: var(--line); }
 .filter-panel .labels-inner { min-height: 0; overflow: hidden; }
-.filter-panel.is-open .labels-inner { overflow-y: auto; max-height: 46vh; }
+.filter-panel.is-open .labels-inner { overflow-y: auto; }
+/* open, the filters take a third of the height and the papers two thirds; shut, the papers all of it */
+.view.has-filter-open > .labels-top.filter-panel { flex: 1 1 0; min-height: 0; max-height: none; }
+.view.has-filter-open > .view-body { flex: 2 1 0; min-height: 0; }
 @media (prefers-reduced-motion: reduce) { .labels-top.filter-panel { transition: none; } }
 .pv-more { color: var(--text-3); }
 .oa-steps { margin: 0 0 14px 20px; padding: 0; color: var(--text-2); font-size: 14.5px; line-height: 1.5; }
@@ -1431,11 +1434,7 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .lib-top .label-chip, .feed-filters .label-chip { box-sizing: border-box; min-height: 26px; padding: 2px 9px; font-size: 13.5px; line-height: 18px; border-radius: 5px; }
 .lib-top .label-chip.is-concept { padding: 0 7px; }
 .lib-top .label-cloud, .view-feed .label-cloud.filter-body { gap: 6px; }
-/* in the Public library a chip that is on looks like a Private library keyword; one switched off fades */
-.view-feed .feed-filters .label-chip:not(.year-chip).is-on { background: color-mix(in srgb, var(--c) 10%, transparent); border-color: color-mix(in srgb, var(--c) 55%, transparent);
-  color: color-mix(in srgb, var(--c) 80%, white); font-weight: 400; }
-html[data-theme="day"] .view-feed .feed-filters .label-chip:not(.year-chip).is-on { color: color-mix(in srgb, var(--c) 70%, black); background: color-mix(in srgb, var(--c) 12%, white); }
-.view-feed .feed-filters .label-chip:not(.year-chip):not(.is-on) { opacity: .4; text-decoration: line-through; }
+
 
 /* My network: the subtabs fit a phone's width, just under the search box */
 .segment.net-tabs { margin: 2px 4px 6px; padding: 0; gap: 1px; justify-content: space-between; }

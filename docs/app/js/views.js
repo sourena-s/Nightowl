@@ -3620,6 +3620,7 @@
       D.clear(timeRow);
       labelsBox.hidden = false;
       labelsBox.classList[filterOpen ? 'add' : 'remove']('is-open');
+      el.classList.toggle('has-filter-open', filterOpen);
       labelsBox.setAttribute('aria-hidden', filterOpen ? 'false' : 'true');
       if ('inert' in labelsBox) labelsBox.inert = !filterOpen;
     }
@@ -4259,6 +4260,7 @@
       filterBtn.classList.toggle('has-filter', on);
       clearBtn.hidden = !on;
       labelsBox.classList.toggle('is-open', filterOpen);
+      el.classList.toggle('has-filter-open', filterOpen);
       labelsBox.setAttribute('aria-hidden', filterOpen ? 'false' : 'true');
       if ('inert' in labelsBox) labelsBox.inert = !filterOpen;
     }
