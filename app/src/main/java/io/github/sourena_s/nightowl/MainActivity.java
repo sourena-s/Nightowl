@@ -384,7 +384,11 @@ public class MainActivity extends Activity {
                     pdfToken = token;
                     i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/pdf", "application/octet-stream" });
                 } else if (request == REQ_RESTORE) {
-                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/zip", "application/x-zip-compressed", "application/octet-stream" });
+                    // a backup .zip or a library .json (eagle-library.json, or nightowl-library.json from before), from any folder;
+                    // the picker opens at Download/Eagle
+                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/zip", "application/x-zip-compressed", "application/json",
+                            "text/json", "text/plain", "application/octet-stream" });
+                    if (Build.VERSION.SDK_INT >= 26) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, DataFolder.initialUri());
                 } else {
                     i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 }

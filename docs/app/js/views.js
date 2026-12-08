@@ -2308,7 +2308,7 @@
       body.appendChild(tool('shelf', WEB ? 'Back up the library' : 'Back up library and PDFs', WEB ? 'One file you can keep anywhere, or open in the Android app' : 'One .zip file you can keep anywhere', function () {
         bridge.backup('eagle-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup());
       }));
-      body.appendChild(tool('import', 'Restore from a backup', 'Adds what is missing; nothing is overwritten', function () { bridge.pickRestore(); }));
+      body.appendChild(tool('import', 'Restore from a file', 'A backup .zip, or a library .json from any folder (eagle-library.json, or nightowl-library.json from before); adds what is missing, nothing is overwritten', function () { bridge.pickRestore(); }));
       // the copies kept on their own: Download/Eagle and your account
       if (hasDataFolder()) {
         var df = dataFolder();
@@ -4353,6 +4353,7 @@
           h('div.keeper',
             h('p.empty-text', 'Reinstalled Eagle? Bring back your papers, keywords, notes and what you read.'),
             hasDataFolder() ? h('button.btn.btn-primary', { type: 'button', onclick: guard(restoreFromFolder) }, 'From ' + folderName()) : null,
+            h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { bridge.pickRestore(); }) }, 'From a file'),
             h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromAccount) }, 'From your Eagle account'))));
         return;
       }
@@ -4998,6 +4999,11 @@
 
   function restore(ev) {
     if (!ev.ok) { D.toast(ev.message || 'That file could not be read as a backup.'); return; }
+    // a whole library file (eagle-library.json, nightowl-library.json, or the account copy saved as a file): papers,
+    // what you read and settings, as from Download/Eagle
+    var whole = false;
+    try { whole = Array.isArray(JSON.parse(ev.json).follows); } catch (e) { whole = false; }
+    if (whole && !Object.keys(ev.renamed || {}).length) { bringBack(ev.json, [], 'that file'); return; }
     var res = S.restoreBackup(ev.json, ev.renamed || {}, ev.files || null);
     refreshLibrary(true);
     var cur = top();
@@ -5265,10 +5271,16 @@
     if (wantLoad) {
       wantLoad = false;
       if (!ev.granted) return;
-      if (ev.found) bridge.loadData(); else D.toast('There is no eagle-library.json in that folder.');
+      if (ev.found) bridge.loadData(); else noLibraryFile();
     }
   }
+  /** The allowed folder holds no library file: choose the file itself, from any folder. */
+  function noLibraryFile() {
+    D.dialog({ title: 'No library file there', body: 'There is no eagle-library.json (or nightowl-library.json) in ' + folderName() + '. Choose the file yourself: any library .json or backup .zip, from any folder.',
+      confirm: 'Choose a file', onConfirm: guard(function () { bridge.pickRestore(); }) });
+  }
   function dataLoaded(ev) {
+    if (!ev.ok && /There is no/.test(ev.message || '')) { noLibraryFile(); return; }
     if (!ev.ok) { D.toast(ev.message || 'The library file could not be read.'); return; }
     bringBack(ev.json, ev.pdfs || [], folderName());
   }

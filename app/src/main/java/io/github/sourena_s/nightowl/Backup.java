@@ -86,7 +86,23 @@ final class Backup {
         try {
             is = context.getContentResolver().openInputStream(source);
             if (is == null) throw new IOException("no stream");
-            ZipInputStream zip = new ZipInputStream(new BufferedInputStream(is, 1 << 16));
+            BufferedInputStream buffered = new BufferedInputStream(is, 1 << 16);
+            // a library .json (eagle-library.json, nightowl-library.json, or the JSON of a backup) instead of a .zip
+            buffered.mark(4096);
+            int first = buffered.read();
+            while (first == ' ' || first == '\n' || first == '\r' || first == '\t' || first == 0xEF || first == 0xBB || first == 0xBF) first = buffered.read();
+            buffered.reset();
+            if (first == '{') {
+                byte[] data = Ingest.readAll(buffered, MAX_JSON_BYTES);
+                if (data == null) {
+                    ev.put("ok", false).put("message", "That file is too large to be a library.");
+                } else {
+                    ev.put("ok", true).put("json", new String(data, StandardCharsets.UTF_8)).put("renamed", new JSONObject()).put("files", new JSONArray());
+                }
+                lib.post(ev);
+                return;
+            }
+            ZipInputStream zip = new ZipInputStream(buffered);
             String json = null;
             JSONObject renamed = new JSONObject();
             JSONArray present = new JSONArray();
