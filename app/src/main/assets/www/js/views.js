@@ -144,38 +144,6 @@
    * The top of each tab: a search box for that tab's records and, on the right, the menu (three stripes).
    * onSearch(text) runs a moment after typing stops. Returns { node, input, set(text) }.
    */
-  /**
-   * The upper compartment (keywords, filters) gives way as the papers below scroll up: its lower edge moves up as far
-   * as they do, until only its top row is left (min() px; 0 to close it). Back near the top, it opens again.
-   * opts: { min: function () px, onFolded: function (folded) } ; returns { reset } (after the box was redrawn or opened).
-   */
-  function foldOnScroll(box, scroller, opts) {
-    var full = 0, base = 0, folding = false, folded = false;
-    function stop() {
-      if (!folding) return;
-      folding = false; box.classList.remove('is-folding'); box.style.removeProperty('--fold');
-    }
-    function setFolded(on) { if (on === folded) return; folded = on; if (opts.onFolded) opts.onFolded(on); }
-    scroller.addEventListener('scroll', function () {
-      var top = scroller.scrollTop;
-      if (top < base) base = top;
-      if (box.hidden || (opts.active && !opts.active())) { stop(); return; }
-      var d = top - base;
-      if (d <= 0) { stop(); setFolded(false); return; }
-      if (!folding) {
-        full = box.getBoundingClientRect().height;
-        // too few papers to scroll the box away: it stays
-        if (scroller.scrollHeight - scroller.clientHeight < 2 * full) return;
-        folding = true; box.classList.add('is-folding'); box.scrollTop = 0;
-      }
-      var min = Math.max(0, opts.min ? opts.min() : 0), hgt = Math.max(min, full - d);
-      if (hgt >= full) { stop(); setFolded(false); return; }
-      box.style.setProperty('--fold', hgt + 'px');
-      setFolded(hgt <= min + 1);
-    }, { passive: true });
-    return { reset: function () { base = scroller.scrollTop; stop(); setFolded(false); } };
-  }
-
   function ribbon(placeholder, onSearch, onMenu, menuLabel, extras) {
     var input = h('input.search-input', { type: 'search', placeholder: placeholder, 'aria-label': placeholder, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'search' });
     var timer = null;
@@ -840,7 +808,7 @@
     var groups = (initial || []).slice();
     var list = h('div.kw-groups');
     var input = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done',
-      placeholder: 'e.g. Alzheimer\u2019s, DNA  or  @Concept, tau', 'aria-label': 'Keywords that must all appear' });
+      placeholder: 'e.g. Alzheimer\u2019s, DNA  or  a Concept, tau', 'aria-label': 'Keywords that must all appear' });
     function draw() {
       D.clear(list);
       if (!groups.length) list.appendChild(h('p.note-line', emptyText || 'No keywords: every new paper comes through.'));
@@ -852,7 +820,13 @@
       if (onChange) onChange(groups.length);
     }
     function add(text) {
-      var g = String(text).split(',').map(function (w) { return w.replace(/\s+/g, ' ').trim(); }).filter(function (w) { return w.length > 1; }).join(', ');
+      // a Concept is written by its name (no @ needed): kept as @name, which the reading logic expands to its keywords
+      var cs0 = S.concepts();
+      var g = String(text).split(',').map(function (w) { return w.replace(/\s+/g, ' ').trim(); }).filter(function (w) { return w.length > 1; }).map(function (w) {
+        var bare = w.charAt(0) === '@' ? w.slice(1) : w;
+        var c = cs0.filter(function (x) { return U.fold(x.name) === U.fold(bare); })[0];
+        return c ? '@' + c.name : w;
+      }).join(', ');
       if (g && !groups.some(function (x) { return U.fold(x) === U.fold(g); })) { groups.push(g); draw(); }
     }
     function addTyped() { add(input.value); input.value = ''; input.focus(); }
@@ -862,7 +836,7 @@
     var conceptRow = cs.length ? h('div.chip-wrap.flush.concept-offer', h('span.concept-offer-label', 'Concepts:'), cs.map(function (c) {
       return h('button.chip.kw-concept-chip', { type: 'button', title: c.words.join(', '), onclick: function () {
         var t = input.value.trim();
-        input.value = (t && !/,\s*$/.test(t) ? t + ', ' : t) + '@' + c.name;
+        input.value = (t && !/,\s*$/.test(t) ? t + ', ' : t) + c.name;
         input.focus();
       } }, '+ ' + c.name);
     })) : null;
@@ -907,7 +881,7 @@
   function editAuthorGroups() {
     var ag = S.authorGroups();
     groupSheet({ title: 'All authors', groups: ag.groups, confirm: 'Save',
-      note: 'The global keywords for authors: they apply to every author you read with Global keywords ticked, on top of each author\u2019s personal keywords (not to authors read in full). Commas join keywords that must all appear; a paper comes through when it matches any one group. @Concept stands for any keyword of a Concept.',
+      note: 'The global keywords for authors: they apply to every author you read with Global keywords ticked, on top of each author\u2019s personal keywords (not to authors read in full). Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
       onSave: function (groups) {
         S.setAuthorGroups(groups);
         if (roots.feed) { roots.feed.render(); }
@@ -921,7 +895,7 @@
   function editJournalGroups() {
     var jg = S.journalGroups();
     groupSheet({ title: 'All journals', groups: jg.groups, confirm: 'Save',
-      note: 'The global keywords for journals: they apply to every journal you read with Global keywords ticked, on top of each journal\u2019s own. Commas join keywords that must all appear; a paper comes through when it matches any one group. @Concept stands for any keyword of a Concept.',
+      note: 'The global keywords for journals: they apply to every journal you read with Global keywords ticked, on top of each journal\u2019s own. Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
       onSave: function (groups) {
         S.setJournalGroups(groups);
         if (roots.feed) { roots.feed.render(); }
@@ -3339,8 +3313,7 @@
     var feedQuery = '';
     // beside the menu: Filter (shows or hides the filters), check for new papers, and switch every filter off
     var filterOpen = false;
-    var filterBtn = D.iconButton('filter', 'Filter', guard(function () { filterOpen = !filterOpen; if (feedFold) feedFold.reset(); drawLabels(lastItems); }), 'feed-filter');
-    var feedFold = null;
+    var filterBtn = D.iconButton('filter', 'Filter', guard(function () { filterOpen = !filterOpen; drawLabels(lastItems); }), 'feed-filter');
     var refreshBtn = D.iconButton('refresh', 'Check for new papers now', guard(function () {
       if (refreshing) return;
       refreshing = true; render(); feedNow('when you asked');   // the icon turns until the papers are in
@@ -3353,19 +3326,6 @@
     // the filters slide open under the search, pushing the papers down, and slide shut again
     var labelsBox = h('div.labels-top.filter-panel', h('div.labels-inner', cloud, timeRow));
     var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, body);
-    // the open filters give way as the papers scroll up, until only the Filter button is left to open them again
-    feedFold = foldOnScroll(labelsBox, body, {
-      active: function () { return filterOpen; },
-      min: function () { return 0; },
-      onFolded: function (on) {
-        if (!on || !filterOpen) return;
-        // shut at once, without the sliding of the Filter button
-        labelsBox.classList.add('is-snap');
-        filterOpen = false; feedFold.reset(); drawLabels(lastItems);
-        void labelsBox.offsetHeight;
-        root.setTimeout(function () { labelsBox.classList.remove('is-snap'); }, 60);
-      }
-    });
     var picked = [];       // source keys switched off (every tag starts on)
     var within = 0;        // days, 0 = any time
     var following = [];    // names of the people you follow on the network (loaded when shown)
@@ -4244,17 +4204,26 @@
   // =====================================================================
 
   // publication-date windows of the slider: days, tick, and how it reads in a sentence (0: any time)
-  var SPANS = [[7, '1 week', 'last week'], [31, '1 mo', 'last month'], [92, '3 mo', 'last 3 months'], [183, '6 mo', 'last 6 months'],
-    [366, '1 y', 'last year'], [731, '2 y', 'last 2 years'], [0, 'All', 'any time']];
+  // left to right: all, then ever more recent
+  var SPANS = [[0, 'All', 'any time'], [731, '2 y', 'last 2 years'], [366, '1 y', 'last year'], [183, '6 mo', 'last 6 months'],
+    [92, '3 mo', 'last 3 months'], [31, '1 mo', 'last month'], [7, '1 week', 'last week']];
 
   function buildFolders() {
     var BOX = 8;            // papers shown in a shelf box before "Show all"
     var PAGE = 60;          // papers per page in a flat list (search results)
-    var path = [];          // keywords drilled into (folded; Concepts as '@name'), each narrowing the last
-    var hist = [[]], hi = 0;  // the paths visited, for back and forward
-    var span = Number(S.getMeta('library_span_days', String(SPANS.length - 1)));
-    if (!(span >= 0 && span < SPANS.length)) span = SPANS.length - 1;
+    var path = [];          // keywords chosen in the filters (folded), each narrowing the last
+    var hist = [[]], hi = 0;  // the choices made, for the phone's back button
+    var span = Number(S.getMeta('library_span_at', '0'));
+    if (!(span >= 0 && span < SPANS.length)) span = 0;
     var showAll = false;    // the full keyword list under the top ten
+    // as in the Public library: Filter opens and shuts the filters (how recent, then the keywords); X takes them off
+    var filterOpen = S.getMeta('library_filter_open', '1') !== '0';
+    var filterBtn = D.iconButton('filter', 'Filter', guard(function () {
+      filterOpen = !filterOpen; S.setMeta('library_filter_open', filterOpen ? '1' : '0'); paintFilter();
+    }), 'feed-filter');
+    var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () {
+      span = 0; S.setMeta('library_span_at', '0'); spanInput.value = '0'; go([]);
+    }), 'labels-clear');
     var shown = 0, flatIds = [];
     var folderQuery = '';
     var top = ribbon('Search the Private library', function (q) { folderQuery = q; render(); body.scrollTop = 0; }, function () {
@@ -4264,48 +4233,40 @@
         { icon: 'sparkle', label: 'AI models and services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up yet', action: guard(openTagSetup) },
         { icon: 'more', label: 'Import, back up and more', action: guard(openTools) }
       ]);
-    }, 'Private library menu');
-    var crumbs = h('nav.lib-crumbs', { 'aria-label': 'Keywords chosen' });
+    }, 'Private library menu', [filterBtn, clearBtn]);
     var cloud = h('div.label-cloud', { role: 'group', 'aria-label': 'Keywords' });
     var allCloud = h('div.label-cloud.lib-all.is-shut', { role: 'group', 'aria-label': 'All keywords' });
-    // how recent, under the keywords: the slider across the width, its ticks under it
+    // how recent, at the top of the filters: the slider across the width, its ticks under it (all on the left)
     var spanInput = h('input.lib-span-input', { type: 'range', min: '0', max: String(SPANS.length - 1), step: '1', 'aria-label': 'Published within' });
     spanInput.value = String(span);
     var spanRow = h('div.lib-span', spanInput,
       h('div.lib-span-ticks', SPANS.map(function (x, i) {
         var at = i / (SPANS.length - 1) * 100;
         return h('button.lib-span-tick', { type: 'button', style: 'left:' + at + '%;transform:translateX(-' + at + '%)',
-          'aria-label': 'Published in the ' + x[2], onclick: function () { spanInput.value = String(i); setSpan(i); } }, x[1]);
+          'aria-label': x[0] ? 'Published in the ' + x[2] : 'Published any time', onclick: function () { spanInput.value = String(i); setSpan(i); } }, x[1]);
       })));
     spanInput.addEventListener('input', function () { setSpan(Number(spanInput.value)); });
-    var labelsBox = h('div.labels-top.lib-top', crumbs, cloud, allCloud, spanRow);
+    var kwHead = h('div.filter-head');
+    var labelsBox = h('div.labels-top.filter-panel.lib-top',
+      h('div.labels-inner', spanRow, h('div.feed-filters', h('div.filter-secs', h('div.filter-sec.is-open', kwHead, h('div.filter-body', cloud, allCloud))))));
     var body = h('div.view-body.paper-list', { role: 'list' });
     var el = h('section.view.view-folders', top.node, labelsBox, body);
     var view = { el: el, body: body, canMove: true };
-    // the upper compartment: shut (only the keywords chosen, in one line) or open; scrolling the papers up shuts it bit by bit
-    var shut = false;
-    var foldBtn = D.iconButton('next', 'Hide the keywords', guard(function () {
-      if (shut || labelsBox.classList.contains('is-folded')) { shut = false; fold.reset(); }
-      else shut = true;
-      paintFold();
-    }), 'lib-fold');
-    function paintFold() {
-      var closed = shut || labelsBox.classList.contains('is-folded');
-      labelsBox.classList.toggle('is-shut', shut);
-      foldBtn.classList.toggle('is-closed', closed);
-      foldBtn.setAttribute('aria-label', closed ? 'Show the keywords' : 'Hide the keywords');
-      foldBtn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+    function paintFilter() {
+      var on = path.length > 0 || span > 0;
+      filterBtn.classList.toggle('is-on', filterOpen);
+      filterBtn.setAttribute('aria-expanded', filterOpen ? 'true' : 'false');
+      filterBtn.classList.toggle('has-filter', on);
+      clearBtn.hidden = !on;
+      labelsBox.classList.toggle('is-open', filterOpen);
+      labelsBox.setAttribute('aria-hidden', filterOpen ? 'false' : 'true');
+      if ('inert' in labelsBox) labelsBox.inert = !filterOpen;
     }
-    var fold = foldOnScroll(labelsBox, body, {
-      active: function () { return !shut; },
-      min: function () { return crumbs.offsetHeight + 4; },
-      onFolded: function (on) { labelsBox.classList.toggle('is-folded', on); paintFold(); }
-    });
     var observer = null;
 
     function setSpan(i) {
       if (i === span) { paintSpan(); return; }
-      span = i; S.setMeta('library_span_days', String(i));
+      span = i; S.setMeta('library_span_at', String(i));
       paintSpan(); render(); body.scrollTop = 0;
     }
     function paintSpan() {
@@ -4320,7 +4281,7 @@
       return d.toISOString().slice(0, 10);
     }
 
-    /** Go to a path of keywords: kept in the history, so back and forward step through it. */
+    /** Choose these keywords: kept in the history, so the back button steps through it. */
     function go(next) {
       hist = hist.slice(0, hi + 1);
       hist.push(next.slice());
@@ -4337,45 +4298,38 @@
     view.showTag = function (t) { go([U.fold(t)]); };
 
     function chip(name, key, n, isOn, onTap) {
-      var c = h('button.label-chip', { type: 'button', 'class': (isOn ? 'is-on' : '') + (key.charAt(0) === '@' ? ' is-concept' : ''), 'aria-pressed': isOn ? 'true' : 'false',
-        style: '--c:' + labelColour(key.charAt(0) === '@' ? key.slice(1) : name), onclick: guard(onTap) }, name, n ? h('span.label-n', String(n)) : null);
-      if (key.charAt(0) !== '@') c.__shelf = { dropTag: name };   // dragging chosen papers onto a keyword gives them that keyword
+      var c = h('button.label-chip', { type: 'button', 'class': isOn ? 'is-on' : '', 'aria-pressed': isOn ? 'true' : 'false',
+        style: '--c:' + labelColour(name), onclick: guard(onTap) }, name, n ? h('span.label-n', String(n)) : null);
+      c.__shelf = { dropTag: name };   // dragging chosen papers onto a keyword gives them that keyword
       return c;
     }
 
-    // what each paper carries: its keywords (folded) and the Concepts they belong to
+    // what each paper carries: its keywords (folded). Concepts are not keywords here: they only shape what you read.
     function indexOf(list) {
-      var cs = S.concepts(), rules = cs.map(function (c) { return { key: '@' + U.fold(c.name), name: c.name, rule: OWL.logic.compile(['@' + c.name], cs) }; });
       var names = {};
       var out = list.map(function (p) {
         var keys = {};
         p.tags.forEach(function (t) { var k = U.fold(t); keys[k] = 1; if (!names[k]) names[k] = t; });
-        if (rules.length && p.tags.length) {
-          var text = OWL.logic.canon(p.tags.join(' | '));
-          rules.forEach(function (r) { if (r.rule.matches(text)) { keys[r.key] = 1; names[r.key] = '@' + r.name; } });
-        }
         return { id: p.id, keys: keys, date: p.date };
       });
       return { list: out, names: names };
     }
 
-    function drawCrumbs(names) {
-      D.clear(crumbs);
-      crumbs.appendChild(foldBtn);
-      var trail = h('span.lib-trail');
-      trail.appendChild(h('button.lib-crumb', { type: 'button', 'class': path.length ? '' : 'is-here', onclick: guard(function () { if (path.length) go([]); }) }, 'All papers'));
-      path.forEach(function (k, i) {
-        trail.appendChild(h('span.lib-sep', { 'aria-hidden': 'true' }, '\u203a'));
-        trail.appendChild(h('button.lib-crumb', { type: 'button', 'class': i === path.length - 1 ? 'is-here' : '', style: '--c:' + labelColour(k.charAt(0) === '@' ? k.slice(1) : (names[k] || k)),
-          onclick: guard(function () { if (i < path.length - 1) go(path.slice(0, i + 1)); }) }, names[k] || k));
-      });
-      crumbs.appendChild(trail);
-    }
-
+    /** The filters: the keywords chosen first (tap one to take it off), then those of the papers shown, by how many have them. */
     function drawLabels(ix, inside, picks) {
-      D.clear(cloud); D.clear(allCloud);
+      D.clear(cloud); D.clear(allCloud); D.clear(kwHead);
       var names = ix.names;
-      drawCrumbs(names);
+      kwHead.className = path.length ? 'filter-head is-toggle' : 'filter-head';
+      kwHead.appendChild(h('span.filter-title', 'Keywords'));
+      if (path.length) {
+        kwHead.setAttribute('role', 'button'); kwHead.tabIndex = 0;
+        kwHead.setAttribute('aria-label', 'Keywords: take off the ones chosen');
+        kwHead.onclick = guard(function () { go([]); });
+        kwHead.appendChild(h('span.filter-all', 'None'));
+      } else { kwHead.removeAttribute('role'); kwHead.removeAttribute('tabindex'); kwHead.removeAttribute('aria-label'); kwHead.onclick = null; }
+      path.forEach(function (k, i) {
+        cloud.appendChild(chip(names[k] || k, k, 0, true, function () { go(path.filter(function (x, j) { return j !== i; })); }));
+      });
       picks.forEach(function (pk) {
         cloud.appendChild(chip(pk.name, pk.key, pk.ids.length, false, function () { go(path.concat([pk.key])); }));
       });
@@ -4391,12 +4345,13 @@
       }
       allCloud.classList.toggle('is-shut', !showAll);
       paintSpan();
+      paintFilter();
       labelsBox.hidden = !S.stats().count;
     }
 
     /** A shelf: a large coloured box around its papers, the first few shown, then all on request. */
     function shelfBox(name, key, ids, uncategorised) {
-      var colour = uncategorised ? '#8A8A94' : labelColour(key.charAt(0) === '@' ? key.slice(1) : name);
+      var colour = uncategorised ? '#8A8A94' : labelColour(name);
       var list = h('div.shelf-papers');
       var count = 0;
       function more(n) {
@@ -4414,7 +4369,7 @@
       var head = h('button.shelf-head', { type: 'button', onclick: guard(function () { if (!uncategorised) go(path.concat([key])); }), 'aria-label': uncategorised ? 'Uncategorized' : 'Only ' + name },
         h('span.shelf-name', uncategorised ? 'Uncategorized' : name), h('span.shelf-count', plural(ids.length, 'paper')),
         uncategorised ? h('span.shelf-hint', 'none of the keywords above') : icon('next', 14));
-      if (!uncategorised) head.__shelf = { dropTag: key.charAt(0) === '@' ? '' : name };
+      if (!uncategorised) head.__shelf = { dropTag: name };
       var box = h('section.shelf-box', { style: '--c:' + colour, 'class': uncategorised ? 'is-uncategorised' : '' }, head, list);
       more(BOX);
       return box;
@@ -4451,7 +4406,6 @@
       // keywords chosen stay while they exist in the library, even when this search or time has none of them
       var exist = {};
       S.tagCounts().forEach(function (t) { var k = U.fold(t.tag); exist[k] = 1; if (!ix.names[k]) ix.names[k] = t.tag; });
-      S.concepts().forEach(function (c) { var k = '@' + U.fold(c.name); exist[k] = 1; if (!ix.names[k]) ix.names[k] = '@' + c.name; });
       path = path.filter(function (k) { return exist[k]; });
       var inside = ix.list.filter(function (p) { return path.every(function (k) { return p.keys[k]; }); });
       var skip = {};
@@ -4578,7 +4532,7 @@
     function drawConcepts() {
       D.clear(conceptBox);
       var cs = S.concepts();
-      conceptBox.appendChild(h('p.form-hint', 'A Concept groups related keywords under one name. In the reading logic, @name stands for any one of them.'));
+      conceptBox.appendChild(h('p.form-hint', 'A Concept groups related keywords under one name. In the reading logic, its name stands for any one of them.'));
       var row = h('div.label-cloud.concept-cloud');
       cs.forEach(function (c) {
         row.appendChild(h('button.label-chip.concept-chip', { type: 'button', style: '--c:' + labelColour(c.name), onclick: guard(function () { editConcept(c, drawConcepts); }) },
