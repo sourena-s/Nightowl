@@ -1,5 +1,5 @@
 /*
- * Nightowl - the members' network (a Supabase project). The native side (Cloud.java) holds the session and makes the
+ * Eagle - the members' network (a Supabase project). The native side (Cloud.java) holds the session and makes the
  * calls; this file turns them into callbacks cb(err, data), where err is { kind, message } or null.
  */
 (function (root) {
@@ -26,7 +26,7 @@
 
   function errorOf(status, data) {
     var msg = data && (data.message || data.msg || data.error_description);
-    if (!status) return { kind: 'network', message: msg || 'The Nightowl network could not be reached. Check the internet connection.' };
+    if (!status) return { kind: 'network', message: msg || 'The Eagle network could not be reached. Check the internet connection.' };
     if (status === 401 || (data && data.error === 'signin')) return { kind: 'signin', message: 'Your session has ended. Sign in again.' };
     if (status === 429) return { kind: 'limit', message: msg || 'Too many attempts. Wait a minute and try again.' };
     return { kind: (data && (data.error || data.code)) || 'server', message: msg || 'The network answered with an error (' + status + ').' };
@@ -51,7 +51,7 @@
       timer: setTimeout(function () {
         if (!waiting[id]) return;
         delete waiting[id];
-        cb({ kind: 'network', message: 'The Nightowl network did not answer in time.' });
+        cb({ kind: 'network', message: 'The Eagle network did not answer in time.' });
       }, 60000)
     };
     return id;

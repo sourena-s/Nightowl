@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
             REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_PDF_FOLDER = 24, REQ_DATA_FOLDER = 25;
     static final String EXTRA_OPEN = "nightowl.open";
 
-    private static final String TAG = "Nightowl";
+    private static final String TAG = "Eagle";
     private static final String PAGE = "file:///android_asset/www/index.html";
     private static final int NIGHT = 0xFF000000, DAY = 0xFFF3F4F9;
 
@@ -474,7 +474,7 @@ public class MainActivity extends Activity {
                         getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                         DataFolder.setTree(this, tree);
                     } catch (SecurityException e) {
-                        toast("Nightowl could not get access to that folder.");
+                        toast("Eagle could not get access to that folder.");
                     }
                 }
                 try {
@@ -550,7 +550,7 @@ public class MainActivity extends Activity {
                     Downloads.resetFolder(this);
                     Downloads.setFolder(this, tree);
                 } catch (SecurityException e) {
-                    toast("Nightowl could not get access to that folder.");
+                    toast("Eagle could not get access to that folder.");
                 }
                 lib.post(Library.event("folder"));
                 return;
@@ -675,7 +675,7 @@ public class MainActivity extends Activity {
 
     private Intent chooser(Intent target, String title) {
         Intent ch = Intent.createChooser(target, title);
-        // Nightowl itself accepts PDFs and text; offering it as a target for its own content would be a loop.
+        // Eagle itself accepts PDFs and text; offering it as a target for its own content would be a loop.
         ch.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] { getComponentName() });
         return ch;
     }

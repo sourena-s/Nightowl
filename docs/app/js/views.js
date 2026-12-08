@@ -1,4 +1,4 @@
-/* Nightowl - screens and flows. */
+/* Eagle - screens and flows. */
 (function (root) {
   'use strict';
   var OWL = root.OWL;
@@ -469,7 +469,7 @@
   function needNetwork(publicly) {
     if (OWL.people && OWL.people.canShare()) return false;
     D.dialog({ title: publicly ? 'Share needs the network' : 'Sending needs the network',
-      body: 'Sharing and sending papers go through the Nightowl network, which is optional. Join it in My network with your email address; then these work.',
+      body: 'Sharing and sending papers go through the Eagle network, which is optional. Join it in My network with your email address; then these work.',
       confirm: 'Open My network', cancel: 'Not now', onConfirm: guard(function () { endPick(); showRoot('network'); }) });
     return true;
   }
@@ -490,7 +490,7 @@
     var what = ids.length === 1 ? 'this reference' : 'these ' + ids.length + ' references';
     D.dialog({
       title: 'Delete ' + plural(ids.length, 'reference') + '?', danger: true, confirm: 'Delete',
-      body: 'Nightowl removes ' + what + (pdfs ? ' and ' + (pdfs === 1 ? 'its PDF' : plural(pdfs, 'PDF')) : '') + ' from this phone. This cannot be undone.',
+      body: 'Eagle removes ' + what + (pdfs ? ' and ' + (pdfs === 1 ? 'its PDF' : plural(pdfs, 'PDF')) : '') + ' from this phone. This cannot be undone.',
       onConfirm: guard(function () {
         ids.forEach(function (id) {
           var file = S.remove(id);
@@ -701,7 +701,7 @@
     return h('div.empty',
       D.owlEyes(96),
       h('h2.empty-title', 'Nothing to read yet'),
-      h('p.empty-text', 'Share a citation, an article page or a PDF to Nightowl from your browser, or add one here.'),
+      h('p.empty-text', 'Share a citation, an article page or a PDF to Eagle from your browser, or add one here.'),
       h('button.btn.btn-primary', { type: 'button', onclick: guard(openAddSheet) }, 'Add references'),
       h('div', h('button.btn.btn-quiet', { type: 'button', onclick: guard(openHelp) }, 'How adding works')));
   }
@@ -1209,11 +1209,11 @@
       bridge.pickPdfFolder();
     }) }, icon('file', 18), WEB ? 'Choose PDFs or a folder of them' : 'Choose a folder of PDFs');
     var form = h('div.form',
-      h('p.form-lead', 'Paste links or DOIs; Nightowl looks each one up, and you tick which to add.'),
+      h('p.form-lead', 'Paste links or DOIs; Eagle looks each one up, and you tick which to add.'),
       h('label.field', area), find,
       h('h2.form-section', 'From a folder'),
-      h('p.form-lead', WEB ? 'Nightowl reads which paper each PDF in the folder is (up to 100 MB each) and lists them to tick. The PDFs themselves stay where they are.'
-        : 'Nightowl reads which paper each PDF in the folder is (up to 100 MB each, subfolders too), looks them up, and lists them to tick. Ticked papers keep their PDF.'),
+      h('p.form-lead', WEB ? 'Eagle reads which paper each PDF in the folder is (up to 100 MB each) and lists them to tick. The PDFs themselves stay where they are.'
+        : 'Eagle reads which paper each PDF in the folder is (up to 100 MB each, subfolders too), looks them up, and lists them to tick. Ticked papers keep their PDF.'),
       folder, status);
     var v = frame('Import papers', null, form);
     v.status = status;
@@ -1588,7 +1588,7 @@
         h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { S.setMeta('folder_asked', '1'); bridge.pickFolder(); }) }, 'Choose another folder'),
         info.custom ? h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.resetFolder(); pop(); openDownloadSettings(); D.toast('Saving to Download/Nightowl'); }) }, 'Use Download/Nightowl') : null),
       h('h2.form-section', 'Finding free copies'),
-      h('p.form-lead', 'Nightowl tries the publisher\u2019s own free PDF first, then PubMed Central, then preprint servers. Unpaywall is the best guide to publishers\u2019 free copies; it asks for an email address with each lookup.'),
+      h('p.form-lead', 'Eagle tries the publisher\u2019s own free PDF first, then PubMed Central, then preprint servers. Unpaywall is the best guide to publishers\u2019 free copies; it asks for an email address with each lookup.'),
       h('label.field', h('span.field-label', 'Your email, for Unpaywall (optional)'), email,
         h('span.field-hint', 'Sent only to Unpaywall, with the DOI being looked up.')),
       h('p.form-lead', 'The OpenAlex key (for citation lists and new papers) is under AI models and services.')),
@@ -1639,7 +1639,7 @@
     function go() {
       var ids = P.findIdentifiers(input.value);
       if (!ids.dois.length && !ids.pmids.length) {
-        error.textContent = 'That is not a DOI, a PubMed ID or an article link Nightowl can read.';
+        error.textContent = 'That is not a DOI, a PubMed ID or an article link Eagle can read.';
         error.hidden = false;
         return;
       }
@@ -1693,7 +1693,7 @@
     }
     D.dialog({
       title: 'No DOI in this link',
-      body: 'Nightowl could not find a DOI or PubMed ID in ' + url.replace(/^https?:\/\//, '').slice(0, 80) + '. You can keep it as a web page and fill in the details.',
+      body: 'Eagle could not find a DOI or PubMed ID in ' + url.replace(/^https?:\/\//, '').slice(0, 80) + '. You can keep it as a web page and fill in the details.',
       confirm: 'Keep as web page', cancel: 'Cancel',
       onConfirm: guard(function () { openEdit(null, { type: 'web', title: title, url: url, source: 'link' }); })
     });
@@ -2055,7 +2055,7 @@
           h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.sharePdf(r.pdf, M.pdfDisplayName(r)); }) }, 'Share'),
           h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.pickPdf(String(id)); }) }, 'Replace'),
           h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () {
-            D.dialog({ title: 'Remove the PDF?', body: 'The file is deleted from Nightowl. The reference stays.', confirm: 'Remove', danger: true, onConfirm: guard(function () {
+            D.dialog({ title: 'Remove the PDF?', body: 'The file is deleted from Eagle. The reference stays.', confirm: 'Remove', danger: true, onConfirm: guard(function () {
               var old = S.setPdf(id, '', '', 0);
               if (old) bridge.deleteFile(old);
               render();
@@ -2119,7 +2119,7 @@
       { icon: 'trash', label: 'Delete reference', danger: true, action: guard(function () {
         D.dialog({
           title: 'Delete this reference?', danger: true, confirm: 'Delete',
-          body: r.pdf ? 'The reference and its PDF are removed from Nightowl. This cannot be undone.' : 'The reference is removed from Nightowl. This cannot be undone.',
+          body: r.pdf ? 'The reference and its PDF are removed from Eagle. This cannot be undone.' : 'The reference is removed from Eagle. This cannot be undone.',
           onConfirm: guard(function () {
             var file = S.remove(r.id);
             if (file) bridge.deleteFile(file);
@@ -2317,7 +2317,7 @@
           function () { if (df.granted) restoreFromFolder(); else bridge.pickDataFolder(); }));
       }
       var at = Number(S.getMeta('account_backup_at', '0'));
-      body.appendChild(tool('import', 'Copy on your Nightowl account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved every ten minutes after a change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
+      body.appendChild(tool('import', 'Copy on your Eagle account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved every ten minutes after a change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
         restoreFromAccount));
       var stray = [];
       try {
@@ -2336,7 +2336,7 @@
       body.appendChild(tool('sparkle', 'AI models and services', T.configured() ? 'On: ' + T.chain().map(function (p) { return p.name; }).join(', ') : 'Keywords and summaries with a free AI service', openTagSetup));
       body.appendChild(h('h2.section-title', 'Help'));
       body.appendChild(tool('help', 'How adding works', 'Google Scholar, PubMed, journal pages, PDFs', openHelp));
-      body.appendChild(h('p.about', 'Nightowl ' + (info.version || '') + '. Everything stays on this phone; the internet is used only to look up a DOI or PubMed ID. Text is set in STIX Two (SIL Open Font License).'));
+      body.appendChild(h('p.about', 'Eagle ' + (info.version || '') + '. Everything stays on this phone; the internet is used only to look up a DOI or PubMed ID. Text is set in STIX Two (SIL Open Font License).'));
     }
     view.onShow = guard(render);
     push(view);
@@ -2358,25 +2358,25 @@
     }
     var body = h('div.help',
       sec('From Google Scholar',
-        p('Under a result, tap ', ['b', 'Cite'], ', then ', ['b', 'RefMan'], ' or ', ['b', 'EndNote'], '. Open the downloaded file and choose Nightowl.'),
-        p(['b', 'BibTeX'], ' opens as a page of text instead: select it all, tap Share, and choose Nightowl. Or copy it and use Paste a citation.')),
+        p('Under a result, tap ', ['b', 'Cite'], ', then ', ['b', 'RefMan'], ' or ', ['b', 'EndNote'], '. Open the downloaded file and choose Eagle.'),
+        p(['b', 'BibTeX'], ' opens as a page of text instead: select it all, tap Share, and choose Eagle. Or copy it and use Paste a citation.')),
       sec('From PubMed',
-        p('On an article page, use your browser\u2019s ', ['b', 'Share'], ' and choose Nightowl. It reads the PubMed ID from the link and fetches the full record, abstract included.'),
-        p('Or tap ', ['b', 'Cite'], ', download the ', ['code', '.nbib'], ' file and open it with Nightowl. A saved search exported in PubMed format works the same way.')),
+        p('On an article page, use your browser\u2019s ', ['b', 'Share'], ' and choose Eagle. It reads the PubMed ID from the link and fetches the full record, abstract included.'),
+        p('Or tap ', ['b', 'Cite'], ', download the ', ['code', '.nbib'], ' file and open it with Eagle. A saved search exported in PubMed format works the same way.')),
       sec('From a journal page or preprint',
-        p('Share the page to Nightowl. When the link carries a DOI or an arXiv number, the details are fetched for you. Otherwise you can keep it as a web page.')),
+        p('Share the page to Eagle. When the link carries a DOI or an arXiv number, the details are fetched for you. Otherwise you can keep it as a web page.')),
       sec('PDFs',
-        p('Share or open a PDF with Nightowl. If the file names its DOI, Nightowl offers to look it up; you can also attach it to a reference you already have.'),
+        p('Share or open a PDF with Eagle. If the file names its DOI, Eagle offers to look it up; you can also attach it to a reference you already have.'),
         p('On a reference page, ', ['b', 'Attach PDF'], ' picks a file from your phone. PDFs open in the PDF app you already use.')),
       sec('From another reference manager',
         p('Export a ', ['code', '.bib'], ', ', ['code', '.ris'], ' or ', ['code', '.enw'], ' file from Zotero, EndNote, Mendeley or Scopus and open it here. You choose which entries to add; ones you already have are completed, never doubled.')),
       sec('New papers',
-        p('On an author page or an online search, tap ', ['b', 'Follow'], '. You can give keywords: then only papers mentioning at least one of them come through. Nightowl checks every six hours and lists new papers under ', ['b', 'New'], '.')),
+        p('On an author page or an online search, tap ', ['b', 'Follow'], '. You can give keywords: then only papers mentioning at least one of them come through. Eagle checks every six hours and lists new papers under ', ['b', 'New'], '.')),
       sec('Authors',
         p('On the ', ['b', 'Authors'], ' tab you find authors and ', ['b', 'Read'], ' them: privately, their new papers (all, or only as senior or corresponding author) come to New. Nobody is told.'),
-        p('Authors on the Nightowl network can also be ', ['b', 'followed'], ': they are told, and the papers they share come to your New tab. Any two authors who have both switched messages on can exchange private messages of up to 500 characters; following is not needed. Sign in with the email address you gave as corresponding author on a PubMed paper; coauthors ask their corresponding author to confirm them.')),
+        p('Authors on the Eagle network can also be ', ['b', 'followed'], ': they are told, and the papers they share come to your New tab. Any two authors who have both switched messages on can exchange private messages of up to 500 characters; following is not needed. Sign in with the email address you gave as corresponding author on a PubMed paper; coauthors ask their corresponding author to confirm them.')),
       sec('Warnings',
-        p('Nightowl checks Crossref (which includes the Retraction Watch database) for retractions, corrections and expressions of concern, and whether a preprint has come out in a journal. A label appears on the reference.')),
+        p('Eagle checks Crossref (which includes the Retraction Watch database) for retractions, corrections and expressions of concern, and whether a preprint has come out in a journal. A label appears on the reference.')),
       sec('Library',
         p('Your keywords are the shelves of a bookcase. Papers stand on them newest first, with brass markers between the years. Tap a shelf\u2019s nameplate to see the other keywords its papers carry as shelves of their own, and narrow down step by step.')),
       sec('Keywords',
@@ -3584,7 +3584,7 @@
         if (!waiting && !refreshing) {
           body.appendChild(h('div.empty.bookcase-empty',
             h('h2.empty-title', 'Nothing here yet'),
-            h('p.empty-text', 'Read authors from My network (privately) and their new papers arrive here. Follow authors on the Nightowl network and the papers they share arrive too.')));
+            h('p.empty-text', 'Read authors from My network (privately) and their new papers arrive here. Follow authors on the Eagle network and the papers they share arrive too.')));
         }
         return;
       }
@@ -4266,9 +4266,9 @@
         body.appendChild(h('div.empty.bookcase-empty', h('h2.empty-title', 'Your library is empty'),
           h('p.empty-text', 'Add papers from Search. Their keywords appear here; tap one to see only its papers.'),
           h('div.keeper',
-            h('p.empty-text', 'Reinstalled Nightowl? Bring back your papers, keywords, notes and what you read.'),
+            h('p.empty-text', 'Reinstalled Eagle? Bring back your papers, keywords, notes and what you read.'),
             hasDataFolder() ? h('button.btn.btn-primary', { type: 'button', onclick: guard(restoreFromFolder) }, 'From Download/Nightowl') : null,
-            h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromAccount) }, 'From your Nightowl account'))));
+            h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromAccount) }, 'From your Eagle account'))));
         return;
       }
       var res = S.tagIndex({ q: folderQuery, since: since() });
@@ -4778,7 +4778,7 @@
           var more = G.parse(text, st.prompt);
           if (!more) {
             var said = String(text || '').replace(/\s+/g, ' ').trim();
-            note('Step ' + (i + 1) + ': ' + info.name + ' answered in a form Nightowl could not read (' + secs + ' s)' +
+            note('Step ' + (i + 1) + ': ' + info.name + ' answered in a form Eagle could not read (' + secs + ' s)' +
               (said ? ': \u201c' + said.slice(0, 140) + (said.length > 140 ? '\u2026' : '') + '\u201d' : ': an empty answer') +
               '. A larger model gives better results.');
           }
@@ -5067,7 +5067,7 @@
         if (!cur) { bridge.secretSet(k, v); n++; }
       });
       if (n && !quiet) D.toast(plural(n, 'key') + ' brought back from your account');
-      if (n && quiet) D.toast('Your keys are back from your Nightowl account');
+      if (n && quiet) D.toast('Your keys are back from your Eagle account');
     }));
   }
   var keysAsked = false;
@@ -5136,7 +5136,7 @@
   }
 
   function restoreFromAccount() {
-    if (!accountReady()) { D.toast('Sign in to the Nightowl network (My network) to use the copy on your account.'); return; }
+    if (!accountReady()) { D.toast('Sign in to the Eagle network (My network) to use the copy on your account.'); return; }
     takeKeys(false);
     OWL.cloud.rpc('my_backup', {}, guard(function (err, b) {
       if (err) { D.toast(err.message || 'The copy on your account could not be fetched.'); return; }
@@ -5153,7 +5153,7 @@
     if (!hasDataFolder() || WEB || dataFolder().granted || S.getMeta('datafolder_asked', '')) return;
     if (!S.stats().count && !S.follows().length) return;
     S.setMeta('datafolder_asked', '1');
-    D.dialog({ title: 'Keep your library safe?', body: 'Nightowl can keep your papers, keywords, notes, what you read and its PDFs in Download/Nightowl, where they stay if the app is deleted or reinstalled. Android asks once: tap \u201cUse this folder\u201d, then Allow.',
+    D.dialog({ title: 'Keep your library safe?', body: 'Eagle can keep your papers, keywords, notes, what you read and its PDFs in Download/Nightowl, where they stay if the app is deleted or reinstalled. Android asks once: tap \u201cUse this folder\u201d, then Allow.',
       cancel: 'Not now', confirm: 'Choose Download/Nightowl', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
   }
 

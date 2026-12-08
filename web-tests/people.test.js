@@ -123,7 +123,7 @@ async function makePhoto(page) {
   app = await openApp({ cloud: { code: '123456', members: JSON.parse(JSON.stringify(MEMBERS)) }, cloudScript: FN_FOUND });
   page = app.page;
   await openAuthors(page);
-  eq(await text(page, '.join-title'), 'Join the Nightowl network', 'signed out: join screen');
+  eq(await text(page, '.join-title'), 'Join the Eagle network', 'signed out: join screen');
   await page.fill('.join input[type=email]', 'Bob@ErasmusMC.nl');
   await page.click('.join .btn-primary');
   await settle(page);
@@ -146,8 +146,8 @@ async function makePhoto(page) {
   await page.fill('.view-library .search-input', 'mul');
   await page.waitForSelector('.view-library .author-results .result-row .person-row.has-avatar');
   eq(await texts(page, '.view-library .author-results .result-row .person-row.has-avatar .person-name'), ['Ann M\u00fcller'], 'network search (in Search) folds accents');
-  ok((await texts(page, '.view-library .author-results .section-title')).indexOf('On Nightowl') >= 0, 'network results labelled');
-  eq(await texts(page, '.view-library .author-results .result-row .result-actions .btn'), ['Read', 'Follow'], 'a member on Nightowl: Read and Follow');
+  ok((await texts(page, '.view-library .author-results .section-title')).indexOf('On Eagle') >= 0, 'network results labelled');
+  eq(await texts(page, '.view-library .author-results .result-row .result-actions .btn'), ['Read', 'Follow'], 'a member on Eagle: Read and Follow');
   await shot(page, 'search-member');
   await page.click('.view-library .author-results .result-row .follow-net');
   await settle(page);

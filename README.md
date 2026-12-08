@@ -1,4 +1,4 @@
-# Nightowl
+# Eagle
 
 A reference manager for Android. It takes citation exports from Google Scholar, PubMed, journal sites and other
 reference managers, keeps them in a searchable library on the phone, and stores the article PDFs alongside.
@@ -27,21 +27,23 @@ Needs Android 7.0 or newer.
 - **PDFs**: attach one to each reference. A PDF shared to the app is checked for its DOI (embedded metadata, link
   targets, first-page text) and matched to a reference you have, or looked up after you confirm the match.
   PDFs open in the PDF app you already use.
-- **Search** across title, authors, journal, year, abstract, keywords, tags and notes, ignoring case and accents.
-  `"exact phrase"`, `-exclude`, `year:2019-2023`, `title:word`, `tag:name`.
+- **Search** across title, authors, journal, year, abstract, the publisher's keywords, your keywords and notes, ignoring case and accents.
+  `"exact phrase"`, `-exclude`, `year:2019-2023`, `title:word`, `keyword:name` (`tag:` still works).
 - **Duplicates** are recognised by DOI, PubMed ID, or title with year and first author. Importing a paper you
   already have fills in what was missing and never creates a second copy.
-- **New papers**: follow an author or an online search, optionally only for papers mentioning any of a set of keywords. Nightowl checks OpenAlex twice a day, notifies you, and lists new papers under *New*.
-- **Warnings**: retractions, corrections and expressions of concern from Crossref (which includes the Retraction Watch database), and the journal version of a preprint, with one tap to switch to it.
+- **New papers**: follow an author or an online search, optionally only for papers mentioning any of a set of keywords. Eagle checks OpenAlex twice a day, notifies you, and lists new papers under *New*.
+- **Warnings**: retractions, corrections and expressions of concern from Crossref (which includes the Retraction Watch database) and OpenAlex; a retracted paper's title is bright red with a note. The journal version of a preprint, with one tap to switch to it.
+- **Full records**: opening a paper gathers its record from OpenAlex, Crossref, PubMed and Semantic Scholar, merged by DOI: the abstract (also for papers shared or sent to you, which travel without one), the authors' ORCIDs, notices, and the other version of a preprint; a preprint and its journal version show as one box with both PDFs and the publisher's page.
 - **Citations**: *References* and *Cited by* on each reference (OpenAlex; Europe PMC as fallback), with boxes to tick papers to add. A free OpenAlex key can be set in Library tools, Downloads.
 - **Scanning**: photograph a poster, slide or printed reference, or share a screenshot; the text is read on the phone (ML Kit) and the paper is looked up.
-- **AI** (optional, your own free keys): Google Gemini, Groq, OpenRouter, Mistral, Cerebras, GitHub Models or any OpenAI-compatible service, tried in order with automatic fallback. Used for tag suggestions and for *Summarize*, which is saved to the note only if you tap *Save to note*. Only Gemini reads the PDF itself; the others get its first pages' text or the abstract.
-- **Private library** (the home tab, a bookcase): each tag is a shelf with a brass nameplate; shelves scroll up and down, and each shelf scrolls sideways on its own. Papers lie flat in neat piles of equal-sized books, spines out, newest on top: the title across the spine in one or two lines, then the first author and the year. A journal always gets the same binding; starred papers carry a ribbon. Open a shelf to see the tags that go with it as shelves of their own.
-- **Public library** (same bookcase): the papers shared by authors you follow on the network and the new papers of authors and searches you read. You choose topics; each topic is a shelf holding every such paper whose title or abstract mentions it, and whatever matches no topic goes on one pooled shelf. New ones carry an amber dot.
+- **AI** (optional, your own free keys; online only): Google Gemini, Groq, OpenRouter, Mistral, Cerebras, GitHub Models or any OpenAI-compatible service. Ask one, or several at once: a reviser you choose merges their answers into the final one. Used for keyword suggestions, Organise keywords and *Summarize*, which is saved to the note only if you tap *Save to note*. The request for keywords can be edited (by default 10 per paper, at least 5 new, covering the disease and the methods, in British English). Only Gemini reads the PDF itself; the others get its first pages' text or the abstract.
+- **Private library** (the home tab): the ten keywords that together cover the most papers (Concepts count too); tap one to narrow down, step by step, with a breadcrumb and back and forward. Papers stand in large coloured shelf boxes, one per keyword (a paper can be in several), then *Uncategorized*. A slider limits them by publication date (3 months to all). Three priority levels, shown as stars.
+- **Public library**: the papers shared by authors you follow on the network and the new papers of the authors, journals and searches you read, new ones on top with what brought them. Swipe right to add a paper to the Private library with one to three stars (by how far), left to mark it low priority (it moves below an orange line on the next visit).
+- **Reading logic**: keyword groups per author or journal and global ones for all authors and all journals; within a group every element must match, between groups any one. Matching is by whole words, in every British and American spelling. A *Concept* (Organise keywords) is a named set of keywords used as `@name`. Notifications per author or journal.
 - Tabs, in order: Private library, Public library, Paper search, Author search.
 - **Author search**: search published authors (OpenAlex), optionally only those with papers on given topics. An author's page shows their profile first, with **Read** and **Follow**, then their papers. **Read** is private: their new papers (all, or only as senior or corresponding author) come to the Public library, and nobody is told. On the optional network, verified researchers can also **Follow** each other: the followed author is told and can follow back, and followers get the papers that author shares (one tap, no text). Any two authors who have both switched messages on can exchange private messages of up to 500 characters (off when joining; following not needed). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or an owl with a quill).
-- **Tags, notes, stars** and sorting.
-- **Tag suggestions** (optional): the AI proposes up to 20 tags per reference, offering the tags you already use first; you switch on the ones to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your tag list are sent; never notes. Keys are stored outside the database. So that a reinstall does not ask for them again, they are kept on your Nightowl account, encrypted on the server (AES-256-GCM), and come back when you sign in.
+- **Keywords, notes, priorities** and sorting. Organise keywords: rename, merge, delete, British or American spelling, Concepts, and AI proposals as coloured chips (on by default; hold or double-click one to change it).
+- **Keyword suggestions** (optional): the AI proposes keywords for a reference, offering the ones you already use first; all come switched on, and you switch off the ones not to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your keyword list are sent; never notes. Keys are stored outside the database. So that a reinstall does not ask for them again, they are kept on your Eagle account, encrypted on the server (AES-256-GCM), and come back when you sign in.
 - **Export** the library as BibTeX or RIS. **Back up** everything, PDFs included, to one zip file and restore it
   on another phone.
 
@@ -49,7 +51,7 @@ Everything stays on the phone. The internet permission is used only for the DOI 
 
 ## On an iPhone (or any browser)
 
-The same app runs as a web page: **https://sourena-s.github.io/Nightowl/app/**. On an iPhone, open it in Safari and
+The same app runs as a web page: **https://sourena-s.github.io/Eagle/app/**. On an iPhone, open it in Safari and
 tap *Share > Add to Home Screen*; it then opens full screen like an app and works offline.
 
 - Your library (papers, tags, notes, follows) is kept in the browser on that phone. Back it up from
@@ -57,7 +59,7 @@ tap *Share > Add to Home Screen*; it then opens full screen like an app and work
 - PDFs are not kept: *PDF online* opens the free copy (or the article page) in a new tab.
 - New papers from the authors and journals you follow are checked when the page opens.
 - AI runs only through the online services (Gemini, Groq and others), not on the phone.
-- The Nightowl network (sign-in, sharing, messages) works as in the app.
+- The Eagle network (sign-in, sharing, messages) works as in the app.
 
 The pages are built from the app's own files into `docs/app` with `python3 tools/build_web.py` (the tests check that
 it is up to date); GitHub Pages serves them from the `/docs` folder.
@@ -82,6 +84,17 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
+New with the Eagle version (8 December 2026), not on the server yet:
+
+- [ ] **Password sign-in**: the app now signs in with an emailed code once, then asks for a password (Supabase
+      `auth/v1/token?grant_type=password`, set with `PUT auth/v1/user`). In the Supabase dashboard, Authentication,
+      Providers, Email: keep email sign-in on and set the minimum password length to 8 (the app asks for 8). If
+      *Secure password change* is on, changing the password later from the profile may ask for a fresh sign-in by code.
+- [ ] **Deploy the `nightowl` function again** so its emails say Eagle. The function keeps the name `nightowl`
+      (renaming it means a new function and the apps calling the new name), and so do the Android package
+      (`io.github.sourena_s.nightowl`, so updates install over the old app), the data folder `Download/Nightowl`
+      (where existing backups and PDFs are) and the GitHub variables `NIGHTOWL_SUPABASE_*`.
+
 Status on 6 December 2026: the server is up to date with the app.
 
 0. [x] **Database**: `20261206160000_share_note.sql` (`set_share_note`: change or remove the note on a paper you
@@ -92,8 +105,8 @@ Status on 6 December 2026: the server is up to date with the app.
    anywhere else. Do not change it: kept keys would no longer open, and people would type their keys once more.
 3. [x] **Function** `nightowl` deployed with `save_keys` and `get_keys`, without the pilot code.
 4. [x] **Old `pilot` function**: it was never deployed, so there was nothing to delete.
-5. [ ] **Try it on a phone**: Import, back up and more shows "Copy on your Nightowl account" with when it was saved;
-   uninstall, reinstall, sign in, and the AI keys come back by themselves; "From your Nightowl account" on the empty
+5. [ ] **Try it on a phone**: Import, back up and more shows "Copy on your Eagle account" with when it was saved;
+   uninstall, reinstall, sign in, and the AI keys come back by themselves; "From your Eagle account" on the empty
    library brings the papers and what you read back.
 
 Keep an eye on the free plan's 500 MB database: a backup can be up to 8 MB per member (Supabase dashboard, Database,
@@ -126,6 +139,16 @@ Done before:
 - [ ] **Before sharing the app widely**: send from an address on your own domain (with DKIM) so codes do not land in
       spam (Outlook files mail from a Gmail address sent through Brevo as junk), and remove `TEST_MEMBERS`.
 
+### Later
+
+- [ ] **Two-way sync** between phones and the web: today the copy on your account is a one-way backup (the last
+      device to save wins; restoring replaces). Two-way would need per-record change times and merging of papers,
+      keywords, notes and what you read.
+- [ ] **Move the data folder** to `Download/Eagle`, reading the old `Download/Nightowl` once so nothing is lost.
+- [ ] **Semantic Scholar key** (optional): the app uses its public allowance; a key would raise it.
+- [ ] **Browser tests** (`npm run test:ui`, `test:web`, Playwright): texts were updated for keywords and Eagle, but
+      the tests for the old year chips and the old Organise list need rewriting for the new screens.
+
 ### Free email services
 
 Any of these works as custom SMTP for the sign-in codes. Endorsement emails currently use Brevo's API.
@@ -145,11 +168,11 @@ Free allowances change; check the provider's pricing page.
 
 | From | How |
 | --- | --- |
-| Google Scholar | *Cite* → *RefMan* or *EndNote* → open the downloaded file with Nightowl. *BibTeX* opens as a page of text: select all → *Share* → Nightowl. |
-| PubMed | On the article page use the browser's *Share* → Nightowl. Or *Cite* → download `.nbib` → open with Nightowl. |
-| Journal page, bioRxiv, arXiv | Browser *Share* → Nightowl. |
+| Google Scholar | *Cite* → *RefMan* or *EndNote* → open the downloaded file with Eagle. *BibTeX* opens as a page of text: select all → *Share* → Eagle. |
+| PubMed | On the article page use the browser's *Share* → Eagle. Or *Cite* → download `.nbib` → open with Eagle. |
+| Journal page, bioRxiv, arXiv | Browser *Share* → Eagle. |
 | Zotero, EndNote, Mendeley, Scopus | Export `.bib`, `.ris` or `.enw` and open it; you choose which entries to add. |
-| A PDF | *Share* or *Open with* → Nightowl. |
+| A PDF | *Share* or *Open with* → Eagle. |
 
 ## How it is built
 

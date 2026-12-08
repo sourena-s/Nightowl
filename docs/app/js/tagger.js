@@ -1,4 +1,4 @@
-/* Nightowl - optional AI help (tag suggestions, summaries) through free AI services, with the owner's own keys. */
+/* Eagle - optional AI help (tag suggestions, summaries) through free AI services, with the owner's own keys. */
 (function (root) {
   'use strict';
   var OWL = root.OWL = root.OWL || {};

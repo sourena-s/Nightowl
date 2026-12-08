@@ -43,7 +43,7 @@ async function fill(page) {
   page = app.page;
   await page.evaluate((s) => { window.Android.__dataFile = s.file; window.Android.__dataPdfs = s.pdfs; window.Android.__dataGranted = false; }, saved);
   await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await page.waitForTimeout(300);
-  eq(await page.$$eval('.keeper .btn', (n) => n.map((e) => e.textContent)), ['From Download/Nightowl', 'From your Nightowl account'], 'ways to bring it back');
+  eq(await page.$$eval('.keeper .btn', (n) => n.map((e) => e.textContent)), ['From Download/Nightowl', 'From your Eagle account'], 'ways to bring it back');
   await page.screenshot({ path: 'web-tests/out/keep-empty.png' });
   await page.locator('.keeper .btn', { hasText: 'From Download/Nightowl' }).click(); await page.waitForTimeout(200);
   await page.click('.dialog .btn-primary'); await page.waitForTimeout(600);
@@ -76,7 +76,7 @@ async function fill(page) {
   page = app.page;
   await page.evaluate(() => OWL.store.setMeta('people_member', JSON.stringify({ id: 'u-bob', name: 'Bob de Vries', route: 'author', messages_on: true })));
   await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await page.waitForTimeout(300);
-  await page.locator('.keeper .btn', { hasText: 'From your Nightowl account' }).click(); await page.waitForTimeout(800);
+  await page.locator('.keeper .btn', { hasText: 'From your Eagle account' }).click(); await page.waitForTimeout(800);
   eq(await page.evaluate(() => OWL.store.all({}).map((r) => r.title).sort()), ['Owl sleep', 'Tau seeds in sorted nuclei'], 'papers back from the account');
   eq(await page.evaluate(() => OWL.store.follows().length), 2, 'what you read back from the account');
   eq(await page.evaluate(() => [JSON.parse(window.Android.secretGet('gemini_key')).value, OWL.store.getMeta('openalex_key', '')]), ['AIza-secret', 'oa-key'], 'keys back without typing them');

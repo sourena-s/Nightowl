@@ -1,4 +1,4 @@
-/* Nightowl - the library database. All SQL lives here; the native side only executes it (SQLite). */
+/* Eagle - the library database. All SQL lives here; the native side only executes it (SQLite). */
 (function (root) {
   'use strict';
   var OWL = root.OWL = root.OWL || {};
@@ -938,7 +938,7 @@
   function restoreBackup(jsonText, renamed, present) {
     var data = JSON.parse(jsonText);
     var list = data && Array.isArray(data.refs) ? data.refs : null;
-    if (!list) throw new Error('This file is not a Nightowl backup.');
+    if (!list) throw new Error('This file is not an Eagle backup.');
     renamed = renamed || {};
     var have = {};
     (present || []).forEach(function (f) { have[f] = true; });

@@ -92,7 +92,7 @@ final class Ingest {
             }
             String text = TextDecode.decode(data);
             if (TextDecode.looksBinary(text)) {
-                lib.post(Library.error("Nightowl cannot read this kind of file. It takes citation exports and PDFs."));
+                lib.post(Library.error("Eagle cannot read this kind of file. It takes citation exports and PDFs."));
                 return;
             }
             JSONObject ev = Library.event("text");

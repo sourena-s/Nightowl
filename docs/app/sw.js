@@ -1,9 +1,9 @@
 /*
- * Nightowl's pages, kept for offline use. The list of files and the version are written by tools/build_web.py;
+ * Eagle's pages, kept for offline use. The list of files and the version are written by tools/build_web.py;
  * a new version replaces the old copies. Everything else (lookups, the network, AI services) goes to the internet.
  */
 'use strict';
-var VERSION = "7b5d30ef9b2e";
+var VERSION = "4aeb510d9508";
 var FILES = [
   "./",
   "app.css",

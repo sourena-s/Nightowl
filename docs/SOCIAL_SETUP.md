@@ -1,4 +1,4 @@
-# Setting up the Nightowl network
+# Setting up the Eagle network
 
 The Authors tab (reading each other, alerts for new readers and short private messages between verified researchers) needs a
 Supabase project, an email sender, and a few repository settings. Everything below fits the free plans. Until it is
@@ -47,10 +47,10 @@ Supabase's built-in email only reaches members of your own Supabase team, so sig
 3. In Supabase, *Authentication > Emails > SMTP Settings*: enable custom SMTP with host `smtp-relay.brevo.com`,
    port `587`, your Brevo login as user, the SMTP key as password, and your verified sender.
 4. *Authentication > Emails > Templates > Magic Link*: the app signs in with a **code**, so the email must show it.
-   For example, subject `Your Nightowl code`, body:
+   For example, subject `Your Eagle code`, body:
 
    ```html
-   <p>Your Nightowl sign-in code is:</p>
+   <p>Your Eagle sign-in code is:</p>
    <p style="font-size:24px;letter-spacing:4px"><b>{{ .Token }}</b></p>
    <p>If you did not ask for it, ignore this email.</p>
    ```
@@ -59,7 +59,7 @@ Supabase's built-in email only reaches members of your own Supabase team, so sig
 
 Supabase does not serve web pages, so the page a corresponding author opens is `docs/endorse.html` in this
 repository. To publish it, go to the repository's *Settings > Pages* and deploy from branch `main`, folder
-`/docs`. It then lives at `https://sourena-s.github.io/Nightowl/endorse.html`. If it ends up somewhere else, set
+`/docs`. It then lives at `https://sourena-s.github.io/Eagle/endorse.html`. If it ends up somewhere else, set
 the variable `ENDORSE_PAGE` (below) to its address.
 
 ## 4. Repository settings

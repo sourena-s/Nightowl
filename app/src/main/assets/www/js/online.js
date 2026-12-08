@@ -1,4 +1,4 @@
-/* Nightowl - searching for articles online (Europe PMC, Crossref, arXiv) and finding free PDFs to download. */
+/* Eagle - searching for articles online (Europe PMC, Crossref, arXiv) and finding free PDFs to download. */
 (function (root) {
   'use strict';
   var OWL = root.OWL = root.OWL || {};

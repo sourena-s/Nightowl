@@ -1,4 +1,4 @@
-/* Nightowl - importers for BibTeX, RIS, EndNote tagged (.enw), PubMed/MEDLINE (.nbib) and CSL-JSON. */
+/* Eagle - importers for BibTeX, RIS, EndNote tagged (.enw), PubMed/MEDLINE (.nbib) and CSL-JSON. */
 (function (root) {
   'use strict';
   var OWL = root.OWL = root.OWL || {};

@@ -1,4 +1,4 @@
-/* Nightowl - writers for BibTeX and RIS. */
+/* Eagle - writers for BibTeX and RIS. */
 (function (root) {
   'use strict';
   var OWL = root.OWL = root.OWL || {};

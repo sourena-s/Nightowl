@@ -1,4 +1,4 @@
-/* Nightowl - online lookup of a DOI (doi.org / Crossref) or PubMed ID (NCBI E-utilities). The native side does the HTTP. */
+/* Eagle - online lookup of a DOI (doi.org / Crossref) or PubMed ID (NCBI E-utilities). The native side does the HTTP. */
 (function (root) {
   'use strict';
   var OWL = root.OWL = root.OWL || {};

@@ -1,4 +1,4 @@
-/* Nightowl - start-up and the event loop that receives shared files, picked PDFs and lookup results from the native side. */
+/* Eagle - start-up and the event loop that receives shared files, picked PDFs and lookup results from the native side. */
 (function (root) {
   'use strict';
   var OWL = root.OWL;
@@ -11,7 +11,7 @@
     var box = doc.createElement('div');
     box.className = 'fatal';
     var b = doc.createElement('b');
-    b.textContent = 'Nightowl could not start';
+    b.textContent = 'Eagle could not start';
     box.appendChild(b);
     box.appendChild(doc.createTextNode((e && e.message) ? e.message : String(e)));
     host.appendChild(box);
@@ -52,7 +52,7 @@
     try {
       if (root.Android) boot();
       else if (root.__owlBridgePromise) root.__owlBridgePromise.then(function () { try { boot(); } catch (e) { fatal(e); } }, fatal);
-      else fatal(new Error('This page only works inside the Nightowl app.'));
+      else fatal(new Error('This page only works inside the Eagle app.'));
     } catch (e) {
       fatal(e);
     }

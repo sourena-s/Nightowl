@@ -777,9 +777,9 @@ async function main() {
   await page.fill('.view-library .search-input', 'only exists in the backup'); await settle(400);
   eq(await page.evaluate(() => { const r = document.querySelector('.view-library .row'); return [!!r.querySelector('.badge-pdf'), !!r.querySelector('.row-flags .icon')]; }), [true, true], 'restored record has its PDF and star');
   await back(); await settle();
-  await push(page, { type: 'restore', ok: false, message: 'That file is not a Nightowl backup.' });
+  await push(page, { type: 'restore', ok: false, message: 'That file is not an Eagle backup.' });
   await settle();
-  eq(await toast(), 'That file is not a Nightowl backup.', 'bad backup is reported');
+  eq(await toast(), 'That file is not an Eagle backup.', 'bad backup is reported');
   await push(page, { type: 'error', message: 'The file could not be read.' });
   await settle();
   eq(await toast(), 'The file could not be read.', 'native errors surface as a message');

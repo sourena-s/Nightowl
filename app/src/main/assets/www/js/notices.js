@@ -1,4 +1,4 @@
-/* Nightowl - post-publication notices: retractions, corrections and expressions of concern (Crossref,
+/* Eagle - post-publication notices: retractions, corrections and expressions of concern (Crossref,
    which includes the Retraction Watch database), and journal versions of preprints. */
 (function (root) {
   'use strict';

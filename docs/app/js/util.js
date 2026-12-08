@@ -1,4 +1,4 @@
-/* Nightowl - small shared helpers. Plain ES2015, no dependencies. */
+/* Eagle - small shared helpers. Plain ES2015, no dependencies. */
 (function (root) {
   'use strict';
   var OWL = root.OWL = root.OWL || {};

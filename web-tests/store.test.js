@@ -157,7 +157,7 @@ initSqlJs().then(function (SQL) {
   var r2 = S.restoreBackup(backup, {}, ['def-1.pdf']);
   eq([r2.added.length, S.stats().count], [0, count], 'restoring twice adds nothing');
   var threw = false;
-  try { S.restoreBackup('{"hello": 1}', {}, []); } catch (e) { threw = /not a Nightowl backup/.test(e.message); }
+  try { S.restoreBackup('{"hello": 1}', {}, []); } catch (e) { threw = /not an Eagle backup/.test(e.message); }
   ok(threw, 'foreign json rejected');
 
   // a failing statement rolls the whole batch back

@@ -92,7 +92,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await p2.goto(base);
   await p2.waitForSelector('.view-folders', { timeout: 20000 });
   await p2.waitForTimeout(300);
-  eq(await p2.$$eval('.keeper .btn', (n) => n.map((e) => e.textContent)), ['From your Nightowl account'], 'an empty library on the web offers the copy on your account');
+  eq(await p2.$$eval('.keeper .btn', (n) => n.map((e) => e.textContent)), ['From your Eagle account'], 'an empty library on the web offers the copy on your account');
   await fresh.close();
 
   eq(errors, [], 'no page errors');

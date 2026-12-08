@@ -396,7 +396,7 @@ final class Bridge {
 
     @JavascriptInterface
     public void checkFeed(final boolean force) {
-        final String agent = "Nightowl/" + activity.versionName() + " (Android reference manager)";
+        final String agent = "Eagle/" + activity.versionName() + " (Android reference manager)";
         network.execute(new Runnable() {
             @Override
             public void run() {
@@ -478,7 +478,7 @@ final class Bridge {
     /** Scrolling back in the Public library: the next 100 papers before the oldest found, for every follow. */
     @JavascriptInterface
     public void feedMore() {
-        final String agent = "Nightowl/" + activity.versionName() + " (Android reference manager)";
+        final String agent = "Eagle/" + activity.versionName() + " (Android reference manager)";
         network.execute(new Runnable() {
             @Override
             public void run() {
@@ -554,7 +554,7 @@ final class Bridge {
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(ai ? 75000 : 25000);
                     c.setInstanceFollowRedirects(!ai);
-                    c.setRequestProperty("User-Agent", "Nightowl/" + activity.versionName() + " (Android reference manager)");
+                    c.setRequestProperty("User-Agent", "Eagle/" + activity.versionName() + " (Android reference manager)");
                     if (accept != null && !accept.isEmpty()) c.setRequestProperty("Accept", accept);
                     if (ai && apiKey != null && !apiKey.isEmpty()) {
                         if (u.getHost().toLowerCase(java.util.Locale.ROOT).endsWith(AI_HOST)) c.setRequestProperty("x-goog-api-key", apiKey);
@@ -598,7 +598,7 @@ final class Bridge {
         });
     }
 
-    // ------------------------------------------------------------------ the Nightowl network (see Cloud)
+    // ------------------------------------------------------------------ the Eagle network (see Cloud)
 
     @JavascriptInterface
     public String cloudState() {
@@ -699,7 +699,7 @@ final class Bridge {
         } catch (JSONException e) {
             return;
         }
-        final String agent = "Mozilla/5.0 (Linux; Android " + android.os.Build.VERSION.RELEASE + ") Nightowl/" + activity.versionName();
+        final String agent = "Mozilla/5.0 (Linux; Android " + android.os.Build.VERSION.RELEASE + ") Eagle/" + activity.versionName();
         network.execute(new Runnable() {
             @Override
             public void run() {

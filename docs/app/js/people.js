@@ -1,5 +1,5 @@
 /*
- * Nightowl - People: joining the members' network, finding and following members, and short private messages.
+ * Eagle - People: joining the members' network, finding and following members, and short private messages.
  * No posting: members follow each other (and are told), share papers with their followers, and exchange messages
  * with anyone who has messages switched on. Membership is verified on the server (see supabase/functions).
  */
@@ -292,7 +292,7 @@
         if (seq !== found.seq) return;
         landed();
         if (err || !list || !list.length) return;
-        netSec.appendChild(h('h2.section-title', 'On Nightowl'));
+        netSec.appendChild(h('h2.section-title', 'On Eagle'));
         list.forEach(function (p) {
           var mine = C.state().user === p.id;
           var fb = mine ? null : h('button.btn.btn-small.btn-outline.follow-net', { type: 'button' });
@@ -345,7 +345,7 @@
     D.clear(view.main);
     if (!st.configured) {
       view.main.appendChild(h('div.empty.empty-compact', D.owlQuill(72), h('h2.empty-title', 'The network is not set up'),
-        h('p.empty-text', 'This version of Nightowl is not connected to the authors\u2019 network yet. Your library works as before. The authors and journals you read are under Search, Reading.')));
+        h('p.empty-text', 'This version of Eagle is not connected to the authors\u2019 network yet. Your library works as before. The authors and journals you read are under Search, Reading.')));
       return;
     }
     if (!st.signedIn) { if (member()) setMember(null); renderJoin(); return; }
@@ -463,8 +463,8 @@
     box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ui.guard(submit)(); } });
 
     body.appendChild(h('div.join',
-      h('h2.join-title', 'Join the Nightowl network'),
-      h('p.join-note.join-optional', 'Joining is optional. Without an account, Nightowl still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
+      h('h2.join-title', 'Join the Eagle network'),
+      h('p.join-note.join-optional', 'Joining is optional. Without an account, Eagle still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
       h('p.join-text', 'If you join, you can follow other researchers who are on the network, see the papers they share, send papers privately to your network and share papers publicly. There is no public posting.'),
       h('p.join-text', 'Authors are verified. Sign in with the email address you gave as corresponding author on a PubMed journal paper. ' +
         'Co-authors can sign in with their institutional address and ask the paper\u2019s corresponding author, who has the same institutional email domain, to confirm them. ' +
@@ -475,8 +475,8 @@
 
   function joinIntro() {
     return [
-      h('h2.join-title', 'Join the Nightowl network'),
-      h('p.join-note.join-optional', 'Joining is optional. Without an account, Nightowl still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
+      h('h2.join-title', 'Join the Eagle network'),
+      h('p.join-note.join-optional', 'Joining is optional. Without an account, Eagle still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
       h('p.join-text', 'If you join, you can follow other researchers who are on the network, see the papers they share, send papers privately to your network and share papers publicly. There is no public posting.')];
   }
 
@@ -682,7 +682,7 @@
     }));
 
     var wrap = h('div.endorse',
-      h('p.join-text', 'Find a paper you are a co-author of: paste its PubMed link, PMID or DOI. Nightowl finds its corresponding author\u2019s email.'),
+      h('p.join-text', 'Find a paper you are a co-author of: paste its PubMed link, PMID or DOI. Eagle finds its corresponding author\u2019s email.'),
       h('label.field', h('span.field-label', 'Your paper'), query), search, results, details);
     var v = ui.frame('Confirm me as a co-author', null, [wrap], send);
     send.addEventListener('click', ui.guard(function () {
@@ -1026,7 +1026,7 @@
             b.setAttribute('aria-checked', on ? 'true' : 'false');
             D.toast(on ? 'Messages are on' : 'Messages are off');
           });
-        }) }, h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Enable receiving messages on my Nightowl profile')));
+        }) }, h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Enable receiving messages on my Eagle profile')));
       var convHost = h('div', { role: 'list' });
       host.appendChild(convHost);
       convHost.appendChild(h('p.note-line', 'Loading\u2026'));
@@ -1234,9 +1234,9 @@
     choosePerson('Send privately', 'papers', function (p) { askSendNote(r, p); });
   }
 
-  /** Who gets something sent privately: people you have messaged, or anyone on Nightowl by name. */
+  /** Who gets something sent privately: people you have messaged, or anyone on Eagle by name. */
   function choosePerson(title, what, onPick) {
-    var input = h('input.search-input', { type: 'search', placeholder: 'Find an author on Nightowl', 'aria-label': 'Find an author on Nightowl' });
+    var input = h('input.search-input', { type: 'search', placeholder: 'Find an author on Eagle', 'aria-label': 'Find an author on Eagle' });
     var list = h('div.actions.send-list', { role: 'list' });
     var entry, seq = 0, timer = null;
     function row(p) {
@@ -1268,7 +1268,7 @@
       timer = root.setTimeout(ui.guard(function () {
         C.rpc('search_members', { q: C.fold(q) }, ui.guard(function (err, people) {
           if (mine !== seq) return;
-          show(err || !people ? [] : people, 'Nobody on Nightowl with that name.');
+          show(err || !people ? [] : people, 'Nobody on Eagle with that name.');
         }));
       }), 300);
     });
@@ -1356,7 +1356,7 @@
         }) }, h('span.pick-box', h('span.check', icon('check', 16))),
           h('span.rl-badge', { 'aria-hidden': 'true' }, icon(badge(it), 22)),
           h('span.person-text', h('span.person-name', it.label),
-            it.kind === 'member' ? h('span.person-sub', 'On Nightowl' + (it.sub ? ', ' + it.sub : '')) : it.all ? h('span.person-sub', 'All their new papers')
+            it.kind === 'member' ? h('span.person-sub', 'On Eagle' + (it.sub ? ', ' + it.sub : '')) : it.all ? h('span.person-sub', 'All their new papers')
               : groupsLine(it.own === false ? [] : it.keywords, it.global === false ? 'No keywords' : 'The global keywords'),
             x.have ? h('span.person-rel', x.have) : null));
         all.push(x);
@@ -1996,7 +1996,7 @@
     var m = member();
     var items = [];
     items.push({ icon: 'sparkle', label: 'AI models and services', action: ui.guard(function () { ui.openTagSetup(); }) });
-    if (st.signedIn && m) items.push({ icon: 'tome', label: 'Send your reading list', hint: 'The people and journals you read, with their keywords, to someone on Nightowl', action: ui.guard(openSendReading) });
+    if (st.signedIn && m) items.push({ icon: 'tome', label: 'Send your reading list', hint: 'The people and journals you read, with their keywords, to someone on Eagle', action: ui.guard(openSendReading) });
     if (st.signedIn && m && m.route === 'author') items.push({ icon: 'envelope', label: 'Invite researchers', hint: 'Co-authors and colleagues at your institution, up to seven', action: ui.guard(openInvite) });
     if (st.signedIn && m) items.push({ icon: 'person', label: 'Your profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
     var blocked = S.getMeta('people_blocked', '');
@@ -2075,9 +2075,9 @@
     var followBtn = h('button.btn.btn-primary', { type: 'button', disabled: true }, 'Follow');
     var note = h('p.author-note');
     var st = C.state();
-    if (!st.configured) note.textContent = 'Following is for authors on the Nightowl network. Reading is private and works for everyone.';
+    if (!st.configured) note.textContent = 'Following is for authors on the Eagle network. Reading is private and works for everyone.';
     else if (!st.signedIn || !member()) note.textContent = 'Join the network on the Authors tab to follow authors. Reading is private and works for everyone.';
-    else note.textContent = 'Looking for them on Nightowl\u2026';
+    else note.textContent = 'Looking for them on Eagle\u2026';
     var node = h('div.author-card', face, h('h2.profile-name', author.name), about ? h('p.person.profile-sub', about) : null,
       h('div.profile-actions.author-actions', readBtn, followBtn), note);
     function show(p) {
@@ -2088,7 +2088,7 @@
       followBtn.className = 'btn ' + (p.i_follow ? 'btn-outline is-on' : 'btn-primary');
       followBtn.onclick = ui.guard(function () { if (p.i_follow) unfollow(p, function () { show(p); }); else follow(p, function () { show(p); }); });
       D.clear(note);
-      note.appendChild(h('span', 'On Nightowl. '));
+      note.appendChild(h('span', 'On Eagle. '));
       note.appendChild(h('button.inline-link', { type: 'button', onclick: ui.guard(function () { openMember(p); }) }, 'Open their profile'));
     }
     return {
@@ -2097,7 +2097,7 @@
         if (!member() || !C.state().signedIn) return;
         memberFor(author.name, refs, function (p) {
           if (p) show(p);
-          else note.textContent = 'Not on Nightowl yet, so they cannot be followed. Reading works for everyone.';
+          else note.textContent = 'Not on Eagle yet, so they cannot be followed. Reading works for everyone.';
         });
       }
     };
@@ -2108,7 +2108,7 @@
     memberFor(authorName, refs, function (p) {
       if (!p || !host) return;
       host.appendChild(h('button.on-network', { type: 'button', onclick: ui.guard(function () { openMember(p); }) },
-        icon('person', 18), h('span', 'On Nightowl: ', h('b', p.name)), h('span.on-network-go', relation(p) || 'View')));
+        icon('person', 18), h('span', 'On Eagle: ', h('b', p.name)), h('span.on-network-go', relation(p) || 'View')));
     });
   }
 

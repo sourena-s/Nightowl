@@ -1,5 +1,5 @@
 /*
- * Nightowl - the reading logic: which new papers of a journal or an author come to the Public library.
+ * Eagle - the reading logic: which new papers of a journal or an author come to the Public library.
  *
  * A logic is a list of groups; a paper comes through when any one group matches its title or abstract (OR). A group
  * is parts separated by commas, all of which must appear (AND). A part is a keyword, or "@name" for a Concept: a named

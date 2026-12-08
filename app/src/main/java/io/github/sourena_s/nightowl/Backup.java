@@ -123,7 +123,7 @@ final class Backup {
             }
             if (json == null) {
                 ev.put("ok", false);
-                ev.put("message", "That file is not a Nightowl backup.");
+                ev.put("message", "That file is not an Eagle backup.");
             } else {
                 ev.put("ok", true);
                 ev.put("json", json);

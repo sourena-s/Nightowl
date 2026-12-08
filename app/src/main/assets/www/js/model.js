@@ -1,4 +1,4 @@
-/* Nightowl - the reference record: cleaning, names, merging, keys, plain-text citation. */
+/* Eagle - the reference record: cleaning, names, merging, keys, plain-text citation. */
 (function (root) {
   'use strict';
   var OWL = root.OWL = root.OWL || {};

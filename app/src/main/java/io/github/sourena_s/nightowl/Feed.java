@@ -472,7 +472,7 @@ final class Feed {
         PendingIntent pi = PendingIntent.getActivity(context, 1, open, flags);
         String text = count == 1 ? "1 new paper from what you follow" : count + " new papers from what you follow";
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, CHANNEL) : legacyBuilder(context);
-        b.setSmallIcon(R.drawable.ic_launcher_monochrome).setContentTitle("Nightowl").setContentText(text).setContentIntent(pi).setAutoCancel(true)
+        b.setSmallIcon(R.drawable.ic_launcher_monochrome).setContentTitle("Eagle").setContentText(text).setContentIntent(pi).setAutoCancel(true)
                 .setNumber(count);
         nm.notify(1, b.build());
     }

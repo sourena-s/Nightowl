@@ -1,4 +1,4 @@
-/* Nightowl - DOM building blocks: element helper, icons, sheets, dialogs, toasts. Record text only ever enters as text nodes. */
+/* Eagle - DOM building blocks: element helper, icons, sheets, dialogs, toasts. Record text only ever enters as text nodes. */
 (function (root) {
   'use strict';
   var OWL = root.OWL = root.OWL || {};

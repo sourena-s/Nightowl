@@ -1,11 +1,11 @@
 /*
- * Nightowl on the web (an iPhone, or any browser): the same pages as the Android app, with this file standing in for the
+ * Eagle on the web (an iPhone, or any browser): the same pages as the Android app, with this file standing in for the
  * native bridge (window.Android, see app/src/main/java/.../Bridge.java). Same method names and JSON contracts.
  *
  * - The library is SQLite (sql.js) kept in the browser's IndexedDB; secrets (AI keys) in localStorage.
  * - No PDFs are stored and no AI runs on the phone: Find PDF opens the free copy in a new tab.
  * - New papers from what you follow are checked when the page opens (the Android app does it daily in the background).
- * - The Nightowl network is reached directly (Supabase answers browsers).
+ * - The Eagle network is reached directly (Supabase answers browsers).
  */
 (function (root) {
   'use strict';
@@ -161,7 +161,7 @@
         .catch(function (e) { push({ type: 'http', id: id, status: 0, error: 'The address could not be reached from this browser (' + (e && e.message || 'blocked') + ').' }); });
     }
 
-    // ---- the Nightowl network (as Cloud.java)
+    // ---- the Eagle network (as Cloud.java)
     var CLOUD_PATHS = ['auth/v1/otp', 'rest/v1/rpc/', 'rest/v1/follows', 'rest/v1/blocks', 'functions/v1/nightowl'];
     function cloudState() {
       return { configured: !!(cloudCfg.url && cloudCfg.key), signedIn: !!lsGet('cloud_refresh'), email: lsGet('cloud_email'), user: lsGet('cloud_user'), lastEmail: lsGet('cloud_last_email') };
@@ -179,7 +179,7 @@
       if (body !== null && body !== undefined) h['Content-Type'] = 'application/json';
       return fetch(url, { method: method, headers: h, body: body === null || body === undefined ? undefined : body })
         .then(function (r) { return r.text().then(function (t) { return { status: r.status, body: t }; }); })
-        .catch(function () { return { status: 0, body: '{"error":"network","message":"The Nightowl network could not be reached."}' }; });
+        .catch(function () { return { status: 0, body: '{"error":"network","message":"The Eagle network could not be reached."}' }; });
     }
     var refreshing = null;
     function accessToken(force) {
@@ -197,7 +197,7 @@
       return refreshing;
     }
     function cloudCall(method, path, body, auth) {
-      if (!cloudCfg.url || !cloudCfg.key) return Promise.resolve({ status: 0, body: '{"error":"setup","message":"The Nightowl network is not set up in this version."}' });
+      if (!cloudCfg.url || !cloudCfg.key) return Promise.resolve({ status: 0, body: '{"error":"setup","message":"The Eagle network is not set up in this version."}' });
       if (!path || path.indexOf('..') >= 0 || !CLOUD_PATHS.some(function (p) { return path.indexOf(p) === 0; })) return Promise.resolve({ status: 0, body: '{"error":"path","message":"Not allowed"}' });
       if (method !== 'GET' && method !== 'POST' && method !== 'DELETE') method = 'POST';
       var prefer = method === 'POST' && path.indexOf('rest/v1/') === 0 && path.indexOf('rest/v1/rpc/') !== 0 ? 'resolution=ignore-duplicates,return=minimal' : null;
@@ -524,7 +524,7 @@
       },
       pickImage: function () { push({ type: 'error', message: 'Reading text from a photo is only in the Android app.' }); },
 
-      // ---- the Nightowl network
+      // ---- the Eagle network
       cloudState: function () { return ok(cloudState()); },
       cloudCall: function (id, method, path, body, auth) {
         cloudCall(method, path, body === '' ? null : body, auth !== false).then(function (r) { push({ type: 'cloud', id: id, status: r.status, body: r.body }); });

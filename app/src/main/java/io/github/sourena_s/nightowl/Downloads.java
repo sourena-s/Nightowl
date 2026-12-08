@@ -136,7 +136,7 @@ final class Downloads {
             }
             return null;
         } catch (SecurityException e) {
-            return "Nightowl lost access to the save folder. Choose it again in Library tools.";
+            return "Eagle lost access to the save folder. Choose it again in Library tools.";
         } catch (Throwable t) {
             if (pending != null) {
                 try {

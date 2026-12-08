@@ -21,7 +21,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 /**
- * The Nightowl network (a Supabase project): signing in with an emailed code, calls on behalf of the signed-in
+ * The Eagle network (a Supabase project): signing in with an emailed code, calls on behalf of the signed-in
  * member, and the background check for new followers and messages. The session tokens stay here, in app-private
  * preferences left out of backups; the web layer only sees results.
  */
@@ -149,7 +149,7 @@ final class Cloud {
             byte[] data = in == null ? null : Ingest.readAll(in, MAX_BYTES);
             return new Reply(status, data == null ? "" : new String(data, StandardCharsets.UTF_8));
         } catch (IOException e) {
-            return new Reply(0, "{\"error\":\"network\",\"message\":\"The Nightowl network could not be reached.\"}");
+            return new Reply(0, "{\"error\":\"network\",\"message\":\"The Eagle network could not be reached.\"}");
         } finally {
             Ingest.close(in);
             if (conn != null) conn.disconnect();
@@ -209,7 +209,7 @@ final class Cloud {
     /** One call to the project. auth: as the signed-in member (refreshing the session when needed). */
     static Reply call(Context c, String method, String path, String body, boolean auth) {
         String[] cfg = config(c);
-        if (cfg[0].isEmpty()) return new Reply(0, "{\"error\":\"setup\",\"message\":\"The Nightowl network is not set up in this version.\"}");
+        if (cfg[0].isEmpty()) return new Reply(0, "{\"error\":\"setup\",\"message\":\"The Eagle network is not set up in this version.\"}");
         if (!allowedPath(path)) return new Reply(0, "{\"error\":\"path\",\"message\":\"Not allowed\"}");
         if (!"GET".equals(method) && !"POST".equals(method) && !"DELETE".equals(method)) method = "POST";
         String token = null;

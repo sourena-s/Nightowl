@@ -1,4 +1,4 @@
-/* Nightowl - a paper's full record, gathered from several sources and merged by DOI: OpenAlex, Crossref (with its
+/* Eagle - a paper's full record, gathered from several sources and merged by DOI: OpenAlex, Crossref (with its
    notices: retractions, corrections and journal versions of preprints), PubMed and Semantic Scholar. Used when a paper
    is opened, so shared and received papers (which travel as title, journal and DOI only) show their abstract too. */
 (function (root) {

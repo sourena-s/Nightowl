@@ -160,7 +160,7 @@ final class DataFolder {
             return null;
         } catch (SecurityException e) {
             prefs(c).edit().remove(KEY_TREE).apply();
-            return "Nightowl lost access to Download/Nightowl. Allow it again.";
+            return "Eagle lost access to Download/Nightowl. Allow it again.";
         } catch (Exception e) {
             return "Download/Nightowl could not be written to.";
         } finally {
