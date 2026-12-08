@@ -51,7 +51,7 @@ Everything stays on the phone. The internet permission is used only for the DOI 
 
 ## On an iPhone (or any browser)
 
-The same app runs as a web page: **https://sourena-s.github.io/Eagle/app/**. On an iPhone, open it in Safari and
+The same app runs as a web page: **https://sourena-s.github.io/Nightowl/app/**. On an iPhone, open it in Safari and
 tap *Share > Add to Home Screen*; it then opens full screen like an app and works offline.
 
 - Your library (papers, tags, notes, follows) is kept in the browser on that phone. Back it up from
