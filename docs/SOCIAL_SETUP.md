@@ -59,7 +59,7 @@ Supabase's built-in email only reaches members of your own Supabase team, so sig
 
 Supabase does not serve web pages, so the page a corresponding author opens is `docs/endorse.html` in this
 repository. To publish it, go to the repository's *Settings > Pages* and deploy from branch `main`, folder
-`/docs`. It then lives at `https://sourena-s.github.io/Nightowl/endorse.html`. If it ends up somewhere else, set
+`/docs`. It then lives at `https://sourena-s.github.io/eagle/endorse.html`. If it ends up somewhere else, set
 the variable `ENDORSE_PAGE` (below) to its address.
 
 ## 4. Repository settings

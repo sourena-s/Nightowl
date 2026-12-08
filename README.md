@@ -52,7 +52,7 @@ Everything stays on the phone. The internet permission is used only for the DOI 
 
 ## On an iPhone (or any browser)
 
-The same app runs as a web page: **https://sourena-s.github.io/Nightowl/app/**. On an iPhone, open it in Safari and
+The same app runs as a web page: **https://sourena-s.github.io/eagle/app/**. On an iPhone, open it in Safari and
 tap *Share > Add to Home Screen*; it then opens full screen like an app and works offline.
 
 - Your library (papers, tags, notes, follows) is kept in the browser on that phone. Back it up from
@@ -93,8 +93,9 @@ New with the Eagle version (8 December 2026):
       *Secure password change* is on, changing the password later from the profile may ask for a fresh sign-in by code.
 - [x] **Deploy the `nightowl` function again** so its emails say Eagle (done 8 December, with `endorse`). The
       function keeps the name `nightowl` (renaming it means a new function and the apps calling the new name), and
-      so do the Android package (`io.github.sourena_s.nightowl`, so updates install over the old app), the GitHub
-      repository and its pages (`sourena-s.github.io/Nightowl`, linked from emails) and the variables `NIGHTOWL_SUPABASE_*`.
+      so do the Android package (`io.github.sourena_s.nightowl`, so updates install over the old app), the variables
+      `NIGHTOWL_SUPABASE_*`. The repository is `sourena-s/eagle` (renamed 8 December; its pages, linked from emails, are
+      `sourena-s.github.io/eagle`).
 - [ ] **Database**: `20261208120000_backup_often.sql` (`save_backup` takes a copy every 5 seconds instead of once a
       minute: the app now sends the library a few seconds after each change). Applied by the *Deploy the network*
       workflow when pushed.
