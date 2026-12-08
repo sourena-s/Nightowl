@@ -3337,6 +3337,7 @@
     var labelsBox = h('div.labels-top.filter-panel', h('div.labels-inner', feedSpan.node, cloud, timeRow));
     var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, body);
     var picked = [];       // source keys switched off (every tag starts on)
+    var feedPage = 0;      // the filter page shown: 0 Keywords, 1 Journal
     var within = 0;        // days, 0 = any time
     var following = [];    // names of the people you follow on the network (loaded when shown)
     var lastItems = [], lastWaiting = false;
@@ -3614,9 +3615,12 @@
       var at = 0;
       SPANS.forEach(function (sp, i) { if (sp[0] === within) at = i; });
       feedSpan.paint(at);
-      cloud.appendChild(h('div.feed-filters', h('div.filter-secs',
-        section('Keywords', chipsOf(tags), tags),
-        section('Journal', chipsOf(groups.journal), groups.journal))));
+      // Keywords and Journal as two pages side by side, swiped between (the page shown is kept as they are drawn again)
+      var secs = [section('Keywords', chipsOf(tags), tags), section('Journal', chipsOf(groups.journal), groups.journal)].filter(Boolean);
+      var pages = h('div.kw-pages.feed-pages', secs.map(function (sec, i) { return h('div.kw-page' + (i ? '.kw-page2' : '.kw-page1'), sec); }));
+      pages.addEventListener('scroll', function () { feedPage = pages.scrollLeft > 4 ? 1 : 0; }, { passive: true });
+      cloud.appendChild(h('div.feed-filters', h('div.filter-secs', pages)));
+      if (feedPage && secs.length > 1) root.setTimeout(function () { pages.scrollLeft = pages.lastChild.offsetLeft; }, 0);
       filterBtn.classList[filterOpen ? 'add' : 'remove']('is-on');
       filterBtn.setAttribute('aria-expanded', filterOpen ? 'true' : 'false');
       filterBtn.classList[picked.length || within ? 'add' : 'remove']('has-filter');
