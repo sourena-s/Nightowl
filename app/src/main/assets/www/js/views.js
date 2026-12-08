@@ -3043,7 +3043,7 @@
         D.clear(stars);
         // three stars, one above the other, lit as each mark is passed
         if (!low) for (var i = 3; i >= 1; i--) stars.appendChild(h('span.swipe-star', { 'class': i <= n ? 'is-on' : '' }, i <= n ? '\u2605' : '\u2606'));
-        word.textContent = low ? (dx >= step() ? 'Back in scope' : '') : n ? PRIORITY[n] : ctx.rightHint || 'Keep going to add';
+        word.textContent = low ? (dx >= step() ? 'Back in scope' : '') : n ? (ctx.saveWords ? 'Save with ' + ['', 'low', 'medium', 'high'][n] + ' priority' : PRIORITY[n]) : ctx.rightHint || 'Keep going to add';
         under.classList.toggle('is-armed', low ? dx >= step() : n > 0);
         // the outline says, as it goes, what letting go now does: green, it is added (or no longer low priority)
         card.classList.toggle('arm-ok', low ? dx >= step() : n > 0);
@@ -3341,7 +3341,7 @@
     var cloud = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read and follow' });
     var timeRow = h('div.label-cloud.year-row', { role: 'group', 'aria-label': 'How recent' });
     // the filters slide open under the search, pushing the papers down, and slide shut again
-    var feedSpan = spanSlider(0, function (i) { if (SPANS[i][0] === within) return; within = SPANS[i][0]; draw(lastItems, lastWaiting); body.scrollTop = 0; });
+    var feedSpan = spanSlider(SPAN_ALL, function (i) { if (SPANS[i][0] === within) return; within = SPANS[i][0]; draw(lastItems, lastWaiting); body.scrollTop = 0; });
     // the chips on top, then how recent, just above the papers
     var labelsBox = h('div.labels-top.filter-panel', h('div.labels-inner', cloud, feedSpan.node, timeRow));
     var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, fold.node, body);
@@ -3701,8 +3701,7 @@
       conceptsOf(items).forEach(function (c) { conSeen[c.key] = 1; });
       picked = picked.filter(function (k) { return seen[k] || tagSeen[k] || conSeen[k]; });
       // how recent on top (made once, so it can be dragged while the rest is drawn again), then keywords and journals
-      var at = 0;
-      SPANS.forEach(function (sp, i) { if (sp[0] === within) at = i; });
+      var at = spanAt(within);
       feedSpan.paint(at);
       // four pages side by side, swiped between: Concepts, Keywords, Journals, then the authors you read or follow
       // (and the people who share with you). The page shown is kept as they are drawn again.
@@ -3810,7 +3809,7 @@
       });
     }
     var boxCtx = { scroller: body, onChange: function () { render(); }, remove: function (x) { removeItem(x); },
-      swipe: true, isLow: isLow, setLow: setLow,
+      swipe: true, saveWords: true, isLow: isLow, setLow: setLow,
       add: function (x, n, card) {
         var had = x.have !== undefined && x.have !== null ? x.have : S.checkDuplicates([x.ref])[0];
         addFromPublic(x, n);
@@ -4413,17 +4412,20 @@
     return { node: node, paint: paint };
   }
 
-  // left to right: all, then ever more recent
-  var SPANS = [[0, 'All', 'any time'], [731, '2 y', 'last 2 years'], [366, '1 y', 'last year'], [183, '6 mo', 'last 6 months'],
-    [92, '3 mo', 'last 3 months'], [31, '1 mo', 'last month'], [7, '1 week', 'last week']];
+  // left to right: the last week, then ever further back, then all (on the right)
+  var SPANS = [[7, '1 week', 'last week'], [31, '1 mo', 'last month'], [92, '3 mo', 'last 3 months'], [183, '6 mo', 'last 6 months'],
+    [366, '1 y', 'last year'], [731, '2 y', 'last 2 years'], [0, 'All', 'any time']];
+  var SPAN_ALL = SPANS.length - 1;
+  /** The place on the slider of a span in days (0: all). */
+  function spanAt(days) { for (var i = 0; i < SPANS.length; i++) if (SPANS[i][0] === days) return i; return SPAN_ALL; }
 
   function buildFolders() {
     var BOX = 8;            // papers shown in a shelf box before "Show all"
     var PAGE = 60;          // papers per page in a flat list (search results)
     var path = [];          // keywords chosen in the filters (folded), each narrowing the last
     var hist = [[]], hi = 0;  // the choices made, for the phone's back button
-    var span = Number(S.getMeta('library_span_at', '0'));
-    if (!(span >= 0 && span < SPANS.length)) span = 0;
+    // kept as days (the slider's order changed): 0 is all
+    var span = spanAt(Number(S.getMeta('library_span_days', '0')) || 0);
     // as in the Public library: the arrow between the chips and the papers opens and folds the filters; X takes them off
     var filterOpen = S.getMeta('library_filter_open', '1') !== '0';
     var fold = foldHandle(function () {
@@ -4431,7 +4433,7 @@
       render(); body.scrollTop = 0;   // folded: shelves by the page shown; open: every paper, newest first
     });
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () {
-      span = 0; S.setMeta('library_span_at', '0'); slider.paint(0); go([]);
+      span = SPAN_ALL; S.setMeta('library_span_days', '0'); slider.paint(SPAN_ALL); go([]);
     }), 'labels-clear');
     var shown = 0, flatIds = [];
     var folderQuery = '';
@@ -4478,7 +4480,7 @@
     var el = h('section.view.view-folders', top.node, labelsBox, fold.node, body);
     var view = { el: el, body: body, canMove: true };
     function paintFilter() {
-      var on = path.length > 0 || span > 0;
+      var on = path.length > 0 || SPANS[span][0] > 0;
       fold.paint(filterOpen, on);
       clearBtn.hidden = !on;
       labelsBox.classList.toggle('is-open', filterOpen);
@@ -4491,7 +4493,7 @@
     function setSpan(i) {
       slider.paint(i);
       if (i === span) return;
-      span = i; S.setMeta('library_span_at', String(i));
+      span = i; S.setMeta('library_span_days', String(SPANS[i][0]));
       render(); body.scrollTop = 0;
     }
     function since() {

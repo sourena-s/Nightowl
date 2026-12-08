@@ -1410,7 +1410,6 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 
 /* ------------------------------------------------------------------ Private library: drilling down, the time slider, shelf boxes */
 .label-chip .label-n { font-size: 11.5px; opacity: .65; margin-left: 2px; }
-.label-chip.is-concept { border-style: double; border-width: 3px; }
 .lib-all { max-height: 32vh; overflow-y: auto; border-top: 1px dashed var(--line); padding-top: 8px; }
 /* how recent: at the foot of the chips, just above the papers. A thin strip: the words on a very faint middle line
    (broken where each word is); the knob, a grey pill, slides along and takes in the word it is on */
@@ -1444,7 +1443,6 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .lib-all.is-shut { display: none; }
 /* the keyword chips of the Private and Public libraries: one size and one look */
 .lib-top .label-chip, .feed-filters .label-chip { box-sizing: border-box; min-height: 0; padding: 0 6px; font-size: 13px; line-height: 17px; border-radius: 4px; }
-.lib-top .label-chip.is-concept { padding: 0 7px; }
 .lib-top .label-cloud, .view-feed .label-cloud.filter-body { gap: 6px; }
 
 
@@ -1506,12 +1504,9 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 .lib-pager span { width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); opacity: .35; }
 .lib-pager span.is-on { opacity: 1; background: var(--amber); }
 
-/* Concepts: drawn as keyword chips, only their border dashed (no @) */
-.label-chip.is-concept, .lib-top .label-chip.is-concept { border-style: dashed; border-width: 1px; padding: 0 6px; }
-.label-chip.is-concept.is-on { border-style: dashed; border-color: color-mix(in srgb, var(--c) 55%, #000); }
-.kw-chip.kw-concept { background: color-mix(in srgb, var(--c) 16%, transparent); color: color-mix(in srgb, var(--c) 85%, white); font-weight: inherit; border-style: dashed; }
+/* Concepts: drawn as keyword chips (no @) */
+.kw-chip.kw-concept { background: color-mix(in srgb, var(--c) 16%, transparent); color: color-mix(in srgb, var(--c) 85%, white); font-weight: inherit; }
 .kw-chip.kw-concept::before, .chip.kw-concept-chip::before { content: none; }
-.chip.kw-concept-chip { border-style: dashed; }
 
 /* the Notify and Global keywords ticks of what you read: just a tick and its word, no rounded box around them */
 .logic-tick, .logic-tick.is-on { border: 0; border-radius: 0; background: none; padding-left: 0; padding-right: 6px; }
@@ -1561,7 +1556,6 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 /* filter chips of both libraries: on, a faint white-grey fill; off, dark black; the colour stays in the border */
 .lib-top .label-chip, .feed-filters .label-chip { background: #050505; color: color-mix(in srgb, var(--c) 70%, #9a9aa3); border-color: color-mix(in srgb, var(--c) 40%, transparent); font-weight: 400; }
 .lib-top .label-chip.is-on, .feed-filters .label-chip.is-on { background: rgba(255, 255, 255, .13); color: var(--text); border-color: color-mix(in srgb, var(--c) 75%, transparent); font-weight: 500; }
-.lib-top .label-chip.is-concept.is-on, .feed-filters .label-chip.is-concept.is-on { border-color: color-mix(in srgb, var(--c) 75%, transparent); }
 html[data-theme="day"] .lib-top .label-chip, html[data-theme="day"] .feed-filters .label-chip { background: #fff; }
 html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-filters .label-chip.is-on { background: rgba(0, 0, 0, .08); }
 
@@ -1575,7 +1569,6 @@ html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-
 .lib-top .label-chip, .feed-filters .label-chip { color: color-mix(in srgb, var(--c) 80%, #b8b8c0); transition: background .15s, box-shadow .15s; }
 .lib-top .label-chip.is-on, .feed-filters .label-chip.is-on { background: rgba(255, 255, 255, .07); color: color-mix(in srgb, var(--c) 88%, white);
   border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); font-weight: 700; }
-.lib-top .label-chip.is-concept.is-on, .feed-filters .label-chip.is-concept.is-on { border-color: var(--c); box-shadow: none; border-width: 2px; padding: 0 5px; }
 html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-filters .label-chip.is-on { background: rgba(0, 0, 0, .05); color: color-mix(in srgb, var(--c) 80%, black); }
 
 /* the shelves' names: the chips' type and size */
@@ -1609,3 +1602,6 @@ html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-
 .ai-fulltext input { margin-top: 3px; accent-color: var(--amber); width: 18px; height: 18px; flex: none; }
 .ai-fulltext-title { display: block; font-size: 14.5px; }
 .ai-fulltext-sub { display: block; font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
+
+/* the profile photo: a square with softly rounded corners */
+.avatar.is-rect, .profile-photo { border-radius: 12px; }

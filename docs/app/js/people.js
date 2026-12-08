@@ -1711,7 +1711,7 @@
 
     function paint() {
       D.clear(head);
-      var face = D.avatar(p.photo, 120, Math.round(120 * GOLDEN));   // upright, at the golden ratio
+      var face = D.avatar(p.photo, 120, Math.round(120 * PHOTO_RATIO));   // a rounded square
       head.appendChild(mine ? h('button.profile-photo', { type: 'button', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, face, h('span.profile-photo-edit', icon('camera', 16)))
         : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, face)
         : h('div.profile-photo', face));
@@ -1800,10 +1800,10 @@
     openCropper(ev.data, done);
   }
 
-  var GOLDEN = 1.618;   // the profile photo: upright, height = width x golden ratio
-  /** Crop to an upright rectangle at the golden ratio: drag to move, pinch or slide to zoom. Saves a 400 x 647 JPEG. */
+  var PHOTO_RATIO = 1;   // the profile photo: a square with softly rounded corners (height = width x this)
+  /** Crop to a square: drag to move, pinch or slide to zoom. Saves a 512 px JPEG. */
   function openCropper(src, done) {
-    var size = Math.min(root.innerWidth - 48, 260), tall = Math.round(size * GOLDEN);
+    var size = Math.min(root.innerWidth - 48, 320), tall = Math.round(size * PHOTO_RATIO);
     var img = h('img.crop-img', { alt: '', draggable: 'false' });
     var stage = h('div.crop-stage', { style: 'width:' + size + 'px;height:' + tall + 'px' }, img, h('div.crop-ring'));
     var zoom = h('input.crop-zoom', { type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': 'Zoom' });
@@ -1874,7 +1874,7 @@
     stage.addEventListener('pointercancel', up);
 
     save.addEventListener('click', ui.guard(function () {
-      var s = st.base * st.z, out = 400, outH = Math.round(out * GOLDEN);   // sharp enough full screen; quality drops below to stay under the size limit
+      var s = st.base * st.z, out = 512, outH = Math.round(out * PHOTO_RATIO);   // sharp enough full screen; quality drops below to stay under the size limit
       var canvas = root.document.createElement('canvas');
       canvas.width = out; canvas.height = outH;
       var ctx = canvas.getContext('2d');
