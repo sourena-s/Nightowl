@@ -213,6 +213,7 @@
     r.isbn = U.cleanLine(raw.isbn);
     r.issn = U.cleanLine(raw.issn);
     r.url = cleanUrl(raw.url);
+    r.preprint = U.cleanDoi(raw.preprint) || cleanUrl(raw.preprint);
     r.abstract = U.clean(U.stripTags(raw.abstract)).replace(/^abstract[:.\s]+/i, '');
     r.keywords = cleanList(raw.keywords);
     r.tags = cleanList(raw.tags, /\n|;|,/);
@@ -238,7 +239,7 @@
     return !r.title && !r.authors.length && !r.doi && !r.pmid && !r.url;
   }
 
-  var SCALARS = ['title', 'date', 'journal', 'journalAbbr', 'volume', 'issue', 'pages', 'publisher', 'place', 'doi', 'pmid', 'pmcid', 'isbn', 'issn', 'url', 'abstract', 'language', 'citekey'];
+  var SCALARS = ['title', 'date', 'journal', 'journalAbbr', 'volume', 'issue', 'pages', 'publisher', 'place', 'doi', 'pmid', 'pmcid', 'isbn', 'issn', 'url', 'preprint', 'abstract', 'language', 'citekey'];
 
   /** Fill gaps in an existing record from a second copy of the same reference. Never overwrites. */
   function mergeRefs(existing, incoming) {

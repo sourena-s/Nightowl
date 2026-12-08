@@ -104,7 +104,7 @@
     return view;
   }
 
-  var section = 'messages';
+  var section = 'shared';   // My network opens on what you shared
 
   /**
    * The reading logic (privately, on this phone), in the Search tab: kind 'journal' or 'author'. First the keywords for
@@ -145,7 +145,7 @@
           }) }, h('span.check', icon('check', 11)), h('span', label));
       }
       var ticks = h('span.logic-ticks',
-        tick(journal ? 'Own keywords' : 'Personal keywords', op.own && !all, 'own', all),
+        journal ? tick('Own keywords', op.own && !all, 'own', all) : null,
         tick('Global keywords', op.global && !all, 'global', all),
         journal ? null : tick('All papers', all, 'all', false, 'Every new paper (no keywords)'),
         tick('Notify', op.notify, 'notify', false, 'A notification on the phone for each new paper'));
@@ -889,9 +889,10 @@
     home.appendChild(pane);
     function tabs() {
       D.clear(seg);
-      if (section === 'reading') section = 'messages';
-      [['profile', 'Profile'], ['messages', 'Messages'], ['followers', 'Followers'], ['following', 'Following'], ['shared', 'Shared']].forEach(function (t) {
-        var n = t[0] === 'profile' ? null : t[0] === 'messages' ? counts.messages : t[0] === 'shared' ? (shares ? shares.length : null) : net ? net[t[0]].length : null;
+      if (section === 'reading') section = 'shared';
+      // only unread messages are counted
+      [['shared', 'Shared'], ['messages', 'Messages'], ['followers', 'Followers'], ['following', 'Following'], ['profile', 'Profile']].forEach(function (t) {
+        var n = t[0] === 'messages' ? counts.messages : null;
         seg.appendChild(h('button', { type: 'button', role: 'tab', 'class': section === t[0] ? 'is-on' : '', 'aria-selected': section === t[0] ? 'true' : 'false',
           'data-section': t[0], onclick: ui.guard(function () { section = t[0]; tabs(); show(); }) },
           t[1], n ? h('span.net-count', String(n)) : null));
@@ -1127,13 +1128,14 @@
     ui.readSheet({
       title: (cur ? 'Reading ' : 'Read ') + p.name, papers: cur && cur.senior ? 'senior' : 'all',
       keywords: cur ? cur.keywords : [], reading: !!cur, confirm: cur ? 'Save' : 'Read', private: true,
-      readAll: cur ? S.readsAll(cur.id) : undefined, global: cur ? S.followOptions(cur.id).global : true,
+      readAll: cur ? S.readsAll(cur.id) : undefined, global: cur ? S.followOptions(cur.id).global : true, notify: cur ? S.followOptions(cur.id).notify : false,
       onSave: function (choice) {
         var senior = choice.papers === 'senior';
         if (cur) {
           S.setFollow(cur.id, cur.oa.replace(/;senior$/, '') + (senior ? ';senior' : ''), choice.keywords);
           if (S.readsAll(cur.id) !== choice.readAll) S.setReadsAll(cur.id, choice.readAll);
           if (S.followOptions(cur.id).global !== choice.global) S.setFollowOption(cur.id, 'global', choice.global);
+          if (S.followOptions(cur.id).notify !== choice.notify) { S.setFollowOption(cur.id, 'notify', choice.notify); if (choice.notify && ui.askNotify) ui.askNotify(); }
           ui.feedNow('after you changed what you read');
           after();
           return;
@@ -1144,6 +1146,7 @@
           var fid = S.addFollow(O.authorFollow({ id: res.author.id, name: p.name }, choice.keywords, senior));
           if (choice.readAll) S.setReadsAll(fid, true);
           if (!choice.global) S.setFollowOption(fid, 'global', false);
+          if (choice.notify) { S.setFollowOption(fid, 'notify', true); if (ui.askNotify) ui.askNotify(); }
           ui.bridge().scheduleFeed(true);
           ui.feedNow('after you changed what you read');
           ui.syncTabs();

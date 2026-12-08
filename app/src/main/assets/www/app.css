@@ -1185,8 +1185,8 @@ p.kw-or { margin: 4px 0; }
 .filter-panel .labels-inner { min-height: 0; overflow: hidden; }
 .filter-panel.is-open .labels-inner { overflow-y: auto; }
 /* open, the filters take a third of the height and the papers two thirds; shut, the papers all of it */
-.view.has-filter-open > .labels-top.filter-panel { flex: 1 1 0; min-height: 0; max-height: none; }
-.view.has-filter-open > .view-body { flex: 2 1 0; min-height: 0; }
+.view.has-filter-open > .labels-top.filter-panel { flex: 2 1 0; min-height: 0; max-height: none; }
+.view.has-filter-open > .view-body { flex: 1 1 0; min-height: 0; }
 @media (prefers-reduced-motion: reduce) { .labels-top.filter-panel { transition: none; } }
 .pv-more { color: var(--text-3); }
 .oa-steps { margin: 0 0 14px 20px; padding: 0; color: var(--text-2); font-size: 14.5px; line-height: 1.5; }
@@ -1275,8 +1275,9 @@ html[data-theme="day"] .pcard-copied { color: #1a7f45; }
 .search-hint[hidden] { display: none; }
 /* Public library filter: a group's name switches all of it on or off */
 .filter-head.is-toggle { cursor: pointer; }
-.filter-all { font-size: 12px; color: var(--text-3); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; }
-.filter-head.is-toggle:active .filter-all { background: var(--raised); }
+.filter-all { font: inherit; font-size: 13px; font-weight: 600; color: var(--amber); background: none; border: 0; padding: 2px 4px; cursor: pointer; }
+.filter-head.is-toggle:active .filter-all { opacity: .6; }
+.filter-all[hidden], .kw-head[hidden] { display: none; }
 /* Subtabs in Search and My network: drawn as the index tabs of a card file */
 .segment.net-tabs, .segment.search-tabs { border: 0; border-radius: 0; overflow: visible; gap: 2px; align-items: flex-end; border-bottom: 1px solid var(--line); margin-left: 12px; margin-right: 12px; padding: 0 4px; }
 .segment.net-tabs button, .segment.search-tabs button { flex: 0 1 auto; min-height: 32px; padding: 5px 12px 4px; font-size: 13.5px; border: 1px solid var(--line); border-bottom: 0; border-radius: 7px 7px 0 0; background: transparent; color: var(--text-3); margin-bottom: -1px; position: relative; }
@@ -1414,10 +1415,10 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .lib-all { max-height: 32vh; overflow-y: auto; border-top: 1px dashed var(--line); padding-top: 8px; }
 /* how recent: under the keywords, nearly the full width, only its ticks under it */
 .lib-span { position: relative; margin: 10px 2px 0; padding-bottom: 20px; }
-.lib-span-input { display: block; width: 100%; margin: 0; accent-color: var(--amber); touch-action: none; }
+.lib-span-input { display: block; width: 100%; margin: 0; accent-color: #7f9cc4; touch-action: none; }
 .lib-span-ticks { position: absolute; left: 8px; right: 8px; bottom: 0; height: 18px; }
 .lib-span-tick { position: absolute; top: 0; background: none; border: 0; padding: 2px 0; font: inherit; font-size: 11.5px; line-height: 14px; white-space: nowrap; color: var(--text-3); cursor: pointer; }
-.lib-span-tick.is-on { color: var(--amber); font-weight: 600; }
+.lib-span-tick.is-on { color: #9db4d6; font-weight: 600; }
 .shelf-box { --c: #888; margin: 12px 10px 4px; padding: 0 0 6px; border: 2px solid var(--c); border-radius: 12px;
   background: color-mix(in srgb, var(--c) 7%, transparent); }
 .shelf-box.is-uncategorised { border-style: dashed; }
@@ -1431,16 +1432,16 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .shelf-all { display: block; margin: 2px auto 0; }
 .lib-all.is-shut { display: none; }
 /* the keyword chips of the Private and Public libraries: one size and one look */
-.lib-top .label-chip, .feed-filters .label-chip { box-sizing: border-box; min-height: 26px; padding: 2px 9px; font-size: 13.5px; line-height: 18px; border-radius: 5px; }
+.lib-top .label-chip, .feed-filters .label-chip { box-sizing: border-box; min-height: 0; padding: 0 6px; font-size: 13px; line-height: 17px; border-radius: 4px; }
 .lib-top .label-chip.is-concept { padding: 0 7px; }
 .lib-top .label-cloud, .view-feed .label-cloud.filter-body { gap: 6px; }
 
 
 /* My network: the subtabs fit a phone's width, just under the search box */
-.segment.net-tabs { margin: 2px 4px 6px; padding: 0; gap: 1px; justify-content: space-between; }
-.segment.net-tabs button { flex: 0 1 auto; min-width: 0; padding: 5px 4px 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.segment.net-tabs { margin: 2px 12px 6px; padding: 0; gap: 0; justify-content: center; }
+.segment.net-tabs button { flex: 1 1 auto; min-width: 0; padding: 5px 4px 4px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+.segment.net-tabs button + button { margin-left: -1px; }
 .segment.net-tabs .net-count { margin-left: 2px; font-size: 11px; }
-@media (min-width: 400px) { .segment.net-tabs button { flex-grow: 1; padding-left: 6px; padding-right: 6px; font-size: 13px; } }
 /* Search: the box on top, the reading subtabs under it */
 .lib-head > .segment.search-tabs { margin-top: 4px; }
 
@@ -1449,3 +1450,22 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .lib-top .filter-body { display: block; }
 .lib-top .lib-all { margin-top: 6px; }
 .labels-top.filter-panel[hidden] { display: none; }
+
+/* Private library keywords: tier 1 on top, a faint line, tier 2 folded under > */
+.kw-head { justify-content: flex-end; min-height: 0; padding: 0 2px 2px; }
+.kw-tier1 { min-height: 22px; align-items: flex-start; align-content: flex-start; }
+.kw-hint { margin: 0; font-size: 12px; color: var(--text-3); font-style: italic; }
+.kw-line { height: 1px; background: color-mix(in srgb, var(--text-3) 35%, transparent); margin: 8px 0 2px; }
+.kw-more { display: inline-flex; align-items: center; background: none; border: 0; padding: 0 6px; color: var(--text-3); font: inherit; font-size: 20px; line-height: 22px; cursor: pointer; }
+.kw-more[hidden] { display: none; }
+.kw-more-arrow { display: inline-block; transition: transform .15s; }
+.kw-more-arrow.is-open { transform: rotate(90deg); }
+.kw-tier2:empty { display: none; }
+.lib-top .label-chip { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.lib-top .label-chip.is-held { transform: scale(1.08); box-shadow: 0 0 0 2px var(--c); }
+.lib-top .label-chip.is-lifted { opacity: .35; }
+.kw-ghost { position: fixed; z-index: 1000; pointer-events: none; opacity: .9; box-sizing: border-box; min-height: 0; padding: 0 6px; font-size: 13px; line-height: 17px; border-radius: 4px; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.shelf-loose { margin: 10px 10px 4px; }
+.shelf-loose .shelf-papers { padding: 0 6px; }
+/* a Private library paper with a preprint: tap the purple mark for the preprint */
+button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, transparent); cursor: pointer; padding: 0 7px; }

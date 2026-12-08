@@ -33,6 +33,7 @@
     ['date', 'date', 's'], ['journal', 'journal', 's'], ['journalAbbr', 'journal_abbr', 's'], ['volume', 'volume', 's'],
     ['issue', 'issue', 's'], ['pages', 'pages', 's'], ['publisher', 'publisher', 's'], ['place', 'place', 's'], ['doi', 'doi', 's'],
     ['pmid', 'pmid', 's'], ['pmcid', 'pmcid', 's'], ['isbn', 'isbn', 's'], ['issn', 'issn', 's'], ['url', 'url', 's'],
+    ['preprint', 'preprint', 's'],
     ['abstract', 'abstract', 's'], ['keywords', 'keywords', 'l'], ['tags', 'tags', 'l'], ['language', 'language', 's'],
     ['notes', 'notes', 's'], ['citekey', 'citekey', 's'], ['source', 'source', 's']
   ];
@@ -74,7 +75,8 @@
   var ADDED_COLUMNS = [
     ['notices', "notices TEXT NOT NULL DEFAULT ''"],
     ['checked', 'checked INTEGER NOT NULL DEFAULT 0'],
-    ['author_key', "author_key TEXT NOT NULL DEFAULT ''"]
+    ['author_key', "author_key TEXT NOT NULL DEFAULT ''"],
+    ['preprint', "preprint TEXT NOT NULL DEFAULT ''"]
   ];
 
   function init(b) {
@@ -218,6 +220,48 @@
     var rows = query('SELECT pdf FROM refs WHERE id = ?', [Number(id)]);
     exec('DELETE FROM refs WHERE id = ?', [Number(id)]);
     return rows.length ? (rows[0].pdf || '') : '';
+  }
+
+  /**
+   * A preprint and its journal version both in the library become one paper, the journal version, which keeps the
+   * preprint's link (and its keywords, note, abstract, stars and PDF where it had none). isPre(ref) and keyOf(ref)
+   * say what a preprint is and which papers are the same. Returns how many preprints were joined.
+   */
+  function joinVersions(isPre, keyOf) {
+    var groups = {};
+    query('SELECT id, type, title, authors, doi, journal FROM refs').forEach(function (row) {
+      var r = { id: Number(row.id), type: row.type, title: row.title || '', authors: row.authors ? String(row.authors).split('\n') : [], doi: row.doi || '', journal: row.journal || '' };
+      var k = keyOf(r);
+      if (k) (groups[k] = groups[k] || []).push(r);
+    });
+    var n = 0;
+    Object.keys(groups).forEach(function (k) {
+      var g = groups[k];
+      if (g.length < 2) return;
+      var pre = g.filter(isPre), pub = g.filter(function (r) { return !isPre(r); });
+      if (!pre.length || pub.length !== 1) return;
+      var keep = get(pub[0].id);
+      pre.forEach(function (p0) {
+        var p = get(p0.id);
+        if (!p) return;
+        if (!keep.preprint) keep.preprint = p.doi || p.url || '';
+        p.tags.forEach(function (t) { if (!keep.tags.some(function (x) { return U.fold(x) === U.fold(t); })) keep.tags.push(t); });
+        var note = String(p.notes || '').trim();
+        if (note && String(keep.notes || '').indexOf(note) < 0) keep.notes = keep.notes ? keep.notes + '\n\n' + note : note;
+        if (!keep.abstract && p.abstract) keep.abstract = p.abstract;
+        if (p.priority > keep.priority) { keep.priority = p.priority; setPriority(keep.id, p.priority); }
+        if (!keep.pdf && p.pdf) {
+          exec('UPDATE refs SET pdf = ?, pdf_name = ?, pdf_size = ? WHERE id = ?', [p.pdf, p.pdfName, p.pdfSize, keep.id]);
+          keep.pdf = p.pdf;
+          exec('UPDATE refs SET pdf = ? WHERE id = ?', ['', p.id]);
+        }
+        var file = remove(p.id);
+        if (file && file !== keep.pdf && bridge && bridge.deleteFile) bridge.deleteFile(file);
+        n++;
+      });
+      update(keep.id, keep);
+    });
+    return n;
   }
 
   /** Priority 0 (none) to 3 (high), kept in the starred column; the old single star became 3. */
@@ -369,9 +413,9 @@
     var rows = [];
     if (page.length) {
       var byId = {};
-      query('SELECT ' + LIGHT + ', tags, notes, doi, pmid, pmcid, url FROM refs WHERE id IN (' + page.join(',') + ')').forEach(function (row) {
+      query('SELECT ' + LIGHT + ', tags, notes, doi, pmid, pmcid, url, preprint FROM refs WHERE id IN (' + page.join(',') + ')').forEach(function (row) {
         var r = lightRow(row);
-        r.doi = row.doi || ''; r.pmid = row.pmid || ''; r.pmcid = row.pmcid || ''; r.url = row.url || '';
+        r.doi = row.doi || ''; r.pmid = row.pmid || ''; r.pmcid = row.pmcid || ''; r.url = row.url || ''; r.preprint = row.preprint || '';
         r.hasNote = !!String(row.notes || '').trim();
         r.tags = String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); });
         byId[r.id] = r;
@@ -412,9 +456,9 @@
     if (!ids.length) return [];
     var byId = {};
     for (var i = 0; i < ids.length; i += 400) {
-      query('SELECT ' + LIGHT + ', tags, notes, doi, pmid, pmcid, url FROM refs WHERE id IN (' + ids.slice(i, i + 400).map(Number).join(',') + ')').forEach(function (row) {
+      query('SELECT ' + LIGHT + ', tags, notes, doi, pmid, pmcid, url, preprint FROM refs WHERE id IN (' + ids.slice(i, i + 400).map(Number).join(',') + ')').forEach(function (row) {
         var r = lightRow(row);
-        r.doi = row.doi || ''; r.pmid = row.pmid || ''; r.pmcid = row.pmcid || ''; r.url = row.url || '';
+        r.doi = row.doi || ''; r.pmid = row.pmid || ''; r.pmcid = row.pmcid || ''; r.url = row.url || ''; r.preprint = row.preprint || '';
         r.hasNote = !!String(row.notes || '').trim();
         r.tags = String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); });
         byId[r.id] = r;
@@ -881,7 +925,7 @@
   // settings that travel with the backup (not the device's own state: what was seen, the network session, models)
   // the switches on each author or journal you read: kept in the backup through follows, so a change to them is a change too
   var FOLLOW_META = ['read_all', 'own_off', 'global_off', 'notify_off'];
-  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts'];
+  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts', 'kw_tiers'];
 
   /** Everything worth keeping, as one JSON text: papers (with tags and notes), what you read with its keywords, settings. */
   function fullBackup() {
@@ -978,7 +1022,7 @@
   }
 
   OWL.store = { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
-    init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
+    init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, joinVersions: joinVersions, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
     shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, fullBackup: fullBackup, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
