@@ -8,6 +8,7 @@
   var API = 'https://generativelanguage.googleapis.com/v1beta/';
   var DEFAULT_MODEL = 'gemini-flash-latest';   // Google's alias for its current Flash model
   var MAX_TAGS = 20;
+  var PER_PAPER = 10;
 
   /**
    * AI services with a free tier. All but Gemini speak the OpenAI chat-completions format. They are tried in
@@ -22,8 +23,6 @@
     { id: 'github', name: 'GitHub Models', base: 'https://models.github.ai/inference/', models: 'https://models.github.ai/catalog/models', keyUrl: 'https://github.com/settings/personal-access-tokens/new', prefer: [/gpt-4\.1-mini/, /gpt-4o-mini/, /gpt-4\.1/] },
     { id: 'custom', name: 'Another OpenAI-compatible service', base: '', keyUrl: '' }
   ];
-  // Gemma on the phone itself (LocalAi.java): no key, a downloaded model; tried first or last (meta local_order)
-  var LOCAL = { id: 'local', name: 'On this phone (Gemma or Qwen)', kind: 'local' };
   var BY_ID = {};
   PROVIDERS.forEach(function (p) { BY_ID[p.id] = p; });
 
@@ -68,39 +67,33 @@
     return b && !/\/$/.test(b) ? b + '/' : b;
   }
 
-  /** The phone's models: [{ id, name, size, bytes, ramGb, note, page, downloaded, partial, downloading }] plus totals. */
-  function localStatus() {
-    try {
-      var st = JSON.parse(bridge.localAiStatus());
-      return st && st.models ? st : { models: [], supported: false };
-    } catch (e) {
-      return { models: [], supported: false };
-    }
-  }
-
-  function localModel() {
-    var id = S.getMeta('local_model', '');
-    var m = localStatus().models.filter(function (x) { return x.id === id && x.downloaded; })[0];
-    return m || null;
-  }
-
   function provider(id) {
-    if (id === 'local') {
-      var m = localModel();
-      return { id: 'local', name: m ? m.name + ' on this phone' : LOCAL.name, key: m ? m.id : '', model: m ? m.id : '', base: '', pdf: false, def: LOCAL, local: true };
-    }
     var p = BY_ID[id];
     return { id: id, name: p.name, key: keyOf(id), model: S.getMeta(modelName(id), '') || (id === 'gemini' ? DEFAULT_MODEL : (p.fixed || '')),
       base: baseOf(p), keyUrl: p.keyUrl, pdf: !!p.pdf, def: p };
   }
 
-  /** Services ready to use, in the order they are tried. */
+  /** Services ready to use (a key, and an address), in the order they are tried. */
   function chain() {
-    var online = PROVIDERS.map(function (p) { return provider(p.id); }).filter(function (p) { return p.key && (p.id === 'gemini' || p.base); });
-    var local = provider('local');
-    if (!local.key) return online;
-    return S.getMeta('local_order', 'first') === 'last' ? online.concat([local]) : [local].concat(online);
+    return PROVIDERS.map(function (p) { return provider(p.id); }).filter(function (p) { return p.key && (p.id === 'gemini' || p.base); });
   }
+
+  /**
+   * The services asked together (meta ai_pick, ",gemini,groq,"; every ready one when not set) and the one that
+   * revises their answers into the final one (meta ai_reviser; the first picked when not set).
+   */
+  function picked() {
+    var ready = chain(), set = S.getMeta('ai_pick', '');
+    if (!set) return ready;
+    var on = ready.filter(function (p) { return set.indexOf(',' + p.id + ',') >= 0; });
+    return on.length ? on : ready;
+  }
+  function setPicked(ids) { S.setMeta('ai_pick', ids.length ? ',' + ids.join(',') + ',' : ''); }
+  function reviser() {
+    var list = picked(), id = S.getMeta('ai_reviser', '');
+    return list.filter(function (p) { return p.id === id; })[0] || list[0] || null;
+  }
+  function setReviser(id) { S.setMeta('ai_reviser', id || ''); }
 
   function settings() {
     var first = chain()[0] || provider('gemini');
@@ -125,17 +118,27 @@
     return s.length > n ? s.slice(0, n) + ' [...]' : s;
   }
 
+  /** The instructions for keywords; the owner can change them (Library tools, AI), the paper and the list are added. */
+  var KEYWORD_PROMPT = [
+    'You choose keywords for scientific papers for one researcher\'s personal reference library.',
+    '',
+    'Give ' + PER_PAPER + ' keywords for the paper below.',
+    '- Reuse keywords from "Keywords already used in this library" wherever they fit the paper; copy those exactly as written.',
+    '- At least 5 of the ' + PER_PAPER + ' must be new keywords that are not in that list yet.',
+    '- Cover the disease or condition studied (its type and, where it matters, its subtype), the methods (study design, techniques, ' +
+      'analyses, models or organisms), and the main topic and findings.',
+    '- Use British English spelling (tumour, ageing, haemorrhage, behaviour, organisation).',
+    '- A keyword is 1 to 3 words, lower case unless it is an acronym or a proper name, singular, without punctuation.',
+    '- No duplicates and no near-synonyms of each other or of an existing keyword.',
+    '- Order the keywords from most to least relevant.',
+    '- Answer with a JSON array of strings and nothing else.'
+  ].join('\n');
+  function keywordPrompt() { try { return S.getMeta('ai_prompt_keywords', '') || KEYWORD_PROMPT; } catch (e) { return KEYWORD_PROMPT; } }
+  function setKeywordPrompt(text) { S.setMeta('ai_prompt_keywords', String(text || '').trim() === KEYWORD_PROMPT ? '' : String(text || '').trim()); }
+
   function buildPrompt(ref, vocabulary, pdfText) {
     var lines = [
-      'You choose keywords for scientific papers for one researcher\'s personal reference library.',
-      '',
-      'Suggest up to ' + MAX_TAGS + ' keywords for the paper below.',
-      '- First reuse keywords from "Keywords already used in this library" wherever they fit the paper. Copy those exactly as written.',
-      '- Then add new keywords only for important topics, methods, organisms, diseases, data types or concepts that the existing keywords do not cover.',
-      '- A keyword is 1 to 3 words, lower case unless it is an acronym or a proper name, singular, without punctuation.',
-      '- No duplicates and no near-synonyms of each other or of an existing keyword.',
-      '- Order the keywords from most to least relevant.',
-      '- Answer with a JSON array of strings and nothing else.',
+      keywordPrompt(),
       '',
       'Keywords already used in this library:',
       vocabulary.length ? vocabulary.join(', ') : '(none yet)',
@@ -309,56 +312,66 @@
    * job: { prompt (plain text, may be ''), pdfFile, pdfPrompt }. Tries each ready service in turn.
    * cb(err, text, info) with info = { name, fromPdf }.
    */
-  var localWaiting = {}, localSeq = 0, localListeners = [];
+  /** One service, once. done(err, text, fromPdf) */
+  function runOne(p, job, done) {
+    var run = p.id === 'gemini' ? geminiRun : openaiRun;
+    run(p, p.pdf ? job : { prompt: job.prompt }, function (ev, text) {
+      if (ev.status === 200 && text) { done(null, text, !!ev.fromPdf); return; }
+      if (ev.status === -1) done({ message: 'There is nothing ' + p.name + ' can read: it does not take PDFs and the reference has no abstract.' });
+      else done({ message: ev.status === 200 ? p.name + ' gave an empty answer.' : explain(ev, p.name) });
+    });
+  }
 
-  /** "localai" events: answers to runs, and download progress for whoever listens (the settings screen). */
-  function onLocalEvent(ev) {
-    if (ev.kind === 'result') {
-      var w = localWaiting[ev.id];
-      if (!w) return;
-      delete localWaiting[ev.id];
-      clearTimeout(w.timer);
-      w.done(ev);
+  /** The request that turns several draft answers into one. It speaks of drafts, never of where they came from. */
+  function revisePrompt(job, drafts) {
+    var task = job.prompt || job.pdfPrompt || '';
+    return task + '\n\n----\nBelow are ' + drafts.length + ' draft answers to the task above. Check each one against the material in the task, ' +
+      'keep what is correct and well supported, add what all of them missed, drop what is wrong, unsupported or repeated, and give one final answer. ' +
+      'Follow the format the task asks for exactly, and write nothing else.\n\n' +
+      drafts.map(function (d, i) { return 'Draft ' + (i + 1) + ':\n' + clip(d, 6000); }).join('\n\n');
+  }
+
+  /**
+   * job: { prompt (plain text, may be ''), pdfFile, pdfPrompt }. With one service picked, that one is asked and the
+   * other ready ones take over if it fails. With several, all are asked at once; the reviser then merges their
+   * answers into the final one (when only one answered, that answer stands). cb(err, text, info) with
+   * info = { name, fromPdf, asked: [names], answered: n }.
+   */
+  function generate(job, cb) {
+    var ready = chain();
+    if (!ready.length) { cb({ message: 'No AI service is set up. Add a key in Library tools, AI.' }); return; }
+    var list = picked();
+    if (list.length < 2 || job.single) {
+      var order = list.concat(ready.filter(function (p) { return list.indexOf(p) < 0 && list.every(function (q) { return q.id !== p.id; }); }));
+      var i = 0, last = null;
+      (function next() {
+        if (i >= order.length) { cb(last || { message: 'No AI service could do this.' }); return; }
+        var p = order[i++];
+        runOne(p, job, function (err, text, fromPdf) {
+          if (!err) { cb(null, text, { name: p.name, fromPdf: fromPdf, asked: [p.name], answered: 1 }); return; }
+          last = err;
+          next();
+        });
+      })();
       return;
     }
-    localListeners.slice().forEach(function (f) { try { f(ev); } catch (e) { /* a closed screen */ } });
-  }
-
-  function onLocal(f) {
-    localListeners.push(f);
-    return function () { localListeners = localListeners.filter(function (g) { return g !== f; }); };
-  }
-
-  /** Small models have a short memory: keep the prompt to about 1,500 tokens. */
-  function localRun(p, job, done) {
-    if (!job.prompt) { done({ status: -1 }); return; }
-    var id = 'l' + (++localSeq);
-    localWaiting[id] = {
-      done: function (ev) { done({ status: ev.ok ? 200 : 500, body: ev.message || '' }, ev.ok ? String(ev.text || '').trim() : ''); },
-      timer: setTimeout(function () {
-        if (!localWaiting[id]) return;
-        delete localWaiting[id];
-        done({ status: 0, body: 'The phone took too long.' });
-      }, 240000)
-    };
-    bridge.localAiRun(id, p.model, clip(job.prompt, 6000));
-  }
-
-  function generate(job, cb) {
-    var list = chain(), i = 0, last = null;
-    if (!list.length) { cb({ message: 'No AI service is set up. Add a key in Library tools, AI.' }); return; }
-    (function next() {
-      if (i >= list.length) { cb(last || { message: 'No AI service could do this.' }); return; }
-      var p = list[i++];
-      var run = p.local ? localRun : p.id === 'gemini' ? geminiRun : openaiRun;
-      run(p, p.pdf ? job : { prompt: job.prompt }, function (ev, text) {
-        if (ev.status === 200 && text) { cb(null, text, { name: p.name, fromPdf: !!ev.fromPdf }); return; }
-        if (ev.status === -1) last = last || { message: 'There is nothing this service can read: it does not take PDFs and the reference has no abstract.' };
-        else if (p.local) last = { message: ev.status === 200 ? p.name + ' gave an empty answer.' : p.name + ': ' + (ev.body || 'it did not answer.') };
-        else last = { message: ev.status === 200 ? p.name + ' gave an empty answer.' : explain(ev, p.name) };
-        next();
+    var left = list.length, answers = [], errors = [];
+    list.forEach(function (p) {
+      runOne(p, job, function (err, text, fromPdf) {
+        if (err) errors.push(err); else answers.push({ p: p, text: text, fromPdf: fromPdf });
+        if (--left) return;
+        var names = list.map(function (q) { return q.name; });
+        if (!answers.length) { cb(errors[0] || { message: 'No AI service could do this.' }); return; }
+        if (answers.length === 1) { cb(null, answers[0].text, { name: answers[0].p.name, fromPdf: answers[0].fromPdf, asked: names, answered: 1 }); return; }
+        var rev = reviser() || answers[0].p;
+        runOne(rev, { prompt: revisePrompt(job, answers.map(function (a) { return a.text; })) }, function (e2, text) {
+          // the reviser failing leaves the first answer
+          if (e2) { cb(null, answers[0].text, { name: answers[0].p.name, fromPdf: answers[0].fromPdf, asked: names, answered: answers.length, unrevised: true }); return; }
+          cb(null, text, { name: answers.map(function (a) { return a.p.name; }).join(', ') + ', revised by ' + rev.name, fromPdf: answers.some(function (a) { return a.fromPdf; }),
+            asked: names, answered: answers.length, reviser: rev.name });
+        });
       });
-    })();
+    });
   }
 
   /**
@@ -410,6 +423,7 @@
   OWL.tagger = { summarize: summarize, generate: generate, PROVIDERS: PROVIDERS, provider: provider, chain: chain, listModels: listModels, choose: choose,
     init: init, onHttpEvent: onHttpEvent, settings: settings, configured: configured, save: save, suggest: suggest,
     buildPrompt: buildPrompt, parseTags: parseTags, extractText: extractText, explain: explain, DEFAULT_MODEL: DEFAULT_MODEL,
-    localStatus: localStatus, onLocalEvent: onLocalEvent, onLocal: onLocal
+    picked: picked, setPicked: setPicked, reviser: reviser, setReviser: setReviser, revisePrompt: revisePrompt,
+    keywordPrompt: keywordPrompt, setKeywordPrompt: setKeywordPrompt, KEYWORD_PROMPT: KEYWORD_PROMPT, PER_PAPER: PER_PAPER
   };
 })(typeof window !== 'undefined' ? window : global);

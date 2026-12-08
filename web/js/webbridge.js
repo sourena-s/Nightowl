@@ -524,12 +524,6 @@
       },
       pickImage: function () { push({ type: 'error', message: 'Reading text from a photo is only in the Android app.' }); },
 
-      // ---- AI on the phone: not on the web
-      localAiStatus: function () { return ok({ supported: false, models: [], ramGb: 0, freeBytes: 0, folder: '', canFind: false, token: false }); },
-      localAiDownload: function () {}, localAiFindFolder: function () {}, localAiAdd: function () {}, localAiCancel: function () {},
-      localAiDelete: function () { return ok({ ok: true }); },
-      localAiRun: function (id) { push({ type: 'localai', id: id, error: 'AI on the phone is only in the Android app.' }); },
-
       // ---- the Nightowl network
       cloudState: function () { return ok(cloudState()); },
       cloudCall: function (id, method, path, body, auth) {

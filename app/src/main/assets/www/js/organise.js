@@ -8,6 +8,7 @@
   'use strict';
   var OWL = root.OWL = root.OWL || {};
   var U = OWL.util;
+  var PER_PAPER = 10, NEW_PER_PAPER = 5;   // keywords the AI gives each paper, and how many of them at least are new
 
   // tags that say what to do with a paper rather than what it is about
   var STATUS = { 'to read': 1, 'read': 1, 'todo': 1, 'to do': 1, 'favourite': 1, 'favorite': 1, 'favourites': 1, 'favorites': 1, 'important': 1, 'starred': 1, 'later': 1 };
@@ -169,22 +170,27 @@
     var list = shelves(refs);
     var mode = opt.only === 'shelves' ? 'shelves' : opt.tagged ? 'moves' : 'papers';
     var papers = mode === 'shelves' ? [] : (opt.tagged || opt.loose || refs.filter(function (r) { return !topical(r).length; }));
-    var head = 'You help a researcher tidy the shelves (topic labels) of their library of scientific papers.\n';
+    var head = 'You help a researcher tidy the keywords of their library of scientific papers.\n';
+    var each = 'Give each paper ' + PER_PAPER + ' keywords in all: reuse keywords from the list below where they fit, and make at least ' + NEW_PER_PAPER +
+      ' of them new ones that are not in the list yet. Cover the disease or condition studied (its type and, where it matters, its subtype), ' +
+      'the methods (study design, techniques, analyses, models or organisms) and the main topic. A keyword is 1 to 3 words, lower case unless ' +
+      'it is an acronym or a proper name, in British English spelling (tumour, ageing, haemorrhage).\n';
     if (mode === 'shelves') {
-      head += 'Look at the shelf names below. Write one line per change and nothing else:\n' +
-        'MERGE: shelf a | shelf b -> name   (only for shelves that mean the same topic: synonyms, spellings, abbreviations)\n' +
-        'RENAME: shelf -> better name   (only for unclear names)\n' +
-        'DELETE: shelf   (only for shelves that say nothing about a topic, such as misc, temp, test, new or untitled)\n' +
+      head += 'Look at the keywords below. Write one line per change and nothing else:\n' +
+        'MERGE: keyword a | keyword b -> name   (keywords that mean the same: synonyms, spellings, abbreviations, singular and plural)\n' +
+        'RENAME: keyword -> better name   (unclear names, and to fix punctuation, hyphens, capitals or spelling: lower case unless an acronym or a proper name, ' +
+        'no stray punctuation, hyphens only where English needs them, British English spelling)\n' +
+        'DELETE: keyword   (keywords that say nothing about a topic, such as misc, temp, test, new or untitled)\n' +
         'Write NONE if nothing needs changing.\n';
     } else if (mode === 'papers') {
-      head += 'For each numbered paper below, write one line: the number, a colon, and the best shelf. ' +
-        'Use an existing shelf when one fits; otherwise a new short topic of 1 to 3 lowercase words. Example:\n1: sleep\n2: tau\n';
+      head += 'For each numbered paper below, write one line: the number, a colon, and its keywords separated by semicolons. ' + each +
+        'Example:\n1: sleep; insomnia; actigraphy; cohort study; ageing; melatonin; circadian rhythm; questionnaire; older adults; sleep quality\n';
     } else {
-      head += 'Each numbered paper below shows its shelves in brackets. Only when another shelf fits clearly better ' +
-        '(an existing shelf, or a new short topic of 1 to 3 lowercase words), write one line: the number, a colon, and that shelf. ' +
-        'Skip papers that are on the right shelf. Write NONE if all are fine. Example:\n4: sleep\n';
+      head += 'Each numbered paper below shows its keywords in brackets. For each paper, write one line: the number, a colon, and the keywords it ' +
+        'should also have, separated by semicolons, so that it reaches ' + PER_PAPER + ' in all with at least ' + NEW_PER_PAPER + ' new ones. ' + each +
+        'Example:\n4: insomnia; actigraphy; cohort study; ageing; melatonin\n';
     }
-    head += '\nShelves:\n';
+    head += '\nKeywords in the library (how many papers have each):\n';
     var text = head;
     for (var i = 0; i < list.length; i++) {
       var line = list[i].tag + ' (' + list[i].count + ')\n';
@@ -262,7 +268,13 @@
       m = /^delete\s*:?\s*(.+)$/i.exec(l);
       if (m) { o['delete'].push(clean(m[1])); any = true; return; }
       m = /^(?:paper\s*)?(?:no\.?\s*)?#?(\d{1,3})\s*(?:[:.)\]=\u2013\->]|\u2192)+\s*(.+)$/i.exec(l);
-      if (m) { o.shelve.push({ paper: Number(m[1]), shelf: clean(m[2]) }); any = true; }
+      if (m) {
+        // several keywords for one paper: separated by semicolons (or by commas, when there are several)
+        var parts = m[2].split(/\s*;\s*/);
+        if (parts.length === 1 && m[2].split(',').length >= 3) parts = m[2].split(/\s*,\s*/);
+        parts.forEach(function (x) { var c = clean(x); if (c) o.shelve.push({ paper: Number(m[1]), shelf: c }); });
+        any = true;
+      }
     });
     return any ? o : null;
   }
@@ -314,8 +326,8 @@
     });
     order.forEach(function (k) {
       var g = groups[k], pr;
-      if (p.only === 'moves') pr = moveProposal(g.shelf, g.refs, !by[k], 'Suggested by AI');
-      else pr = shelveProposal(g.shelf, g.refs, !by[k], 'Suggested by AI');
+      // a keyword for papers (with or without keywords): added, their other keywords kept
+      pr = shelveProposal(g.shelf, g.refs, !by[k], 'Suggested by AI');
       pr.ai = true;
       out.push(pr);
     });

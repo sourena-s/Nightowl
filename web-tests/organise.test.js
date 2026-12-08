@@ -65,7 +65,7 @@ eq(kept.map(function (s) { return s.kind + ':' + (s.shelf || s.from); }), ['shel
 
 // plain lines, as a small model on the phone writes them
 var sp = O.prompt(refs, 3500, { only: 'shelves' });
-eq(sp.text.indexOf('MERGE: shelf a | shelf b -> name') > 0, true, 'asks for plain lines');
+eq(sp.text.indexOf('MERGE: keyword a | keyword b -> name') > 0 && /hyphens/.test(sp.text) && /British English/.test(sp.text), true, 'asks for plain lines, with spelling, punctuation, hyphens and capitals');
 var got = O.parse('Sure! Here are my suggestions:\n- **MERGE**: tau | tauopathy -> tau\nRename: deep__learning \u2192 deep learning\nThanks', sp);
 eq(strip(got).map(function (x) { return [x.kind, x.from, x.into || x.to]; }), [['merge', ['tau', 'tauopathy'], 'tau'], ['rename', 'deep__learning', 'deep learning']], 'lines with chatter and markdown are read');
 eq(O.parse('NONE', sp), [], 'NONE means nothing to do');
@@ -81,8 +81,11 @@ var tagged = [{ id: 1, title: 'Microglia in the ageing brain', tags: ['Microglia
 var mp = O.prompt(refs, 6000, { tagged: tagged });
 eq(mp.text.indexOf('1. Microglia in the ageing brain [Microglia]') > 0, true, 'shelved papers listed with their shelves');
 var mv = O.parse('1: neuroinflammation\n2: tau', mp);
-eq(strip(mv).map(function (x) { return [x.kind, x.shelf, x.ids, x.fresh]; }), [['move', 'neuroinflammation', [1], true]], 'a move to a new shelf; a paper already on that shelf is skipped');
-eq(O.apply({ id: 1, tags: ['Microglia', 'to read'] }, mv[0]), ['to read', 'neuroinflammation'], 'moved off its one shelf, status tags kept');
+eq(strip(mv).map(function (x) { return [x.kind, x.shelf, x.ids, x.fresh]; }), [['shelve', 'neuroinflammation', [1], true]], 'a new keyword for a paper with keywords; one it already has is skipped');
+eq(O.apply({ id: 1, tags: ['Microglia', 'to read'] }, mv[0]), ['Microglia', 'to read', 'neuroinflammation'], 'added, its keywords kept');
+var many = O.parse('1: neuroinflammation; microglia activation; mouse model\n2: tau, PET imaging, cohort study', mp);
+eq(strip(many).map(function (x) { return x.shelf + ':' + x.ids.join(','); }), ['neuroinflammation:1', 'microglia activation:1', 'mouse model:1', 'PET imaging:4', 'cohort study:4'], 'several keywords per paper, by semicolons or commas');
+eq(/10 keywords in all/.test(mp.text) && /at least 5/.test(mp.text), true, 'ten keywords per paper, at least five new');
 eq(O.apply({ id: 4, tags: ['tau', 'tauopathy'] }, { kind: 'move', shelf: 'x', ids: [4], from: { 4: null } }), ['tau', 'tauopathy', 'x'], 'with several shelves the new one is added');
 eq(O.steps(refs, O.propose(refs), 20).map(function (x) { return x.label.split(' ').slice(0, 2).join(' '); }),
   ['Checking 6', 'Reading papers', 'Checking papers'], 'steps: shelf names, untagged papers, shelved papers');

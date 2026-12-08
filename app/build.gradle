@@ -16,19 +16,6 @@ android {
         targetSdk 34
         versionCode buildNumber
         versionName "1.0.${buildNumber}"
-        // phones only (64-bit ARM): keeps the APK smaller now that it carries three AI engines
-        ndk { abiFilters 'arm64-v8a' }
-        externalNativeBuild {
-            cmake { arguments '-DANDROID_STL=c++_static', '-DCMAKE_BUILD_TYPE=Release' }
-        }
-    }
-
-    // llama.cpp (GGUF models), fetched and compiled by CMake; see src/main/cpp
-    externalNativeBuild {
-        cmake {
-            path 'src/main/cpp/CMakeLists.txt'
-            version '3.22.1'
-        }
     }
 
     signingConfigs {
@@ -67,11 +54,7 @@ dependencies {
     // Reads text in photos and screenshots on the phone. The model comes through Google Play services
     // (downloaded once, see AndroidManifest), which keeps the APK small; recognition itself runs offline.
     implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
-    // Language models on the phone (Gemma), downloaded on request; see LocalAi.
     // lets the PDF-fetching browser view drop the header that marks it as an app (Cloudflare checks)
     implementation 'androidx.webkit:webkit:1.12.1'
-    implementation 'com.google.mediapipe:tasks-genai:0.10.27'
-    // .litertlm models (Qwen 3 and 3.5) run on LiteRT-LM; .task models (Gemma, Qwen 2.5) on MediaPipe above
-    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.16.1'   // newer releases are compiled for Java 25, which the Android build tools here cannot read yet
     testImplementation 'junit:junit:4.13.2'
 }

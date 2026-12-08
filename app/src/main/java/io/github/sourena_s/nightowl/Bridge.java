@@ -238,11 +238,6 @@ final class Bridge {
         activity.pick(MainActivity.REQ_PDF, token);
     }
 
-    @JavascriptInterface
-    public void localAiFindFolder() {
-        activity.pickModelFolder();
-    }
-
     /** Import papers from a folder of PDFs; answers with "folderscan" and "folderpdfs" events (see FolderScan). */
     @JavascriptInterface
     public void pickPdfFolder() {
@@ -601,79 +596,6 @@ final class Bridge {
                 lib.post(ev);
             }
         });
-    }
-
-    // ------------------------------------------------------------------ language models on the phone (see LocalAi)
-
-    @JavascriptInterface
-    public String localAiStatus() {
-        try {
-            return LocalAi.status(activity.getApplicationContext()).toString();
-        } catch (Throwable t) {
-            return fail(t);
-        }
-    }
-
-    /** Progress, then "done" or "failed", arrive as "localai" events. */
-    @JavascriptInterface
-    public void localAiDownload(final String id) {
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                LocalAi.download(activity.getApplicationContext(), id);
-            }
-        }, "model-download").start();
-    }
-
-    /** Adds a GGUF model from a link; the result arrives as a "localai" event of kind "added" or "failed". */
-    @JavascriptInterface
-    public void localAiAdd(final String link) {
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                JSONObject ev = Library.event("localai");
-                try {
-                    JSONObject m = LocalAi.addCustom(activity.getApplicationContext(), link);
-                    ev.put("kind", "added").put("model", m.optString("id")).put("name", m.optString("name"));
-                } catch (Throwable t) {
-                    try { ev.put("kind", "failed").put("model", "").put("message", t.getMessage() == null ? "Could not add that model." : t.getMessage()); } catch (Exception ignored) { /* constant keys */ }
-                }
-                Library.get(activity.getApplicationContext()).post(ev);
-            }
-        }, "model-add").start();
-    }
-
-    @JavascriptInterface
-    public void localAiCancel() {
-        LocalAi.cancel();
-    }
-
-    @JavascriptInterface
-    public boolean localAiDelete(String id) {
-        return LocalAi.delete(activity.getApplicationContext(), id);
-    }
-
-    /** The answer arrives as a "localai" event of kind "result" with the same id. */
-    @JavascriptInterface
-    public void localAiRun(final String reqId, final String model, final String prompt) {
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                JSONObject ev = Library.event("localai");
-                try {
-                    ev.put("kind", "result").put("id", reqId);
-                    String text = LocalAi.run(activity.getApplicationContext(), model, prompt);
-                    ev.put("ok", true).put("text", text == null ? "" : text);
-                } catch (Throwable t) {
-                    try {
-                        ev.put("ok", false).put("message", t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage());
-                    } catch (JSONException ignored) {
-                        // constant keys
-                    }
-                }
-                lib.post(ev);
-            }
-        }, "model-run").start();
     }
 
     // ------------------------------------------------------------------ the Nightowl network (see Cloud)

@@ -33,5 +33,33 @@ eq([p.indexOf('SECRET') < 0, p.indexOf('tag a, tag b') > 0, p.indexOf('Abstract:
 p = T.buildPrompt({ title: 'T', keywords: [], abstract: '' }, [], 'PDF TEXT');
 eq([p.indexOf('(none yet)') > 0, p.indexOf('First pages of the PDF: PDF TEXT') > 0], [true, true], 'prompt without abstract or tags');
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-process.exit(failed ? 1 : 0);
+// the request for keywords: ten, at least five new, disease and methods, British English
+eq([/Give 10 keywords/.test(T.KEYWORD_PROMPT), /At least 5/.test(T.KEYWORD_PROMPT), /disease/.test(T.KEYWORD_PROMPT), /methods/.test(T.KEYWORD_PROMPT), /British English/.test(T.KEYWORD_PROMPT)],
+  [true, true, true, true, true], 'the default request');
+var rp = T.revisePrompt({ prompt: 'TASK' }, ['["a"]', '["b"]']);
+eq([rp.indexOf('TASK') === 0, /Draft 2:/.test(rp), /\b(AI|model|assistant)s?\b/i.test(rp.replace('TASK', ''))], [true, true, false], 'the revision request speaks of drafts, never of AIs');
+
+// several services asked at once, then the reviser: a stand-in bridge answers as each service would
+var meta = { ai_pick: ',groq,mistral,', ai_reviser: 'mistral' }, sent = [];
+global.OWL.store.getMeta = function (k, d) { return meta[k] !== undefined ? meta[k] : d; };
+global.OWL.store.setMeta = function (k, v) { meta[k] = v; };
+T.init({
+  secretGet: function (n) { return JSON.stringify({ value: /groq|mistral|cerebras/.test(n) ? 'k' : '' }); },
+  aiPost: function (id, url, key, body) {
+    var b = JSON.parse(body), text = /Draft 1/.test(b.messages[0].content) ? 'FINAL' : /groq/.test(url) ? 'from groq' : /mistral/.test(url) ? 'from mistral' : 'from cerebras';
+    sent.push(url.replace(/^https:\/\/api\.([a-z]+).*$/, '$1') + (text === 'FINAL' ? ':revise' : ''));
+    setTimeout(function () { T.onHttpEvent({ id: id, status: 200, body: JSON.stringify({ choices: [{ message: { content: text } }] }) }); }, 1);
+  },
+  aiGet: function (id) { setTimeout(function () { T.onHttpEvent({ id: id, status: 200, body: JSON.stringify({ data: [{ id: 'm' }] }) }); }, 1); }
+});
+eq(T.picked().map(function (p) { return p.id; }), ['groq', 'mistral'], 'the services ticked');
+T.generate({ prompt: 'TASK' }, function (err, text, info) {
+  eq([err, text, info.asked, info.answered, info.reviser], [null, 'FINAL', ['Groq', 'Mistral'], 2, 'Mistral'], 'both asked, the reviser writes the final answer');
+  eq(sent.sort(), ['groq', 'mistral', 'mistral:revise'], 'two requests, then one revision');
+  meta.ai_pick = ',cerebras,';
+  T.generate({ prompt: 'TASK' }, function (e2, t2, i2) {
+    eq([t2, i2.answered], ['from cerebras', 1], 'one service ticked: its answer, no revision');
+    console.log('\n' + passed + ' passed, ' + failed + ' failed');
+    process.exit(failed ? 1 : 0);
+  });
+});

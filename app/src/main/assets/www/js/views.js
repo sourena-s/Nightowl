@@ -2415,7 +2415,8 @@
     // While the library has few tags, the model's top new ones start on as well.
     var items = [];
     fresh.forEach(function (t) { if (known[U.fold(t)]) items.push({ tag: t, on: true, known: true }); });
-    var spare = Math.max(0, 6 - items.length);
+    // all on, as many as the request asks for (10); the rest offered switched off
+    var spare = Math.max(0, T.PER_PAPER - items.length);
     fresh.forEach(function (t) {
       if (known[U.fold(t)]) return;
       items.push({ tag: t, on: spare > 0, known: false });
@@ -2440,14 +2441,41 @@
         it.node.setAttribute('aria-checked', it.on ? 'true' : 'false');
         if (it.on) n++;
       });
-      keep.textContent = n ? 'Add ' + plural(n, 'tag') : 'Add none';
+      keep.textContent = n ? 'Add ' + plural(n, 'keyword') : 'Add none';
     }
     items.forEach(function (it) {
-      it.node = h('button.chip', { type: 'button', role: 'checkbox', onclick: function () { it.on = !it.on; sync(); } }, it.tag);
+      var held = false, timer = null;
+      it.node = h('button.label-chip.sugg-chip', { type: 'button', role: 'checkbox', style: '--c:' + labelColour(it.tag), onclick: function (e) {
+        if (held) { e.preventDefault(); held = false; return; }
+        it.on = !it.on; sync();
+      } }, it.tag);
+      // hold (or double-click): change the keyword in place
+      function edit() {
+        var box = h('input.input.org-chip-edit', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done', 'aria-label': 'Keyword' });
+        box.value = it.tag;
+        box.style.width = Math.max(8, it.tag.length + 2) + 'ch';
+        it.node.parentNode.replaceChild(box, it.node);
+        box.focus(); box.select();
+        var done = false;
+        function finish(ok) {
+          if (done) return; done = true;
+          var v = box.value.replace(/\s+/g, ' ').trim();
+          if (ok && v) { it.tag = v; it.on = true; it.node.textContent = v; it.node.style.setProperty('--c', labelColour(v)); }
+          if (box.parentNode) box.parentNode.replaceChild(it.node, box);
+          sync();
+        }
+        box.addEventListener('input', function () { box.style.width = Math.max(8, box.value.length + 2) + 'ch'; });
+        box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); });
+        box.addEventListener('blur', function () { finish(true); });
+      }
+      it.node.addEventListener('pointerdown', function () { held = false; timer = root.setTimeout(function () { held = true; edit(); }, 520); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { it.node.addEventListener(n, function () { root.clearTimeout(timer); }); });
+      it.node.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      it.node.addEventListener('dblclick', function (e) { e.preventDefault(); edit(); });
       wrap.appendChild(it.node);
     });
-    var note = !items.length ? 'Gemini only proposed keywords this reference already has.'
-      : 'Tap a keyword to switch it on or off.' + (items[0].known ? ' Keywords you already use come first.' : '');
+    var note = !items.length ? 'The AI only proposed keywords this reference already has.'
+      : 'Tap a keyword to switch it on or off; hold it to change it.' + (items[0].known ? ' Keywords you already use come first.' : '');
     entry = D.sheet({ title: 'Suggested keywords' }, [
       h('p.sheet-note', note), wrap,
       h('div.sheet-pad', h('div.sheet-buttons',
@@ -2479,6 +2507,7 @@
       var base = def.id === 'custom' ? h('input.input', { type: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'https://\u2026/v1/', 'aria-label': 'Service address' }) : null;
       if (base) base.value = S.getMeta('ai_base_custom', '');
       fields[def.id] = { key: key, model: model, base: base };
+      key.addEventListener('change', function () { T.save({ provider: def.id, key: key.value }); drawPick(); });
       var open = !!p.key;
       var inner = h('div.ai-fields', { hidden: !open },
         base ? h('label.field', h('span.field-label', 'Address (ending in /v1/ or similar)'), base) : null,
@@ -2490,110 +2519,45 @@
         h('span.ai-name', def.name), h('span.ai-state', p.key ? (def.pdf ? 'Ready; reads PDFs' : 'Ready') : 'Not set up'));
       return h('div.ai-card', head, inner);
     }
-    // ---- Gemma on the phone: models to download, the one in use, the Hugging Face token, and the order
-    var stopListening = null;
-    var hfToken = h('input.input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'hf_\u2026', 'aria-label': 'Hugging Face access token' });
-    hfToken.value = (function () { try { return JSON.parse(bridge.secretGet('hf_token')).value || ''; } catch (e) { return ''; } })();
-    function localCard() {
-      var box = h('div.ai-card.local-card');
-      if (WEB) { box.hidden = true; return box; }
-      var progress = {};
-      function mb(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : Math.round(n / 1048576) + ' MB'; }
-      function draw() {
-        D.clear(box);
-        var st = T.localStatus();
-        var using = S.getMeta('local_model', '');
-        var ready = st.models.filter(function (m) { return m.downloaded && m.id === using; })[0];
-        box.appendChild(h('div.ai-head.is-static', h('span.ai-name', 'Gemma and Qwen'), h('span.ai-state', ready ? 'Ready: ' + ready.name : 'Not set up')));
-        if (!st.supported) {
-          box.appendChild(h('p.local-note', 'This phone cannot run the on-phone models (they need a 64-bit phone). Use an online service below.'));
-          return;
-        }
-        box.appendChild(h('p.local-note', 'Download a model once; it then works offline and nothing leaves the phone. This phone has ' + st.ramGb + ' GB of memory and ' + mb(st.freeBytes) + ' free.' +
-          (st.folder ? ' Models are saved in ' + st.folder + ', so they stay when you delete or reinstall the app.' : '')));
-        if (st.canFind && bridge.localAiFindFolder) {
-          box.appendChild(h('div.local-actions.local-find',
-            h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () { bridge.localAiFindFolder(); }) }, 'Find models you downloaded before'),
-            h('span.local-pct', 'Reinstalled? Allow ' + st.folder + ' once.')));
-        }
-        var family = null;
-        st.models.forEach(function (m) {
-          if (m.family && m.family !== family) {
-            family = m.family;
-            box.appendChild(h('h3.local-family', ({ Qwen: 'Qwen (no sign-in needed)', Gemma: 'Gemma (needs a Hugging Face token)',
-              GGUF: 'GGUF models (run by llama.cpp)', Yours: 'Added by you' })[family] || family));
-          }
-          var p = progress[m.id];
-          var tooBig = st.ramGb && st.ramGb < m.ramGb;
-          var actions = h('div.local-actions');
-          if (m.downloaded) {
-            actions.appendChild(h('button.btn.btn-small', { type: 'button', 'class': using === m.id ? 'btn-primary' : 'btn-outline',
-              onclick: guard(function () { S.setMeta('local_model', using === m.id ? '' : m.id); draw(); }) }, using === m.id ? 'In use' : 'Use'));
-            actions.appendChild(h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () {
-              D.dialog({ title: 'Delete ' + m.name + '?', body: 'This frees ' + m.size + '. You can download it again later.', confirm: 'Delete', danger: true,
-                onConfirm: guard(function () { bridge.localAiDelete(m.id); if (using === m.id) S.setMeta('local_model', ''); draw(); }) });
-            }) }, 'Delete'));
-          } else if (m.downloading || p) {
-            var pct = p && p.total ? Math.floor(p.done / p.total * 100) : 0;
-            actions.appendChild(h('div.local-bar', { role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { style: 'width:' + pct + '%' })));
-            actions.appendChild(h('span.local-pct', p && p.total ? mb(p.done) + ' of ' + mb(p.total) : 'Starting\u2026'));
-            actions.appendChild(h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () { bridge.localAiCancel(); }) }, 'Stop'));
-          } else {
-            actions.appendChild(h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () {
-              bridge.secretSet('hf_token', hfToken.value.trim());
-              if (m.gated !== false && !hfToken.value.trim()) { D.toast('Gemma needs your Hugging Face token first (see below). Qwen models need none.'); hfToken.focus(); return; }
-              progress[m.id] = { done: m.partial || 0, total: m.bytes };
-              bridge.localAiDownload(m.id);
-              draw();
-            }) }, m.partial ? 'Resume download' : 'Download ' + m.size));
-            actions.appendChild(h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () { bridge.openUrl(m.page); }) }, m.gated === false ? 'Model page' : 'Licence page'));
-          }
-          box.appendChild(h('div.local-model',
-            h('span.local-name', m.name, h('span.local-size', m.size)),
-            h('span.local-desc', m.note + (tooBig ? ' This phone may not have enough memory for it.' : '')),
-            actions));
-        });
-        // any GGUF model, from its link on Hugging Face
-        var link = h('input.input', { type: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'https://huggingface.co/\u2026/model.gguf', 'aria-label': 'Link to a GGUF file' });
-        box.appendChild(h('div.field.local-add',
-          h('span.field-label', 'Add a GGUF model'),
-          h('div.local-add-row', link, h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () {
-            var v = link.value.trim();
-            if (!/^https:\/\/huggingface\.co\/.+\.gguf(\?.*)?$/i.test(v)) { D.toast('Paste the link of a .gguf file on huggingface.co'); link.focus(); return; }
-            bridge.localAiAdd(v);
-            D.toast('Adding\u2026');
-          }) }, 'Add')),
-          h('span.local-pct', 'Open the .gguf file on the model\u2019s Hugging Face page and copy its address. Pick a size your phone\u2019s memory can hold (a Q4 file of a 4B model is about 2.5 GB).')));
-        box.appendChild(h('label.field', h('span.field-label', 'Hugging Face access token (only for Gemma)'), hfToken));
-        box.appendChild(h('p.local-note', 'Qwen downloads straight away. Gemma is free, but Google asks you to accept its licence first: sign in at huggingface.co, open the model\u2019s licence page and accept, then create a read token and paste it here. The token is only used for downloads and stays on this phone.'));
-        box.appendChild(h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.openUrl('https://huggingface.co/settings/tokens'); }) }, icon('open', 16), 'Create a token'));
-        var order = S.getMeta('local_order', 'first');
-        var seg2 = h('div.segment.segment-inline');
-        [['first', 'First'], ['last', 'Only if online fails']].forEach(function (o) {
-          seg2.appendChild(h('button', { type: 'button', 'class': order === o[0] ? 'is-on' : '', 'aria-pressed': order === o[0] ? 'true' : 'false',
-            onclick: function () { S.setMeta('local_order', o[0]); draw(); } }, o[1]));
-        });
-        box.appendChild(h('div.field', h('span.field-label', 'Use the phone\u2019s model'), seg2));
-      }
-      if (stopListening) stopListening();
-      stopListening = T.onLocal(function (ev) {
-        if (ev.kind === 'progress') progress[ev.model] = { done: ev.done, total: ev.total };
-        if (ev.kind === 'done') { delete progress[ev.model]; if (!S.getMeta('local_model', '')) S.setMeta('local_model', ev.model); D.toast('Downloaded. The model is ready.'); }
-        if (ev.kind === 'added') D.toast('Added ' + ev.name + '. Tap Download to get it.');
-        if (ev.kind === 'found') {
-          var got = T.localStatus().models.filter(function (m) { return m.downloaded; });
-          if (got.length && !S.getMeta('local_model', '')) S.setMeta('local_model', got[0].id);
-          D.toast(got.length ? 'Found ' + got.map(function (m) { return m.name; }).join(', ') : 'No models in that folder');
-        }
-        if (ev.kind === 'failed') { delete progress[ev.model]; D.dialog({ title: 'Download stopped', body: ev.message, cancel: 'Close' }); }
-        if (box.isConnected) draw();
+    // ---- which services are asked, and which one revises their answers into the final one
+    var pickBox = h('div.ai-pick');
+    function drawPick() {
+      D.clear(pickBox);
+      var ready = T.chain();
+      if (!ready.length) { pickBox.appendChild(h('p.local-note', 'Add a key for at least one service above; then choose here which ones are asked.')); return; }
+      var on = T.picked().map(function (p) { return p.id; }), rev = T.reviser();
+      pickBox.appendChild(h('p.local-note', 'Every service ticked here gets the same request at the same time. With more than one, the reviser then compares their answers and writes the final one.'));
+      var chips = h('div.label-cloud.ai-pick-chips');
+      ready.forEach(function (p) {
+        var isOn = on.indexOf(p.id) >= 0;
+        chips.appendChild(h('button.label-chip', { type: 'button', 'class': isOn ? 'is-on' : '', 'aria-pressed': isOn ? 'true' : 'false', style: '--c:' + labelColour(p.name),
+          onclick: function () {
+            var next = isOn ? on.filter(function (x) { return x !== p.id; }) : on.concat([p.id]);
+            if (!next.length) { D.toast('Keep at least one'); return; }
+            T.setPicked(next.length === ready.length ? [] : next);
+            drawPick();
+          } }, p.name));
       });
-      draw();
-      return box;
+      pickBox.appendChild(chips);
+      if (on.length > 1) {
+        var seg3 = h('div.segment.segment-inline.ai-reviser');
+        T.picked().forEach(function (p) {
+          seg3.appendChild(h('button', { type: 'button', 'class': rev && rev.id === p.id ? 'is-on' : '', 'aria-pressed': rev && rev.id === p.id ? 'true' : 'false',
+            onclick: function () { T.setReviser(p.id); drawPick(); } }, p.name));
+        });
+        pickBox.appendChild(h('div.field', h('span.field-label', 'Reviser (writes the final answer)'), seg3));
+      }
     }
+    // ---- the request for keywords, editable (the paper and your keyword list are always added after it)
+    var promptBox = h('textarea.input.ai-prompt', { rows: 12, spellcheck: 'false', 'aria-label': 'The request for keywords' });
+    promptBox.value = T.keywordPrompt();
+    var promptField = h('div.field',
+      h('span.field-label', 'The request for keywords'), promptBox,
+      h('span.local-pct', 'The paper (title, journal, year, keywords, abstract) and the keywords you already use are added after it.'),
+      h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: function () { promptBox.value = T.KEYWORD_PROMPT; } }, 'Back to the original'));
 
     function persist() {
-      bridge.secretSet('hf_token', hfToken.value.trim());
+      T.setKeywordPrompt(promptBox.value);
       T.PROVIDERS.forEach(function (def) {
         var f = fields[def.id];
         T.save({ provider: def.id, key: f.key.value, model: f.model.value, base: f.base ? f.base.value : undefined });
@@ -2624,11 +2588,13 @@
         else D.dialog({ title: 'It works', body: info.name + ' answered: \u201c' + text.slice(0, 80) + '\u201d', cancel: 'Close' });
       }));
     }
-    form.appendChild(h('p.form-lead', 'AI proposes keywords for your references and writes summaries on request. It can run on this phone (Gemma, private and offline once downloaded) or through an online service with a free allowance and your own key. Set up one or several: when one fails or runs out for the day, the next takes over.'));
-    form.appendChild(h('h2.form-section', 'On this phone'));
-    form.appendChild(localCard());
-    form.appendChild(h('h2.form-section', 'Online services'));
+    form.appendChild(h('p.form-lead', 'AI proposes keywords for your references, tidies your keywords and writes summaries on request, through online services with a free allowance and your own key. Ask one, or several at once: a reviser then merges their answers. When a service fails or runs out for the day, the others carry on.'));
+    form.appendChild(h('h2.form-section', 'Services'));
     T.PROVIDERS.forEach(function (def) { form.appendChild(card(def)); });
+    form.appendChild(h('h2.form-section', 'Ask'));
+    form.appendChild(pickBox);
+    form.appendChild(h('h2.form-section', 'Request'));
+    form.appendChild(promptField);
     // OpenAlex: not AI, but the other key the app uses (new papers, citation lists, author search)
     form.appendChild(h('h2.form-section', 'Papers and authors'));
     var oaState = h('span.ai-state', S.getMeta('openalex_key', '') ? 'Ready' : 'Not set up: a few lookups a day');
@@ -2636,6 +2602,7 @@
       openOpenAlexKey(function () { oaState.textContent = S.getMeta('openalex_key', '') ? 'Ready' : 'Not set up: a few lookups a day'; });
     }) }, h('span.ai-name', 'OpenAlex'), oaState)));
     drawSeg();
+    drawPick();
     form.appendChild(h('div.field', h('span.field-label', 'When a reference is added'), seg));
     form.appendChild(h('h2.form-section', 'What is sent'));
     form.appendChild(h('p.form-lead', 'For the one reference: title, journal, year, keywords and abstract, plus your list of keywords; for a summary, Gemini gets the PDF itself and the others the text of its first pages (summaries never use the abstract). Never your notes, and nothing else from the library. Keys stay on this phone and are never in exports or backups.'));
@@ -2643,9 +2610,9 @@
     var view = frame('AI', null, form,
       h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
         persist();
-        if (stopListening) stopListening();
         pop();
-        D.toast(T.configured() ? 'AI is on: ' + T.chain().map(function (p) { return p.name; }).join(', then ') : 'AI is off');
+        var pk = T.picked();
+        D.toast(!T.configured() ? 'AI is off' : pk.length > 1 ? 'AI is on: ' + pk.map(function (p) { return p.name; }).join(', ') + ', revised by ' + T.reviser().name : 'AI is on: ' + pk[0].name);
       }) }, 'Save'));
     push(view);
   }
@@ -4304,13 +4271,13 @@
     var bar = h('div.org-bar-tools');
     var tickAll = h('button.btn.btn-quiet.btn-small.org-tick-all', { type: 'button', onclick: guard(function () {
       var all = items.length && items.every(function (it) { return it.on; });
-      items.forEach(function (it) { it.on = !all; it.check.checked = !all; it.card.classList.toggle('is-off', all); });
+      items.forEach(function (it) { it.on = !all; it.check.checked = !all; if (it.chip) it.refresh(); else it.card.classList.toggle('is-off', all); });
       count();
     }) }, 'Untick all');
     var apply = h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(confirmRun) });
     var form = h('div.form',
       h('p.form-lead', 'Tap keywords to choose them, then Delete, Merge or Rename. Add makes a new keyword; the wand asks AI for proposals. Nothing changes until you tap Apply and confirm; no paper is deleted.'),
-      h('h2.form-section', 'Your keywords'), cloud, bar, aiRow,
+      h('h2.form-section', 'Your keywords'), cloud, bar, aiRow, aiChips,
       h('h2.form-section', 'Concepts'), conceptBox,
       h('h2.form-section.org-changes-head', 'Changes', tickAll), list);
     function count() {
@@ -4444,7 +4411,71 @@
     }
     function manual(p) { p.why = 'Your change'; p.papers = p.papers || 0; p.manual = true; add(p); }
     function quote(t) { return '\u201c' + t + '\u201d'; }
+    // the AI's proposals: coloured chips, all on; tap one to switch it off (or on again), hold it to change the name in place
+    var aiChips = h('div.label-cloud.org-ai-chips', { hidden: true });
+    function chipText(p, name) {
+      if (p.kind === 'merge') return p.from.join(' + ') + ' \u2192 ' + name;
+      if (p.kind === 'rename') return p.from + ' \u2192 ' + name;
+      if (p.kind === 'delete') return '\u2212 ' + p.tag;
+      return '+ ' + name + (p.papers ? ' \u00b7 ' + p.papers : '');
+    }
+    function addChip(p) {
+      var it = { p: p, on: true, chip: true };
+      var target = p.kind === 'merge' ? p.into : p.kind === 'rename' ? p.to : p.kind === 'delete' ? '' : p.shelf;
+      it.input = h('input', { type: 'hidden' });
+      it.input.value = target;
+      var label = h('span.org-chip-text');
+      var chip = h('button.label-chip.org-chip.is-on', { type: 'button', 'aria-pressed': 'true' }, label);
+      function paint() {
+        label.textContent = chipText(p, it.input.value);
+        chip.style.setProperty('--c', labelColour(p.kind === 'delete' ? p.tag : it.input.value));
+        chip.classList.toggle('is-on', it.on);
+        chip.classList.toggle('is-delete', p.kind === 'delete');
+        chip.setAttribute('aria-pressed', it.on ? 'true' : 'false');
+        chip.title = (p.titles && p.titles.length ? p.titles.slice(0, 6).join('\n') + (p.titles.length > 6 ? '\n\u2026' : '') + '\n' : '') +
+          (p.kind === 'delete' ? '' : 'Hold to change the name');
+      }
+      it.refresh = paint;
+      // hold (or double-click with a mouse): the chip becomes a text box with the name; Enter or leaving it keeps the change
+      function edit() {
+        if (p.kind === 'delete') return;
+        var box = h('input.input.org-chip-edit', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done', 'aria-label': 'Keyword name' });
+        box.value = it.input.value;
+        box.style.width = Math.max(8, box.value.length + 2) + 'ch';
+        chip.parentNode.replaceChild(box, chip);
+        box.focus(); box.select();
+        var done = false;
+        function finish(keep) {
+          if (done) return; done = true;
+          var v = box.value.replace(/\s+/g, ' ').trim();
+          if (keep && v) { it.input.value = v; it.on = true; }
+          if (box.parentNode) box.parentNode.replaceChild(chip, box);
+          paint(); count();
+        }
+        box.addEventListener('input', function () { box.style.width = Math.max(8, box.value.length + 2) + 'ch'; });
+        box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); });
+        box.addEventListener('blur', function () { finish(true); });
+      }
+      var timer = null, held = false;
+      chip.addEventListener('pointerdown', function () { held = false; timer = root.setTimeout(function () { held = true; edit(); }, 520); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { chip.addEventListener(n, function () { root.clearTimeout(timer); }); });
+      chip.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      chip.addEventListener('dblclick', function (e) { e.preventDefault(); edit(); });
+      chip.addEventListener('click', function (e) {
+        if (held) { e.preventDefault(); held = false; return; }
+        it.on = !it.on; paint(); count();
+      });
+      paint();
+      it.card = chip;
+      it.check = { checked: true };
+      items.push(it);
+      aiChips.hidden = false;
+      aiChips.appendChild(chip);
+      count();
+      return it;
+    }
     function add(p) {
+      if (p.ai) return addChip(p);
       var empty = list.querySelector('.org-empty');
       if (empty) empty.parentNode.removeChild(empty);
       var it = { p: p, on: true };
@@ -4512,15 +4543,16 @@
     var aiStarted = false;
     function askAi() {
       if (!T.configured()) {
-        D.dialog({ title: 'Organise keywords with AI?', body: 'AI is not set up yet. Set up a model on this phone or a free online service; then it proposes deletes, merges, renames and new keywords for you to tick.',
+        D.dialog({ title: 'Organise keywords with AI?', body: 'AI is not set up yet. Add a key for a free online service; then it proposes deletes, merges, renames and new keywords for you to choose.',
           confirm: 'Set up AI', onConfirm: guard(openTagSetup) });
         return;
       }
       if (aiStarted) { D.toast('AI is already working on it'); return; }
-      var plan = G.steps(refs, local, 10), who = T.chain()[0].name;
+      var plan = G.steps(refs, local, 10), pk = T.picked(), who = pk.length > 1 ? pk.map(function (p) { return p.name; }).join(', ').replace(/, ([^,]*)$/, ' and $1') : pk[0].name;
       if (!plan.length) { D.toast('Nothing for the AI to look at yet'); return; }
       D.dialog({ title: 'Organise keywords with AI?', confirm: 'Organise',
-        body: who + ' reads your keyword names and the papers\u2019 titles and abstracts, and proposes deletes, merges, renames and new keywords. Each comes as a tick box; nothing changes until you apply.',
+        body: who + ' read' + (pk.length > 1 ? '' : 's') + ' your keywords and the papers\u2019 titles and abstracts, and propose' + (pk.length > 1 ? '' : 's') + ' merges, renames (spelling, punctuation, hyphens, capitals), deletes, and ' +
+          '10 keywords for each paper, at least 5 of them new. Each comes as a coloured chip, switched on: tap one to switch it off, hold it to change the name. Nothing changes until you apply.',
         onConfirm: guard(function () { aiStarted = true; runAi(plan, who); }) });
     }
     function clock(ms) {
@@ -4551,7 +4583,7 @@
         if (finished) return;
         timing.textContent = done
           ? 'Elapsed ' + clock(el) + ' \u00b7 about ' + clock(el / done * (plan.length - done)) + ' left (' + done + ' of ' + plan.length + ' steps done)'
-          : 'Elapsed ' + clock(el) + ' \u00b7 estimate after the first step. A model on the phone can take a minute or more per step.';
+          : 'Elapsed ' + clock(el) + ' \u00b7 estimate after the first step.';
       }
       timer = setInterval(tick, 1000);
       function note(text) { log.appendChild(h('li', text)); }
@@ -4561,7 +4593,7 @@
         bar.style.width = '100%';
         D.clear(aiRow);
         aiRow.appendChild(h('ul.org-log', Array.prototype.map.call(log.children, function (li) { return h('li', li.textContent); })));
-        aiRow.appendChild(h('p.org-note', msg + ' Total time ' + clock(Date.now() - started) + '. Proposals marked \u201cSuggested by AI\u201d come from ' + who + ', which was sent your shelf names and the titles of papers without keywords.'));
+        aiRow.appendChild(h('p.org-note', msg + ' Total time ' + clock(Date.now() - started) + '. The coloured chips come from ' + who + ', which ' + (/ and /.test(who) ? 'were' : 'was') + ' sent your keywords and the papers\u2019 titles and the start of their abstracts.'));
         emptyNote();
       }
       function addAi(p) {
@@ -4624,7 +4656,10 @@
     function confirmRun() {
       var chosen = items.filter(function (it) { return it.on; });
       if (!chosen.length) return;
-      var lines = chosen.map(function (it) { return it.card.querySelector('.org-head').textContent + (it.p.kind === 'delete' || it.p.manual ? '' : ': ' + it.input.value); });
+      var lines = chosen.map(function (it) {
+        if (it.chip) return (it.p.kind === 'shelve' ? 'Add ' : '') + chipText(it.p, it.input.value) + (it.p.kind === 'shelve' ? ' papers' : '');
+        return it.card.querySelector('.org-head').textContent + (it.p.kind === 'delete' || it.p.manual ? '' : ': ' + it.input.value);
+      });
       D.dialog({ title: 'Apply ' + plural(chosen.length, 'change') + '?', confirm: 'Apply',
         body: h('ul.org-confirm', lines.map(function (l) { return h('li', l); })),
         onConfirm: guard(run) });
@@ -4686,7 +4721,6 @@
         else if (ev.type === 'pdf') receivePdf(ev);
         else if (ev.type === 'http') { if (!T.onHttpEvent(ev)) L.onHttpEvent(ev); }
         else if (ev.type === 'cloud') OWL.cloud.onEvent(ev);
-        else if (ev.type === 'localai') T.onLocalEvent(ev);
         else if (ev.type === 'photo') { if (OWL.people) OWL.people.onPhoto(ev); }
         else if (ev.type === 'error') D.toast(ev.message || 'Something went wrong.');
         else if (ev.type === 'saved') {

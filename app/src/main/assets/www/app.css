@@ -1375,3 +1375,15 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .pv-versions-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .badge-preprint { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; border: 1px solid #9B8CFF; color: #9B8CFF; font: 600 11px/17px var(--sans); font-style: normal; vertical-align: 1px; }
 .pv-versions-line .badge-preprint { margin: 0 4px 0 0; }
+
+/* ------------------------------------------------------------------ AI: models to ask, chips to choose */
+.ai-pick { padding: 0 0 6px; }
+.ai-pick-chips { padding: 4px 0 10px; }
+.ai-reviser { flex-wrap: wrap; }
+.ai-prompt { width: 100%; min-height: 220px; font: 13px/1.45 ui-monospace, "Roboto Mono", monospace; box-sizing: border-box; }
+.org-ai-chips { padding: 8px 0 12px; }
+.org-chip:not(.is-on) { opacity: .5; text-decoration: line-through; }
+.org-chip.is-delete.is-on { background: none; color: var(--danger); border-color: var(--danger); }
+.org-chip-edit { display: inline-block; min-height: 30px; padding: 3px 8px; font-size: 13.5px; max-width: 100%; }
+.sugg-chip { margin: 3px; }
+.sugg-chip:not(.is-on) { opacity: .6; }
