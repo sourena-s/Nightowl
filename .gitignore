@@ -8,3 +8,5 @@ local.properties
 .DS_Store
 web-tests/out/
 app/.cxx/
+supabase/.temp/
+supabase/.branches/
