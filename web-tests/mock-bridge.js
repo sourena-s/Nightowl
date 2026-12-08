@@ -427,7 +427,8 @@
           net.messages.push(lrow);
           return [200, { id: lrow.id, mine: true, body: lrow.body, at: lrow.at, read: false, list: a.list }];
         }
-        case 'save_backup': net.backup = { data: a.data, encoding: a.encoding, papers: a.papers, at: new Date().toISOString() }; return [200, { saved: true }];
+        case 'save_backup': net.backup = { data: a.data, encoding: a.encoding, papers: a.papers, at: new Date().toISOString() }; return [200, { saved: true, at: net.backup.at }];
+        case 'backup_info': return [200, net.backup ? { at: net.backup.at, papers: net.backup.papers, size: String(net.backup.data).length } : null];
         case 'my_backup': return [200, net.backup || null];
         case 'report': net.reports.push(a); return [200, true];
       }

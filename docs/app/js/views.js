@@ -5075,6 +5075,33 @@
     if (!keep[dirty]) keep[dirty] = now;
     return !!flush || now - changed >= QUIET || now - keep[dirty] >= LONGEST;
   }
+  /**
+   * Before this device sends its first copy, what the copy on the account holds and this device lacks is brought in
+   * (papers and what you read are added, nothing is removed), so a new or emptied phone or browser never replaces a
+   * fuller copy. Skipped when the account copy is the one this device saved last; tried again later when offline.
+   */
+  var pull = { done: false, busy: false, tried: 0 };
+  function pullFirst() {
+    if (pull.done || pull.busy || !accountReady() || Date.now() - pull.tried < 30000) return;
+    pull.busy = true;
+    pull.tried = Date.now();
+    OWL.cloud.rpc('backup_info', {}, guard(function (err, info) {
+      if (err) { pull.busy = false; return; }
+      var at = info && info.at ? String(info.at) : '';
+      if (!at || at === S.getMeta('account_backup_server_at', '')) { pull.busy = false; pull.done = true; return; }
+      OWL.cloud.rpc('my_backup', {}, guard(function (e2, b) {
+        if (e2) { pull.busy = false; return; }
+        if (!b || !b.data) { pull.busy = false; pull.done = true; return; }
+        unpack(b, guard(function (json) {
+          pull.busy = false;
+          if (!json) return;   // unreadable here: nothing is sent over it
+          pull.done = true;
+          S.setMeta('account_backup_server_at', at);
+          bringBack(json, [], 'your Eagle account', true);
+        }));
+      }));
+    }));
+  }
   function serverWait(force) { return keep.fails ? BACKOFF[Math.min(keep.fails, BACKOFF.length) - 1] : (force ? 60000 : SERVER_MIN); }
 
   function hasDataFolder() { return !!(bridge && bridge.saveData); }
@@ -5122,14 +5149,16 @@
       keep.localDirty = 0;
       bridge.saveData(S.fullBackup(), JSON.stringify(keptPdfs()));
     }
-    if (accountReady() && !keep.busy && (force || ready('server', changed, now, flush)) && now - keep.serverTry >= serverWait(force) && hasSome()) {
+    if (accountReady() && !pull.done) pullFirst();
+    if (accountReady() && pull.done && !keep.busy && (force || ready('server', changed, now, flush)) && now - keep.serverTry >= serverWait(force) && hasSome()) {
       var upTo = Math.max(changed, 1);
       keep.busy = true;
       keep.serverTry = now;
       pack(S.fullBackup(), guard(function (b) {
-        OWL.cloud.rpc('save_backup', { data: b.data, encoding: b.encoding, papers: S.stats().count }, guard(function (err) {
+        OWL.cloud.rpc('save_backup', { data: b.data, encoding: b.encoding, papers: S.stats().count }, guard(function (err, saved) {
           keep.busy = false;
           if (err) { keep.fails++; return; }
+          if (saved && saved.at) S.setMeta('account_backup_server_at', String(saved.at));
           keep.fails = 0;
           keep.server = Math.max(keep.server, upTo);
           if (S.lastChange() <= keep.server) keep.serverDirty = 0;
@@ -5187,7 +5216,7 @@
   }
 
   /** Brings a full backup in, then the PDFs kept in pdf/ for its papers. */
-  function bringBack(json, pdfNames, from) {
+  function bringBack(json, pdfNames, from, quiet) {
     var data;
     try { data = JSON.parse(json); } catch (e) { D.toast('That backup could not be read.'); return; }
     var present = [];
@@ -5213,7 +5242,7 @@
     var parts = [];
     if (res.added.length) parts.push(plural(res.added.length, 'paper'));
     if (res.follows) parts.push(plural(res.follows, 'author or journal', 'authors and journals') + ' you read');
-    D.toast(parts.length ? 'Brought back from ' + from + ': ' + parts.join(', ') + (want.length ? '; PDFs follow' : '') : 'Everything in the ' + from + ' copy was already here');
+    if (parts.length || !quiet) D.toast(parts.length ? 'Brought back from ' + from + ': ' + parts.join(', ') + (want.length ? '; PDFs follow' : '') : 'Everything in the ' + from + ' copy was already here');
     keep.local = 0; keepNow(true);
   }
 
