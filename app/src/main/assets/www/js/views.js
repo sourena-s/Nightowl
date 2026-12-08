@@ -1048,7 +1048,6 @@
             if (cur) S.setFollow(id, next.oa, choice.keywords); else fid = S.addFollow(next);
             if (!cur || S.readsAll(fid) !== choice.readAll) S.setReadsAll(fid, choice.readAll);
             if (S.followOptions(fid).global !== choice.global) S.setFollowOption(fid, 'global', choice.global);
-            if (!S.followOptions(fid).own) S.setFollowOption(fid, 'own', true);
             if (S.followOptions(fid).notify !== choice.notify) { S.setFollowOption(fid, 'notify', choice.notify); if (choice.notify) askNotifyNow(); }
             bridge.scheduleFeed(true);
             feedNow(cur ? 'after you changed what you read of ' + displayName(f.label) : 'from ' + displayName(f.label) + ', whom you started reading');
@@ -3446,7 +3445,7 @@
       // looked up once per visit, not once per paper
       var jg = S.journalGroups().groups, ag = S.authorGroups().groups, cs = S.concepts();
       var byLabel = {};
-      // each follow's logic, compiled once per visit (as the check uses it: own keywords and the global ones, if ticked)
+      // each follow's logic, compiled once per visit (as the check uses it: its own keywords and the global ones, if ticked)
       S.follows().forEach(function (f) {
         var op = S.followOptions(f.id), all = f.kind === 'author' && op.all;
         var lines = (op.own ? f.keywords : []).concat(op.global ? (f.kind === 'journal' ? jg : f.kind === 'author' ? ag : []) : []);

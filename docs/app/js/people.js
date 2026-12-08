@@ -108,8 +108,7 @@
 
   /**
    * The reading logic (privately, on this phone), in the Search tab: kind 'journal' or 'author'. First the keywords for
-   * all of them (once), then each one: its name with small ticks on the same line (its own keywords, the global
-   * keywords, Read all papers for authors, notify), and below what it reads as a formula. At the bottom: send it.
+   * all of them (once), then each one: its name with small ticks on the same line (the global keywords, Read all papers for authors, notify), and below what it reads as a formula. At the bottom: send it.
    */
   function readingPane(host, kind) {
     var journal = kind === 'journal';
@@ -145,7 +144,6 @@
           }) }, h('span.check', icon('check', 11)), h('span', label));
       }
       var ticks = h('span.logic-ticks',
-        journal ? tick('Own keywords', op.own && !all, 'own', all) : null,
         tick('Global keywords', op.global && !all, 'global', all),
         journal ? null : tick('All papers', all, 'all', false, 'Every new paper (no keywords)'),
         tick('Notify', op.notify, 'notify', false, 'A notification on the phone for each new paper'));
@@ -1415,7 +1413,7 @@
     }
     function item(f) {
       var op = S.followOptions(f.id);
-      var o = { kind: f.kind, label: f.label, oa: f.oa, keywords: f.keywords, own: op.own, global: op.global };
+      var o = { kind: f.kind, label: f.label, oa: f.oa, keywords: f.keywords, global: op.global };
       if (f.kind === 'author' && op.all) o.all = true;
       var used = conceptsIn(f.keywords);
       if (used.length) o.concepts = used;
@@ -1483,7 +1481,7 @@
           h('span.rl-badge', { 'aria-hidden': 'true' }, icon(badge(it), 22)),
           h('span.person-text', h('span.person-name', it.label),
             it.kind === 'member' ? h('span.person-sub', 'On Eagle' + (it.sub ? ', ' + it.sub : '')) : it.all ? h('span.person-sub', 'All their new papers')
-              : groupsLine(it.own === false ? [] : it.keywords, it.global === false ? 'No keywords' : 'The global keywords'),
+              : groupsLine(it.keywords, it.global === false ? 'No keywords' : 'The global keywords'),
             x.have ? h('span.person-rel', x.have) : null));
         all.push(x);
         sec.items[sec.items.indexOf(it)] = x;
@@ -1565,7 +1563,6 @@
             }
             if ((it.kind !== 'author' && it.kind !== 'journal') || !/^filter=/.test(String(it.oa || ''))) return;
             var id = S.addFollow({ kind: it.kind, label: String(it.label).slice(0, 300), oa: it.oa, keywords: (it.keywords || []).slice(0, 30) });
-            if (it.own === false) S.setFollowOption(id, 'own', false);
             if (it.global === false) S.setFollowOption(id, 'global', false);
             if (it.all && it.kind === 'author') S.setFollowOption(id, 'all', true);
             added++;

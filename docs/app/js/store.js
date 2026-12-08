@@ -97,6 +97,14 @@
     if (!fhave.q_openalex) exec("ALTER TABLE follows ADD COLUMN q_openalex TEXT NOT NULL DEFAULT ''");
     if (!fhave.keywords) exec("ALTER TABLE follows ADD COLUMN keywords TEXT NOT NULL DEFAULT ''");
     if (!getMeta('schema', '')) setMeta('schema', '1');
+    // a journal's own keywords are always used now (there is no switch for them): any left switched off start afresh
+    if (getMeta('own_off', '')) {
+      String(getMeta('own_off', '')).split(',').filter(Boolean).forEach(function (id) {
+        exec('UPDATE follows SET checked = 0 WHERE id = ?', [Number(id)]);
+        exec('DELETE FROM feed WHERE follow_id = ? AND state NOT IN (2, 4)', [Number(id)]);
+      });
+      setMeta('own_off', '');
+    }
     // journals are not read in full any more (only authors are): they keep their keywords and those for all journals
     if (!getMeta('journals_not_all', '')) {
       query("SELECT id FROM follows WHERE q_openalex LIKE 'filter=primary_location.source.id:%'").forEach(function (r) {
@@ -693,7 +701,7 @@
   }
 
   // Per follow, kept as ",12,15," lists in meta (read by the background check too, Feed.java):
-  // own_off: its own keywords are not used; global_off: the keywords for all journals (or all authors) are not used;
+  // global_off: the keywords for all journals (or all authors) are not used;
   // notify_off: new papers are not notified on the phone.
   function listedIn(k, id) { return String(getMeta(k, '')).indexOf(',' + Number(id) + ',') >= 0; }
   function setListed(k, id, on, restart) {
@@ -707,11 +715,10 @@
   }
   /** A follow's switches: { own, global, notify, all } (all: every paper, authors only). */
   function followOptions(id) {
-    return { own: !listedIn('own_off', id), global: !listedIn('global_off', id), notify: !listedIn('notify_off', id), all: readsAll(id) };
+    return { own: true, global: !listedIn('global_off', id), notify: !listedIn('notify_off', id), all: readsAll(id) };
   }
   function setFollowOption(id, which, on) {
-    if (which === 'own') setListed('own_off', id, !on, true);
-    else if (which === 'global') setListed('global_off', id, !on, true);
+    if (which === 'global') setListed('global_off', id, !on, true);
     else if (which === 'notify') setListed('notify_off', id, !on, false);
     else if (which === 'all') setReadsAll(id, on);
   }
@@ -924,7 +931,7 @@
 
   // settings that travel with the backup (not the device's own state: what was seen, the network session, models)
   // the switches on each author or journal you read: kept in the backup through follows, so a change to them is a change too
-  var FOLLOW_META = ['read_all', 'own_off', 'global_off', 'notify_off'];
+  var FOLLOW_META = ['read_all', 'global_off', 'notify_off'];
   var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts', 'kw_tiers'];
 
   /** Everything worth keeping, as one JSON text: papers (with tags and notes), what you read with its keywords, settings. */
@@ -938,7 +945,6 @@
         var o = { kind: f.kind, label: f.label, oa: f.oa, keywords: f.keywords };
         if (readsAll(f.id)) o.readAll = true;
         var op = followOptions(f.id);
-        if (!op.own) o.ownOff = true;
         if (!op.global) o.globalOff = true;
         if (!op.notify) o.notifyOff = true;
         return o;
@@ -959,7 +965,6 @@
       if (!had) {
         follows0++;
         if (f.readAll && f.kind === 'author') setReadsAll(id, true);
-        if (f.ownOff) setListed('own_off', id, true);
         if (f.globalOff) setListed('global_off', id, true);
         if (f.notifyOff) setListed('notify_off', id, true);
       }
