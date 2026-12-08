@@ -88,7 +88,7 @@ async function makePhoto(page) {
   ok(!(await page.$('.view-library .modes')), 'no search modes in the library any more');
   await openAuthors(page);
   eq(await text(page, '.view-network .empty-title'), 'The network is not set up', 'without a project the network part says so');
-  ok(await page.isVisible('.view-network .owl-quill'), 'owl with a quill shown');
+  ok(await page.isVisible('.view-network .eagle-quill'), 'eagle with a quill shown');
   ok(!(await page.$('.view-network .empty .btn')), 'no sample data any more');
   eq(await texts(page, '.view-network .section-title'), [], 'what you read is in the Public library menu now');
   // author search sits at the top of My network
@@ -167,7 +167,7 @@ async function makePhoto(page) {
   eq(await text(page, '.profile-link-value'), '0000-0002-1825-0097', 'ORCID shown');
   await page.click('.profile-link:nth-child(2)');
   eq((await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'openUrl').pop()))[1], 'https://scholar.google.com/citations?user=AbCdEf123456', 'Scholar link opens');
-  ok(await page.isVisible('.profile .owl-quill'), 'no photo: the owl placeholder');
+  ok(await page.isVisible('.profile .eagle-quill'), 'no photo: the eagle placeholder');
   eq(await texts(page, '.profile-actions .btn'), ['Follow', 'Read', 'Message'], 'follow, read and message buttons');
   await shot(page, 'profile');
 

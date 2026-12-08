@@ -1,4 +1,4 @@
-/* Keeping the library: the file in Download/Nightowl (with the PDFs in pdf/), the copy on your account (gzip), and the
+/* Keeping the library: the file in Download/Eagle (with the PDFs in pdf/), the copy on your account (gzip), and the
    API keys kept on your account. Each is brought back into a fresh install.
    Run: node web-tests/keep.test.js */
 'use strict';
@@ -23,7 +23,7 @@ async function fill(page) {
 }
 
 (async () => {
-  // ---------------------------------------------------------------- the file in Download/Nightowl
+  // ---------------------------------------------------------------- the file in Download/Eagle
   let app = await openApp({ stayHome: true });
   let page = app.page;
   await fill(page);
@@ -43,9 +43,9 @@ async function fill(page) {
   page = app.page;
   await page.evaluate((s) => { window.Android.__dataFile = s.file; window.Android.__dataPdfs = s.pdfs; window.Android.__dataGranted = false; }, saved);
   await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await page.waitForTimeout(300);
-  eq(await page.$$eval('.keeper .btn', (n) => n.map((e) => e.textContent)), ['From Download/Nightowl', 'From your Eagle account'], 'ways to bring it back');
+  eq(await page.$$eval('.keeper .btn', (n) => n.map((e) => e.textContent)), ['From Download/Eagle', 'From your Eagle account'], 'ways to bring it back');
   await page.screenshot({ path: 'web-tests/out/keep-empty.png' });
-  await page.locator('.keeper .btn', { hasText: 'From Download/Nightowl' }).click(); await page.waitForTimeout(200);
+  await page.locator('.keeper .btn', { hasText: 'From Download/Eagle' }).click(); await page.waitForTimeout(200);
   await page.click('.dialog .btn-primary'); await page.waitForTimeout(600);
   eq(await page.evaluate(() => OWL.store.all({}).map((r) => r.title).sort()), ['Owl sleep', 'Tau seeds in sorted nuclei'], 'papers back');
   eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds in sorted nuclei')[0].tags), ['tau', 'FANS'], 'tags back');

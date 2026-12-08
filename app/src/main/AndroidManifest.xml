@@ -4,7 +4,7 @@
     <!-- Used only to look up a DOI or PubMed ID (doi.org, Crossref, NCBI). The library itself never leaves the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Only Android 7 to 9 need this, to put downloaded PDFs in Download/Nightowl. Newer versions need no permission. -->
+    <!-- Only Android 7 to 9 need this, to put downloaded PDFs in Download/Eagle. Newer versions need no permission. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <!-- New papers from followed authors and searches: a notification, and the daily check surviving a restart. -->

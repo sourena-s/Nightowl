@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A pair of owl eyes, inside the adaptive icon's safe zone. -->
+<!-- Eagle's eye: a white-headed eagle in profile, golden eye under a stern brow, hooked beak; inside the adaptive icon's safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#F3B63F" android:pathData="M24,54a14.5,14.5 0 1,0 29,0a14.5,14.5 0 1,0 -29,0z" />
-    <path android:fillColor="#F3B63F" android:pathData="M55,54a14.5,14.5 0 1,0 29,0a14.5,14.5 0 1,0 -29,0z" />
-    <path android:fillColor="#12162B" android:pathData="M32,54a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0z" />
-    <path android:fillColor="#12162B" android:pathData="M63,54a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0z" />
+    <path android:fillColor="#F4EBDD" android:pathData="M66,0C51,10 43,27 42,44L45,65C56,75 64,91 68,108L108,108L108,0Z" />
+    <path android:fillColor="#F3B63F" android:pathData="M44.5,39.5C33,38 23,43 20,54C18.5,61 20,67 24.5,72.5C24,66.5 26.5,62.5 31.5,62L47.5,64.5Z" />
+    <path android:strokeColor="#12162B" android:strokeWidth="1.6" android:strokeLineCap="round" android:pathData="M46,58.5C40,58.4 35,59 30.5,60.6" />
+    <path android:fillColor="#F3B63F" android:pathData="M49.5,44.5a10.5,10.5 0 1,0 21.0,0a10.5,10.5 0 1,0 -21.0,0Z" />
+    <path android:fillColor="#12162B" android:pathData="M53.6,45.5a5.4,5.4 0 1,0 10.8,0a5.4,5.4 0 1,0 -10.8,0Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M60.0,42.6a1.8,1.8 0 1,0 3.6,0a1.8,1.8 0 1,0 -3.6,0Z" />
+    <path android:fillColor="#F4EBDD" android:pathData="M47.5,31C58,28 69.5,28.6 81,32.5L80,39.5C69,36.6 57.5,37.6 46.5,43.2Z" />
+    <path android:strokeColor="#12162B" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M46.5,43.2C57.5,37.6 69,36.6 80,39.5" />
+    <path android:strokeColor="#12162B" android:strokeWidth="1.3" android:strokeLineCap="round" android:pathData="M70.5,47C75.5,48 80,50.5 85,54.5" />
 </vector>

@@ -25,11 +25,11 @@ import java.net.URL;
 
 /**
  * Fetches a PDF from the web, keeps it in the app's storage (where the library attaches it) and puts a copy
- * in the save folder: Download/Nightowl unless the user chose another folder once.
+ * in the save folder: Download/Eagle unless the user chose another folder once.
  */
 final class Downloads {
 
-    static final String DEFAULT_LABEL = "Download/Nightowl/pdf";
+    static final String DEFAULT_LABEL = "Download/Eagle/pdf";
     private static final long MAX_BYTES = 300L * 1024 * 1024;
     private static final String PREFS = "settings";
     private static final String KEY_TREE = "folder_tree";
@@ -102,16 +102,16 @@ final class Downloads {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 v.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Nightowl/pdf");
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Eagle/pdf");
                 v.put(MediaStore.MediaColumns.IS_PENDING, 1);
                 pending = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-                if (pending == null) return "Download/Nightowl could not be written to.";
+                if (pending == null) return "Download/Eagle could not be written to.";
                 out = cr.openOutputStream(pending);
             } else {
-                if (needsPermission(c)) return "Allow storage access to keep copies in Download/Nightowl.";
+                if (needsPermission(c)) return "Allow storage access to keep copies in Download/Eagle.";
                 @SuppressWarnings("deprecation")
-                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Nightowl/pdf");
-                if (!dir.isDirectory() && !dir.mkdirs()) return "Download/Nightowl could not be created.";
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Eagle/pdf");
+                if (!dir.isDirectory() && !dir.mkdirs()) return "Download/Eagle could not be created.";
                 File target = new File(dir, name);
                 for (int i = 1; target.exists() && i < 1000; i++) {
                     target = new File(dir, name.replaceAll("\\.pdf$", "") + " (" + i + ").pdf");

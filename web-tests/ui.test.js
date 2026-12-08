@@ -473,10 +473,10 @@ async function main() {
   await page.evaluate(() => { window.Android.__pdfUrls = ['https://europepmc.org/articles/PMC9000001?pdf=render']; });
   await tapText('.action', 'Add and download the PDF');
   eq(await $text('.dialog-title'), 'Where should PDFs go?', 'asked once where PDFs go');
-  await tapText('.dialog .btn', 'Use Download/Nightowl');
+  await tapText('.dialog .btn', 'Use Download/Eagle');
   await page.waitForFunction(() => document.querySelector('.toast-text') && /PDF attached/.test(document.querySelector('.toast-text').textContent));
   eq((await calls('downloadPdf')).pop()[2], ['https://owlpress.example/pdf/owls.night.pdf', 'https://europepmc.org/articles/PMC9000001?pdf=render'], "publisher's PDF is tried before PubMed Central");
-  eq(await toast(), 'PDF attached and saved to Download/Nightowl', 'download attached and saved');
+  eq(await toast(), 'PDF attached and saved to Download/Eagle', 'download attached and saved');
   eq([await $text('.detail .d-title'), (await $text('.pdf-open')).indexOf('Open PDF')], ['Owls at night: a reading study', 0], 'reference added with its PDF');
   await back(); await settle();
   // the arXiv preprint: second time there is no folder question
@@ -561,7 +561,7 @@ async function main() {
   eq(await $text('.person'), 'University of Owls \u2013 ORCID 0000-0001-2345-6789 \u2013 Ornithology', 'which person it is');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .author-actions .btn')).map(b => b.textContent)), ['Read', 'Follow'], 'profile first, with Read and Follow');
   ok(await page.evaluate(() => { const c = document.querySelector('.view:not(.is-hidden) .author-card'), p = document.querySelector('.view:not(.is-hidden) .pick'); return c && p && (c.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'papers come after the profile');
-  ok(await page.evaluate(() => !!document.querySelector('.view:not(.is-hidden) .author-card .owl-quill')), 'placeholder portrait');
+  ok(await page.evaluate(() => !!document.querySelector('.view:not(.is-hidden) .author-card .eagle-quill')), 'placeholder portrait');
   ok(await page.evaluate(() => document.querySelector('.view:not(.is-hidden) .author-actions .btn-primary').disabled), 'Follow needs the network');
   ok((await calls('httpGet')).some(c => /works\/doi:10\.7777\/owls\.night\?select=authorships/.test(c[2])), 'identified through the paper, not by name');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)),
@@ -746,13 +746,13 @@ async function main() {
   await shot('10-tools-night');
   await tapText('.tool', 'Export as BibTeX');
   const saved = (await calls('saveText'))[0];
-  ok(/^nightowl-library-\d{4}-\d\d-\d\d\.bib$/.test(saved[1]) && saved[2] === 'application/x-bibtex' && (saved[3].match(/^@/mg) || []).length >= 5, 'BibTeX export handed to the system file dialog');
-  ok((await toast()).indexOf('Saved nightowl-library-') === 0, 'export confirmation');
+  ok(/^eagle-library-\d{4}-\d\d-\d\d\.bib$/.test(saved[1]) && saved[2] === 'application/x-bibtex' && (saved[3].match(/^@/mg) || []).length >= 5, 'BibTeX export handed to the system file dialog');
+  ok((await toast()).indexOf('Saved eagle-library-') === 0, 'export confirmation');
   await tapText('.tool', 'Export as RIS');
   ok(((await calls('saveText'))[1][3].match(/^TY {2}- /mg) || []).length >= 5, 'RIS export');
   await tapText('.tool', 'Back up library and PDFs');
   const backup = JSON.parse((await calls('backup'))[0][2]);
-  ok(backup.app === 'nightowl' && backup.refs.length >= 5 && backup.refs.some(r => r.pdf === 'bbb.pdf' && r.starred), 'backup carries records, stars and PDF names');
+  ok(backup.app === 'eagle' && backup.refs.length >= 5 && backup.refs.some(r => r.pdf === 'bbb.pdf' && r.starred), 'backup carries records, stars and PDF names');
   eq(await $count('.view:not(.is-hidden) .segment button'), 0, 'no appearance choice: one palette everywhere');
   eq(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'night', 'the dark palette whatever the phone says');
   await shot('11-tools-day');

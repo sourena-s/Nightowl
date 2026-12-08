@@ -12,27 +12,25 @@
   }
 
   /** h('button.primary#save', { type: 'button', onclick: fn }, 'Save') */
-  /** The placeholder portrait: a small owl holding a quill. */
-  function owlQuill(size) {
+  /** The placeholder portrait: an eagle in profile, with a quill. */
+  function eagleQuill(size) {
     var svg = doc.createElementNS(SVG, 'svg');
     svg.setAttribute('viewBox', '0 0 64 64');
     svg.setAttribute('width', size);
     svg.setAttribute('height', size);
     svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('class', 'owl-quill');
+    svg.setAttribute('class', 'eagle-quill');
     [
-      ['path', { d: 'M32 13c-9.4 0-15.5 7.4-15.5 17.6C16.5 42.4 23.4 51 32 51s15.5-8.6 15.5-20.4C47.5 20.4 41.4 13 32 13z', 'class': 'oq-line' }],
-      ['path', { d: 'M20.5 18l-3.2-8.2 8 4.8M43.5 18l3.2-8.2-8 4.8', 'class': 'oq-line' }],
-      ['circle', { cx: 26, cy: 27.5, r: 5.4, 'class': 'oq-line' }],
-      ['circle', { cx: 38, cy: 27.5, r: 5.4, 'class': 'oq-line' }],
-      ['circle', { cx: 26.6, cy: 28, r: 2, 'class': 'oq-fill' }],
-      ['circle', { cx: 38.6, cy: 28, r: 2, 'class': 'oq-fill' }],
-      ['path', { d: 'M30.6 33l1.4 3.4 1.4-3.4z', 'class': 'oq-fill' }],
-      ['path', { d: 'M26 42.5l2.4 1.8 2.4-1.8 2.4 1.8 2.4-1.8', 'class': 'oq-thin' }],
-      ['path', { d: 'M28.5 51v3.2M35.5 51v3.2', 'class': 'oq-line' }],
-      ['path', { d: 'M42.6 47.5c2.6-10.5 7.6-21.5 15-31.5-.6 9.6-4.6 20.6-11.6 30z', 'class': 'oq-vane' }],
-      ['path', { d: 'M39.6 53.5L57.2 16.4', 'class': 'oq-shaft' }],
-      ['path', { d: 'M40.8 40.6c3.2.8 5.4 3.8 4.6 7.2', 'class': 'oq-line' }]
+      ['path', { d: 'M44 56C45 41 43 27 35 19.5C29.5 14.5 22 14.6 18 19.5', 'class': 'eq-line' }],
+      ['path', { d: 'M19.5 20.5C13.5 19.5 8.8 23.5 8.2 29.5C8 33 9.2 35.8 11.2 37.5C11 34.6 12.6 32.6 15.2 32.5L21.5 32.8Z', 'class': 'eq-beak' }],
+      ['path', { d: 'M21.5 32.8C22.5 40 24 47 24.5 56', 'class': 'eq-line' }],
+      ['circle', { cx: 26, cy: 24.6, r: 3.7, 'class': 'eq-line' }],
+      ['circle', { cx: 25.5, cy: 25, r: 1.8, 'class': 'eq-fill' }],
+      ['path', { d: 'M20.6 21.8C24.5 19.8 29.5 19.6 33.2 21', 'class': 'eq-line eq-brow' }],
+      ['path', { d: 'M20.8 29.6L13.6 30.6', 'class': 'eq-thin' }],
+      ['path', { d: 'M30.5 27.5C33 28 35.5 29.3 37.8 31', 'class': 'eq-thin' }],
+      ['path', { d: 'M46.6 47.5c2.6-10.5 7.6-21.5 15-31.5-.6 9.6-4.6 20.6-11.6 30z', 'class': 'eq-vane' }],
+      ['path', { d: 'M43.6 54.5L61.2 16.4', 'class': 'eq-shaft' }]
     ].forEach(function (shape) {
       var el = doc.createElementNS(SVG, shape[0]);
       for (var k in shape[1]) if (Object.prototype.hasOwnProperty.call(shape[1], k)) el.setAttribute(k, shape[1][k]);
@@ -41,7 +39,7 @@
     return svg;
   }
 
-  /** A round portrait: the photo when there is one (a data: URL made by the app), else the owl. */
+  /** A round portrait: the photo when there is one (a data: URL made by the app), else the eagle. */
   function avatar(photo, size) {
     size = size || 40;
     var box = doc.createElement('span');
@@ -54,7 +52,7 @@
       img.width = img.height = size;
       box.appendChild(img);
     } else {
-      box.appendChild(owlQuill(Math.round(size * 0.92)));
+      box.appendChild(eagleQuill(Math.round(size * 0.92)));
     }
     return box;
   }
@@ -182,22 +180,24 @@
     return svg;
   }
 
-  /** The mark: a pair of owl eyes. */
-  function owlEyes(size) {
+  /** The mark: an eagle's eye, golden under a stern brow. */
+  function eagleEye(size) {
     var svg = doc.createElementNS(SVG, 'svg');
     svg.setAttribute('viewBox', '0 0 48 26');
     svg.setAttribute('width', size || 48);
     svg.setAttribute('height', Math.round((size || 48) * 26 / 48));
     svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('class', 'owl-eyes');
-    [[13, 13], [35, 13]].forEach(function (c) {
-      var eye = doc.createElementNS(SVG, 'circle');
-      eye.setAttribute('cx', c[0]); eye.setAttribute('cy', c[1]); eye.setAttribute('r', 11);
-      eye.setAttribute('class', 'owl-eye');
-      var pupil = doc.createElementNS(SVG, 'circle');
-      pupil.setAttribute('cx', c[0]); pupil.setAttribute('cy', c[1]); pupil.setAttribute('r', 5);
-      pupil.setAttribute('class', 'owl-pupil');
-      svg.appendChild(eye); svg.appendChild(pupil);
+    svg.setAttribute('class', 'eagle-mark');
+    [
+      ['circle', { cx: 22, cy: 15, r: 9.5, 'class': 'eagle-iris' }],
+      ['circle', { cx: 21, cy: 15.8, r: 4.8, 'class': 'eagle-pupil' }],
+      ['circle', { cx: 23.8, cy: 12.6, r: 1.6, 'class': 'eagle-shine' }],
+      ['path', { d: 'M2.5 13.2C11 8.4 27 6.8 43.5 8.6L44 4.4C29 1.4 12 2.6 2.5 9.4Z', 'class': 'eagle-ridge' }],
+      ['path', { d: 'M31.5 17.5C36 18.4 40.5 20.6 45 24', 'class': 'eagle-stripe' }]
+    ].forEach(function (shape) {
+      var el = doc.createElementNS(SVG, shape[0]);
+      for (var k in shape[1]) if (Object.prototype.hasOwnProperty.call(shape[1], k)) el.setAttribute(k, shape[1][k]);
+      svg.appendChild(el);
     });
     return svg;
   }
@@ -331,7 +331,7 @@
   }
 
   OWL.dom = {
-    h: h, clear: clear, icon: icon, owlEyes: owlEyes, owlQuill: owlQuill, avatar: avatar, iconButton: iconButton,
+    h: h, clear: clear, icon: icon, eagleEye: eagleEye, eagleQuill: eagleQuill, avatar: avatar, iconButton: iconButton,
     sheet: sheet, actionSheet: actionSheet, dialog: dialog, photoViewer: photoViewer, busy: busy, toast: toast,
     closeTopOverlay: closeTopOverlay, hasOverlay: function () { return overlays.length > 0; }
   };

@@ -14,7 +14,7 @@
     return res;
   }
   function query(sql, args) { return unwrap(bridge.dbQuery(sql, JSON.stringify(args || []))).rows; }
-  // when the library or what you read last changed, for the backups (Download/Nightowl and your account)
+  // when the library or what you read last changed, for the backups (Download/Eagle and your account)
   var changedAt = 0;
   function touches(sql) { return /\b(refs|follows)\b/i.test(sql) && !/^\s*select/i.test(sql); }
   function exec(sql, args) {
@@ -885,7 +885,7 @@
     var meta = {};
     BACKUP_META.forEach(function (k) { var v = getMeta(k, null); if (v !== null && v !== '') meta[k] = v; });
     return JSON.stringify({
-      app: 'nightowl', format: 2, exported: Date.now(),
+      app: 'eagle', format: 2, exported: Date.now(),
       refs: all({}),
       follows: follows().map(function (f) {
         var o = { kind: f.kind, label: f.label, oa: f.oa, keywords: f.keywords };
@@ -930,7 +930,7 @@
   // ---------------------------------------------------------------- backup
 
   function buildBackup() {
-    return JSON.stringify({ app: 'nightowl', format: 1, exported: Date.now(), refs: all({}) });
+    return JSON.stringify({ app: 'eagle', format: 1, exported: Date.now(), refs: all({}) });
   }
 
   /**

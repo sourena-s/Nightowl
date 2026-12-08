@@ -344,7 +344,7 @@
     var st = C.state();
     D.clear(view.main);
     if (!st.configured) {
-      view.main.appendChild(h('div.empty.empty-compact', D.owlQuill(72), h('h2.empty-title', 'The network is not set up'),
+      view.main.appendChild(h('div.empty.empty-compact', D.eagleQuill(72), h('h2.empty-title', 'The network is not set up'),
         h('p.empty-text', 'This version of Eagle is not connected to the authors\u2019 network yet. Your library works as before. The authors and journals you read are under Search, Reading.')));
       return;
     }

@@ -21,19 +21,23 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * The library kept in Download/Nightowl, where it outlives the app: nightowl-library.json (papers with tags and notes,
+ * The library kept in Download/Eagle, where it outlives the app: eagle-library.json (papers with keywords and notes,
  * the authors and journals read with their keywords, settings) and the PDFs in pdf/. Android lets a reinstalled app
- * read that folder only after the person allows it once (a folder picker opening at Download/Nightowl); from then on
+ * read that folder only after the person allows it once (a folder picker opening at Download/Eagle); from then on
  * the file is written there and read back from there. Before that is allowed, the file is still written through
- * MediaStore, which needs no permission.
+ * MediaStore, which needs no permission. A phone that allowed the old Download/Nightowl keeps using it (and says so)
+ * until the person moves to Download/Eagle; the old nightowl-library.json is read, and renamed when next written.
  */
 final class DataFolder {
 
-    static final String FILE = "nightowl-library.json";
+    static final String FILE = "eagle-library.json";
+    static final String OLD_FILE = "nightowl-library.json";
+    static final String LABEL = "Download/Eagle";
+    static final String OLD_LABEL = "Download/Nightowl";
     static final String PDF_DIR = "pdf";
     private static final String PREFS = "datafolder";
     private static final String KEY_TREE = "tree";
-    private static final String KEY_OWN = "own_uri";
+    private static final String KEY_OWN = "own_uri_eagle";
 
     private DataFolder() { }
 
@@ -41,9 +45,29 @@ final class DataFolder {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** The folder picker opens here: Download/Nightowl. */
+    /** The folder picker opens here: Download/Eagle. */
     static Uri initialUri() {
-        return Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FNightowl");
+        return Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FEagle");
+    }
+
+    /** The folder in use, as people know it: the one allowed (Download/Eagle, or Download/Nightowl from before), else Download/Eagle. */
+    static String label(Context c) {
+        Uri t = tree(c);
+        if (t == null) return LABEL;
+        try {
+            String id = DocumentsContract.getTreeDocumentId(t);
+            int colon = id.indexOf(':');
+            String path = colon >= 0 ? id.substring(colon + 1) : id;
+            return path.isEmpty() ? "the chosen folder" : path;
+        } catch (Exception e) {
+            return LABEL;
+        }
+    }
+
+    /** The library file in the allowed folder: eagle-library.json, else the old nightowl-library.json. */
+    private static Uri libraryFile(Context c, Uri dir) {
+        Uri doc = child(c, dir, FILE);
+        return doc != null ? doc : child(c, dir, OLD_FILE);
     }
 
     static Uri tree(Context c) {
@@ -60,8 +84,9 @@ final class DataFolder {
         try {
             Uri t = tree(c);
             o.put("granted", t != null);
-            o.put("label", "Download/Nightowl");
-            if (t != null) o.put("found", child(c, root(t), FILE) != null);
+            o.put("label", label(c));
+            o.put("old", t != null && OLD_LABEL.equalsIgnoreCase(label(c)));
+            if (t != null) o.put("found", libraryFile(c, root(t)) != null);
         } catch (Exception ignored) {
             // an empty answer means: not allowed yet
         }
@@ -132,8 +157,15 @@ final class DataFolder {
             if (tree != null) {
                 Uri r = root(tree);
                 Uri doc = child(c, r, FILE);
+                if (doc == null) {
+                    // the file from before the rename takes the new name, so the folder holds one library file
+                    Uri old = child(c, r, OLD_FILE);
+                    if (old != null) {
+                        try { doc = DocumentsContract.renameDocument(cr, old, FILE); } catch (Exception keep) { doc = old; }
+                    }
+                }
                 if (doc == null) doc = DocumentsContract.createDocument(cr, r, "application/json", FILE);
-                if (doc == null) return "Download/Nightowl could not be written to.";
+                if (doc == null) return label(c) + " could not be written to.";
                 out = cr.openOutputStream(doc, "wt");
             } else if (Build.VERSION.SDK_INT >= 29) {
                 // not allowed yet: our own file, through MediaStore
@@ -145,24 +177,25 @@ final class DataFolder {
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.MediaColumns.DISPLAY_NAME, FILE);
                     v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
-                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Nightowl");
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Eagle");
                     Uri made = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-                    if (made == null) return "Download/Nightowl could not be written to.";
+                    if (made == null) return LABEL + " could not be written to.";
                     prefs(c).edit().putString(KEY_OWN, made.toString()).apply();
                     out = cr.openOutputStream(made, "wt");
                 }
             } else {
-                return "Allow Download/Nightowl to keep a copy there.";
+                return "Allow " + LABEL + " to keep a copy there.";
             }
-            if (out == null) return "Download/Nightowl could not be written to.";
+            if (out == null) return label(c) + " could not be written to.";
             out.write(data);
             out.flush();
             return null;
         } catch (SecurityException e) {
+            String was = label(c);
             prefs(c).edit().remove(KEY_TREE).apply();
-            return "Eagle lost access to Download/Nightowl. Allow it again.";
+            return "Eagle lost access to " + was + ". Allow it again.";
         } catch (Exception e) {
-            return "Download/Nightowl could not be written to.";
+            return label(c) + " could not be written to.";
         } finally {
             Ingest.close(out);
         }
@@ -174,9 +207,9 @@ final class DataFolder {
         JSONObject ev = Library.event("dataload");
         try {
             Uri tree = tree(c);
-            Uri doc = tree == null ? null : child(c, root(tree), FILE);
+            Uri doc = tree == null ? null : libraryFile(c, root(tree));
             if (doc == null) {
-                ev.put("ok", false).put("message", "There is no " + FILE + " in Download/Nightowl.");
+                ev.put("ok", false).put("message", "There is no " + FILE + " in " + label(c) + ".");
             } else {
                 InputStream in = c.getContentResolver().openInputStream(doc);
                 byte[] data = in == null ? null : Ingest.readAll(in, 64 * 1024 * 1024);

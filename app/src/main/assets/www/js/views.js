@@ -699,7 +699,7 @@
 
   function emptyLibrary() {
     return h('div.empty',
-      D.owlEyes(96),
+      D.eagleEye(96),
       h('h2.empty-title', 'Nothing to read yet'),
       h('p.empty-text', 'Share a citation, an article page or a PDF to Eagle from your browser, or add one here.'),
       h('button.btn.btn-primary', { type: 'button', onclick: guard(openAddSheet) }, 'Add references'),
@@ -1363,7 +1363,7 @@
   var downloads = {}, dlSeq = 0;
 
   function folderInfo() {
-    try { return JSON.parse(bridge.folderInfo()); } catch (e) { return { label: 'Download/Nightowl', custom: false }; }
+    try { return JSON.parse(bridge.folderInfo()); } catch (e) { return { label: 'Download/Eagle/pdf', custom: false }; }
   }
 
   /** The first time, say where downloads go and let the user pick another folder. */
@@ -1586,7 +1586,7 @@
       h('p.form-lead', 'Downloaded PDFs are attached to their reference and a copy is saved in ', h('b', info.label), '.'),
       h('div.stack-inline',
         h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { S.setMeta('folder_asked', '1'); bridge.pickFolder(); }) }, 'Choose another folder'),
-        info.custom ? h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.resetFolder(); pop(); openDownloadSettings(); D.toast('Saving to Download/Nightowl'); }) }, 'Use Download/Nightowl') : null),
+        info.custom ? h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.resetFolder(); pop(); openDownloadSettings(); D.toast('Saving to Download/Eagle'); }) }, 'Use Download/Eagle') : null),
       h('h2.form-section', 'Finding free copies'),
       h('p.form-lead', 'Eagle tries the publisher\u2019s own free PDF first, then PubMed Central, then preprint servers. Unpaywall is the best guide to publishers\u2019 free copies; it asks for an email address with each lookup.'),
       h('label.field', h('span.field-label', 'Your email, for Unpaywall (optional)'), email,
@@ -2284,8 +2284,8 @@
     var refs = S.all({});
     if (!refs.length) { D.toast('Your library is empty.'); return; }
     var day = U.isoDay(Date.now());
-    if (kind === 'bib') bridge.saveText('nightowl-library-' + day + '.bib', 'application/x-bibtex', X.libraryToBibtex(refs));
-    else bridge.saveText('nightowl-library-' + day + '.ris', 'application/x-research-info-systems', X.libraryToRis(refs));
+    if (kind === 'bib') bridge.saveText('eagle-library-' + day + '.bib', 'application/x-bibtex', X.libraryToBibtex(refs));
+    else bridge.saveText('eagle-library-' + day + '.ris', 'application/x-research-info-systems', X.libraryToRis(refs));
   }
 
   function openTools() {
@@ -2306,15 +2306,18 @@
       body.appendChild(tool('export', 'Export as BibTeX', 'All references in one .bib file', function () { exportLibrary('bib'); }));
       body.appendChild(tool('export', 'Export as RIS', 'For Zotero, EndNote, Mendeley and others', function () { exportLibrary('ris'); }));
       body.appendChild(tool('shelf', WEB ? 'Back up the library' : 'Back up library and PDFs', WEB ? 'One file you can keep anywhere, or open in the Android app' : 'One .zip file you can keep anywhere', function () {
-        bridge.backup('nightowl-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup());
+        bridge.backup('eagle-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup());
       }));
       body.appendChild(tool('import', 'Restore from a backup', 'Adds what is missing; nothing is overwritten', function () { bridge.pickRestore(); }));
-      // the copies kept on their own: Download/Nightowl and your account
+      // the copies kept on their own: Download/Eagle and your account
       if (hasDataFolder()) {
         var df = dataFolder();
-        body.appendChild(tool('shelf', df.granted ? 'Kept in Download/Nightowl' : 'Keep a copy in Download/Nightowl',
+        body.appendChild(tool('shelf', df.granted ? 'Kept in ' + folderName() : 'Keep a copy in Download/Eagle',
           df.granted ? 'Papers, keywords, notes, what you read and the PDFs, updated as you go. Tap to bring them back from there.' : 'So the library stays if the app is deleted. Android asks once.',
           function () { if (df.granted) restoreFromFolder(); else bridge.pickDataFolder(); }));
+        // kept from before the rename: one tap to allow Download/Eagle, then the library and every PDF are written there
+        if (df.granted && df.old) body.appendChild(tool('shelf', 'Move to Download/Eagle', 'Android asks once; the library and its PDFs are then kept there. Download/Nightowl stays as it is, to delete when you like.',
+          function () { bridge.pickDataFolder(); }));
       }
       var at = Number(S.getMeta('account_backup_at', '0'));
       body.appendChild(tool('import', 'Copy on your Eagle account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved a few seconds after each change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
@@ -4267,7 +4270,7 @@
           h('p.empty-text', 'Add papers from Search. Their keywords appear here; tap one to see only its papers.'),
           h('div.keeper',
             h('p.empty-text', 'Reinstalled Eagle? Bring back your papers, keywords, notes and what you read.'),
-            hasDataFolder() ? h('button.btn.btn-primary', { type: 'button', onclick: guard(restoreFromFolder) }, 'From Download/Nightowl') : null,
+            hasDataFolder() ? h('button.btn.btn-primary', { type: 'button', onclick: guard(restoreFromFolder) }, 'From ' + folderName()) : null,
             h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromAccount) }, 'From your Eagle account'))));
         return;
       }
@@ -4974,7 +4977,7 @@
   }
 
   // =====================================================================
-  // Keeping the library: a file in Download/Nightowl (with the PDFs in pdf/) and a copy on your account
+  // Keeping the library: a file in Download/Eagle (with the PDFs in pdf/) and a copy on your account
   // =====================================================================
 
   var keep = { local: 0, server: 0, serverTry: 0, busy: false, fails: 0, localDirty: 0, serverDirty: 0, keysAt: 0 };
@@ -4994,6 +4997,8 @@
 
   function hasDataFolder() { return !!(bridge && bridge.saveData); }
   function dataFolder() { try { return JSON.parse(bridge.dataFolderInfo()); } catch (e) { return {}; } }
+  /** The folder the library is kept in, as the phone names it: Download/Eagle, or Download/Nightowl from before the rename. */
+  function folderName() { return dataFolder().label || 'Download/Eagle'; }
   function accountReady() { return !!(OWL.people && OWL.people.canShare && OWL.people.canShare()); }
 
   /** The PDFs to keep in pdf/: each paper's PDF under its readable name. */
@@ -5023,7 +5028,7 @@
     } catch (e) { cb(null); }
   }
 
-  /** Writes what changed, to the file in Download/Nightowl and to the copy on your account: a few seconds after a
+  /** Writes what changed, to the file in Download/Eagle and to the copy on your account: a few seconds after a
    *  change (QUIET, or LONGEST while changes keep coming), at once with flush (the app is put away), and with force
    *  even when nothing changed. A change made while an upload is on its way is sent with the next one. */
   function keepNow(force, flush) {
@@ -5135,13 +5140,13 @@
     if ((ev.items || []).length) { refreshLibrary(false); D.toast(plural(ev.items.length, 'PDF') + ' brought back'); }
   }
 
-  /** From Download/Nightowl: allowing the folder once (the picker opens there), then the file is read. */
+  /** From Download/Eagle (or Download/Nightowl from before): allowing the folder once (the picker opens there), then the file is read. */
   var wantLoad = false;
   function restoreFromFolder() {
     if (!hasDataFolder()) return;
     if (dataFolder().granted) { bridge.loadData(); return; }
     wantLoad = true;
-    D.dialog({ title: 'Allow Download/Nightowl', body: 'Android asks once: the folder picker opens at Download/Nightowl. Tap \u201cUse this folder\u201d, then Allow.',
+    D.dialog({ title: 'Allow ' + folderName(), body: 'Android asks once: the folder picker opens at Download/Eagle; for a copy kept from before, choose Download/Nightowl instead. Tap \u201cUse this folder\u201d, then Allow.',
       confirm: 'Continue', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
   }
   function dataFolderAnswer(ev) {
@@ -5149,12 +5154,12 @@
     if (wantLoad) {
       wantLoad = false;
       if (!ev.granted) return;
-      if (ev.found) bridge.loadData(); else D.toast('There is no nightowl-library.json in that folder.');
+      if (ev.found) bridge.loadData(); else D.toast('There is no eagle-library.json in that folder.');
     }
   }
   function dataLoaded(ev) {
     if (!ev.ok) { D.toast(ev.message || 'The library file could not be read.'); return; }
-    bringBack(ev.json, ev.pdfs || [], 'Download/Nightowl');
+    bringBack(ev.json, ev.pdfs || [], folderName());
   }
 
   function restoreFromAccount() {
@@ -5170,13 +5175,13 @@
     }));
   }
 
-  /** Once, with something in the library: keep it in Download/Nightowl, where it outlives the app. */
+  /** Once, with something in the library: keep it in Download/Eagle, where it outlives the app. */
   function askDataFolder() {
     if (!hasDataFolder() || WEB || dataFolder().granted || S.getMeta('datafolder_asked', '')) return;
     if (!S.stats().count && !S.follows().length) return;
     S.setMeta('datafolder_asked', '1');
-    D.dialog({ title: 'Keep your library safe?', body: 'Eagle can keep your papers, keywords, notes, what you read and its PDFs in Download/Nightowl, where they stay if the app is deleted or reinstalled. Android asks once: tap \u201cUse this folder\u201d, then Allow.',
-      cancel: 'Not now', confirm: 'Choose Download/Nightowl', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
+    D.dialog({ title: 'Keep your library safe?', body: 'Eagle can keep your papers, keywords, notes, what you read and its PDFs in Download/Eagle, where they stay if the app is deleted or reinstalled. Android asks once: tap \u201cUse this folder\u201d, then Allow.',
+      cancel: 'Not now', confirm: 'Choose Download/Eagle', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
   }
 
   root.__openDetailForTest = function (id) { openDetail(id); };

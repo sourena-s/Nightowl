@@ -23,7 +23,8 @@ Needs Android 7.0 or newer.
 - **Online search**: after searching your library, *Search online* looks the words up in OpenAlex (which covers PubMed, Crossref, arXiv and more), with Europe PMC as a fallback. A free OpenAlex key (Library tools, Downloads) raises the daily allowance tenfold.
 - **Author search**: the *Author* chip under the search box matches author names only. Online, it lists the people with that name; add keywords to keep only those with at least one paper mentioning any of them, then open a person to see those papers.
 - **Author pages**: on a reference, each author is a link to that exact person's OpenAlex profile (identified through the paper, so namesakes are excluded), with their papers newest first and boxes to tick the ones to add.
-- **PDF download**: *Find PDF online* fetches a free, legal copy, trying the publisher's own free PDF first (Unpaywall with your email, then Crossref's publisher links), then PubMed Central, then preprint servers. Downloaded PDFs are attached and a copy goes to `Download/Nightowl`, or a folder you choose once in Library tools.
+- **PDF download**: *Find PDF online* fetches a free, legal copy, trying the publisher's own free PDF first (Unpaywall with your email, then Crossref's publisher links), then PubMed Central, then preprint servers. Downloaded PDFs are attached and a copy goes to `Download/Eagle`, or a folder you choose once in Library tools.
+- **Kept safe**: the library (papers, keywords, notes, what you read, Concepts and settings) goes to the copy on your Eagle account a few seconds after each change and at once when the app is put away, and to `Download/Eagle` with its PDFs, where it outlives the app. A phone that kept it in `Download/Nightowl` before the rename keeps using that folder until *Move to Download/Eagle* in Library tools. *Restore* adds what is missing from either copy; nothing is overwritten.
 - **PDFs**: attach one to each reference. A PDF shared to the app is checked for its DOI (embedded metadata, link
   targets, first-page text) and matched to a reference you have, or looked up after you confirm the match.
   PDFs open in the PDF app you already use.
@@ -41,7 +42,7 @@ Needs Android 7.0 or newer.
 - **Public library**: the papers shared by authors you follow on the network and the new papers of the authors, journals and searches you read, new ones on top with what brought them. Swipe right to add a paper to the Private library with one to three stars (by how far), left to mark it low priority (it moves below an orange line on the next visit).
 - **Reading logic**: keyword groups per author or journal and global ones for all authors and all journals; within a group every element must match, between groups any one. Matching is by whole words, in every British and American spelling. A *Concept* (Organise keywords) is a named set of keywords used as `@name`. Notifications per author or journal.
 - Tabs, in order: Private library, Public library, Paper search, Author search.
-- **Author search**: search published authors (OpenAlex), optionally only those with papers on given topics. An author's page shows their profile first, with **Read** and **Follow**, then their papers. **Read** is private: their new papers (all, or only as senior or corresponding author) come to the Public library, and nobody is told. On the optional network, verified researchers can also **Follow** each other: the followed author is told and can follow back, and followers get the papers that author shares (one tap, no text). Any two authors who have both switched messages on can exchange private messages of up to 500 characters (off when joining; following not needed). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or an owl with a quill).
+- **Author search**: search published authors (OpenAlex), optionally only those with papers on given topics. An author's page shows their profile first, with **Read** and **Follow**, then their papers. **Read** is private: their new papers (all, or only as senior or corresponding author) come to the Public library, and nobody is told. On the optional network, verified researchers can also **Follow** each other: the followed author is told and can follow back, and followers get the papers that author shares (one tap, no text). Any two authors who have both switched messages on can exchange private messages of up to 500 characters (off when joining; following not needed). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or an eagle with a quill).
 - **Keywords, notes, priorities** and sorting. Organise keywords: rename, merge, delete, British or American spelling, Concepts, and AI proposals as coloured chips (on by default; hold or double-click one to change it).
 - **Keyword suggestions** (optional): the AI proposes keywords for a reference, offering the ones you already use first; all come switched on, and you switch off the ones not to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your keyword list are sent; never notes. Keys are stored outside the database. So that a reinstall does not ask for them again, they are kept on your Eagle account, encrypted on the server (AES-256-GCM), and come back when you sign in.
 - **Export** the library as BibTeX or RIS. **Back up** everything, PDFs included, to one zip file and restore it
@@ -84,16 +85,19 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-New with the Eagle version (8 December 2026), not on the server yet:
+New with the Eagle version (8 December 2026):
 
 - [ ] **Password sign-in**: the app now signs in with an emailed code once, then asks for a password (Supabase
       `auth/v1/token?grant_type=password`, set with `PUT auth/v1/user`). In the Supabase dashboard, Authentication,
       Providers, Email: keep email sign-in on and set the minimum password length to 8 (the app asks for 8). If
       *Secure password change* is on, changing the password later from the profile may ask for a fresh sign-in by code.
-- [ ] **Deploy the `nightowl` function again** so its emails say Eagle. The function keeps the name `nightowl`
-      (renaming it means a new function and the apps calling the new name), and so do the Android package
-      (`io.github.sourena_s.nightowl`, so updates install over the old app), the data folder `Download/Nightowl`
-      (where existing backups and PDFs are) and the GitHub variables `NIGHTOWL_SUPABASE_*`.
+- [x] **Deploy the `nightowl` function again** so its emails say Eagle (done 8 December, with `endorse`). The
+      function keeps the name `nightowl` (renaming it means a new function and the apps calling the new name), and
+      so do the Android package (`io.github.sourena_s.nightowl`, so updates install over the old app), the GitHub
+      repository and its pages (`sourena-s.github.io/Nightowl`, linked from emails) and the variables `NIGHTOWL_SUPABASE_*`.
+- [ ] **Database**: `20261208120000_backup_often.sql` (`save_backup` takes a copy every 5 seconds instead of once a
+      minute: the app now sends the library a few seconds after each change). Applied by the *Deploy the network*
+      workflow when pushed.
 
 Status on 6 December 2026: the server is up to date with the app.
 
@@ -142,9 +146,8 @@ Done before:
 ### Later
 
 - [ ] **Two-way sync** between phones and the web: today the copy on your account is a one-way backup (the last
-      device to save wins; restoring replaces). Two-way would need per-record change times and merging of papers,
+      device to save wins; restoring adds what is missing, so a paper deleted on one device comes back from another). Two-way would need per-record change times and merging of papers,
       keywords, notes and what you read.
-- [ ] **Move the data folder** to `Download/Eagle`, reading the old `Download/Nightowl` once so nothing is lost.
 - [ ] **Semantic Scholar key** (optional): the app uses its public allowance; a key would raise it.
 - [ ] **Browser tests** (`npm run test:ui`, `test:web`, Playwright): texts were updated for keywords and Eagle, but
       the tests for the old year chips and the old Organise list need rewriting for the new screens.
