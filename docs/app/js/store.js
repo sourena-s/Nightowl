@@ -597,8 +597,11 @@
   function addFollow(f) {
     var id = findFollow(f.kind, f.label);
     if (id !== null) return id;
-    return Number(exec('INSERT INTO follows (kind, label, q_epmc, q_arxiv, q_openalex, keywords, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    id = Number(exec('INSERT INTO follows (kind, label, q_epmc, q_arxiv, q_openalex, keywords, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [f.kind, f.label, f.epmc || '', f.arxiv || '', f.oa || '', cleanKeywords(f.keywords).join('\n'), Date.now()]).lastId);
+    // a new author or journal read starts without notifications; Notify on its row switches them on
+    if (f.notify !== true) setListed('notify_off', id, true);
+    return id;
   }
 
   function cleanKeywords(list) {
@@ -908,7 +911,7 @@
     (Array.isArray(data.follows) ? data.follows : []).forEach(function (f) {
       if (!f || !f.label || (f.kind !== 'author' && f.kind !== 'journal' && f.kind !== 'search')) return;
       var had = findFollow(f.kind, f.label) !== null;
-      var id = addFollow({ kind: f.kind, label: String(f.label), oa: String(f.oa || ''), keywords: Array.isArray(f.keywords) ? f.keywords : [] });
+      var id = addFollow({ kind: f.kind, label: String(f.label), oa: String(f.oa || ''), keywords: Array.isArray(f.keywords) ? f.keywords : [], notify: true });
       if (!had) {
         follows0++;
         if (f.readAll && f.kind === 'author') setReadsAll(id, true);

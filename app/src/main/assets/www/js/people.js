@@ -175,7 +175,7 @@
   var lastNet = null, lastShares = null;   // as last loaded by My network
 
   function buildSearch() {
-    finder.input = h('input.search-input', { type: 'search', placeholder: 'Search your network, reading and shares', 'aria-label': 'Search your network, reading and shares',
+    finder.input = h('input.search-input', { type: 'search', placeholder: 'Search in your Eagle network', 'aria-label': 'Search in your Eagle network',
       autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', oninput: function () { searchSoon(150); } });
     finder.clear = D.iconButton('close', 'Clear search', ui.guard(function () { setSearch(''); finder.input.focus(); }), 'search-clear');
     finder.clear.hidden = true;
@@ -867,6 +867,10 @@
       return !shownFollowers.some(function (x) { return x.id === f.id; });
     }));
     shownFollowers = fresh;
+    var seg = h('div.segment.net-tabs', { role: 'tablist' });
+    var pane = h('div.net-pane');
+    // the subtabs come first, just under the search box
+    home.appendChild(seg);
     if (fresh.length) {
       home.appendChild(h('h2.section-title', fresh.length === 1 ? 'New follower' : 'New followers'));
       fresh.slice().reverse().forEach(function (p) {
@@ -880,11 +884,8 @@
       inbox.followers = [];
       ui.syncTabs();
     }
-    var seg = h('div.segment.net-tabs', { role: 'tablist' });
-    var pane = h('div.net-pane');
     var counts = { messages: inbox.unread || 0 };
     var net = null;
-    home.appendChild(seg);
     home.appendChild(pane);
     function tabs() {
       D.clear(seg);

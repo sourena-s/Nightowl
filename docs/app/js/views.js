@@ -144,6 +144,38 @@
    * The top of each tab: a search box for that tab's records and, on the right, the menu (three stripes).
    * onSearch(text) runs a moment after typing stops. Returns { node, input, set(text) }.
    */
+  /**
+   * The upper compartment (keywords, filters) gives way as the papers below scroll up: its lower edge moves up as far
+   * as they do, until only its top row is left (min() px; 0 to close it). Back near the top, it opens again.
+   * opts: { min: function () px, onFolded: function (folded) } ; returns { reset } (after the box was redrawn or opened).
+   */
+  function foldOnScroll(box, scroller, opts) {
+    var full = 0, base = 0, folding = false, folded = false;
+    function stop() {
+      if (!folding) return;
+      folding = false; box.classList.remove('is-folding'); box.style.removeProperty('--fold');
+    }
+    function setFolded(on) { if (on === folded) return; folded = on; if (opts.onFolded) opts.onFolded(on); }
+    scroller.addEventListener('scroll', function () {
+      var top = scroller.scrollTop;
+      if (top < base) base = top;
+      if (box.hidden || (opts.active && !opts.active())) { stop(); return; }
+      var d = top - base;
+      if (d <= 0) { stop(); setFolded(false); return; }
+      if (!folding) {
+        full = box.getBoundingClientRect().height;
+        // too few papers to scroll the box away: it stays
+        if (scroller.scrollHeight - scroller.clientHeight < 2 * full) return;
+        folding = true; box.classList.add('is-folding'); box.scrollTop = 0;
+      }
+      var min = Math.max(0, opts.min ? opts.min() : 0), hgt = Math.max(min, full - d);
+      if (hgt >= full) { stop(); setFolded(false); return; }
+      box.style.setProperty('--fold', hgt + 'px');
+      setFolded(hgt <= min + 1);
+    }, { passive: true });
+    return { reset: function () { base = scroller.scrollTop; stop(); setFolded(false); } };
+  }
+
   function ribbon(placeholder, onSearch, onMenu, menuLabel, extras) {
     var input = h('input.search-input', { type: 'search', placeholder: placeholder, 'aria-label': placeholder, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'search' });
     var timer = null;
@@ -240,6 +272,11 @@
     var box = h('span.stars' + (cls || ''), { 'aria-label': PRIORITY[n], title: PRIORITY[n] });
     for (var i = 1; i <= 3; i++) box.appendChild(h('span.star-dot', { 'class': i <= n ? 'is-on' : '' }, i <= n ? '\u2605' : '\u2606'));
     return box;
+  }
+  /** As many solid stars as the paper has (none drawn for the rest), on a line of their own. */
+  function solidStars(n) {
+    if (!n) return null;
+    return h('span.pcard-stars', { 'aria-label': PRIORITY[n], title: PRIORITY[n] }, new Array(n + 1).join('\u2605'));
   }
   /** A sheet to choose a paper's priority. done(level) */
   function choosePriority(current, done) {
@@ -518,6 +555,8 @@
       type: 'search', placeholder: 'Search papers, people, authors, journals', 'aria-label': 'Search papers, people, authors and journals online',
       autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search',
       oninput: function () {
+        // typing always shows what was found, whichever subtab was open
+        if (lib.view && lib.view.showSub && lib.view.isReading) lib.view.showSub('search');
         root.clearTimeout(searchTimer);
         searchTimer = root.setTimeout(guard(function () {
           lib.q = lib.input.value;
@@ -555,9 +594,10 @@
     var seg = h('div.segment.search-tabs', { role: 'tablist' });
     function drawSeg() {
       D.clear(seg);
-      [['search', 'Search'], ['authors', 'Reading authors'], ['journals', 'Reading journals']].forEach(function (t) {
+      // the search box above is for searching; the subtabs show what you read (tapped again: back to the search)
+      [['authors', 'Reading authors'], ['journals', 'Reading journals']].forEach(function (t) {
         seg.appendChild(h('button', { type: 'button', role: 'tab', 'data-sub': t[0], 'class': sub === t[0] ? 'is-on' : '', 'aria-selected': sub === t[0] ? 'true' : 'false',
-          onclick: guard(function () { showSub(t[0]); }) }, t[1]));
+          onclick: guard(function () { showSub(sub === t[0] ? 'search' : t[0]); }) }, t[1]));
       });
     }
     var bar = h('div.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), lib.input, lib.clear),
@@ -568,13 +608,13 @@
       sub = name;
       drawSeg();
       var reading = sub !== 'search';
-      bar.hidden = reading; lib.meta.hidden = reading; lib.body.hidden = reading; fab.hidden = reading;
+      lib.meta.hidden = reading; lib.body.hidden = reading; fab.hidden = reading;
       readBody.hidden = !reading;
       lib.view.isReading = reading;
       if (reading) lib.view.refresh();
     }
     var el = h('section.view.view-library',
-      h('header.lib-head', seg, bar),
+      h('header.lib-head', bar, seg),
       lib.body, readBody, fab);
     drawSeg();
     lib.view = {
@@ -583,8 +623,8 @@
       refresh: function () {
         D.clear(readHost);
         readLead.textContent = sub === 'journals'
-          ? 'The journals whose new papers come to your Public library, and the keywords they must have. Find more under Search.'
-          : 'The authors whose new papers come to your Public library (nobody is told), and the keywords they must have. Find more under Search.';
+          ? 'The journals whose new papers come to your Public library, and the keywords they must have. Find more with the search above.'
+          : 'The authors whose new papers come to your Public library (nobody is told), and the keywords they must have. Find more with the search above.';
         OWL.people.readingPane(readHost, sub === 'journals' ? 'journal' : 'author');
       },
       onBack: function () {
@@ -2969,18 +3009,18 @@
     return card;
   }
 
-  /** A low-priority paper: red outline, faint text, and a line saying so. */
+  /** A low-priority paper: a faint grey outline, fainter text, and a line saying so. */
   function markLow(card, on) {
     card.classList.toggle('is-low', on);
     var head = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-lowline');
-    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'This paper is low priority'));
+    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'This paper is low priority and will move to the bottom'));
     if (!on && line) line.parentNode.removeChild(line);
   }
 
   /**
-   * Swiping a Public library paper (finger or mouse): to the right adds it to the Private library, with one, two or
-   * three stars by how far it went (shown live as each mark is passed); to the left marks it low priority, or takes
-   * that back. A low-priority paper swiped either way is no longer low priority.
+   * Swiping a Public library paper (finger or mouse): to the right adds it to the Private library, its stars set by
+   * where on the paper the swipe started (left third: three, middle: two, right third: one; shown upright as it goes);
+   * to the left marks it low priority, or takes that back. A low-priority paper swiped either way is no longer low priority.
    */
   function swipeable(card, x, ctx) {
     var head = card.querySelector('.pcard-head');
@@ -2990,7 +3030,13 @@
     card.classList.add('is-swipeable');
     var st = null;
     function step() { return Math.max(48, card.clientWidth * 0.16); }
-    function levelOf(dx) { var t = step(); return dx >= 3 * t ? 3 : dx >= 2 * t ? 2 : dx >= t ? 1 : 0; }
+    // the stars come from where the finger first touched the paper; the swipe adds it once it has gone a step
+    function levelOf(dx) {
+      if (dx < step()) return 0;
+      var r = card.getBoundingClientRect(), at = (st.x - r.left) / Math.max(1, r.width);
+      return at < 1 / 3 ? 3 : at < 2 / 3 ? 2 : 1;
+    }
+    function startLevel() { var r = card.getBoundingClientRect(), at = (st.x - r.left) / Math.max(1, r.width); return at < 1 / 3 ? 3 : at < 2 / 3 ? 2 : 1; }
     function show(dx) {
       var low = ctx.isLow(x);
       head.style.transform = 'translateX(' + dx + 'px)';
@@ -3003,7 +3049,9 @@
         if (st.level !== n && n > (st.level || 0) && bridge && bridge.vibrate) { try { bridge.vibrate(12); } catch (e) { /* no vibration */ } }
         st.level = n;
         D.clear(stars);
-        if (!low) for (var i = 1; i <= 3; i++) stars.appendChild(h('span.swipe-star', { 'class': i <= n ? 'is-on' : '' }, i <= n ? '\u2605' : '\u2606'));
+        // the stars this swipe gives, one above the other; they light once it has gone far enough
+        var want = low ? 0 : startLevel();
+        for (var i = 0; i < want; i++) stars.appendChild(h('span.swipe-star', { 'class': n ? 'is-on' : '' }, '\u2605'));
         word.textContent = low ? (dx >= step() ? 'Not low priority' : '') : n ? PRIORITY[n] : 'Keep going to add';
         under.classList.toggle('is-armed', low ? dx >= step() : n > 0);
       } else {
@@ -3259,7 +3307,7 @@
     } else if (ctx.swipe) {
       // swiping does it; with a mouse (a computer) the same choices are buttons too
       main = h('span.pv-swipe',
-        h('span.pv-swipe-hint', 'Swipe right to add (\u2605 to \u2605\u2605\u2605), left for low priority'),
+        h('span.pv-swipe-hint', 'Swipe right to add: start on the left for \u2605\u2605\u2605, the middle for \u2605\u2605, the right for \u2605; left for low priority'),
         h('span.pv-mouse', [1, 2, 3].map(function (n) {
           return h('button.btn.btn-outline.btn-small.pv-star-btn', { type: 'button', 'aria-label': 'Add with ' + PRIORITY[n].toLowerCase(), onclick: guard(function () { added(n); }) }, new Array(n + 1).join('\u2605'));
         }), h('button.btn.btn-quiet.btn-small.pv-low-btn', { type: 'button', onclick: guard(function () { var card = box.closest('.pcard'); ctx.setLow(x, !ctx.isLow(x), card); }) }, ctx.isLow(x) ? 'Not low priority' : 'Low priority')));
@@ -3284,7 +3332,8 @@
     var feedQuery = '';
     // beside the menu: Filter (shows or hides the filters), check for new papers, and switch every filter off
     var filterOpen = false;
-    var filterBtn = D.iconButton('filter', 'Filter', guard(function () { filterOpen = !filterOpen; drawLabels(lastItems); }), 'feed-filter');
+    var filterBtn = D.iconButton('filter', 'Filter', guard(function () { filterOpen = !filterOpen; if (feedFold) feedFold.reset(); drawLabels(lastItems); }), 'feed-filter');
+    var feedFold = null;
     var refreshBtn = D.iconButton('refresh', 'Check for new papers now', guard(function () {
       if (refreshing) return;
       refreshing = true; render(); feedNow('when you asked');   // the icon turns until the papers are in
@@ -3297,6 +3346,19 @@
     // the filters slide open under the search, pushing the papers down, and slide shut again
     var labelsBox = h('div.labels-top.filter-panel', h('div.labels-inner', cloud, timeRow));
     var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, body);
+    // the open filters give way as the papers scroll up, until only the Filter button is left to open them again
+    feedFold = foldOnScroll(labelsBox, body, {
+      active: function () { return filterOpen; },
+      min: function () { return 0; },
+      onFolded: function (on) {
+        if (!on || !filterOpen) return;
+        // shut at once, without the sliding of the Filter button
+        labelsBox.classList.add('is-snap');
+        filterOpen = false; feedFold.reset(); drawLabels(lastItems);
+        void labelsBox.offsetHeight;
+        root.setTimeout(function () { labelsBox.classList.remove('is-snap'); }, 60);
+      }
+    });
     var picked = [];       // source keys switched off (every tag starts on)
     var within = 0;        // days, 0 = any time
     var following = [];    // names of the people you follow on the network (loaded when shown)
@@ -3701,9 +3763,9 @@
       var part = null;
       if (lowPart.length && lastShownAll) {
         part = h('div.low-part', { 'class': lowOpen ? 'is-open' : '' });
-        part.appendChild(h('button.low-line', { type: 'button', role: 'checkbox', 'aria-checked': lowOpen ? 'true' : 'false',
+        part.appendChild(h('button.low-line', { type: 'button', 'aria-expanded': lowOpen ? 'true' : 'false',
           onclick: guard(function () { lowOpen = !lowOpen; draw(lastItems, lastWaiting, true); }) },
-          h('span.pick-box', h('span.check', icon('check', 12))), h('span.low-line-text', plural(lowPart.length, 'low-priority paper') + (lowOpen ? '' : ' (hidden)'))));
+          icon('next', 16), h('span.low-line-text', 'Low priority reads')));
         if (lowOpen) lowPart.slice(0, 300).forEach(function (x) { part.appendChild(feedCard(x)); });
       }
       if (loadingMore) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding older papers\u2026')));
@@ -4149,7 +4211,8 @@
     return h('div.pcard', { role: 'listitem', tabindex: '0', 'aria-label': (r.title || 'Untitled') + (meta ? ', ' + meta : '') },
       h('div.pcard-head',
         h('span.pcard-title', r.title || 'Untitled'),
-        meta || r.journal || r.priority ? h('span.pcard-meta', meta, r.journal ? h('i', (meta ? ' ' : '') + r.journal) : null, starsNode(r.priority, '.pcard-stars')) : null,
+        meta || r.journal ? h('span.pcard-meta', meta, r.journal ? h('i', (meta ? ' ' : '') + r.journal) : null) : null,
+        solidStars(r.priority),
         h('span.pcard-tags',
           (r.tags || []).map(function (t) { return h('span.ltag', { style: '--c:' + labelColour(t) }, t); }),
           // while choosing: what can be done with this paper (and the others chosen with it)
@@ -4212,6 +4275,25 @@
     var body = h('div.view-body.paper-list', { role: 'list' });
     var el = h('section.view.view-folders', top.node, labelsBox, body);
     var view = { el: el, body: body, canMove: true };
+    // the upper compartment: shut (only the keywords chosen, in one line) or open; scrolling the papers up shuts it bit by bit
+    var shut = false;
+    var foldBtn = D.iconButton('next', 'Hide the keywords', guard(function () {
+      if (shut || labelsBox.classList.contains('is-folded')) { shut = false; fold.reset(); }
+      else shut = true;
+      paintFold();
+    }), 'lib-fold');
+    function paintFold() {
+      var closed = shut || labelsBox.classList.contains('is-folded');
+      labelsBox.classList.toggle('is-shut', shut);
+      foldBtn.classList.toggle('is-closed', closed);
+      foldBtn.setAttribute('aria-label', closed ? 'Show the keywords' : 'Hide the keywords');
+      foldBtn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+    }
+    var fold = foldOnScroll(labelsBox, body, {
+      active: function () { return !shut; },
+      min: function () { return crumbs.offsetHeight + 4; },
+      onFolded: function (on) { labelsBox.classList.toggle('is-folded', on); paintFold(); }
+    });
     var observer = null;
 
     function setSpan(i) {
@@ -4272,8 +4354,7 @@
 
     function drawCrumbs(names) {
       D.clear(crumbs);
-      crumbs.appendChild(D.iconButton('back', 'Back', guard(function () { step(-1); }), 'lib-step' + (hi > 0 ? '' : ' is-off')));
-      crumbs.appendChild(D.iconButton('next', 'Forward', guard(function () { step(1); }), 'lib-step' + (hi < hist.length - 1 ? '' : ' is-off')));
+      crumbs.appendChild(foldBtn);
       var trail = h('span.lib-trail');
       trail.appendChild(h('button.lib-crumb', { type: 'button', 'class': path.length ? '' : 'is-here', onclick: guard(function () { if (path.length) go([]); }) }, 'All papers'));
       path.forEach(function (k, i) {

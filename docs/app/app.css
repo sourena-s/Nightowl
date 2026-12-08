@@ -923,7 +923,7 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 
 /* paper box: the tags on the left, the corner group (Add tags, note, PDF) tucked into the bottom right corner */
 .pcard-head { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 6px; padding-right: 6px; padding-bottom: 6px; }
-.pcard-head > .pcard-title, .pcard-head > .pcard-meta { flex: 0 0 100%; }
+.pcard-head > .pcard-title, .pcard-head > .pcard-meta, .pcard-head > .pcard-stars { flex: 0 0 100%; }
 .pcard-head > .pcard-tags { flex: 1 1 auto; min-width: 0; padding-bottom: 2px; }
 .pcard-head > .pcard-corner { margin-left: auto; align-self: flex-end; }
 .pcard-corner .when-open { display: none; }
@@ -1308,7 +1308,7 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .swipe-under.to-left.is-armed { background: rgba(220, 60, 60, .32); }
 .swipe-under .swipe-add, .swipe-under .swipe-low { display: none; align-items: center; gap: 8px; }
 .swipe-under.to-right .swipe-add, .swipe-under.to-left .swipe-low { display: inline-flex; }
-.swipe-stars { display: inline-flex; gap: 2px; font-size: 22px; color: var(--amber); }
+.swipe-stars { display: inline-flex; flex-direction: column; align-items: center; gap: 0; font-size: 18px; line-height: 18px; color: var(--amber); }
 .swipe-star:not(.is-on) { opacity: .35; }
 .swipe-star.is-on { animation: star-pop .18s ease; }
 @keyframes star-pop { from { transform: scale(1.5); } to { transform: scale(1); } }
@@ -1316,15 +1316,15 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .swipe-low-word { color: #ff8a8a; }
 @media (prefers-reduced-motion: reduce) { .pcard.is-swipeable .pcard-head.is-returning { transition: none; } .swipe-star.is-on { animation: none; } }
 /* low priority: red outline, faint text */
-.pcard.is-low { border-color: #d94848; }
-.pcard.is-low .pcard-title, .pcard.is-low .pcard-meta, .pcard.is-low .pcard-tags { opacity: .45; }
-.pcard-lowline { flex: 0 0 100%; font-size: 11.5px; color: #ff8a8a; margin-top: 3px; }
+.pcard.is-low { border-color: rgba(160, 160, 168, .28); }
+.pcard.is-low .pcard-title, .pcard.is-low .pcard-meta, .pcard.is-low .pcard-tags { opacity: .3; }
+.pcard-lowline { flex: 0 0 100%; font-size: 11.5px; color: var(--text-3); margin-top: 3px; }
 /* under the orange line: the low-priority papers, folded away unless ticked */
 .low-part { margin-top: 18px; border-top: 2px solid #f08a24; padding-top: 6px; }
 .low-line { display: flex; align-items: center; gap: 8px; padding: 6px 2px 10px; background: none; border: 0; color: #f0a050; font: inherit; font-size: 13px; }
-.low-line .pick-box { width: auto; padding: 0; }
-.low-line .check { width: 16px; height: 16px; border-radius: 4px; border-color: #f08a24; }
-.low-part.is-open .low-line .check { background: #f08a24; color: #111; }
+.low-line svg { transition: transform .15s; }
+.low-part.is-open .low-line svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .low-line svg { transition: none; } }
 /* new papers of this update, on top */
 .new-banner { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 7px 11px; border-radius: 8px; background: color-mix(in srgb, var(--amber) 13%, transparent); border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent); }
 .new-banner-count { font-size: 13px; font-weight: 600; color: var(--amber); }
@@ -1337,7 +1337,8 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 @media (hover: hover) and (pointer: fine) { .pv-swipe-hint { display: none; } .pv-mouse { display: inline-flex; } }
 .pv-star-btn { color: var(--amber); letter-spacing: 1px; }
 .copied-stars { margin-left: 6px; }
-.pcard-stars { margin-left: 6px; }
+/* a Private library paper's stars: solid only, under the journal, in line with its text */
+.pcard-stars { display: block; margin-top: 1px; font-size: 12px; line-height: 14px; letter-spacing: 1px; color: var(--amber); }
 
 /* ------------------------------------------------------------------ reading logic and Concepts */
 .logic-global { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
@@ -1401,13 +1402,25 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .sugg-chip:not(.is-on) { opacity: .6; }
 
 /* ------------------------------------------------------------------ Private library: drilling down, the time slider, shelf boxes */
-.lib-crumbs { display: flex; align-items: center; gap: 2px; padding: 6px 12px 0 6px; min-height: 36px; }
-.lib-crumbs .lib-step { width: 32px; height: 32px; }
-.lib-crumbs .lib-step.is-off { opacity: .3; pointer-events: none; }
+.lib-crumbs { display: flex; align-items: center; gap: 2px; padding: 4px 12px 0 2px; min-height: 30px; }
+.lib-crumbs .lib-fold { flex: none; width: 30px; height: 30px; color: var(--text-2); }
+.lib-fold svg { transform: rotate(90deg); transition: transform .15s; }
+.lib-fold.is-closed svg { transform: none; }
+@media (prefers-reduced-motion: reduce) { .lib-fold svg { transition: none; } }
+/* shut: only the keywords chosen; folding as the papers scroll up: the lower edge follows them */
+.labels-top.lib-top.is-shut > :not(.lib-crumbs) { display: none; }
+.labels-top.lib-top.is-shut { padding-bottom: 2px; }
+.view-folders:not(.has-open) .labels-top.lib-top.is-folding { max-height: var(--fold); overflow: hidden; transition: none; }
+.view-feed .labels-top.filter-panel.is-open.is-folding { max-height: var(--fold); overflow: hidden; transition: none; }
+.view-feed .labels-top.filter-panel.is-snap { transition: none !important; }
 .lib-trail { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; min-width: 0; }
-.lib-crumb { --c: var(--text-2); background: none; border: 0; padding: 3px 4px; font: inherit; font-size: 14px; color: var(--c); cursor: pointer; border-radius: 4px; }
+/* the keywords chosen, small, each in its keyword's colour */
+.lib-crumb { background: none; border: 0; padding: 2px 3px; font: inherit; font-size: 12.5px; line-height: 16px; color: color-mix(in srgb, var(--c) 80%, white); cursor: pointer; border-radius: 4px; }
 .lib-crumb:first-child { color: var(--text-2); }
-.lib-crumb.is-here { color: var(--text); font-weight: 600; cursor: default; }
+.lib-crumb.is-here { font-weight: 600; cursor: default; }
+.lib-crumb:first-child.is-here { color: var(--text); }
+html[data-theme="day"] .lib-crumb:not(:first-child) { color: color-mix(in srgb, var(--c) 70%, black); }
+.lib-sep { font-size: 12.5px; }
 .lib-crumb:not(.is-here):hover { text-decoration: underline; }
 .lib-sep { color: var(--text-3); }
 .label-chip .label-n { font-size: 11.5px; opacity: .65; margin-left: 2px; }
@@ -1441,3 +1454,11 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
   color: color-mix(in srgb, var(--c) 80%, white); font-weight: 400; }
 html[data-theme="day"] .feed-filters .label-chip:not(.year-chip).is-on { color: color-mix(in srgb, var(--c) 70%, black); background: color-mix(in srgb, var(--c) 12%, white); }
 .feed-filters .label-chip:not(.year-chip):not(.is-on) { opacity: .4; text-decoration: line-through; }
+
+/* My network: the subtabs fit a phone's width, just under the search box */
+.segment.net-tabs { margin: 2px 4px 6px; padding: 0; gap: 1px; justify-content: space-between; }
+.segment.net-tabs button { flex: 0 1 auto; min-width: 0; padding: 5px 4px 4px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.segment.net-tabs .net-count { margin-left: 2px; font-size: 11px; }
+@media (min-width: 400px) { .segment.net-tabs button { flex-grow: 1; padding-left: 6px; padding-right: 6px; font-size: 13px; } }
+/* Search: the box on top, the reading subtabs under it */
+.lib-head > .segment.search-tabs { margin-top: 4px; }
