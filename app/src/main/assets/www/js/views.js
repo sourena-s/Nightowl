@@ -3348,14 +3348,14 @@
     var feedQuery = '';
     // beside the menu: Filter (shows or hides the filters), check for new papers, and switch every filter off
     var filterOpen = false;
-    var fold = foldHandle(function () { filterOpen = !filterOpen; if (boxView) draw(lastItems, lastWaiting); else drawLabels(lastItems); });
+    var fold = foldHandle(function () { filterOpen = !filterOpen; drawLabels(lastItems); });
     var refreshBtn = D.iconButton('refresh', 'Check for new papers now', guard(function () {
       if (refreshing) return;
       refreshing = true; render(); feedNow('when you asked');   // the icon turns until the papers are in
     }), 'feed-refresh');
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () { picked = []; within = 0; draw(lastItems, lastWaiting); body.scrollTop = 0; }), 'labels-clear');
-    // beside refresh, while the filters are folded: the papers one by one, or in boxes by the filter page shown
-    var boxView = S.getMeta('public_boxes', '') === '1';
+    // beside refresh: the papers one by one, or in boxes by the filter page shown
+    var boxView = S.getMeta('public_boxes', '') === '1', pageTimer = null;
     var boxBtn = D.iconButton('shelf', 'Show the papers in boxes', guard(function () {
       boxView = !boxView; S.setMeta('public_boxes', boxView ? '1' : ''); draw(lastItems, lastWaiting); body.scrollTop = 0;
     }), 'feed-boxes');
@@ -3375,6 +3375,14 @@
     var lastItems = [], lastWaiting = false;
     var refreshing = false;
     var view = { el: el, body: body };
+    // in boxes, a sideways swipe on the papers' area goes to the next (or previous) topic page
+    topicSwipe(body, function (dir) {
+      if (!boxView || feedQuery) return;
+      var i = Math.max(0, Math.min(3, (feedPage < 0 ? 0 : feedPage) + dir));
+      if (i === feedPage) return;
+      feedPage = i;
+      draw(lastItems, lastWaiting); body.scrollTop = 0;
+    });
     var renderSeq = 0;
     var PAGE = 100;
     var shown = PAGE;          // papers drawn; scrolling to the end draws the next 100
@@ -3745,6 +3753,8 @@
         if (i === feedPage || i < 0 || i >= secs.length) return;
         feedPage = i;
         fold.label(PAGE_NAMES[i]);
+        // the boxes follow once the swipe has settled (drawing again mid-swipe would stop it)
+        if (boxView && !feedQuery) { root.clearTimeout(pageTimer); pageTimer = root.setTimeout(function () { draw(lastItems, lastWaiting, true); }, 260); }
         Array.prototype.forEach.call(pager.children, function (d, j) { d.classList.toggle('is-on', j === i); });
       }, { passive: true });
       cloud.appendChild(h('div.feed-filters', h('div.filter-secs', pages)));
@@ -3752,7 +3762,6 @@
       var startAt = feedPage;
       if (startAt) root.setTimeout(function () { pages.scrollLeft = pages.children[startAt].offsetLeft; }, 0);
       fold.paint(filterOpen, picked.length || within);
-      boxBtn.hidden = filterOpen;
       boxBtn.classList.toggle('is-on', boxView);
       boxBtn.setAttribute('aria-pressed', boxView ? 'true' : 'false');
       boxBtn.setAttribute('aria-label', boxView ? 'Show the papers one by one' : 'Show the papers in boxes by ' + PAGE_TITLES[feedPage < 0 ? 0 : feedPage].toLowerCase());
@@ -3973,7 +3982,7 @@
       if (done.length) list = list.filter(function (x) { return !(x.copied && !copiedNow[keyOf(x)]); }).concat(done);
       var fresh = list.filter(function (x) { return x.fresh; }).length;
       if (fresh && !feedQuery) body.appendChild(newBanner(fresh));
-      if (boxView && !filterOpen && !feedQuery) {
+      if (boxView && !feedQuery) {
         // folded filters, boxes on: the papers in coloured boxes by the filter page shown, as in the Private library
         lastShownAll = true;
         drawBoxes(list);
@@ -4464,6 +4473,28 @@
   // publication-date windows of the slider: days, tick, and how it reads in a sentence (0: any time)
   /** The time slider of both libraries: all on the left, ever more recent to the right, its ticks under it. onSet(i) */
   /**
+   * A sideways swipe on the papers' area, but not on a paper itself (its card swipes on its own): the next topic page
+   * (dir 1, swiped left) or the one before (dir -1). The tap that ends such a swipe does nothing.
+   */
+  function topicSwipe(area, on) {
+    var st = null, swipedAt = 0;
+    area.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || e.target.closest('.pcard, input, textarea, select')) { st = null; return; }
+      st = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    });
+    area.addEventListener('pointerup', function (e) {
+      if (!st || e.pointerId !== st.id) return;
+      var dx = e.clientX - st.x, dy = e.clientY - st.y;
+      st = null;
+      if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+      swipedAt = Date.now();
+      guard(on)(dx < 0 ? 1 : -1);
+    });
+    area.addEventListener('pointercancel', function () { st = null; });
+    area.addEventListener('click', function (e) { if (Date.now() - swipedAt < 400) { e.preventDefault(); e.stopPropagation(); } }, true);
+  }
+
+  /**
    * Where the chips meet the papers: a faint line with an arrow in its middle that opens the chips (pointing down) or
    * folds them away (pointing up). Lit when filters are on while folded.
    */
@@ -4525,7 +4556,6 @@
     var filterOpen = S.getMeta('library_filter_open', '1') !== '0';
     var fold = foldHandle(function () {
       filterOpen = !filterOpen; S.setMeta('library_filter_open', filterOpen ? '1' : '0'); paintFilter();
-      render(); body.scrollTop = 0;   // folded: shelves by the page shown; open: every paper, newest first
     });
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () {
       span = SPAN_ALL; S.setMeta('library_span_days', '0'); slider.paint(SPAN_ALL); go([]);
@@ -4556,7 +4586,7 @@
     var kwPages = h('div.kw-pages', PAGES.map(function (pg, i) {
       return h('div.kw-page' + (i ? '.kw-page' + (i + 1) : '.kw-page1'), h('div.filter-sec.is-open', heads[i], h('div.filter-body', pg[2])));
     }));
-    var libPage = 0;   // the page shown, which also decides the shelves: Concepts to begin with
+    var libPage = 0, pageTimer = null;   // the page shown, which also decides the shelves: Concepts to begin with
     var pager = h('div.lib-pager', { 'aria-hidden': 'true' }, PAGES.map(function () { return h('span'); }));
     function paintPager() {
       Array.prototype.forEach.call(pager.children, function (d, i) { d.classList.toggle('is-on', i === libPage); });
@@ -4564,7 +4594,10 @@
     }
     kwPages.addEventListener('scroll', function () {
       var w = kwPages.clientWidth || 1, i = Math.round(kwPages.scrollLeft / w);
-      if (i !== libPage && i >= 0 && i < PAGES.length) { libPage = i; paintPager(); }
+      if (i !== libPage && i >= 0 && i < PAGES.length) {
+        libPage = i; paintPager();
+        root.clearTimeout(pageTimer); pageTimer = root.setTimeout(guard(function () { render(); }), 260);   // the shelves follow once it settles
+      }
     }, { passive: true });
     var pagedOnce = false;
     // how recent: under the chips, where the papers begin
@@ -4574,6 +4607,14 @@
     var body = h('div.view-body.paper-list', { role: 'list' });
     var el = h('section.view.view-folders', top.node, labelsBox, fold.node, body);
     var view = { el: el, body: body, canMove: true };
+    // swiping the shelves sideways goes to the next (or previous) topic page, and the shelves follow
+    topicSwipe(body, function (dir) {
+      var i = Math.max(0, Math.min(PAGES.length - 1, libPage + dir));
+      if (i === libPage) return;
+      libPage = i; paintPager();
+      kwPages.scrollLeft = kwPages.children[i].offsetLeft;
+      render(); body.scrollTop = 0;
+    });
     function paintFilter() {
       var on = path.length > 0 || SPANS[span][0] > 0;
       fold.paint(filterOpen, on);
@@ -4887,18 +4928,7 @@
         }
         return;
       }
-      // filters open: every paper, unsorted into shelves, newest first
-      if (filterOpen) {
-        flatIds = inside.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).map(function (p) { return p.id; });
-        body.appendChild(more);
-        flatPage();
-        if (root.IntersectionObserver) {
-          observer = new root.IntersectionObserver(function (entries) { entries.forEach(function (e) { if (e.isIntersecting && !more.hidden) flatPage(); }); }, { root: body, rootMargin: '600px 0px' });
-          observer.observe(more);
-        }
-        return;
-      }
-      // folded: shelves by the page last shown (Concepts, Keywords, Journals or Authors), then Uncategorized
+      // the shelves, by the page shown (Concepts, Keywords, Journals or Authors), then Uncategorized; a sideways swipe here changes the page
       var order = {};
       inside.forEach(function (p, i) { order[p.id] = i; });
       function byAdded(ids) { return ids.slice().sort(function (a, b) { return order[a] - order[b]; }); }

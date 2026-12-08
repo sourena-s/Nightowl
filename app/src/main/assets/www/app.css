@@ -1616,3 +1616,7 @@ html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-
 .ribbon .feed-boxes[hidden] { display: none; }
 .feed-box .pcard { margin-left: 4px; margin-right: 4px; }
 .shelf-cite-journal { color: var(--text-3); }
+
+/* paper cards: a clearer grey border */
+.pcard { border-color: #44454c; }
+html[data-theme="day"] .pcard { border-color: #c4c7d2; }
