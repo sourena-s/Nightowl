@@ -1615,3 +1615,4 @@ html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-
 .ribbon .feed-boxes.is-on { color: var(--amber); }
 .ribbon .feed-boxes[hidden] { display: none; }
 .feed-box .pcard { margin-left: 4px; margin-right: 4px; }
+.shelf-cite-journal { color: var(--text-3); }

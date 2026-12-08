@@ -3824,7 +3824,7 @@
       if (none.length) body.appendChild(feedBox('Uncategorized', page + '|\u0000none', none, true));
     }
     function feedBox(name, key, items, uncategorised) {
-      var open = !!openBoxes[key], CITES = 8;
+      var open = !!openBoxes[key], CITES = 8, page = feedPage < 0 ? 0 : feedPage;
       var list = h('div.shelf-papers'), cites = h('div.shelf-cites', { role: 'list' });
       var head = h('button.shelf-head', { type: 'button', onclick: guard(function () { open = !open; openBoxes[key] = open; paint(); }) },
         h('span.shelf-name', name), h('span.shelf-count', String(items.length)), h('span.shelf-arrow', icon('down', 16)));
@@ -3847,7 +3847,7 @@
               open = true; openBoxes[key] = true; paint();
               var card = list.children[i];
               if (card) { if (!card.classList.contains('is-open')) toggleFeedPreview(card, x, boxCtx); root.setTimeout(function () { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); }
-            }) }, cite(x)));
+            }) }, cite(x), page !== 2 && x.ref && x.ref.journal ? h('i.shelf-cite-journal', ' ' + shortJournal(x.ref.journal)) : null));
           });
           if (items.length > CITES) cites.appendChild(h('button.shelf-cite.is-more', { type: 'button', onclick: guard(function () { open = true; openBoxes[key] = true; paint(); }) },
             'and ' + plural(items.length - CITES, 'more paper')));
@@ -4770,7 +4770,10 @@
       function drawCites() {
         D.clear(cites);
         S.rowsFor(ids.slice(0, CITES)).forEach(function (r) {
-          cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', title: r.title || '', onclick: guard(function () { openDetail(r.id); }) }, shortCite(r)));
+          // the journal too, unless the boxes are the journals
+          var jn = PAGES[libPage][0] !== 'j:' && r.journal ? shortJournal(M.cleanJournal(r.journal)) : '';
+          cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', title: r.title || '', onclick: guard(function () { openDetail(r.id); }) },
+            shortCite(r), jn ? h('i.shelf-cite-journal', ' ' + jn) : null));
         });
         if (ids.length > CITES) cites.appendChild(h('button.shelf-cite.is-more', { type: 'button', onclick: guard(function () { open = true; openShelves[key] = true; paint(); }) },
           'and ' + plural(ids.length - CITES, 'more paper')));
