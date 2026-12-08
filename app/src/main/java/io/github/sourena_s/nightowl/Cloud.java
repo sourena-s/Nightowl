@@ -247,6 +247,44 @@ final class Cloud {
         }
     }
 
+    /** Signs in with email and password (set after the first sign-in by code); on success as verify. */
+    static Reply signInPassword(Context c, String email, String password) {
+        String[] cfg = config(c);
+        if (cfg[0].isEmpty()) return new Reply(0, "{\"error\":\"setup\"}");
+        try {
+            String body = new JSONObject().put("email", email).put("password", password).toString();
+            Reply r = http("POST", cfg[0] + "/auth/v1/token?grant_type=password", cfg[1], null, body);
+            if (r.status != 200) return r;
+            JSONObject s = new JSONObject(r.body);
+            if (s.optString("refresh_token", "").isEmpty()) return new Reply(500, "{\"error\":\"session\"}");
+            storeSession(c, s);
+            prefs(c).edit().remove("s_cloud_since").apply();
+            return new Reply(200, state(c).toString());
+        } catch (JSONException e) {
+            return new Reply(500, "{\"error\":\"session\"}");
+        }
+    }
+
+    /** Sets (or changes) the signed-in member's password. */
+    static Reply setPassword(Context c, String password) {
+        String[] cfg = config(c);
+        if (cfg[0].isEmpty()) return new Reply(0, "{\"error\":\"setup\"}");
+        String token = accessToken(c, false);
+        if (token == null) return new Reply(401, "{\"error\":\"signin\",\"message\":\"Sign in again.\"}");
+        try {
+            String body = new JSONObject().put("password", password).toString();
+            Reply r = http("PUT", cfg[0] + "/auth/v1/user", cfg[1], token, body);
+            if (r.status == 401) {
+                token = accessToken(c, true);
+                if (token == null) return new Reply(401, "{\"error\":\"signin\",\"message\":\"Sign in again.\"}");
+                r = http("PUT", cfg[0] + "/auth/v1/user", cfg[1], token, body);
+            }
+            return r.status == 200 ? new Reply(200, "{}") : r;
+        } catch (JSONException e) {
+            return new Reply(500, "{\"error\":\"session\"}");
+        }
+    }
+
     static void signOut(Context c) {
         String[] cfg = config(c);
         String token = prefs(c).getString("s_cloud_access", "");

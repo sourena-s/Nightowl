@@ -542,6 +542,27 @@
           } catch (e) { push({ type: 'cloud', id: id, status: 500, body: '{"error":"session"}' }); }
         });
       },
+      cloudPasswordSignIn: function (id, email, password) {
+        if (!cloudCfg.url) { push({ type: 'cloud', id: id, status: 0, body: '{"error":"setup"}' }); return; }
+        http('POST', cloudCfg.url + '/auth/v1/token?grant_type=password', null, JSON.stringify({ email: email, password: password })).then(function (r) {
+          if (r.status !== 200) { push({ type: 'cloud', id: id, status: r.status, body: r.body }); return; }
+          try {
+            var s = JSON.parse(r.body);
+            if (!s.refresh_token) throw new Error('session');
+            storeSession(s);
+            lsSet('cloud_since', '');
+            push({ type: 'cloud', id: id, status: 200, body: JSON.stringify(cloudState()) });
+          } catch (e) { push({ type: 'cloud', id: id, status: 500, body: '{"error":"session"}' }); }
+        });
+      },
+      cloudSetPassword: function (id, password) {
+        accessToken(false).then(function (token) {
+          if (!token) { push({ type: 'cloud', id: id, status: 401, body: '{"error":"signin","message":"Sign in again."}' }); return; }
+          http('PUT', cloudCfg.url + '/auth/v1/user', token, JSON.stringify({ password: password })).then(function (r) {
+            push({ type: 'cloud', id: id, status: r.status, body: r.status === 200 ? '{}' : r.body });
+          });
+        });
+      },
       cloudSignOut: function (id) {
         var token = lsGet('cloud_access');
         (token && cloudCfg.url ? http('POST', cloudCfg.url + '/auth/v1/logout', token, '{}') : Promise.resolve()).then(function () {

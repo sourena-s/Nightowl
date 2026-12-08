@@ -37,7 +37,34 @@
     }
   }
 
+  // ---- a wide desktop (a computer's browser, not a phone or tablet): the Public library stays on the left, the rest opens on the right
+  var wide = false;
+  function wideScreen() {
+    if (!WEB || !root.matchMedia) return false;
+    var nav = root.navigator || {};
+    var tablet = nav.maxTouchPoints > 1 && /iPad|Macintosh|Android|Tablet|Mobile/i.test(nav.userAgent || '');
+    return !tablet && root.matchMedia('(min-width: 1180px) and (hover: hover) and (pointer: fine)').matches;
+  }
+  function syncWide() {
+    var w = wideScreen();
+    if (w === wide || !roots.feed) return;
+    wide = w;
+    doc.body.classList.toggle('is-wide', wide);
+    var f = roots.feed;
+    if (wide) {
+      if (stack[0] === f) showRoot('folders');   // the right side shows the Private library
+      if (!f.el.parentNode) doc.getElementById('views').insertBefore(f.el, doc.getElementById('views').firstChild);
+      f.el.classList.add('is-pinned');
+      f.el.classList.remove('is-hidden');
+      if (f.onShow) f.onShow();
+    } else {
+      f.el.classList.remove('is-pinned');
+      if (stack[0] !== f) { f.el.classList.add('is-hidden'); if (f.onHide) f.onHide(); }
+    }
+  }
+
   function showRoot(name) {
+    if (wide && name === 'feed') { if (roots.feed.onReselect) roots.feed.onReselect(); return; }   // always in view on the left
     endPick();
     while (stack.length > 1) pop();
     var next = roots[name];
@@ -46,7 +73,7 @@
     if (cur !== next) {
       if (cur.onHide) cur.onHide();
       cur.scroll = cur.body ? cur.body.scrollTop : 0;
-      cur.el.classList.add('is-hidden');
+      if (!(wide && cur === roots.feed)) cur.el.classList.add('is-hidden');
       if (!next.el.parentNode) doc.getElementById('views').appendChild(next.el);
       next.el.classList.remove('is-hidden');
       stack[0] = next;
@@ -74,7 +101,7 @@
     var cur = top();
     if (cur) {
       cur.scroll = cur.body ? cur.body.scrollTop : 0;
-      cur.el.classList.add('is-hidden');
+      if (!(wide && cur === roots.feed)) cur.el.classList.add('is-hidden');
     }
     stack.push(view);
     doc.getElementById('views').appendChild(view.el);
@@ -272,7 +299,13 @@
     node.addEventListener('pointerup', release);
     node.addEventListener('pointercancel', function () { release(); });
     node.addEventListener('pointerleave', function () { cancel(); cancelArm(); });
-    node.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    // a computer has no long press: a right-click starts choosing, or chooses one more
+    node.addEventListener('contextmenu', guard(function (e) {
+      e.preventDefault();
+      if (held) return;   // a touch screen's long press also sends this
+      cancel(); cancelArm();
+      if (picking(view)) togglePick(id, shelf); else startPick(view, id, shelf);
+    }));
     node.addEventListener('click', guard(function () {
       if (held) { held = false; return; }   // the click that ends the hold
       if (moved) { moved = false; return; } // the click that ends a drag
@@ -2470,7 +2503,7 @@
       }
       it.node.addEventListener('pointerdown', function () { held = false; timer = root.setTimeout(function () { held = true; edit(); }, 520); });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { it.node.addEventListener(n, function () { root.clearTimeout(timer); }); });
-      it.node.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      it.node.addEventListener('contextmenu', function (e) { e.preventDefault(); if (!held) { root.clearTimeout(timer); edit(); } });
       it.node.addEventListener('dblclick', function (e) { e.preventDefault(); edit(); });
       wrap.appendChild(it.node);
     });
@@ -3999,7 +4032,8 @@
     text.addEventListener('pointerup', stop);
     text.addEventListener('pointercancel', stop);
     text.addEventListener('pointerleave', stop);
-    text.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    text.addEventListener('contextmenu', function (e) { e.preventDefault(); if (holdTimer) { stop(); noteInline(card, id, 'edit'); } else if (!e.pointerType || e.pointerType === 'mouse') noteInline(card, id, 'edit'); });
+    text.addEventListener('dblclick', guard(function (e) { e.preventDefault(); stop(); noteInline(card, id, 'edit'); }));
     area.appendChild(text);
   }
 
@@ -4438,6 +4472,14 @@
         chip.addEventListener('pointerup', stop);
         chip.addEventListener('pointerleave', stop);
         chip.addEventListener('pointercancel', stop);
+        chip.addEventListener('contextmenu', guard(function (e) {
+          e.preventDefault();
+          if (held) return;
+          stop();
+          choosing = true;
+          if (!isSel(t)) sel.push(t);
+          drawCloud();
+        }));
         chip.addEventListener('click', guard(function () {
           if (held) { held = false; return; }
           choosing = true;
@@ -4570,7 +4612,7 @@
       var timer = null, held = false;
       chip.addEventListener('pointerdown', function () { held = false; timer = root.setTimeout(function () { held = true; edit(); }, 520); });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { chip.addEventListener(n, function () { root.clearTimeout(timer); }); });
-      chip.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      chip.addEventListener('contextmenu', function (e) { e.preventDefault(); if (!held) { root.clearTimeout(timer); edit(); } });
       chip.addEventListener('dblclick', function (e) { e.preventDefault(); edit(); });
       chip.addEventListener('click', function (e) {
         if (held) { e.preventDefault(); held = false; return; }
@@ -4913,7 +4955,13 @@
     // keep the library: every half minute what changed, and at once when the app goes to the background
     root.setInterval(guard(function () { keepNow(false); }), 30000);
     root.setTimeout(guard(function () { if (accountReady()) { keysOnStart(); } keepNow(true); }), 8000);   // a first copy, then on changes
-    doc.addEventListener('visibilitychange', guard(function () { if (doc.hidden) keepNow(false); }));
+    doc.addEventListener('visibilitychange', guard(function () {
+      if (doc.hidden) keepNow(false);
+      // side by side the Public library is never left, so its new papers count as seen when the page is put away
+      if (wide && roots.feed) { if (doc.hidden) { if (roots.feed.onHide) roots.feed.onHide(); } else if (roots.feed.onShow) roots.feed.onShow(); }
+    }));
+    syncWide();
+    if (root.matchMedia) root.addEventListener('resize', guard(syncWide));
     root.setTimeout(guard(askDataFolder), 2500);
     root.setTimeout(guard(function () {
       N.sweep(function (id) {

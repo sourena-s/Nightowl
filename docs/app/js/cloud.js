@@ -80,6 +80,16 @@
     bridge.cloudVerify(expect(cb), String(email).trim().toLowerCase(), String(code).replace(/\s+/g, ''));
   }
 
+  /** After the first sign-in by code: email and password. */
+  function signInPassword(email, password, cb) {
+    if (!bridge.cloudPasswordSignIn) { cb({ kind: 'old', message: 'Update the app to sign in with a password.' }); return; }
+    bridge.cloudPasswordSignIn(expect(cb), String(email).trim().toLowerCase(), String(password));
+  }
+  function setPassword(password, cb) {
+    if (!bridge.cloudSetPassword) { cb({ kind: 'old', message: 'Update the app to set a password.' }); return; }
+    bridge.cloudSetPassword(expect(cb), String(password));
+  }
+
   function signOut(cb) {
     bridge.cloudSignOut(expect(cb || function () {}));
   }
@@ -100,7 +110,7 @@
 
   OWL.cloud = {
     init: init, state: state, onEvent: onEvent, rpc: rpc, fn: fn, call: call,
-    validEmail: validEmail, sendCode: sendCode, verify: verify, signOut: signOut,
+    validEmail: validEmail, sendCode: sendCode, verify: verify, signInPassword: signInPassword, setPassword: setPassword, signOut: signOut,
     follow: follow, unfollow: unfollow, removeFollower: removeFollower, block: block, unblock: unblock,
     schedule: function (on) { try { bridge.cloudSchedule(!!on); } catch (e) { /* older shell */ } },
     seen: function (t) { try { bridge.cloudSeen(t || ''); } catch (e) { /* older shell */ } },

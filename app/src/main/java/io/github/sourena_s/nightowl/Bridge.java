@@ -631,6 +631,26 @@ final class Bridge {
     }
 
     @JavascriptInterface
+    public void cloudPasswordSignIn(final String id, final String email, final String password) {
+        network.execute(new Runnable() {
+            @Override
+            public void run() {
+                postCloud(id, Cloud.signInPassword(activity.getApplicationContext(), email, password));
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void cloudSetPassword(final String id, final String password) {
+        network.execute(new Runnable() {
+            @Override
+            public void run() {
+                postCloud(id, Cloud.setPassword(activity.getApplicationContext(), password));
+            }
+        });
+    }
+
+    @JavascriptInterface
     public void cloudSignOut(final String id) {
         CloudJob.schedule(activity.getApplicationContext(), false);
         network.execute(new Runnable() {

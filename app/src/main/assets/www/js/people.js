@@ -349,15 +349,71 @@
       return;
     }
     if (!st.signedIn) { if (member()) setMember(null); renderJoin(); return; }
+    if (join.askPassword) { renderSetPassword(); return; }
     if (member()) renderMember();
     else renderVerify(st);
   }
 
   // ---------------------------------------------------------------- joining
 
+  /** A new password, typed twice. done(password) */
+  function passwordFields() {
+    var a = h('input.input', { type: 'password', autocomplete: 'new-password', placeholder: 'At least 8 characters', 'aria-label': 'New password' });
+    var b = h('input.input', { type: 'password', autocomplete: 'new-password', placeholder: 'The same again', 'aria-label': 'New password again' });
+    return { a: a, b: b, nodes: [h('label.field', h('span.field-label', 'New password'), a), h('label.field', h('span.field-label', 'Again'), b)],
+      value: function () {
+        if (a.value.length < 8) { D.toast('A password needs at least 8 characters'); a.focus(); return null; }
+        if (a.value !== b.value) { D.toast('The two passwords are not the same'); b.focus(); return null; }
+        return a.value;
+      } };
+  }
+
+  function savePassword(pw, btn, done) {
+    btn.disabled = true;
+    C.setPassword(pw, ui.guard(function (err, data) {
+      btn.disabled = false;
+      if (err) {
+        var weak = data && /weak|short|characters/i.test(String(data.msg || data.message || data.error_code || ''));
+        D.toast(weak ? 'Choose a longer or less common password' : err.message);
+        return;
+      }
+      S.setMeta('has_password', '1');
+      D.toast('Password saved. Next time, sign in with it.');
+      done();
+    }));
+  }
+
+  /** Right after the first sign-in by code (or a code for a forgotten password): a password, for every later sign-in. */
+  function renderSetPassword() {
+    var f = passwordFields();
+    var save = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Save password');
+    function next() { join.askPassword = false; render(); }
+    save.addEventListener('click', ui.guard(function () { var pw = f.value(); if (pw) savePassword(pw, save, next); }));
+    f.b.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save.click(); } });
+    view.main.appendChild(h('div.join',
+      h('h2.join-title', 'Choose a password'),
+      h('p.join-text', 'From now on you sign in with ' + (C.state().email || 'your email address') + ' and this password; no more codes. If you forget it, an emailed code lets you choose a new one.'),
+      f.nodes, save,
+      h('div.join-again', h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(next) }, 'Not now'))));
+    root.setTimeout(function () { f.a.focus(); }, 60);
+  }
+
+  /** Set or change the password from the profile. */
+  function openPasswordSheet() {
+    var f = passwordFields();
+    var save = h('button.btn.btn-primary', { type: 'button' }, 'Save');
+    var entry = D.sheet({ title: S.getMeta('has_password', '') ? 'Change password' : 'Set a password' }, h('div.sheet-pad',
+      h('p.sheet-note.flush', 'You then sign in with your email address and this password.'), f.nodes,
+      h('div.sheet-buttons', h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'), save)));
+    save.addEventListener('click', ui.guard(function () { var pw = f.value(); if (pw) savePassword(pw, save, function () { entry.close(); }); }));
+  }
+
   function renderJoin() {
     var body = view.main;
     if (!join.email) { try { join.email = C.state().lastEmail || ''; } catch (e) { /* no saved address */ } }
+    // with a password: email and password; the first time (or a forgotten password): a code by email
+    if (!join.mode) join.mode = S.getMeta('has_password', '') ? 'password' : 'code';
+    if (join.mode === 'password' && !join.sent) { renderPasswordJoin(body); return; }
     var sent = !!join.sent;
     // one box: the email address, then the code sent to it
     var box = sent
@@ -369,7 +425,8 @@
     var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, sent ? 'Sign in' : 'Email me a code');
     var again = sent ? h('div.join-again',
       h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { sendTo(join.email); }) }, 'Send a new code'),
-      h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { join.sent = false; render(); }) }, 'Change address')) : null;
+      h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { join.sent = false; render(); }) }, 'Change address')) :
+      h('div.join-again', h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { join.mode = 'password'; render(); }) }, 'I have a password'));
 
     function sendTo(addr) {
       go.disabled = true;
@@ -396,6 +453,7 @@
         go.disabled = false;
         if (err) { D.toast(err.kind === 'signin' || err.kind === 'server' ? 'That code is not right or has expired.' : err.message); return; }
         join.sent = false;
+        join.askPassword = true;   // a password from now on (or a new one, after a forgotten one)
         setMember(null);   // whoever was cached before (say, from a restored backup) is checked afresh
         S.setMeta('people_seen', '');
         render();
@@ -413,6 +471,45 @@
         'Each corresponding author can also invite up to seven researchers from their own institution.'),
       h('label.field', h('span.field-label', sent ? 'Code' : 'Email address'), box),
       go, again));
+  }
+
+  function joinIntro() {
+    return [
+      h('h2.join-title', 'Join the Nightowl network'),
+      h('p.join-note.join-optional', 'Joining is optional. Without an account, Nightowl still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
+      h('p.join-text', 'If you join, you can follow other researchers who are on the network, see the papers they share, send papers privately to your network and share papers publicly. There is no public posting.')];
+  }
+
+  function renderPasswordJoin(body) {
+    var email = h('input.input', { type: 'email', inputmode: 'email', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: 'you@university.edu', 'aria-label': 'Email address' });
+    email.value = join.email || '';
+    var pw = h('input.input', { type: 'password', autocomplete: 'current-password', placeholder: 'Password', 'aria-label': 'Password' });
+    var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Sign in');
+    function submit() {
+      var addr = email.value.trim().toLowerCase();
+      if (!C.validEmail(addr)) { D.toast('Enter your email address'); email.focus(); return; }
+      if (!pw.value) { D.toast('Enter your password'); pw.focus(); return; }
+      go.disabled = true;
+      C.signInPassword(addr, pw.value, ui.guard(function (err) {
+        go.disabled = false;
+        if (err) { D.toast(err.kind === 'network' || err.kind === 'limit' || err.kind === 'old' ? err.message : 'The email address or the password is not right. No password yet? Tap \u201cFirst time\u201d below.'); return; }
+        join.email = addr;
+        S.setMeta('has_password', '1');
+        setMember(null);
+        S.setMeta('people_seen', '');
+        render();
+      }));
+    }
+    go.addEventListener('click', ui.guard(submit));
+    pw.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ui.guard(submit)(); } });
+    function byCode() { join.email = email.value.trim().toLowerCase() || join.email; join.mode = 'code'; render(); }
+    body.appendChild(h('div.join', joinIntro(),
+      h('label.field', h('span.field-label', 'Email address'), email),
+      h('label.field', h('span.field-label', 'Password'), pw),
+      go,
+      h('div.join-again',
+        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(byCode) }, 'Forgot the password?'),
+        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(byCode) }, 'First time: email me a code'))));
   }
 
   // ---------------------------------------------------------------- verification
@@ -894,7 +991,7 @@
       card.addEventListener('pointermove', function (e) { if (at && (Math.abs(e.clientX - at[0]) > 8 || Math.abs(e.clientY - at[1]) > 8)) stop(); });
       card.addEventListener('pointerup', stop);
       card.addEventListener('pointercancel', stop);
-      card.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      card.addEventListener('contextmenu', function (e) { e.preventDefault(); if (!held) { stop(); ui.guard(toggle)(); } });   // a right-click, on a computer
       card.addEventListener('click', function (e) {
         if (held) { held = false; e.stopImmediatePropagation(); e.preventDefault(); return; }
         if (choosing) { e.stopImmediatePropagation(); e.preventDefault(); ui.guard(toggle)(); }
@@ -1526,6 +1623,7 @@
             h('span.setting-sub', on ? 'On: any author with messages on can message you, and you them.' : 'Off: nobody can message you, and you cannot send messages.')),
           sw));
         var edits = [];
+        edits.push({ icon: 'edit', label: S.getMeta('has_password', '') ? 'Change password' : 'Set a password', hint: 'Sign in with email and password instead of a code', action: ui.guard(openPasswordSheet) });
         if (p.orcid) edits.push({ icon: 'edit', label: 'Change ORCID', action: ui.guard(function () { editField('ORCID', 'Leave empty to remove it.', p.orcid, cleanOrcid, 'orcid', '0000-0002-1825-0097'); }) });
         if (p.scholar) edits.push({ icon: 'edit', label: 'Change Google Scholar profile', action: ui.guard(function () { editField('Google Scholar', 'Leave empty to remove it.', 'https://scholar.google.com/citations?user=' + p.scholar, cleanScholar, 'scholar', ''); }) });
         if (edits.length) head.appendChild(h('button.btn.btn-quiet.profile-edit', { type: 'button', onclick: ui.guard(function () { D.actionSheet('Your links', edits); }) }, 'Edit links'));
