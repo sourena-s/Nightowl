@@ -1620,3 +1620,7 @@ html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-
 /* paper cards: a clearer grey border */
 .pcard { border-color: #44454c; }
 html[data-theme="day"] .pcard { border-color: #c4c7d2; }
+
+/* filter chips: a little taller, so the text (and a thicker border when on) does not touch the edges */
+.lib-top .label-chip, .feed-filters .label-chip { padding: 3px 8px; line-height: 17px; }
+.lib-top .label-cloud, .view-feed .label-cloud.filter-body { row-gap: 7px; }
