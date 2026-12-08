@@ -4605,9 +4605,10 @@
       [cloudC, cloudK, cloudJ, cloudA].forEach(D.clear);
       var names = ix.names;
       PAGES.forEach(function (pg, i) { heads[i].classList.toggle('has-on', path.some(function (k) { return onPage(k, pg[0]); })); });
-      // how many of these papers carry each key (and those chosen, even at none)
+      // every chip of the papers in view stays, chosen or not (as in the Public library), in a steady order:
+      // how many of these papers carry it (and those chosen, even at none)
       var counts = {};
-      inside.forEach(function (p) { Object.keys(p.keys).forEach(function (k) { counts[k] = (counts[k] || 0) + 1; }); });
+      ix.list.forEach(function (p) { Object.keys(p.keys).forEach(function (k) { counts[k] = (counts[k] || 0) + 1; }); });
       path.forEach(function (k) { if (!counts[k]) counts[k] = 0; });
       function byCount(a, b) { return counts[b] - counts[a] || String(names[a]).localeCompare(String(names[b])); }
       // Concepts, in the order they were made
@@ -4636,6 +4637,12 @@
     }
 
     /** A shelf: a large coloured box around its papers, the first few shown, then all on request. Loose papers: no box. */
+    /** "Noctua et al. (2025)": the first author's family name, et al. when there are more, and the year. */
+    function shortCite(r) {
+      var a = (r.authors && r.authors.length ? r.authors : r.editors || []);
+      var who = a.length ? M.nameParts(a[0]).family : (r.title || 'Untitled');
+      return who + (a.length > 1 ? ' et al.' : '') + (r.year ? ' (' + r.year + ')' : '');
+    }
     var openShelves = {};   // the shelves opened during this visit (all start folded)
     function shelfBox(name, key, ids, loose, uncategorised) {
       var list = h('div.shelf-papers');
@@ -4659,13 +4666,26 @@
         onclick: guard(function () { open = !open; openShelves[key] = open; paint(); }) },
         h('span.shelf-name', name), h('span.shelf-count', String(ids.length)), h('span.shelf-arrow', icon('down', 16)));
       if (!uncategorised && onPage(key, '')) head.__shelf = { dropTag: name };   // papers dropped on a keyword shelf get that keyword
-      var box = h('section.shelf-box', { style: '--c:' + (uncategorised ? '#8a8b93' : labelColour(name)), 'class': uncategorised ? 'is-uncategorised' : '' }, head, list);
+      // folded, each paper as a row under the name: first author et al. (year); tap one to open it
+      var CITES = 8;
+      var cites = h('div.shelf-cites', { role: 'list' });
+      function drawCites() {
+        D.clear(cites);
+        S.rowsFor(ids.slice(0, CITES)).forEach(function (r) {
+          cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', title: r.title || '', onclick: guard(function () { openDetail(r.id); }) }, shortCite(r)));
+        });
+        if (ids.length > CITES) cites.appendChild(h('button.shelf-cite.is-more', { type: 'button', onclick: guard(function () { open = true; openShelves[key] = true; paint(); }) },
+          'and ' + plural(ids.length - CITES, 'more paper')));
+      }
+      var box = h('section.shelf-box', { style: '--c:' + (uncategorised ? '#8a8b93' : labelColour(name)), 'class': uncategorised ? 'is-uncategorised' : '' }, head, cites, list);
       function paint() {
         box.classList.toggle('is-open', open);
         head.setAttribute('aria-expanded', open ? 'true' : 'false');
         head.setAttribute('aria-label', (open ? 'Fold ' : 'Open ') + name + ', ' + plural(ids.length, 'paper'));
         list.hidden = !open;
+        cites.hidden = open;
         if (open && !count) more(first);
+        if (!open && !cites.firstChild) drawCites();
       }
       paint();
       return box;

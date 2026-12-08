@@ -1587,3 +1587,16 @@ html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-
 .fold-btn { width: auto; min-width: 40px; gap: 4px; padding: 0 8px 0 10px; }
 .fold-label { font-size: 11.5px; line-height: 14px; color: var(--text-2); }
 .fold-label[hidden] { display: none; }
+
+/* a folded shelf: its papers as rows under its name (first author et al. (year)) */
+.shelf-cites { display: flex; flex-direction: column; padding: 0 14px 8px; margin-top: -2px; }
+.shelf-cites[hidden] { display: none; }
+.shelf-cite { display: block; width: 100%; padding: 3px 0; background: none; border: 0; border-top: 1px solid color-mix(in srgb, var(--c) 16%, transparent);
+  color: var(--text-2); font: inherit; font-size: 13px; line-height: 17px; text-align: left; cursor: pointer; }
+.shelf-cite:first-child { border-top: 0; }
+.shelf-cite.is-more { color: var(--text-3); font-style: italic; }
+.shelf-head { padding-bottom: 4px; }
+
+/* filter chips that are on: a clearly whiter fill, the colour in a thicker border, the text not bold */
+.lib-top .label-chip.is-on, .feed-filters .label-chip.is-on { background: rgba(255, 255, 255, .22); font-weight: 400; color: color-mix(in srgb, var(--c) 55%, white); }
+html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-filters .label-chip.is-on { background: rgba(0, 0, 0, .1); }
