@@ -127,17 +127,17 @@
 
   function buildPrompt(ref, vocabulary, pdfText) {
     var lines = [
-      'You tag scientific papers for one researcher\'s personal reference library.',
+      'You choose keywords for scientific papers for one researcher\'s personal reference library.',
       '',
-      'Suggest up to ' + MAX_TAGS + ' tags for the paper below.',
-      '- First reuse tags from "Tags already used in this library" wherever they fit the paper. Copy those exactly as written.',
-      '- Then add new tags only for important topics, methods, organisms, diseases, data types or concepts that the existing tags do not cover.',
-      '- A tag is 1 to 3 words, lower case unless it is an acronym or a proper name, singular, without punctuation.',
-      '- No duplicates and no near-synonyms of each other or of an existing tag.',
-      '- Order the tags from most to least relevant.',
+      'Suggest up to ' + MAX_TAGS + ' keywords for the paper below.',
+      '- First reuse keywords from "Keywords already used in this library" wherever they fit the paper. Copy those exactly as written.',
+      '- Then add new keywords only for important topics, methods, organisms, diseases, data types or concepts that the existing keywords do not cover.',
+      '- A keyword is 1 to 3 words, lower case unless it is an acronym or a proper name, singular, without punctuation.',
+      '- No duplicates and no near-synonyms of each other or of an existing keyword.',
+      '- Order the keywords from most to least relevant.',
       '- Answer with a JSON array of strings and nothing else.',
       '',
-      'Tags already used in this library:',
+      'Keywords already used in this library:',
       vocabulary.length ? vocabulary.join(', ') : '(none yet)',
       '',
       'Paper:',
@@ -375,7 +375,7 @@
       if (err) { cb(err); return; }
       var tags = [];
       try { tags = parseTags(text, vocabulary); } catch (e) { tags = []; }
-      if (!tags.length) { cb({ message: 'The AI answered, but not with tags. Try again.' }); return; }
+      if (!tags.length) { cb({ message: 'The AI answered, but not with keywords. Try again.' }); return; }
       cb(null, tags, vocabulary);
     });
   }

@@ -95,6 +95,16 @@
     if (!fhave.q_openalex) exec("ALTER TABLE follows ADD COLUMN q_openalex TEXT NOT NULL DEFAULT ''");
     if (!fhave.keywords) exec("ALTER TABLE follows ADD COLUMN keywords TEXT NOT NULL DEFAULT ''");
     if (!getMeta('schema', '')) setMeta('schema', '1');
+    // journals are not read in full any more (only authors are): they keep their keywords and those for all journals
+    if (!getMeta('journals_not_all', '')) {
+      query("SELECT id FROM follows WHERE q_openalex LIKE 'filter=primary_location.source.id:%'").forEach(function (r) {
+        if (readsAll(r.id)) {
+          var ids = String(getMeta('read_all', '')).split(',').filter(function (x) { return x && x !== String(Number(r.id)); });
+          setMeta('read_all', ids.length ? ',' + ids.join(',') + ',' : '');
+        }
+      });
+      setMeta('journals_not_all', '1');
+    }
     // one star became three levels: a paper starred before is high priority
     if (!getMeta('priority_levels', '')) { exec('UPDATE refs SET starred = 3 WHERE starred = 1'); setMeta('priority_levels', '1'); }
     // preprint servers without their host's name: bioRxiv, not bioRxiv (Cold Spring Harbor Laboratory)
@@ -234,11 +244,12 @@
   /** "deep learning" -lecun year:2015-2018 title:nature tag:"to read" -> structured terms. */
   function parseQuery(q) {
     var out = [], m;
-    var re = /(-?)(?:(title|year|tag|author):)?(?:"([^"]*)"?|(\S+))/gi;
+    var re = /(-?)(?:(title|year|keyword|tag|author):)?(?:"([^"]*)"?|(\S+))/gi;
     while ((m = re.exec(String(q || '')))) {
       var text = m[3] !== undefined ? m[3] : m[4];
       if (!text || !U.fold(text)) continue;
       var field = (m[2] || '').toLowerCase();
+      if (field === 'keyword') field = 'tag';
       if (field === 'year') {
         var ym = /^(\d{4})(?:\s*-\s*(\d{4}))?$/.exec(text);
         if (ym) { out.push({ field: 'year', from: Number(ym[1]), to: Number(ym[2] || ym[1]), neg: m[1] === '-' }); continue; }
@@ -592,6 +603,52 @@
     ]);
   }
 
+  // Per follow, kept as ",12,15," lists in meta (read by the background check too, Feed.java):
+  // own_off: its own keywords are not used; global_off: the keywords for all journals (or all authors) are not used;
+  // notify_off: new papers are not notified on the phone.
+  function listedIn(k, id) { return String(getMeta(k, '')).indexOf(',' + Number(id) + ',') >= 0; }
+  function setListed(k, id, on, restart) {
+    var ids = String(getMeta(k, '')).split(',').filter(function (x) { return x && x !== String(Number(id)); });
+    if (on) ids.push(String(Number(id)));
+    setMeta(k, ids.length ? ',' + ids.join(',') + ',' : '');
+    if (restart) batch([
+      { sql: 'UPDATE follows SET checked = 0 WHERE id = ?', args: [Number(id)] },
+      { sql: 'DELETE FROM feed WHERE follow_id = ? AND state NOT IN (2, 4)', args: [Number(id)] }
+    ]);
+  }
+  /** A follow's switches: { own, global, notify, all } (all: every paper, authors only). */
+  function followOptions(id) {
+    return { own: !listedIn('own_off', id), global: !listedIn('global_off', id), notify: !listedIn('notify_off', id), all: readsAll(id) };
+  }
+  function setFollowOption(id, which, on) {
+    if (which === 'own') setListed('own_off', id, !on, true);
+    else if (which === 'global') setListed('global_off', id, !on, true);
+    else if (which === 'notify') setListed('notify_off', id, !on, false);
+    else if (which === 'all') setReadsAll(id, on);
+  }
+
+  /** Concepts: named sets of keywords ([{ name, words }]), used in the reading logic as @name. */
+  function concepts() {
+    try { var c = JSON.parse(getMeta('concepts', '[]')); return Array.isArray(c) ? c.filter(function (x) { return x && x.name; }) : []; } catch (e) { return []; }
+  }
+  /** Changing them starts afresh every journal and author whose logic uses a Concept. */
+  function setConcepts(list) {
+    var clean = [], seen = {};
+    (list || []).forEach(function (c) {
+      var name = U.cleanLine(c && c.name).replace(/^@+/, '').replace(/,/g, ' ');
+      if (!name || seen[U.fold(name)]) return;
+      seen[U.fold(name)] = 1;
+      clean.push({ name: name, words: U.uniq((c.words || []).map(function (w) { return U.cleanLine(w).replace(/,/g, ' '); }).filter(Boolean)) });
+    });
+    setMeta('concepts', JSON.stringify(clean));
+    var uses = /@/.test(getMeta('journal_groups', '') + getMeta('author_groups', ''));
+    batch([
+      { sql: uses ? "UPDATE follows SET checked = 0" : "UPDATE follows SET checked = 0 WHERE keywords LIKE '%@%'", args: [] },
+      { sql: uses ? "DELETE FROM feed WHERE state NOT IN (2, 4)" : "DELETE FROM feed WHERE state NOT IN (2, 4) AND follow_id IN (SELECT id FROM follows WHERE keywords LIKE '%@%')", args: [] }
+    ]);
+    return clean;
+  }
+
   /** New keywords start the follow afresh, so earlier papers are judged by the new words. */
   function setFollowKeywords(id, list) {
     batch([
@@ -777,7 +834,7 @@
   // ---------------------------------------------------------------- the full backup: library, what you read, settings
 
   // settings that travel with the backup (not the device's own state: what was seen, the network session, models)
-  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared'];
+  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts'];
 
   /** Everything worth keeping, as one JSON text: papers (with tags and notes), what you read with its keywords, settings. */
   function fullBackup() {
@@ -789,6 +846,10 @@
       follows: follows().map(function (f) {
         var o = { kind: f.kind, label: f.label, oa: f.oa, keywords: f.keywords };
         if (readsAll(f.id)) o.readAll = true;
+        var op = followOptions(f.id);
+        if (!op.own) o.ownOff = true;
+        if (!op.global) o.globalOff = true;
+        if (!op.notify) o.notifyOff = true;
         return o;
       }),
       meta: meta
@@ -804,7 +865,13 @@
       if (!f || !f.label || (f.kind !== 'author' && f.kind !== 'journal' && f.kind !== 'search')) return;
       var had = findFollow(f.kind, f.label) !== null;
       var id = addFollow({ kind: f.kind, label: String(f.label), oa: String(f.oa || ''), keywords: Array.isArray(f.keywords) ? f.keywords : [] });
-      if (!had) { follows0++; if (f.readAll) setReadsAll(id, true); }
+      if (!had) {
+        follows0++;
+        if (f.readAll && f.kind === 'author') setReadsAll(id, true);
+        if (f.ownOff) setListed('own_off', id, true);
+        if (f.globalOff) setListed('global_off', id, true);
+        if (f.notifyOff) setListed('notify_off', id, true);
+      }
     });
     var meta = data.meta && typeof data.meta === 'object' ? data.meta : {};
     Object.keys(meta).forEach(function (k) {
@@ -864,7 +931,7 @@
   }
 
   OWL.store = { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled,
-    init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, priorityOf: priorityOf, setPdf: setPdf,
+    init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
     shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, fullBackup: fullBackup, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,

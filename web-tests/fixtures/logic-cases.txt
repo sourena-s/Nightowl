@@ -1,0 +1,40 @@
+# The reading logic, for logic.js and Logic.java alike (web-tests/logic.test.js, app/src/test/.../LogicTest.java).
+# concept<TAB>name<TAB>word|word|...
+# match<TAB>group || group || ...<TAB>text<TAB>indexes of the groups that match (comma-separated), or - for none
+# canon<TAB>text<TAB>the text as matched (words, single spaces)
+# search<TAB>group || group<TAB>the OpenAlex search
+concept	aging pathology	Alzheimer|dementia|neurodegeneration|brain ageing
+concept	DNA	DNA sequencing|RNA sequencing|genome sequencing
+canon	Alzheimer’s Disease and the Ageing Brain	alzheimer disease and the aging brain
+canon	Tumour haemorrhage, oedema & colour	tumor hemorrhage edema color
+canon	Single-cell RNA-seq of microglia	single cell rna seq of microglia
+canon	We organised and analysed the modelling centres	we organized and analyzed the modeling centers
+canon	Paediatric oesophageal behaviour	pediatric esophageal behavior
+canon	Révision of naïve cells	revision of naive cells
+match	RNA	International cooperation	-
+match	RNA	A study of RNA in cells	0
+match	aging	Imaging the hippocampus	-
+match	aging	Brain ageing in mice	0
+match	ageing	The aging brain	0
+match	tau	Taurine levels	-
+match	tau	Tau and taus	0
+match	glia	Glial cells	0
+match	alzheimer	Alzheimer's disease	0
+match	alzheimer	Alzheimers disease	0
+match	brain ageing	The brain-aging clock	0
+match	tumour	Tumor growth	0
+match	single cell	Single-cell sequencing	0
+match	tau, glia	Tau in neurons	-
+match	tau, glia	Tau in glia	0
+match	epilepsy || tau, glia	Tau spreads through glia in epilepsy	0,1
+match	@aging pathology, MRI	MRI of dementia	0
+match	@aging pathology, MRI	MRI of the heart	-
+match	@aging pathology, MRI	Brain aging seen with MRI	0
+match	@aging pathology, @DNA	Genome sequencing in Alzheimer disease	0
+match	@aging pathology, @DNA	Genome sequencing in cancer	-
+match	@missing concept	Anything at all	-
+match	haemorrhage	Intracerebral hemorrhage	0
+match	organise	Organizing principles	0
+search	tau, glia	("tau" AND "glia")
+search	brain ageing || epilepsy	("brain ageing" OR "brain aging") OR "epilepsy"
+search	@DNA, tumour	(("dna sequencing" OR "rna sequencing" OR "genome sequencing") AND ("tumour" OR "tumor"))

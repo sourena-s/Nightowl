@@ -37,7 +37,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   ok(await page.evaluate(() => OWL.tagger.configured()), 'AI is configured');
   await goSearch(page, 'library'); await page.waitForTimeout(200);
   await page.click('.tab[data-root=folders]'); await page.waitForTimeout(200);
-  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise tags' }).click();
+  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise keywords' }).click();
   await page.click('.org-tool.is-ai'); await page.waitForTimeout(250); await page.click('.dialog .btn-primary');
   await page.waitForSelector('.org-log li', { timeout: 5000 });
   await page.waitForFunction(() => !document.querySelector('.org-progress'), null, { timeout: 8000 });
@@ -45,8 +45,8 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   eq((await texts(page, '.org-log li')).map((t) => t.replace(/\(\d+ s\)/, '(n s)')), [
     'Step 1: 1 proposal added (n s)', 'Step 2: 1 proposal added (n s)', 'Step 3: 1 proposal added (n s)', 'Step 4: 1 proposal added (n s)', 'Step 5: 1 proposal added (n s)', 'Step 6: 1 proposal added (n s)', 'Step 7: 1 proposal added (n s)'], 'a log line per step');
   const heads = await texts(page, '.org-head');
-  ok(heads.indexOf('Move 1 paper to a new tag') >= 0, 'a move to a new shelf is proposed');
-  ok(heads.indexOf('Tag 10 untagged papers with a new tag') >= 0, 'proposals for one shelf from five steps are combined: ' + heads.join(' | '));
+  ok(heads.indexOf('Move 1 paper to a new keyword') >= 0, 'a move to a new shelf is proposed');
+  ok(heads.indexOf('Give 10 papers without keywords a new keyword') >= 0, 'proposals for one shelf from five steps are combined: ' + heads.join(' | '));
   ok(heads.some((h) => h.indexOf('Merge') === 0), 'merge from the shelf-names step');
   ok((await page.textContent('.org-note')).indexOf('Finished.') === 0, 'says it finished');
   ok((await page.textContent('.org-note')).indexOf('Total time') > 0, 'shows total time');

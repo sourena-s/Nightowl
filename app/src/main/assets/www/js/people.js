@@ -107,57 +107,66 @@
   var section = 'messages';
 
   /**
-   * What you read (privately, on this phone): journals, each with its keyword groups or Read all papers, then authors.
-   * Shown from the Public library menu.
+   * The reading logic (privately, on this phone), in the Search tab: kind 'journal' or 'author'. First the keywords for
+   * all of them (once), then each one: its name with small ticks on the same line (its own keywords, the global
+   * keywords, Read all papers for authors, notify), and below what it reads as a formula. At the bottom: send it.
    */
-  function readingList(host) {
-    var reads = S.follows().filter(function (f) { return f.kind === 'author' || f.kind === 'journal'; });
-    var journals = reads.filter(function (f) { return f.kind === 'journal'; }).sort(function (a, b) { return a.label < b.label ? -1 : 1; });
-    var authors = reads.filter(function (f) { return f.kind === 'author'; }).sort(function (a, b) { return a.label < b.label ? -1 : 1; });
-    if (!reads.length) {
-      host.appendChild(h('p.note-line', 'You do not read anyone yet. In Search, find an author or a journal and tap Read: nobody is told, and the new papers come to your Public library.'));
-      return;
-    }
-    function groupsNode(list) {
+  function readingPane(host, kind) {
+    var journal = kind === 'journal';
+    var list = S.follows().filter(function (f) { return f.kind === kind; }).sort(function (a, b) { return a.label < b.label ? -1 : 1; });
+    var global = (journal ? S.journalGroups() : S.authorGroups()).groups;
+    function groupsNode(groups) {
       var box = h('span.kw-groups-inline');
-      list.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', '\u222a')); box.appendChild(ui.groupNode(g)); });
+      groups.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', '\u222a')); box.appendChild(ui.groupNode(g)); });
       return box;
     }
-    /** A section: the row for all of its kind (their shared keyword groups), then each one with Read all papers. */
-    function section(title, kindWord, list, global, editGlobal, nameOf, lead) {
-      host.appendChild(h('h2.section-title', title));
-      host.appendChild(h('button.person-row.all-row', { type: 'button', role: 'listitem', onclick: ui.guard(editGlobal) },
-        h('span.person-text', h('span.person-name', 'All ' + kindWord),
-          global.length
-            ? h('span.person-sub.kw-line', 'Papers with ', groupsNode(global))
-            : h('span.person-sub', 'Keywords for every one of them at once (none yet)'))));
-      list.forEach(function (f) {
-        var all = S.readsAll(f.id);
-        function say(t) { var l = lead(f); return l ? l + t : t.charAt(0).toUpperCase() + t.slice(1); }
-        var sub = all ? h('span.person-sub', say('every new paper'))
-          : f.keywords.length || global.length
-            ? h('span.person-sub.kw-line', say('papers with '), groupsNode(f.keywords.length ? f.keywords : global),
-              f.keywords.length && global.length ? h('span.kw-plus', '\u222a all-' + kindWord.replace(/s$/, '') + ' keywords') : null)
-            : h('span.person-sub.is-warn', 'No keywords yet: add some, or tick Read all papers');
-        var box = h('button.read-all', { type: 'button', role: 'checkbox', 'aria-checked': all ? 'true' : 'false', 'class': all ? 'is-on' : '',
-          'aria-label': 'Read all papers of ' + nameOf(f),
-          onclick: ui.guard(function () {
-            S.setReadsAll(f.id, !all);
-            ui.feedNow('after you changed what you read');
-            D.clear(host); readingList(host);
-            if (ui.feedChanged) ui.feedChanged();
-          }) }, h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Read all papers'));
-        host.appendChild(h('div.reading-row', { role: 'listitem' },
-          h('button.person-row', { type: 'button', onclick: ui.guard(function () { ui.manageFollow(f); }) },
-            h('span.person-text', h('span.person-name', nameOf(f)), sub,
-              f.fresh ? h('span.person-rel', plural(f.fresh, 'new paper')) : null)),
-          box));
-      });
+    function redraw() { D.clear(host); readingPane(host, kind); }
+    host.appendChild(h('button.person-row.all-row.logic-global', { type: 'button', role: 'listitem', onclick: ui.guard(journal ? ui.editJournalGroups : ui.editAuthorGroups) },
+      h('span.person-text', h('span.person-name', (journal ? 'All journals' : 'All authors') + ' \u2013 global keywords'),
+        global.length ? h('span.person-sub.kw-line', groupsNode(global)) : h('span.person-sub', 'None yet: tap to add keyword groups that apply to every ' + kind))));
+    if (!list.length) {
+      host.appendChild(h('p.note-line', journal
+        ? 'You do not read any journal yet. Search for one by name and tap Read: its new papers with your keywords come to your Public library.'
+        : 'You do not read any author yet. Search for one by name and tap Read: nobody is told, and their new papers come to your Public library.'));
     }
-    if (journals.length) section('Journals', 'journals', journals, S.journalGroups().groups, function () { ui.editJournalGroups(); },
-      function (f) { return f.label; }, function () { return ''; });
-    if (authors.length) section('Authors', 'authors', authors, S.authorGroups().groups, function () { ui.editAuthorGroups(); },
-      function (f) { return ui.displayName(f.label); }, function (f) { return f.senior ? 'As senior or corresponding author: ' : ''; });
+    list.forEach(function (f) {
+      var op = S.followOptions(f.id);
+      var all = !journal && op.all;
+      function tick(label, on, which, disabled, title) {
+        return h('button.logic-tick', { type: 'button', role: 'checkbox', 'aria-checked': on ? 'true' : 'false', 'class': (on ? 'is-on' : '') + (disabled ? ' is-off' : ''),
+          disabled: disabled ? 'disabled' : null, title: title || null, 'aria-label': label + ' for ' + nameOf(f),
+          onclick: ui.guard(function (e) {
+            e.stopPropagation();
+            S.setFollowOption(f.id, which, !on);
+            if (which === 'notify') { if (!on && ui.askNotify) ui.askNotify(); }
+            else ui.feedNow('after you changed what you read of ' + nameOf(f));
+            redraw();
+            if (ui.feedChanged) ui.feedChanged();
+          }) }, h('span.check', icon('check', 11)), h('span', label));
+      }
+      var ticks = h('span.logic-ticks',
+        tick(journal ? 'Own keywords' : 'Personal keywords', op.own && !all, 'own', all),
+        tick('Global keywords', op.global && !all, 'global', all),
+        journal ? null : tick('All papers', all, 'all', false, 'Every new paper (no keywords)'),
+        tick('Notify', op.notify, 'notify', false, 'A notification on the phone for each new paper'));
+      // the formula: {a \u2229 b} \u222a {c} \u222a global keywords
+      var formula;
+      var own = op.own ? f.keywords : [], useGlobal = op.global && global.length;
+      if (all) formula = h('span.person-sub', 'Every new paper' + (f.senior ? ' as first, last or corresponding author' : ''));
+      else if (!own.length && !useGlobal) formula = h('span.person-sub.is-warn', 'Nothing comes: add keywords, or tick ' + (journal ? 'Global keywords' : 'Global keywords or All papers'));
+      else formula = h('span.person-sub.kw-line', f.senior ? h('span.kw-lead', 'As first, last or corresponding author: ') : null, own.length ? groupsNode(own) : null,
+        useGlobal ? h('span.kw-plus', (own.length ? '\u222a ' : '') + 'global keywords') : null);
+      // the ticks sit beside the row's button, not inside it (a button in a button is not allowed)
+      host.appendChild(h('div.reading-row.logic-row', { role: 'listitem' },
+        h('button.person-row', { type: 'button', onclick: ui.guard(function () { ui.manageFollow(f); }) },
+          h('span.person-text', h('span.person-name', nameOf(f)), formula,
+            f.fresh ? h('span.person-rel', plural(f.fresh, 'new paper')) : null)),
+        ticks));
+    });
+    // sending what you read: at the very end of the logic
+    host.appendChild(h('div.logic-send', h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(openSendReading) },
+      icon('envelope', 18), 'Send my reading logic to a follower')));
+    function nameOf(x) { return journal ? x.label : ui.displayName(x.label); }
   }
 
   // ---------------------------------------------------------------- My network's search: only what is already yours
@@ -1012,7 +1021,7 @@
   }
 
   /**
-   * Reading is private and stays on this phone: their new papers (all, or only as senior or corresponding author),
+   * Reading is private and stays on this phone: their new papers (all, or only as first, last or corresponding author),
    * found through OpenAlex from a paper that verified them. They are never told.
    */
   function readAuthor(p, after) {
@@ -1020,12 +1029,13 @@
     ui.readSheet({
       title: (cur ? 'Reading ' : 'Read ') + p.name, papers: cur && cur.senior ? 'senior' : 'all',
       keywords: cur ? cur.keywords : [], reading: !!cur, confirm: cur ? 'Save' : 'Read', private: true,
-      readAll: cur ? S.readsAll(cur.id) : false,
+      readAll: cur ? S.readsAll(cur.id) : undefined, global: cur ? S.followOptions(cur.id).global : true,
       onSave: function (choice) {
         var senior = choice.papers === 'senior';
         if (cur) {
           S.setFollow(cur.id, cur.oa.replace(/;senior$/, '') + (senior ? ';senior' : ''), choice.keywords);
           if (S.readsAll(cur.id) !== choice.readAll) S.setReadsAll(cur.id, choice.readAll);
+          if (S.followOptions(cur.id).global !== choice.global) S.setFollowOption(cur.id, 'global', choice.global);
           ui.feedNow('after you changed what you read');
           after();
           return;
@@ -1035,10 +1045,11 @@
           if (!res.author) { D.toast('Their papers could not be found in OpenAlex.'); return; }
           var fid = S.addFollow(O.authorFollow({ id: res.author.id, name: p.name }, choice.keywords, senior));
           if (choice.readAll) S.setReadsAll(fid, true);
+          if (!choice.global) S.setFollowOption(fid, 'global', false);
           ui.bridge().scheduleFeed(true);
           ui.feedNow('after you changed what you read');
           ui.syncTabs();
-          D.toast('Their new papers will appear under New');
+          D.toast('Their new papers will come to your Public library');
           after();
         }));
       },
@@ -1172,13 +1183,27 @@
 
   /** What you read: the authors (and the members you follow), then the journals with their keyword groups. */
   function myReading(cb) {
-    var fs = S.follows();
-    var people = fs.filter(function (f) { return f.kind === 'author'; }).map(function (f) {
-      return { kind: 'author', label: f.label, oa: f.oa, keywords: f.keywords };
-    });
-    var journals = fs.filter(function (f) { return f.kind === 'journal'; }).map(function (f) {
-      return { kind: 'journal', label: f.label, oa: f.oa, keywords: f.keywords };
-    });
+    var fs = S.follows(), cs = S.concepts();
+    // the Concepts a logic uses go with it, so it reads the same for them
+    function conceptsIn(groups) {
+      var names = [];
+      (groups || []).forEach(function (g) { String(g).split(',').forEach(function (p) { p = p.trim(); if (p.charAt(0) === '@') names.push(U.fold(p.slice(1))); }); });
+      return cs.filter(function (c) { return names.indexOf(U.fold(c.name)) >= 0; });
+    }
+    function item(f) {
+      var op = S.followOptions(f.id);
+      var o = { kind: f.kind, label: f.label, oa: f.oa, keywords: f.keywords, own: op.own, global: op.global };
+      if (f.kind === 'author' && op.all) o.all = true;
+      var used = conceptsIn(f.keywords);
+      if (used.length) o.concepts = used;
+      return o;
+    }
+    var people = fs.filter(function (f) { return f.kind === 'author'; }).map(item);
+    var journals = fs.filter(function (f) { return f.kind === 'journal'; }).map(item);
+    // the global keywords, as one row each (older versions of the app leave these out)
+    var ag = S.authorGroups().groups, jg = S.journalGroups().groups;
+    if (ag.length) people.unshift({ kind: 'all-authors', label: 'All authors \u2013 global keywords', keywords: ag, concepts: conceptsIn(ag) });
+    if (jg.length) journals.unshift({ kind: 'all-journals', label: 'All journals \u2013 global keywords', keywords: jg, concepts: conceptsIn(jg) });
     if (!member() || !C.state().signedIn) { cb({ people: people, journals: journals }); return; }
     C.rpc('my_network', {}, ui.guard(function (err, res) {
       var have = people.map(function (x) { return U.fold(x.label); });
@@ -1234,7 +1259,8 @@
         }) }, h('span.pick-box', h('span.check', icon('check', 16))),
           h('span.rl-badge', { 'aria-hidden': 'true' }, icon(badge(it), 22)),
           h('span.person-text', h('span.person-name', it.label),
-            it.kind === 'member' ? h('span.person-sub', 'On Nightowl' + (it.sub ? ', ' + it.sub : '')) : groupsLine(it.keywords, it.kind === 'author' ? 'All their new papers' : 'Every new paper'),
+            it.kind === 'member' ? h('span.person-sub', 'On Nightowl' + (it.sub ? ', ' + it.sub : '')) : it.all ? h('span.person-sub', 'All their new papers')
+              : groupsLine(it.own === false ? [] : it.keywords, it.global === false ? 'No keywords' : 'The global keywords'),
             x.have ? h('span.person-rel', x.have) : null));
         all.push(x);
         sec.items[sec.items.indexOf(it)] = x;
@@ -1290,15 +1316,35 @@
         lead: 'Untick anything you do not want to read. Journals come with ' + from.name + '\u2019s keyword groups.',
         have: function (it) {
           if (it.kind === 'member') return it.id === me ? 'That is you' : members.indexOf(it.id) >= 0 ? 'Already following' : '';
+          if (it.kind === 'all-authors' || it.kind === 'all-journals') return '';
           return fs.some(function (f) { return f.kind === it.kind && fold(f.label) === fold(it.label); }) ? 'Already reading' : '';
         },
         confirm: function (n) { return n ? 'Read ' + (n === 1 ? 'this one' : 'these ' + n) : 'Tick what to read'; },
         onConfirm: function (picked, v) {
           var added = 0;
+          // Concepts they use come along (yours are kept when the name is taken)
+          var cs = S.concepts(), names = cs.map(function (c) { return U.fold(c.name); }), more = false;
+          picked.people.concat(picked.journals).forEach(function (it) {
+            (Array.isArray(it.concepts) ? it.concepts : []).forEach(function (c) {
+              if (!c || !c.name || names.indexOf(U.fold(c.name)) >= 0) return;
+              cs.push({ name: String(c.name).slice(0, 80), words: (Array.isArray(c.words) ? c.words : []).slice(0, 60).map(String) });
+              names.push(U.fold(c.name)); more = true;
+            });
+          });
+          if (more) S.setConcepts(cs);
           picked.people.concat(picked.journals).forEach(function (it) {
             if (it.kind === 'member') { C.follow(it.id, true, function () {}); added++; return; }
+            if (it.kind === 'all-authors' || it.kind === 'all-journals') {
+              var mineG = (it.kind === 'all-authors' ? S.authorGroups() : S.journalGroups()).groups;
+              var joined = mineG.concat((it.keywords || []).slice(0, 30).filter(function (g) { return mineG.map(U.fold).indexOf(U.fold(g)) < 0; }));
+              if (joined.length !== mineG.length) { if (it.kind === 'all-authors') S.setAuthorGroups(joined); else S.setJournalGroups(joined); added++; }
+              return;
+            }
             if ((it.kind !== 'author' && it.kind !== 'journal') || !/^filter=/.test(String(it.oa || ''))) return;
-            S.addFollow({ kind: it.kind, label: String(it.label).slice(0, 300), oa: it.oa, keywords: (it.keywords || []).slice(0, 30) });
+            var id = S.addFollow({ kind: it.kind, label: String(it.label).slice(0, 300), oa: it.oa, keywords: (it.keywords || []).slice(0, 30) });
+            if (it.own === false) S.setFollowOption(id, 'own', false);
+            if (it.global === false) S.setFollowOption(id, 'global', false);
+            if (it.all && it.kind === 'author') S.setFollowOption(id, 'all', true);
             added++;
           });
           ui.bridge().scheduleFeed(true);
@@ -1973,6 +2019,6 @@
     C.rpc('my_network', {}, ui.guard(function (err, res) { cb(!err && res && Array.isArray(res.following) ? res.following.map(function (p) { return p.name; }) : []); }));
   }
 
-  OWL.people = { build: build, findOnline: findOnline, syncFound: syncFound, readingList: function (host) { readingList(host); }, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
+  OWL.people = { build: build, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
     openMember: openMember, canShare: canShare, sharePaper: sharePaper, askShare: askShare, askSend: askSend, dropReceived: function (id, cb) { C.rpc('drop_received', { send_id: id }, ui.guard(function (err) { cb(err); })); }, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
 })(window);

@@ -20,7 +20,11 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -46,6 +50,7 @@ final class Feed {
     private static final String CHANNEL = "feed";
     private static final Pattern ARXIV_ID = Pattern.compile("<id>\\s*https?://arxiv\\.org/abs/([^<\\s]+?)(?:v\\d+)?\\s*</id>");
     private static final Pattern ARXIV_DATE = Pattern.compile("<published>\\s*(\\d{4}-\\d{2}-\\d{2})");
+    private static final Pattern ARXIV_TITLE = Pattern.compile("<title>([\\s\\S]*?)</title>");
 
     /** Set when OpenAlex refused a request because the day's allowance is used up (HTTP 429). */
     static volatile boolean quota = false;
@@ -83,63 +88,75 @@ final class Feed {
     }
 
     /**
-     * Lower case, accents removed, possessives and apostrophes dropped ("Alzheimer\u2019s" and "Alzheimer's" both become
-     * "alzheimer"), so keywords match however a title spells them.
+     * What a follow brings: its reading logic (Logic.java), whether it brings every paper, and whether new papers are
+     * notified. Journals and authors take their own keyword groups and the groups for all of their kind, each of which
+     * can be switched off; an author can instead be read in full ("Read all papers"). A journal is never read in full.
      */
-    static String fold(String s) {
-        String n = java.text.Normalizer.normalize(s == null ? "" : s, java.text.Normalizer.Form.NFKD).replaceAll("\\p{M}+", "");
-        n = n.toLowerCase(Locale.ROOT).replaceAll("[\u2018\u2019\u02bc`\u00b4]", "'");
-        return n.replaceAll("'s\\b", "").replace("'", "").replaceAll("\\s+", " ");
+    static final class Plan {
+        Logic.Rule rule;
+        List<String> lines = new ArrayList<String>();
+        boolean all, skip, notify;
+        String search = "";
     }
 
-    /** The keyword groups as an OpenAlex search: ("a" AND "b") OR ("c"), so the server sends matching papers only. */
-    static String searchOf(String[] groups) {
-        StringBuilder q = new StringBuilder();
-        for (String g : groups) {
-            StringBuilder one = new StringBuilder();
-            for (String part : g.split(",")) {
-                String w = part.trim().replace("\"", "");
-                if (w.isEmpty()) continue;
-                if (one.length() > 0) one.append(" AND ");
-                one.append('"').append(w).append('"');
+    static final class Settings {
+        String journalRaw, authorRaw, readAll, ownOff, globalOff, notifyOff;
+        Map<String, List<String>> concepts = new HashMap<String, List<String>>();
+
+        Settings(SQLiteDatabase db) {
+            journalRaw = meta(db, "journal_groups");
+            authorRaw = meta(db, "author_groups");
+            readAll = meta(db, "read_all");
+            ownOff = meta(db, "own_off");
+            globalOff = meta(db, "global_off");
+            notifyOff = meta(db, "notify_off");
+            try {
+                JSONArray list = new JSONArray(meta(db, "concepts").isEmpty() ? "[]" : meta(db, "concepts"));
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject o = list.optJSONObject(i);
+                    if (o == null || o.optString("name", "").isEmpty()) continue;
+                    JSONArray w = o.optJSONArray("words");
+                    List<String> words = new ArrayList<String>();
+                    if (w != null) for (int k = 0; k < w.length(); k++) words.add(w.optString(k, ""));
+                    concepts.put(o.optString("name", ""), words);
+                }
+            } catch (Exception e) {
+                // no Concepts
             }
-            if (one.length() == 0) continue;
-            if (q.length() > 0) q.append(" OR ");
-            q.append('(').append(one).append(')');
         }
-        return q.toString();
-    }
 
-    /**
-     * True when there are no keywords, or the text matches one of them. Each keyword line is a group: words separated
-     * by commas must all appear ("alzheimer's, dna"); a line of one word is that word alone.
-     */
-    static boolean matches(String text, String[] keywords) {
-        if (keywords.length == 0) return true;
-        String t = fold(text);
-        for (String k : keywords) {
-            if (k.isEmpty()) continue;
-            boolean all = true, any = false;
-            for (String part : k.split(",")) {
-                String w = part.trim();
-                if (w.isEmpty()) continue;
-                any = true;
-                if (!t.contains(w)) { all = false; break; }
+        private static boolean listed(String list, long id) { return list != null && list.contains("," + id + ","); }
+
+        Plan plan(long id, String query, String own) {
+            Plan p = new Plan();
+            boolean journal = query.startsWith(JOURNAL), author = query.startsWith(AUTHOR);
+            p.notify = !listed(notifyOff, id);
+            if (author && listed(readAll, id)) {
+                p.all = true;
+                p.rule = Logic.compile(p.lines, concepts);
+                return p;
             }
-            if (any && all) return true;
+            if (!(journal || author) || !listed(ownOff, id)) for (String k : (own == null ? "" : own).split("\n")) if (!k.trim().isEmpty()) p.lines.add(k.trim());
+            if ((journal || author) && !listed(globalOff, id)) for (String k : (journal ? journalRaw : authorRaw).split("\n")) if (!k.trim().isEmpty()) p.lines.add(k.trim());
+            p.rule = Logic.compile(p.lines, concepts);
+            // a journal or author with no keywords brings nothing; a search with none brings everything
+            if (p.rule.isEmpty()) { if (journal || author) p.skip = true; else p.all = true; }
+            p.search = p.all ? "" : Logic.search(p.lines, concepts);
+            return p;
         }
-        return false;
     }
 
-    static final String JOURNAL = "filter=primary_location.source.id:";
+    /** A paper wanted by a follow: notified afterwards when its follow is set to notify (title, journal, keywords). */
+    static final List<String[]> notes = new ArrayList<String[]>();
+    private static String noteLabel = "";
 
-    private static String[] keywords(String stored) {
-        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
-        for (String k : (stored == null ? "" : stored).split("\n")) {
-            String f = fold(k).trim();
-            if (!f.isEmpty()) out.add(f);
-        }
-        return out.toArray(new String[0]);
+    private static boolean wanted(Plan p, String text) { return p.all || p.rule.matches(text); }
+
+    private static String[] note(Plan p, String title, String journal, String text) {
+        if (!p.notify) return null;
+        StringBuilder w = new StringBuilder();
+        if (!p.all) for (String k : p.rule.words(text)) { if (w.length() > 0) w.append(", "); w.append(k); }
+        return new String[] { noteLabel, title, journal, w.toString() };
     }
 
     static synchronized int check(Context context, boolean force, String agent) {
@@ -149,12 +166,10 @@ final class Feed {
         int added = 0;
         quota = false;
         String oaKey = meta(db, "openalex_key");
-        // the groups for all journals and for all authors; those ticked "Read all papers" take every paper instead
-        String journalRaw = meta(db, "journal_groups");
-        String authorRaw = meta(db, "author_groups");
-        String readAll = meta(db, "read_all");
+        Settings set = new Settings(db);
+        synchronized (notes) { notes.clear(); }
         Cursor c = db.rawQuery("SELECT f.id, f.q_epmc, f.q_arxiv, f.checked, f.q_openalex, f.keywords, "
-                + "(SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state IN (0, 1)) FROM follows f", null);
+                + "(SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state IN (0, 1)), f.label FROM follows f", null);
         try {
             while (c.moveToNext()) {
                 long id = c.getLong(0);
@@ -163,24 +178,21 @@ final class Feed {
                 // the first time, or nothing to show yet: the newest 100
                 boolean first = checked == 0 || c.getLong(6) == 0;
                 boolean ok = true;
-                boolean all = readAll.contains("," + id + ",");
-                String globalRaw = globalFor(c.getString(4), journalRaw, authorRaw);
-                String[] kw = groupsOf(c.getString(5), c.getString(4), keywords(globalRaw), all);
-                // a journal or author not read in full, with no keyword groups at all: nothing to bring
-                boolean skip = scoped(c.getString(4)) && !all && kw.length == 0;
+                Plan plan = set.plan(id, c.getString(4), c.getString(5));
+                noteLabel = c.getString(7);
                 try {
-                    if (!c.getString(4).isEmpty() && !skip && !quota) added += openalex(db, id, c.getString(4), kw, raw(c.getString(5), c.getString(4), globalRaw, all), first, checked, now, agent, oaKey, "");
+                    if (!c.getString(4).isEmpty() && !plan.skip && !quota) added += openalex(db, id, c.getString(4), plan, first, checked, now, agent, oaKey, "");
                 } catch (Exception e) {
                     if (String.valueOf(e.getMessage()).contains("429")) quota = true;
                     ok = false;
                 }
                 try {
-                    if (!c.getString(1).isEmpty()) added += epmc(db, id, c.getString(1), kw, first, now, agent);
+                    if (!c.getString(1).isEmpty() && !plan.skip) added += epmc(db, id, c.getString(1), plan, first, now, agent);
                 } catch (Exception e) {
                     ok = false;
                 }
                 try {
-                    if (!c.getString(2).isEmpty()) added += arxiv(db, id, c.getString(2), kw, first, now, agent);
+                    if (!c.getString(2).isEmpty() && !plan.skip) added += arxiv(db, id, c.getString(2), plan, first, now, agent);
                 } catch (Exception e) {
                     ok = false;
                 }
@@ -196,39 +208,8 @@ final class Feed {
         return added;
     }
 
-    /** A follow's keyword groups, folded, with the groups for all journals when it is a journal. */
+    static final String JOURNAL = "filter=primary_location.source.id:";
     static final String AUTHOR = "filter=author.id:";
-
-    /** Journals and authors take keyword groups (their own and the groups for all of their kind), or Read all papers. */
-    private static boolean scoped(String query) {
-        return query.startsWith(JOURNAL) || query.startsWith(AUTHOR);
-    }
-
-    private static String globalFor(String query, String journalRaw, String authorRaw) {
-        return query.startsWith(JOURNAL) ? journalRaw : query.startsWith(AUTHOR) ? authorRaw : "";
-    }
-
-    private static String[] groupsOf(String own, String query, String[] global, boolean all) {
-        if (all && scoped(query)) return new String[0];
-        String[] kw = keywords(own);
-        if (global.length == 0 || !scoped(query)) return kw;
-        String[] both = new String[kw.length + global.length];
-        System.arraycopy(kw, 0, both, 0, kw.length);
-        System.arraycopy(global, 0, both, kw.length, global.length);
-        return both;
-    }
-
-    /** The same groups as typed, for the search sent to OpenAlex. */
-    private static String[] raw(String own, String query, String globalRaw, boolean all) {
-        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
-        if (all && scoped(query)) return new String[0];
-        String lines = (own == null ? "" : own) + (scoped(query) && !globalRaw.isEmpty() ? "\n" + globalRaw : "");
-        for (String k : lines.split("\n")) {
-            String t = k.trim().toLowerCase(Locale.ROOT).replaceAll("[\u2018\u2019\u02bc`\u00b4]", "'");
-            if (!t.isEmpty()) out.add(t);
-        }
-        return out.toArray(new String[0]);
-    }
 
     /**
      * The next 100 papers back in time for every follow read through OpenAlex, before the oldest one already found.
@@ -241,23 +222,18 @@ final class Feed {
         int added = 0;
         quota = false;
         String oaKey = meta(db, "openalex_key");
-        // the groups for all journals and for all authors; those ticked "Read all papers" take every paper instead
-        String journalRaw = meta(db, "journal_groups");
-        String authorRaw = meta(db, "author_groups");
-        String readAll = meta(db, "read_all");
+        Settings set = new Settings(db);
         Cursor c = db.rawQuery("SELECT f.id, f.q_openalex, f.keywords, (SELECT MIN(pubdate) FROM feed WHERE follow_id = f.id AND pubdate <> '') "
                 + "FROM follows f WHERE f.q_openalex <> ''", null);
         try {
             while (c.moveToNext()) {
                 String oldest = c.isNull(3) ? "" : c.getString(3);
                 if (oldest.length() < 10) continue;
-                boolean all = readAll.contains("," + c.getLong(0) + ",");
-                String globalRaw = globalFor(c.getString(1), journalRaw, authorRaw);
-                String[] kw = groupsOf(c.getString(2), c.getString(1), keywords(globalRaw), all);
-                if (scoped(c.getString(1)) && !all && kw.length == 0) continue;
+                Plan plan = set.plan(c.getLong(0), c.getString(1), c.getString(2));
+                if (plan.skip) continue;
+                plan.notify = false;
                 try {
-                    added += openalex(db, c.getLong(0), c.getString(1), kw,
-                            raw(c.getString(2), c.getString(1), globalRaw, all), true, 0, now, agent, oaKey, oldest.substring(0, 10));
+                    added += openalex(db, c.getLong(0), c.getString(1), plan, true, 0, now, agent, oaKey, oldest.substring(0, 10));
                 } catch (Exception e) {
                     // the next scroll tries again
                     if (String.valueOf(e.getMessage()).contains("429")) { quota = true; break; }
@@ -333,8 +309,11 @@ final class Feed {
         }
     }
 
-    private static int store(SQLiteDatabase db, long follow, String key, String kind, String raw, String date, boolean first, long now, boolean wanted) {
-        return store(db, follow, key, kind, raw, date, first, now, wanted, false);
+    private static int store(SQLiteDatabase db, long follow, String key, String kind, String raw, String date, boolean first, long now, boolean wanted,
+                             String[] note) {
+        int n = store(db, follow, key, kind, raw, date, first, now, wanted, false);
+        if (n > 0 && note != null && !first) synchronized (notes) { notes.add(note); }
+        return n;
     }
 
     /** first: older papers come in as already seen (shown, not counted as new). countShown: count every paper shown. */
@@ -357,7 +336,7 @@ final class Feed {
         return countShown ? (state != 2 ? 1 : 0) : (state == 0 ? 1 : 0);
     }
 
-    private static int epmc(SQLiteDatabase db, long follow, String query, String[] kw, boolean first, long now, String agent) throws Exception {
+    private static int epmc(SQLiteDatabase db, long follow, String query, Plan plan, boolean first, long now, String agent) throws Exception {
         String url = "https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&pageSize=25&sort="
                 + URLEncoder.encode("P_PDATE_D desc", "UTF-8") + "&query=" + URLEncoder.encode(query, "UTF-8");
         JSONArray list = new JSONObject(get(url, "application/json", agent)).getJSONObject("resultList").getJSONArray("result");
@@ -368,12 +347,16 @@ final class Feed {
             String pmid = o.optString("pmid", "");
             String key = !doi.isEmpty() ? "doi:" + doi : !pmid.isEmpty() ? "pmid:" + pmid : "id:" + o.optString("source", "") + o.optString("id", "");
             String date = o.optString("firstPublicationDate", o.optString("pubYear", ""));
-            added += store(db, follow, key, "epmc", o.toString(), date, first, now, matches(o.optString("title", "") + " " + o.optString("abstractText", ""), kw));
+            String text = o.optString("title", "") + " " + o.optString("abstractText", "");
+            boolean want = wanted(plan, text);
+            added += store(db, follow, key, "epmc", o.toString(), date, first, now, want,
+                    want ? note(plan, o.optString("title", ""), o.optJSONObject("journalInfo") != null && o.optJSONObject("journalInfo").optJSONObject("journal") != null
+                            ? o.optJSONObject("journalInfo").optJSONObject("journal").optString("title", "") : "", text) : null);
         }
         return added;
     }
 
-    private static int arxiv(SQLiteDatabase db, long follow, String query, String[] kw, boolean first, long now, String agent) throws Exception {
+    private static int arxiv(SQLiteDatabase db, long follow, String query, Plan plan, boolean first, long now, String agent) throws Exception {
         String xml = get("https://export.arxiv.org/api/query?max_results=25&sortBy=submittedDate&sortOrder=descending&search_query=" + query,
                 "application/atom+xml", agent);
         int added = 0, pos = 0;
@@ -388,7 +371,11 @@ final class Feed {
             if (!id.find()) continue;
             Matcher d = ARXIV_DATE.matcher(entry);
             String key = "doi:10.48550/arxiv." + id.group(1).toLowerCase(Locale.ROOT);
-            added += store(db, follow, key, "arxiv", entry, d.find() ? d.group(1) : "", first, now, matches(entry.replaceAll("<[^>]+>", " "), kw));
+            String text = entry.replaceAll("<[^>]+>", " ");
+            boolean want = wanted(plan, text);
+            Matcher t = ARXIV_TITLE.matcher(entry);
+            added += store(db, follow, key, "arxiv", entry, d.find() ? d.group(1) : "", first, now, want,
+                    want ? note(plan, t.find() ? t.group(1).replaceAll("\\s+", " ").trim() : "", "arXiv", text) : null);
         }
         return added;
     }
@@ -400,7 +387,7 @@ final class Feed {
      * query is "filter=author.id:A123" (a person) or "search=words" (a search), as stored by the page. A person's query
      * ending in ";senior" keeps only papers where they are the last or a corresponding author.
      */
-    private static int openalex(SQLiteDatabase db, long follow, String query, String[] kw, String[] groups, boolean first, long checked, long now,
+    private static int openalex(SQLiteDatabase db, long follow, String query, Plan plan, boolean first, long checked, long now,
                                 String agent, String key, String before) throws Exception {
         boolean senior = query.endsWith(";senior");
         if (senior) query = query.substring(0, query.length() - ";senior".length());
@@ -414,7 +401,7 @@ final class Feed {
         if (query.startsWith("filter=")) filter = query.substring(7) + (filter.isEmpty() ? "" : "," + filter);
         else rest = "&" + query;
         // keyword groups go to OpenAlex as a search, so the 100 that come back are the ones that match
-        String search = rest.startsWith("&search=") ? "" : searchOf(groups);
+        String search = rest.startsWith("&search=") ? "" : plan.search;
         String url = "https://api.openalex.org/works?per-page=100&sort=publication_date:desc&select=" + OA_FIELDS
                 + (filter.isEmpty() ? "" : "&filter=" + filter) + rest
                 + (search.isEmpty() ? "" : "&search=" + URLEncoder.encode(search, "UTF-8"))
@@ -426,20 +413,38 @@ final class Feed {
             String doi = o.optString("doi", "").replaceFirst("^https?://(dx\\.)?doi\\.org/", "").toLowerCase(Locale.ROOT);
             String id = o.optString("id", "").replaceFirst("^.*/", "");
             String k = (doi.isEmpty() || "null".equals(doi)) ? "oa:" + id : "doi:" + doi;
-            StringBuilder text = new StringBuilder(o.optString("display_name", ""));
-            JSONObject inv = o.optJSONObject("abstract_inverted_index");
-            if (inv != null) {
-                java.util.Iterator<String> words = inv.keys();
-                while (words.hasNext()) text.append(' ').append(words.next());
-            }
-            boolean wanted = matches(text.toString(), kw) && (!senior || seniorOrCorresponding(o.optJSONArray("authorships"), author));
-            added += store(db, follow, k, "openalex", o.toString(), o.optString("publication_date", ""), first, now, wanted, !before.isEmpty());
+            // the abstract in its own word order, so keywords of several words are found in it too
+            String text = o.optString("display_name", "") + " " + abstractText(o.optJSONObject("abstract_inverted_index"));
+            boolean want = wanted(plan, text) && (!senior || leadAuthor(o.optJSONArray("authorships"), author));
+            JSONObject src = o.optJSONObject("primary_location") == null ? null : o.optJSONObject("primary_location").optJSONObject("source");
+            String[] n = want && before.isEmpty() ? note(plan, o.optString("display_name", ""), src == null ? "" : src.optString("display_name", ""), text) : null;
+            int one = store(db, follow, k, "openalex", o.toString(), o.optString("publication_date", ""), first, now, want, !before.isEmpty());
+            if (one > 0 && n != null && !first) synchronized (notes) { notes.add(n); }
+            added += one;
         }
         return added;
     }
 
-    /** True when this author (an OpenAlex id such as A123) is the last author or marked corresponding on the paper. */
-    static boolean seniorOrCorresponding(JSONArray authorships, String author) {
+    /** An OpenAlex abstract (an index of word positions) back to its text, in order. */
+    static String abstractText(JSONObject inv) {
+        if (inv == null) return "";
+        java.util.TreeMap<Integer, String> at = new java.util.TreeMap<Integer, String>();
+        java.util.Iterator<String> words = inv.keys();
+        while (words.hasNext()) {
+            String w = words.next();
+            JSONArray pos = inv.optJSONArray(w);
+            if (pos != null) for (int i = 0; i < pos.length(); i++) at.put(pos.optInt(i), w);
+        }
+        StringBuilder b = new StringBuilder();
+        for (String w : at.values()) { if (b.length() > 0) b.append(' '); b.append(w); }
+        return b.toString();
+    }
+
+    /**
+     * True when this author (an OpenAlex id such as A123) is the first or the last author, or marked corresponding, on
+     * the paper (a follow ending in ";senior": "First, last or corresponding author").
+     */
+    static boolean leadAuthor(JSONArray authorships, String author) {
         if (authorships == null || author.isEmpty()) return false;
         for (int i = 0; i < authorships.length(); i++) {
             JSONObject a = authorships.optJSONObject(i);
@@ -447,7 +452,8 @@ final class Feed {
             JSONObject who = a.optJSONObject("author");
             String id = who == null ? "" : who.optString("id", "").replaceFirst("^.*/", "");
             if (!author.equalsIgnoreCase(id)) continue;
-            if ("last".equals(a.optString("author_position", "")) || a.optBoolean("is_corresponding", false)) return true;
+            String pos = a.optString("author_position", "");
+            if ("first".equals(pos) || "last".equals(pos) || a.optBoolean("is_corresponding", false)) return true;
         }
         return false;
     }
@@ -469,6 +475,49 @@ final class Feed {
         b.setSmallIcon(R.drawable.ic_launcher_monochrome).setContentTitle("Nightowl").setContentText(text).setContentIntent(pi).setAutoCancel(true)
                 .setNumber(count);
         nm.notify(1, b.build());
+    }
+
+    /**
+     * The papers found by the last check whose follow is set to notify: one notification each (Paper published
+     * "title" in journal, keywords a, b), or one for a follow that brought more than three.
+     */
+    static void notifyPapers(Context context) {
+        List<String[]> list;
+        synchronized (notes) { list = new ArrayList<String[]>(notes); notes.clear(); }
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null || list.isEmpty()) return;
+        if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return;
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "New papers", NotificationManager.IMPORTANCE_DEFAULT));
+        }
+        Intent open = new Intent(context, MainActivity.class).putExtra(MainActivity.EXTRA_OPEN, "feed").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pi = PendingIntent.getActivity(context, 1, open, flags);
+        Map<String, List<String[]>> byFollow = new java.util.LinkedHashMap<String, List<String[]>>();
+        for (String[] n : list) {
+            List<String[]> l = byFollow.get(n[0]);
+            if (l == null) { l = new ArrayList<String[]>(); byFollow.put(n[0], l); }
+            l.add(n);
+        }
+        for (Map.Entry<String, List<String[]>> e : byFollow.entrySet()) {
+            List<String[]> papers = e.getValue();
+            if (papers.size() > 3) {
+                Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, CHANNEL) : legacyBuilder(context);
+                Notification.InboxStyle box = new Notification.InboxStyle();
+                for (int i = 0; i < Math.min(6, papers.size()); i++) box.addLine("\u201c" + papers.get(i)[1] + "\u201d");
+                b.setSmallIcon(R.drawable.ic_launcher_monochrome).setContentTitle(papers.size() + " new papers: " + e.getKey())
+                        .setContentText("\u201c" + papers.get(0)[1] + "\u201d and more").setStyle(box).setContentIntent(pi).setAutoCancel(true);
+                nm.notify(("follow:" + e.getKey()).hashCode(), b.build());
+                continue;
+            }
+            for (String[] n : papers) {
+                String text = "Paper published \u201c" + n[1] + "\u201d" + (n[2].isEmpty() ? "" : " in " + n[2]) + (n[3].isEmpty() ? "" : ", keywords " + n[3]);
+                Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, CHANNEL) : legacyBuilder(context);
+                b.setSmallIcon(R.drawable.ic_launcher_monochrome).setContentTitle(e.getKey()).setContentText(text)
+                        .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(pi).setAutoCancel(true);
+                nm.notify(("paper:" + n[1]).hashCode(), b.build());
+            }
+        }
     }
 
     @SuppressWarnings("deprecation")

@@ -42,22 +42,22 @@ async function seed(page) {
   await page.click('.tab[data-root=folders]'); await settle(page);
 
   // ---- Organise without AI
-  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise tags' }).click();
+  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise keywords' }).click();
   await settle(page);
   eq(await texts(page, '.org-head'), [
     'Merge \u201cMicroglia\u201d and \u201cmicroglia_\u201d',
     'Merge \u201ctau\u201d and \u201ctauopathy\u201d',
-    'Tag 1 untagged paper',
-    'Tag 3 untagged papers with a new tag'], 'proposals from the phone');
+    'Give 1 paper without keywords a keyword',
+    'Give 3 papers without keywords a new keyword'], 'proposals from the phone');
   ok(await page.isVisible('.org-tool.is-ai'), 'the wand is there');
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.org-tool')).map((b) => b.getAttribute('aria-label') + (b.disabled ? '-' : '+'))), ['Add+', 'Delete-', 'Merge-', 'Rename-', 'Organise with AI+'], 'Delete, Merge and Rename wait for chosen tags');
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.org-tool')).map((b) => b.getAttribute('aria-label') + (b.disabled ? '-' : '+'))), ['Add+', 'Delete-', 'Merge-', 'Rename-', 'UK / US-', 'Organise with AI+'], 'Delete, Merge and Rename wait for chosen tags');
   eq(await page.textContent('.footer-bar .btn'), 'Apply 4 changes', 'all ticked to start');
   await page.screenshot({ path: path.join(__dirname, 'out', 'organise.png') });
 
   // skip the tau merge, rename the new shelf
   await page.locator('.org-item', { hasText: 'tauopathy' }).locator('.org-check').click();
   eq(await page.textContent('.footer-bar .btn'), 'Apply 3 changes', 'one skipped');
-  await page.locator('.org-item', { hasText: 'new tag' }).locator('.org-name').fill('sleep research');
+  await page.locator('.org-item', { hasText: 'new keyword' }).locator('.org-name').fill('sleep research');
   ok((await texts(page, '.org-cloud .label-chip')).indexOf('sleep research') >= 0, 'the tags show what they will become');
   // your own changes: rename glia, add a tag
   await page.locator('.org-cloud .label-chip', { hasText: /^glia$/ }).click(); await settle(page);
@@ -69,7 +69,7 @@ async function seed(page) {
   await page.locator('.org-tool', { hasText: 'Add' }).click(); await settle(page);
   await page.fill('.org-dialog-input', 'to read');
   await page.click('.dialog .btn-primary'); await settle(page);
-  eq((await texts(page, '.org-head')).slice(-2), ['Rename \u201cglia\u201d to \u201castroglia\u201d', 'New tag \u201cto read\u201d'], 'your changes join the list');
+  eq((await texts(page, '.org-head')).slice(-2), ['Rename \u201cglia\u201d to \u201castroglia\u201d', 'New keyword \u201cto read\u201d'], 'your changes join the list');
   eq(await page.textContent('.footer-bar .btn'), 'Apply 5 changes', 'counted');
   eq(await page.evaluate(() => OWL.store.tagCounts().map((t) => t.tag).indexOf('astroglia')), -1, 'nothing changes before confirming');
   await page.click('.footer-bar .btn'); await settle(page);
@@ -77,7 +77,7 @@ async function seed(page) {
   eq((await texts(page, '.org-confirm li')).length, 5, 'every change listed');
   await page.click('.dialog .btn-primary');
   await settle(page);
-  eq(await page.textContent('#toasts'), 'Tags tidied: 6 papers changed', 'applied');
+  eq(await page.textContent('#toasts'), 'Keywords tidied: 6 papers changed', 'applied');
   eq(await tagsOf(page, 'Astrocytes at work'), ['astroglia'], 'renamed');
   ok(await page.evaluate(() => OWL.store.tagCounts().some((t) => t.tag === 'to read' && t.count === 0)), 'the new tag exists');
   eq(await tagsOf(page, 'Microglial priming'), ['Microglia'], 'merged');
@@ -94,13 +94,13 @@ async function seed(page) {
   });
   await page.evaluate(() => { window.Android.secretSet('gemini_key', 'K'); });
   if (await page.evaluate(() => OWL.tagger.configured())) {
-    await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise tags' }).click();
+    await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise keywords' }).click();
     await page.click('.org-tool.is-ai'); await settle(page);
-    eq(await page.textContent('.dialog-title'), 'Organise tags with AI?', 'the wand asks first');
+    eq(await page.textContent('.dialog-title'), 'Organise keywords with AI?', 'the wand asks first');
     await page.click('.dialog .btn-primary');
     await page.waitForSelector('.org-item', { timeout: 3000 });
     await settle(page, 400);
-    eq((await texts(page, '.org-head')).slice(0, 2), ['Merge \u201castroglia\u201d and \u201cMicroglia\u201d', 'Tag 1 untagged paper'], 'AI proposals');
+    eq((await texts(page, '.org-head')).slice(0, 2), ['Merge \u201castroglia\u201d and \u201cMicroglia\u201d', 'Give 1 paper without keywords a keyword'], 'AI proposals');
     eq(await page.inputValue('.org-item:nth-child(2) .org-name'), 'sleep research', 'AI shelf matched to the existing spelling');
     ok((await texts(page, '.org-note'))[0].indexOf('Google Gemini') > 0, 'says which service proposed them');
     await page.screenshot({ path: path.join(__dirname, 'out', 'organise-ai.png') });

@@ -35,7 +35,7 @@ public class FeedJob extends JobService {
             public void run() {
                 try {
                     int added = Feed.check(app, false, "Nightowl (Android reference manager)");
-                    if (added > 0) Feed.notifyNew(app, Feed.unseen(app));
+                    if (added > 0) Feed.notifyPapers(app);
                 } catch (Throwable ignored) {
                     // try again next time
                 }

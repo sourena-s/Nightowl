@@ -55,18 +55,6 @@
   function fold(s) {
     return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
   }
-  /** For keywords: also possessives and apostrophes dropped, so "Alzheimer\u2019s" and "Alzheimer's" both match "alzheimer". */
-  function foldKw(s) {
-    return fold(s).replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'").replace(/'s\b/g, '').replace(/'/g, '');
-  }
-  /** The keyword groups as an OpenAlex search: ("a" AND "b") OR ("c"). */
-  function searchOf(groups) {
-    return groups.map(function (g) {
-      var words = g.split(',').map(function (w) { return w.trim().replace(/"/g, ''); }).filter(Boolean);
-      return words.length ? '(' + words.map(function (w) { return '"' + w + '"'; }).join(' AND ') + ')' : '';
-    }).filter(Boolean).join(' OR ');
-  }
-
   /** Picks a file with the system picker; cb(file) or nothing when cancelled. */
   function pickFile(accept, cb) {
     var input = doc.createElement('input');
@@ -227,14 +215,13 @@
     // ---- new papers from what you follow (as Feed.java)
     var BASELINE = 30 * 24 * 3600 * 1000, MIN_GAP = 6 * 3600 * 1000;   // a follow is asked again after six hours; refresh asks all
     var OA_FIELDS = 'id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,biblio,ids,abstract_inverted_index,best_oa_location,open_access';
-    /** Each keyword line is a group: words separated by commas must all appear; any one group is enough. */
-    function matches(text, kw) {
-      if (!kw.length) return true;
-      var t = foldKw(text);
-      return kw.some(function (k) {
-        var words = k.split(',').map(function (w) { return w.trim(); }).filter(Boolean);
-        return words.length && words.every(function (w) { return t.indexOf(w) >= 0; });
-      });
+    /** The reading logic (js/logic.js, as Logic.java on the phone): plan.all brings every paper, else plan.rule decides. */
+    function wanted(plan, text) { return plan.all || plan.rule.matches(text); }
+    // papers found for follows set to notify: shown as a notification of the browser when the check is done
+    var notes = [];
+    function noteOf(plan, f, title, journal, text) {
+      if (!plan.notify) return null;
+      return { follow: f.label || '', title: title || '', journal: journal || '', words: plan.all ? [] : plan.rule.words(text) };
     }
     function inLibrary(key) {
       try {
@@ -250,17 +237,18 @@
       return isNaN(t) || now - t > BASELINE;
     }
     // first: older papers come in as already seen (shown, not counted as new); countShown: count every paper shown
-    function store(follow, key, kindName, raw, date, first, now, wanted, countShown) {
-      var state = (!wanted || inLibrary(key)) ? 2 : (first && isOld(date, now) ? 1 : 0);
+    function store(follow, key, kindName, raw, date, first, now, want, countShown, note) {
+      var state = (!want || inLibrary(key)) ? 2 : (first && isOld(date, now) ? 1 : 0);
       var had = rows('SELECT 1 FROM feed WHERE follow_id = ? AND key = ?', [follow, key]).length > 0;
       if (had) return 0;
       db.run('INSERT OR IGNORE INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, ?, ?)', [follow, key, kindName, raw, date || '', now, state]);
+      if (state === 0 && note && !first && !countShown) notes.push(note);
       return countShown ? (state !== 2 ? 1 : 0) : (state === 0 ? 1 : 0);
     }
     var quota = false;   // OpenAlex refused: the day's allowance is used up
     function getJson(url) { return fetch(url, { headers: { Accept: 'application/json' } }).then(function (r) { if (r.status === 429 && /openalex/.test(url)) quota = true; if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
     // the first time: the newest 100; later: everything since the last check; before: 100 older than that date
-    function openalex(f, kw, first, now, raw, before) {
+    function openalex(f, plan, first, now, before) {
       var query = f.q_openalex, senior = /;senior$/.test(query);
       if (senior) query = query.replace(/;senior$/, '');
       var author = query.indexOf('filter=author.id:') === 0 ? query.slice('filter=author.id:'.length) : '';
@@ -268,7 +256,7 @@
         : first ? '' : 'from_publication_date:' + new Date(Number(f.checked) - 7 * 24 * 3600 * 1000).toISOString().slice(0, 10);
       var rest = '';
       if (query.indexOf('filter=') === 0) filter = query.slice(7) + (filter ? ',' + filter : ''); else rest = '&' + query;
-      var search = rest.indexOf('&search=') === 0 ? '' : searchOf(raw || []);
+      var search = rest.indexOf('&search=') === 0 ? '' : plan.search;
       var key = rows("SELECT v FROM meta WHERE k = 'openalex_key'").map(function (r) { return r.v; })[0] || '';
       var url = 'https://api.openalex.org/works?per-page=100&sort=publication_date:desc&select=' + OA_FIELDS + (filter ? '&filter=' + filter : '') + rest +
         (search ? '&search=' + encodeURIComponent(search) : '') + (key ? '&api_key=' + encodeURIComponent(key) : '');
@@ -277,29 +265,36 @@
         (j.results || []).forEach(function (o) {
           var doi = String(o.doi || '').replace(/^https?:\/\/(dx\.)?doi\.org\//, '').toLowerCase();
           var id = String(o.id || '').replace(/^.*\//, '');
-          var text = (o.display_name || '') + ' ' + Object.keys(o.abstract_inverted_index || {}).join(' ');
+          // the abstract in its own word order, so keywords of several words are found in it too
+          var text = (o.display_name || '') + ' ' + root.OWL.logic.abstractText(o.abstract_inverted_index);
+          // ";senior": only papers where they are the first or last author, or marked corresponding
           var seniorOk = !senior || (o.authorships || []).some(function (a) {
             var aid = String((a.author && a.author.id) || '').replace(/^.*\//, '');
-            return aid.toLowerCase() === author.toLowerCase() && (a.author_position === 'last' || a.is_corresponding);
+            return aid.toLowerCase() === author.toLowerCase() && (a.author_position === 'first' || a.author_position === 'last' || a.is_corresponding);
           });
-          added += store(f.id, doi ? 'doi:' + doi : 'oa:' + id, 'openalex', JSON.stringify(o), o.publication_date || '', first || !!before, now, matches(text, kw) && seniorOk, !!before);
+          var want = wanted(plan, text) && seniorOk;
+          var src = (o.primary_location && o.primary_location.source) || {};
+          added += store(f.id, doi ? 'doi:' + doi : 'oa:' + id, 'openalex', JSON.stringify(o), o.publication_date || '', first || !!before, now, want, !!before,
+            want ? noteOf(plan, f, o.display_name, src.display_name, text) : null);
         });
         return added;
       });
     }
-    function epmc(f, kw, first, now) {
+    function epmc(f, plan, first, now) {
       var url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&pageSize=25&sort=' + encodeURIComponent('P_PDATE_D desc') + '&query=' + encodeURIComponent(f.q_epmc);
       return getJson(url).then(function (j) {
         var added = 0;
         ((j.resultList || {}).result || []).forEach(function (o) {
           var doi = String(o.doi || '').toLowerCase(), pmid = o.pmid || '';
           var key = doi ? 'doi:' + doi : pmid ? 'pmid:' + pmid : 'id:' + (o.source || '') + (o.id || '');
-          added += store(f.id, key, 'epmc', JSON.stringify(o), o.firstPublicationDate || o.pubYear || '', first, now, matches((o.title || '') + ' ' + (o.abstractText || ''), kw));
+          var text = (o.title || '') + ' ' + (o.abstractText || ''), want = wanted(plan, text);
+          added += store(f.id, key, 'epmc', JSON.stringify(o), o.firstPublicationDate || o.pubYear || '', first, now, want, false,
+            want ? noteOf(plan, f, o.title, ((o.journalInfo || {}).journal || {}).title, text) : null);
         });
         return added;
       });
     }
-    function arxiv(f, kw, first, now) {
+    function arxiv(f, plan, first, now) {
       return fetch('https://export.arxiv.org/api/query?max_results=25&sortBy=submittedDate&sortOrder=descending&search_query=' + f.q_arxiv)
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
         .then(function (xml) {
@@ -308,7 +303,9 @@
             var id = /<id>\s*https?:\/\/arxiv\.org\/abs\/([^<\s]+?)(?:v\d+)?\s*<\/id>/.exec(entry);
             if (!id) return;
             var d = /<published>\s*(\d{4}-\d{2}-\d{2})/.exec(entry);
-            added += store(f.id, 'doi:10.48550/arxiv.' + id[1].toLowerCase(), 'arxiv', entry, d ? d[1] : '', first, now, matches(entry.replace(/<[^>]+>/g, ' '), kw));
+            var text = entry.replace(/<[^>]+>/g, ' '), want = wanted(plan, text), t = /<title>([\s\S]*?)<\/title>/.exec(entry);
+            added += store(f.id, 'doi:10.48550/arxiv.' + id[1].toLowerCase(), 'arxiv', entry, d ? d[1] : '', first, now, want, false,
+              want ? noteOf(plan, f, t ? t[1].replace(/\s+/g, ' ').trim() : '', 'arXiv', text) : null);
           });
           return added;
         });
@@ -317,16 +314,25 @@
     /** A follow's keyword groups (folded for checking, as typed for the search), with the groups for all journals. */
     function isJournal(f) { return String(f.q_openalex || '').indexOf('filter=primary_location.source.id:') === 0; }
     function isAuthor(f) { return String(f.q_openalex || '').indexOf('filter=author.id:') === 0; }
-    function readsAll(f) { return (isJournal(f) || isAuthor(f)) && metaOf('read_all').indexOf(',' + f.id + ',') >= 0; }
-    /** Nothing to bring: a journal or author not read in full, with no keyword groups at all. */
-    function nothingWanted(f) { return (isJournal(f) || isAuthor(f)) && !readsAll(f) && !groupsOf(f).kw.length; }
-    function groupsOf(f) {
-      if (readsAll(f)) return { kw: [], raw: [] };
-      var lines = String(f.keywords || '').split('\n');
-      if (isJournal(f)) lines = lines.concat(metaOf('journal_groups').split('\n'));
-      if (isAuthor(f)) lines = lines.concat(metaOf('author_groups').split('\n'));
-      lines = lines.map(function (k) { return k.trim(); }).filter(Boolean);
-      return { kw: lines.map(function (k) { return foldKw(k).trim(); }), raw: lines.map(function (k) { return k.toLowerCase().replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'"); }) };
+    function listed(k, f) { return metaOf(k).indexOf(',' + f.id + ',') >= 0; }
+    function concepts() { try { var c = JSON.parse(metaOf('concepts') || '[]'); return Array.isArray(c) ? c : []; } catch (e) { return []; } }
+    /**
+     * What a follow brings (as Feed.java's Plan): its own keyword groups and the groups for all journals or all authors,
+     * each of which can be switched off (own_off, global_off); an author can be read in full (read_all), a journal never.
+     */
+    function planOf(f) {
+      var Lg = root.OWL.logic, journal = isJournal(f), author = isAuthor(f), c = concepts();
+      var plan = { all: false, skip: false, notify: !listed('notify_off', f), lines: [], search: '' };
+      if (author && listed('read_all', f)) { plan.all = true; plan.rule = Lg.compile([], c); return plan; }
+      var lines = [];
+      if (!(journal || author) || !listed('own_off', f)) lines = lines.concat(String(f.keywords || '').split('\n'));
+      if ((journal || author) && !listed('global_off', f)) lines = lines.concat(metaOf(journal ? 'journal_groups' : 'author_groups').split('\n'));
+      plan.lines = lines.map(function (k) { return k.trim(); }).filter(Boolean);
+      plan.rule = Lg.compile(plan.lines, c);
+      // a journal or author with no keywords brings nothing; a search with none brings everything
+      if (plan.rule.empty) { if (journal || author) plan.skip = true; else plan.all = true; }
+      plan.search = plan.all ? '' : Lg.search(plan.lines, c);
+      return plan;
     }
     /** Scrolling back: the next 100 papers before the oldest found, for every follow read through OpenAlex. */
     var moreRunning = false;
@@ -337,12 +343,28 @@
       try { list = rows("SELECT f.id, f.q_openalex, f.keywords, f.checked, (SELECT MIN(pubdate) FROM feed WHERE follow_id = f.id AND pubdate <> '') AS oldest FROM follows f WHERE f.q_openalex <> ''"); } catch (e) { list = []; }
       var chain = Promise.resolve();
       list.forEach(function (f) {
-        if (!f.oldest || String(f.oldest).length < 10 || nothingWanted(f)) return;
-        var g = groupsOf(f);
-        chain = chain.then(function () { return openalex(f, g.kw, false, now, g.raw, String(f.oldest).slice(0, 10)).then(function (n) { added += n; }, function () {}); });
+        var plan = planOf(f);
+        if (!f.oldest || String(f.oldest).length < 10 || plan.skip) return;
+        plan.notify = false;
+        chain = chain.then(function () { return openalex(f, plan, false, now, String(f.oldest).slice(0, 10)).then(function (n) { added += n; }, function () {}); });
       });
       quota = false;
       chain.then(function () { moreRunning = false; saveSoon(); push(quota ? { type: 'feedmore', added: added, quota: true } : { type: 'feedmore', added: added }); });
+    }
+    /** Browser notifications for papers of follows set to notify (only while the page is open, and when allowed). */
+    function notifyPapers(list) {
+      if (!list.length || !root.Notification || root.Notification.permission !== 'granted') return;
+      var by = {};
+      list.forEach(function (n) { (by[n.follow] = by[n.follow] || []).push(n); });
+      Object.keys(by).forEach(function (k) {
+        var l = by[k];
+        try {
+          if (l.length > 3) { new root.Notification(l.length + ' new papers: ' + k, { body: '\u201c' + l[0].title + '\u201d and more', tag: 'follow:' + k }); return; }
+          l.forEach(function (n) {
+            new root.Notification(k, { body: 'Paper published \u201c' + n.title + '\u201d' + (n.journal ? ' in ' + n.journal : '') + (n.words.length ? ', keywords ' + n.words.join(', ') : ''), tag: 'paper:' + n.title });
+          });
+        } catch (e) { /* notifications refused */ }
+      });
     }
     var feedRunning = false;
     function checkFeed(force) {
@@ -351,29 +373,30 @@
       var now = Date.now(), added = 0, failed = false, list = [];
       quota = false;
       try {
-        list = rows('SELECT f.id, f.q_epmc, f.q_arxiv, f.checked, f.q_openalex, f.keywords, (SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state IN (0, 1)) AS showing FROM follows f');
+        list = rows('SELECT f.id, f.label, f.q_epmc, f.q_arxiv, f.checked, f.q_openalex, f.keywords, (SELECT COUNT(*) FROM feed WHERE follow_id = f.id AND state IN (0, 1)) AS showing FROM follows f');
       } catch (e) { list = []; }
       var chain = Promise.resolve();
       function meta(k) { try { return (rows('SELECT v FROM meta WHERE k = ?', [k])[0] || {}).v || ''; } catch (e) { return ''; } }
       list.forEach(function (f) {
         if (!force && now - Number(f.checked) < MIN_GAP) return;
         var first = Number(f.checked) === 0 || Number(f.showing) === 0;   // the first time, or nothing to show yet: the newest 100
-        var g = groupsOf(f);
-        var kw = g.kw;
+        var plan = planOf(f);
         chain = chain.then(function () {
           var okAll = true, jobs = [];
-          if (f.q_openalex && !nothingWanted(f)) jobs.push(openalex(f, kw, first, now, g.raw).then(function (n) { added += n; }, function () { okAll = false; }));
-          if (f.q_epmc) jobs.push(epmc(f, kw, first, now).then(function (n) { added += n; }, function () { okAll = false; }));
-          if (f.q_arxiv) jobs.push(arxiv(f, kw, first, now).then(function (n) { added += n; }, function () { okAll = false; }));
+          if (f.q_openalex && !plan.skip) jobs.push(openalex(f, plan, first, now).then(function (n) { added += n; }, function () { okAll = false; }));
+          if (f.q_epmc && !plan.skip) jobs.push(epmc(f, plan, first, now).then(function (n) { added += n; }, function () { okAll = false; }));
+          if (f.q_arxiv && !plan.skip) jobs.push(arxiv(f, plan, first, now).then(function (n) { added += n; }, function () { okAll = false; }));
           return Promise.all(jobs).then(function () {
             if (okAll || first) db.run('UPDATE follows SET checked = ? WHERE id = ?', [now, f.id]);
             if (!okAll) failed = true;
           });
         });
       });
+      notes = [];
       chain.then(function () {
         feedRunning = false;
         saveSoon();
+        notifyPapers(notes.splice(0));
         var ev = failed ? { type: 'feed', added: added, error: true } : { type: 'feed', added: added };
         if (quota) ev.quota = true;
         push(ev);

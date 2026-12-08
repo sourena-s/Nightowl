@@ -1,6 +1,6 @@
 /*
  * Tidying the Private library's shelves (tags). Finds shelves to merge (the same topic spelled two ways, or two shelves
- * holding nearly the same papers), names to clean up, and shelves for untagged papers (an existing shelf named in the
+ * holding nearly the same papers), names to clean up, and shelves for papers without keywords (an existing shelf named in the
  * paper, or a new one from keywords several papers share). An AI service can add its own proposals. Nothing changes
  * until the person accepts a proposal; apply() then works out one paper's new tags.
  */
@@ -104,7 +104,7 @@
         if (overlap(a, b) < 0.8) continue;
         gone[U.fold(b.tag)] = true;
         out.push(make({ kind: 'merge', from: [a.tag, b.tag], into: a.tag, papers: union(a, b),
-          why: 'These tags are on nearly the same papers' }));
+          why: 'These keywords are on nearly the same papers' }));
       }
     }
     // untidy names
@@ -113,7 +113,7 @@
       var c = cleanName(s.tag);
       if (c) out.push(make({ kind: 'rename', from: s.tag, to: c, papers: s.count, why: 'A tidier name' }));
     });
-    // untagged papers: onto a shelf the paper names, most specific first
+    // papers without keywords: onto a shelf the paper names, most specific first
     var topical = list.filter(function (s) { return !STATUS[fold(s.tag)]; })
       .sort(function (a, b) { return fold(b.tag).length - fold(a.tag).length || b.count - a.count; });
     var loose = refs.filter(function (r) { return !(r.tags || []).some(function (t) { return !!U.fold(t); }); });
@@ -126,7 +126,7 @@
       if (!onto[hit]) { onto[hit] = []; ontoOrder.push(hit); }
       onto[hit].push(r);
     });
-    ontoOrder.forEach(function (t) { out.push(shelveProposal(t, onto[t], false, 'Untagged papers that mention \u201c' + t + '\u201d')); });
+    ontoOrder.forEach(function (t) { out.push(shelveProposal(t, onto[t], false, 'Papers without keywords that mention \u201c' + t + '\u201d')); });
     // the rest: a new shelf for a keyword at least three of them share
     var kw = {}, kwOrder = [];
     left.forEach(function (r) {
@@ -144,7 +144,7 @@
       var rs = kw[k].refs.filter(function (r) { return !placed[r.id]; });
       if (rs.length < 3) return;
       rs.forEach(function (r) { placed[r.id] = true; });
-      out.push(shelveProposal(kw[k].name, rs, true, 'A keyword ' + rs.length + ' untagged papers share'));
+      out.push(shelveProposal(kw[k].name, rs, true, 'A keyword that ' + rs.length + ' papers without keywords share'));
     });
     return out;
   }
@@ -160,7 +160,7 @@
 
   /**
    * The request for an AI service. It asks for plain lines (small models on the phone manage those far better than
-   * JSON; JSON is still understood). opt.only: 'shelves' (merge, rename), or opt.loose (untagged papers to shelve), or
+   * JSON; JSON is still understood). opt.only: 'shelves' (merge, rename), or opt.loose (papers without keywords to shelve), or
    * opt.tagged (shelved papers that may belong on another shelf). Fits in max characters.
    */
   function prompt(refs, max, opt) {
@@ -194,7 +194,7 @@
     if (!list.length) text += '(none yet)\n';
     var ids = [];
     if (papers.length) {
-      text += mode === 'moves' ? '\nPapers on shelves:\n' : '\nUntagged papers:\n';
+      text += mode === 'moves' ? '\nPapers on shelves:\n' : '\nPapers without keywords:\n';
       for (var j = 0; j < papers.length; j++) {
         // the title, then the start of the abstract, so the AI judges the topic from what the paper is about
         var abs = String(papers[j].abstract || '').replace(/\s+/g, ' ').trim();
@@ -211,7 +211,7 @@
 
   /**
    * The AI work as steps, each a small request so progress can be shown and a slow on-phone model is not overloaded:
-   * shelf names (merge, rename); the untagged papers the phone could not place; then the shelved papers, to suggest
+   * shelf names (merge, rename); the papers without keywords the phone could not place; then the shelved papers, to suggest
    * a better or a new shelf (at most maxMoves of them). Each step: { label, prompt } where prompt is for parse().
    */
   function steps(refs, local, size, maxMoves) {
@@ -221,15 +221,15 @@
     (local || []).forEach(function (s) { if (s.kind === 'shelve') s.ids.forEach(function (id) { placed[id] = 1; }); });
     var loose = refs.filter(function (r) { return !placed[r.id] && !topical(r).length; });
     var n = shelves(refs).length;
-    if (n >= 2) out.push({ label: 'Checking ' + n + ' tag names for synonyms and unclear names', prompt: prompt(refs, 3500, { only: 'shelves' }) });
+    if (n >= 2) out.push({ label: 'Checking ' + n + ' keyword names for synonyms and unclear names', prompt: prompt(refs, 3500, { only: 'shelves' }) });
     for (var i = 0; i < loose.length; i += size) {
       var part = loose.slice(i, i + size);
-      out.push({ label: 'Reading untagged papers ' + (i + 1) + ' to ' + Math.min(i + size, loose.length) + ' of ' + loose.length + ' (titles and abstracts)', prompt: prompt(refs, 9000, { loose: part }) });
+      out.push({ label: 'Reading papers without keywords ' + (i + 1) + ' to ' + Math.min(i + size, loose.length) + ' of ' + loose.length + ' (titles and abstracts)', prompt: prompt(refs, 9000, { loose: part }) });
     }
     if (n >= 1 && maxMoves > 0) {
       var shelved = refs.filter(function (r) { return topical(r).length; }).slice(0, maxMoves);
       for (var k = 0; k < shelved.length; k += size) {
-        out.push({ label: 'Checking tagged papers ' + (k + 1) + ' to ' + Math.min(k + size, shelved.length) + ' of ' + shelved.length + ' for a better tag',
+        out.push({ label: 'Checking papers with keywords ' + (k + 1) + ' to ' + Math.min(k + size, shelved.length) + ' of ' + shelved.length + ' for a better keyword',
           prompt: prompt(refs, 9000, { tagged: shelved.slice(k, k + size) }) });
       }
     }

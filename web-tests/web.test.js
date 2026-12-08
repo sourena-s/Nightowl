@@ -69,7 +69,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   // tools: no downloads folder; AI: no on-phone models
   await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(250);
   const menu = await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .action-label')).map((n) => n.textContent));
-  ok(menu.indexOf('Organise tags') >= 0, 'the Private library menu');
+  ok(menu.indexOf('Organise keywords') >= 0, 'the Private library menu');
   await page.locator('.sheet .action', { hasText: 'Import, back up and more' }).click(); await page.waitForTimeout(400);
   const tools = await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .tool-label, .view:not(.is-hidden) .action-label')).map((n) => n.textContent));
   ok(tools.indexOf('Downloads') < 0 && tools.indexOf('Back up the library') >= 0, 'no PDF folder; a plain backup: ' + tools.join(' | '));

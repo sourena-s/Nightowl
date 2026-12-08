@@ -3,7 +3,7 @@
  * a new version replaces the old copies. Everything else (lookups, the network, AI services) goes to the internet.
  */
 'use strict';
-var VERSION = "2e8ada69e666";
+var VERSION = "c87f3225e359";
 var FILES = [
   "./",
   "app.css",
@@ -24,6 +24,7 @@ var FILES = [
   "js/cloud.js",
   "js/dom.js",
   "js/exporters.js",
+  "js/logic.js",
   "js/lookup.js",
   "js/main.js",
   "js/model.js",
