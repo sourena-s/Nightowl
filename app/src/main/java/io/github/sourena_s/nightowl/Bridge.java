@@ -36,6 +36,7 @@ final class Bridge {
         "www.ebi.ac.uk", "export.arxiv.org", "api.unpaywall.org", "api.biorxiv.org", "api.openalex.org", "api.semanticscholar.org" };
     private static final long MAX_AI_PDF = 15L * 1024 * 1024;
     private static final String AI_HOST = "googleapis.com";
+    private static final String CLAUDE_HOST = "api.anthropic.com";
     private static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
     private final MainActivity activity;
@@ -552,12 +553,19 @@ final class Bridge {
                     if (!"https".equals(u.getProtocol()) || !allowed) throw new IOException("Address not allowed");
                     c = (HttpURLConnection) u.openConnection();
                     c.setConnectTimeout(15000);
-                    c.setReadTimeout(ai ? 75000 : 25000);
+                    c.setReadTimeout(ai ? 140000 : 25000);
                     c.setInstanceFollowRedirects(!ai);
                     c.setRequestProperty("User-Agent", "Eagle/" + activity.versionName() + " (Android reference manager)");
                     if (accept != null && !accept.isEmpty()) c.setRequestProperty("Accept", accept);
                     if (ai && apiKey != null && !apiKey.isEmpty()) {
-                        if (u.getHost().toLowerCase(java.util.Locale.ROOT).endsWith(AI_HOST)) c.setRequestProperty("x-goog-api-key", apiKey);
+                        String host = u.getHost().toLowerCase(java.util.Locale.ROOT);
+                        if (host.endsWith(AI_HOST)) c.setRequestProperty("x-goog-api-key", apiKey);
+                        else if (host.equals(CLAUDE_HOST)) {
+                            // Anthropic's Messages API: its own key header and API version; the refusal fallback is a beta
+                            c.setRequestProperty("x-api-key", apiKey);
+                            c.setRequestProperty("anthropic-version", "2023-06-01");
+                            if (body != null && body.contains("\"fallbacks\"")) c.setRequestProperty("anthropic-beta", "server-side-fallback-2026-07-01");
+                        }
                         else c.setRequestProperty("Authorization", "Bearer " + apiKey);
                     }
                     if ("POST".equals(method)) {

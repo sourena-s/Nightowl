@@ -16,6 +16,9 @@
    */
   var PROVIDERS = [
     { id: 'gemini', name: 'Google Gemini', kind: 'gemini', keyUrl: 'https://aistudio.google.com/apikey', pdf: true },
+    // Anthropic's Messages API (not OpenAI-compatible): x-api-key and anthropic-version are set by the bridge for this host
+    { id: 'claude', name: 'Anthropic Claude', kind: 'claude', base: 'https://api.anthropic.com/v1/', models: 'https://api.anthropic.com/v1/models?limit=100',
+      keyUrl: 'https://console.anthropic.com/settings/keys', fixed: 'claude-opus-5-5', prefer: [/^claude-opus-5-5$/, /^claude-opus/, /^claude-sonnet/] },
     { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1/', keyUrl: 'https://console.groq.com/keys', prefer: [/gpt-oss-120b/, /llama-3\.3-70b/, /70b/] },
     { id: 'openrouter', name: 'OpenRouter (free models)', base: 'https://openrouter.ai/api/v1/', keyUrl: 'https://openrouter.ai/settings/keys', only: /:free$/, prefer: [/llama-3\.3-70b.*:free/, /gpt-oss.*:free/, /:free$/] },
     { id: 'mistral', name: 'Mistral', base: 'https://api.mistral.ai/v1/', keyUrl: 'https://console.mistral.ai/api-keys', fixed: 'mistral-small-latest' },
@@ -46,7 +49,7 @@
         if (!waiting[id]) return;
         delete waiting[id];
         done({ status: 0, error: 'timeout' });
-      }, 90000)
+      }, 150000)
     };
     if (method === 'POST') bridge.aiPost(id, url, key, body);
     else bridge.aiGet(id, url, key);
@@ -284,6 +287,40 @@
     call('POST', url, p.key, JSON.stringify({ contents: [{ parts: [{ text: job.prompt }] }] }), after);
   }
 
+  /** The Claude models offered first in the model menus (the service's own list is added when the key can read it). */
+  var CLAUDE_MODELS = [
+    { id: 'claude-opus-5-5', name: 'Opus 5.5 (best overall)' },
+    { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5 (faster, cheaper)' },
+    { id: 'claude-haiku-5-5', name: 'Haiku 5.5 (fastest, cheapest)' },
+    { id: 'claude-fable-5-2', name: 'Fable 5.2 (most capable, priciest)' }
+  ];
+  // models on which the API, when the chosen model declines a request, hands it to another Claude model in the same call
+  var CLAUDE_FALLBACK = /^claude-(opus-5-5|opus-5|sonnet-5-5|fable-5-2|fable-5-1)$/;
+  // models that take output_config.effort
+  var CLAUDE_EFFORT = /^claude-(opus|sonnet|haiku|fable|mythos)-(5|4-[5-9])/;
+
+  /** The text of a Messages API answer, and why there is none: { text, refused }. */
+  function claudeText(body) {
+    var d = JSON.parse(body);
+    var text = (d.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
+    return { text: text, refused: d.stop_reason === 'refusal' };
+  }
+
+  function claudeRun(p, job, done) {
+    if (!job.prompt) { done({ status: -1 }); return; }
+    var model = p.model || 'claude-opus-5-5';
+    var req = { model: model, max_tokens: 16000, messages: [{ role: 'user', content: job.prompt }] };
+    if (CLAUDE_EFFORT.test(model)) req.output_config = { effort: 'medium' };
+    if (CLAUDE_FALLBACK.test(model)) req.fallbacks = 'default';   // the bridge adds the beta header this needs
+    call('POST', p.base + 'messages', p.key, JSON.stringify(req), function (ev) {
+      if (ev.status !== 200) { done(ev, ''); return; }
+      var out = { text: '', refused: false };
+      try { out = claudeText(ev.body); } catch (e) { out = { text: '', refused: false }; }
+      if (out.refused && !out.text) { done({ status: -2 }, ''); return; }
+      done(ev, out.text);
+    });
+  }
+
   function openaiRun(p, job, done) {
     if (!job.prompt) { done({ status: -1 }); return; }
     function go() {
@@ -314,10 +351,11 @@
    */
   /** One service, once. done(err, text, fromPdf) */
   function runOne(p, job, done) {
-    var run = p.id === 'gemini' ? geminiRun : openaiRun;
+    var run = p.id === 'gemini' ? geminiRun : p.id === 'claude' ? claudeRun : openaiRun;
     run(p, p.pdf ? job : { prompt: job.prompt }, function (ev, text) {
       if (ev.status === 200 && text) { done(null, text, !!ev.fromPdf); return; }
       if (ev.status === -1) done({ message: 'There is nothing ' + p.name + ' can read: it does not take PDFs and the reference has no abstract.' });
+      else if (ev.status === -2) done({ message: p.name + ' declined this request.' });
       else done({ message: ev.status === 200 ? p.name + ' gave an empty answer.' : explain(ev, p.name) });
     });
   }
@@ -420,7 +458,7 @@
     });
   }
 
-  OWL.tagger = { summarize: summarize, generate: generate, PROVIDERS: PROVIDERS, provider: provider, chain: chain, listModels: listModels, choose: choose,
+  OWL.tagger = { CLAUDE_MODELS: CLAUDE_MODELS, claudeText: claudeText, summarize: summarize, generate: generate, PROVIDERS: PROVIDERS, provider: provider, chain: chain, listModels: listModels, choose: choose,
     init: init, onHttpEvent: onHttpEvent, settings: settings, configured: configured, save: save, suggest: suggest,
     buildPrompt: buildPrompt, parseTags: parseTags, extractText: extractText, explain: explain, DEFAULT_MODEL: DEFAULT_MODEL,
     picked: picked, setPicked: setPicked, reviser: reviser, setReviser: setReviser, revisePrompt: revisePrompt,

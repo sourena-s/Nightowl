@@ -1385,6 +1385,14 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .ai-pick { padding: 0 0 6px; }
 .ai-pick-chips { padding: 4px 0 10px; }
 .ai-reviser { flex-wrap: wrap; }
+.ai-choose { padding: 0 16px 12px; }
+.ai-choose > .dialog-body { margin: 0 0 12px; font-size: 14.5px; color: var(--text-2); }
+.ai-choose-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; opacity: 0.7; }
+.ai-choose-row.is-on { opacity: 1; border-color: var(--amber); }
+.ai-choose-name { flex: 1 1 140px; display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.ai-choose-name input { width: 20px; height: 20px; accent-color: var(--amber); }
+.ai-model-select { flex: 1 1 200px; min-width: 0; }
+.ai-choose .dialog-buttons { margin-top: 14px; }
 .ai-prompt { width: 100%; min-height: 220px; font: 13px/1.45 ui-monospace, "Roboto Mono", monospace; box-sizing: border-box; }
 .org-ai-chips { padding: 8px 0 12px; }
 .org-chip:not(.is-on) { opacity: .5; text-decoration: line-through; }

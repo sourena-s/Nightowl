@@ -152,7 +152,15 @@
       var headers = {};
       if (accept) headers.Accept = accept;
       if (ai && key) {
-        if (/(^|\.)googleapis\.com$/i.test(new URL(url).hostname)) headers['x-goog-api-key'] = key;
+        var host = new URL(url).hostname;
+        if (/(^|\.)googleapis\.com$/i.test(host)) headers['x-goog-api-key'] = key;
+        else if (/^api\.anthropic\.com$/i.test(host)) {
+          // Anthropic's Messages API, called from this browser with the owner's own key (which never leaves their devices)
+          headers['x-api-key'] = key;
+          headers['anthropic-version'] = '2023-06-01';
+          headers['anthropic-dangerous-direct-browser-access'] = 'true';
+          if (body && body.indexOf('"fallbacks"') >= 0) headers['anthropic-beta'] = 'server-side-fallback-2026-07-01';
+        }
         else headers.Authorization = 'Bearer ' + key;
       }
       if (method === 'POST') headers['Content-Type'] = 'application/json';

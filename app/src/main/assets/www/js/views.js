@@ -2384,7 +2384,7 @@
         p('Your keywords are the shelves of a bookcase. Papers stand on them newest first, with brass markers between the years. Tap a shelf\u2019s nameplate to see the other keywords its papers carry as shelves of their own, and narrow down step by step.')),
       sec('Keywords',
         p('Give a reference your own keywords when you edit it, or tap ', ['b', 'Suggest keywords'], ' on its page. ', ['b', 'Keywords'], ' on the library screen lists them all with how often each is used.'),
-        p('Suggestions come from Google\u2019s Gemini and need your own API key: see Library tools, Keyword suggestions. Keywords you already use are offered first, so the library stays consistently labelled.')),
+        p('Suggestions come from the online AI you choose (Claude, Gemini and others), with your own API key: see Library tools, AI. Keywords you already use are offered first, so the library stays consistently labelled.')),
       sec('Searching',
         p('Every word must match somewhere in the reference: title, authors, journal, year, abstract, the publisher\u2019s keywords, your keywords or your note. Accents and capitals do not matter.'),
         p('After a search, ', ['b', 'Search online'], ' below the results looks the words up in PubMed, Crossref and arXiv. Tap a result to add it, with or without its PDF.'),
@@ -2415,13 +2415,87 @@
     if (T.configured() && T.settings().auto) suggestTags(id, true);
   }
 
+  // ---- before an AI job you start: which services are asked, the model of each, and the reviser
+  var modelLists = {};   // a service's own model list, fetched once per session
+  function modelOptions(p, sel) {
+    var cur = p.model || '', seen = {}, opts = [];
+    function add(id, name) { if (!id || seen[id]) return; seen[id] = true; opts.push({ id: id, name: name || id }); }
+    if (p.id === 'claude') T.CLAUDE_MODELS.forEach(function (m) { add(m.id, m.name); });
+    add(cur, cur);
+    (modelLists[p.id] || []).forEach(function (m) { add(m, m); });
+    D.clear(sel);
+    if (!opts.length) sel.appendChild(h('option', { value: '' }, 'Chosen automatically'));
+    opts.forEach(function (o) { var op = h('option', { value: o.id }, o.name); if (o.id === cur) op.selected = true; sel.appendChild(op); });
+  }
+  /** Opens the choice; go() once confirmed, with the choice saved (and used again by jobs that start on their own). */
+  function chooseAi(title, confirm, note, go) {
+    if (!T.configured()) { openTagSetup(); return; }
+    var ready = T.chain(), on = {}, entry = null;
+    T.picked().forEach(function (p) { on[p.id] = true; });
+    var box = h('div.ai-choose');
+    function ids() { return ready.filter(function (p) { return on[p.id]; }).map(function (p) { return p.id; }); }
+    function draw() {
+      D.clear(box);
+      if (note) box.appendChild(h('p.dialog-body', note));
+      ready.forEach(function (p) {
+        var tick = h('input', { type: 'checkbox', 'aria-label': 'Ask ' + p.name });
+        tick.checked = !!on[p.id];
+        tick.addEventListener('change', function () {
+          if (tick.checked) on[p.id] = true;
+          else if (ids().length > 1) delete on[p.id];
+          else { tick.checked = true; D.toast('Keep at least one'); }
+          draw();
+        });
+        var sel = h('select.input.ai-model-select', { 'aria-label': p.name + ' model' });
+        modelOptions(p, sel);
+        sel.addEventListener('change', function () { T.save({ provider: p.id, model: sel.value }); p.model = sel.value; });
+        if (!modelLists[p.id]) {
+          modelLists[p.id] = [];
+          T.listModels(p, guard(function (list) { modelLists[p.id] = list || []; modelOptions(T.provider(p.id), sel); }));
+        }
+        box.appendChild(h('div.ai-choose-row' + (on[p.id] ? '.is-on' : ''), h('label.ai-choose-name', tick, h('span', p.name)), sel));
+      });
+      var chosen = ids();
+      if (chosen.length > 1) {
+        T.setPicked(chosen.length === ready.length ? [] : chosen);
+        var rev = T.reviser(), seg = h('div.segment.segment-inline.ai-reviser');
+        T.picked().forEach(function (p) {
+          seg.appendChild(h('button', { type: 'button', 'class': rev && rev.id === p.id ? 'is-on' : '', 'aria-pressed': rev && rev.id === p.id ? 'true' : 'false',
+            onclick: function () { T.setReviser(p.id); draw(); } }, p.name));
+        });
+        box.appendChild(h('div.field', h('span.field-label', 'Asked together; this one writes the final answer'), seg));
+      }
+      box.appendChild(h('div.dialog-buttons',
+        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
+        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
+          var c = ids();
+          T.setPicked(c.length === ready.length ? [] : c);
+          entry.close();
+          go();
+        }) }, confirm)));
+    }
+    draw();
+    entry = D.sheet({ title: title }, box);
+  }
+  /** Who is asked, for the messages: "Claude", "Gemini and Claude". */
+  function aiNames() {
+    var pk = T.picked();
+    return pk.map(function (p) { return p.name; }).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  }
+
   function suggestTags(id, auto) {
     var ref = S.get(id);
     if (!ref) return;
     if (!T.configured()) { openTagSetup(); return; }
     if (tagJobs[id]) return;
+    if (!auto) { chooseAi('Keywords from AI', 'Ask', null, function () { runSuggest(id, false); }); return; }
+    runSuggest(id, true);
+  }
+  function runSuggest(id, auto) {
+    var ref = S.get(id);
+    if (!ref || tagJobs[id]) return;
     tagJobs[id] = true;
-    if (!auto) D.toast('Asking Gemini for keywords\u2026');
+    if (!auto) D.toast('Asking ' + aiNames() + ' for keywords\u2026');
     T.suggest(ref, guard(function (err, tags, vocabulary) {
       delete tagJobs[id];
       if (err) {
@@ -2676,7 +2750,12 @@
     if (!ref) return;
     if (!T.configured()) { openTagSetup(); return; }
     if (!ref.pdf) { D.dialog({ title: 'No PDF', body: 'Summaries are made from the PDF, not the abstract. Attach the PDF to this reference first.', cancel: 'Close' }); return; }
-    var b = D.busy('The AI is reading the PDF\u2026');
+    chooseAi('Summary from AI', 'Summarise', null, function () { runSummary(id); });
+  }
+  function runSummary(id) {
+    var ref = S.get(id);
+    if (!ref) return;
+    var b = D.busy(aiNames() + ' ' + (T.picked().length > 1 ? 'are' : 'is') + ' reading the PDF\u2026');
     T.summarize(ref, guard(function (err, text, info) {
       b.close();
       if (err) { D.dialog({ title: 'No summary', body: err.message, cancel: 'Close' }); return; }
@@ -3836,17 +3915,20 @@
     var aiNote = h('p.picker-ai-note');
     var aiBtn = h('button.btn.btn-outline.btn-small.picker-ai', { type: 'button', onclick: guard(function () {
       if (!T.configured()) { entry.close(); openTagSetup(); return; }
+      chooseAi('Keywords from AI', 'Ask', null, wandGo);
+    }) }, icon('wand', 16), 'Label with AI');
+    function wandGo() {
       aiBtn.disabled = true;
-      aiNote.textContent = 'Asking ' + T.chain()[0].name + '\u2026';
+      aiNote.textContent = 'Asking ' + aiNames() + '\u2026';
       T.suggest(S.get(id) || r, guard(function (err, tags) {
         aiBtn.disabled = false;
         if (err) { aiNote.textContent = err.message || 'The AI did not answer.'; return; }
         var added = 0;
         tags.forEach(function (t) { var k = U.fold(t); if (k && !chosen[k]) { chosen[k] = t; order.push(k); added++; } });
-        aiNote.textContent = added ? 'The AI switched on ' + plural(added, 'tag') + '. Tap any to change it, then Save.' : 'The AI suggests the keywords already chosen.';
+        aiNote.textContent = added ? 'The AI switched on ' + plural(added, 'keyword') + '. Tap any to change it, then Save.' : 'The AI suggests the keywords already chosen.';
         draw();
       }));
-    }) }, icon('wand', 16), 'Label with AI');
+    }
     var entry = D.sheet({ title: 'Keywords' }, h('div.sheet-pad',
       h('p.sheet-note', r.title || 'Untitled'),
       list,
@@ -4704,12 +4786,12 @@
         return;
       }
       if (aiStarted) { D.toast('AI is already working on it'); return; }
-      var plan = G.steps(refs, local, 10), pk = T.picked(), who = pk.length > 1 ? pk.map(function (p) { return p.name; }).join(', ').replace(/, ([^,]*)$/, ' and $1') : pk[0].name;
+      var plan = G.steps(refs, local, 10);
       if (!plan.length) { D.toast('Nothing for the AI to look at yet'); return; }
-      D.dialog({ title: 'Organise keywords with AI?', confirm: 'Organise',
-        body: who + ' read' + (pk.length > 1 ? '' : 's') + ' your keywords and the papers\u2019 titles and abstracts, and propose' + (pk.length > 1 ? '' : 's') + ' merges, renames (spelling, punctuation, hyphens, capitals), deletes, and ' +
+      chooseAi('Organise keywords with AI?', 'Organise',
+        'The AI reads your keywords and the papers\u2019 titles and abstracts, and proposes merges, renames (spelling, punctuation, hyphens, capitals), deletes, and ' +
           '10 keywords for each paper, at least 5 of them new. Each comes as a coloured chip, switched on: tap one to switch it off, hold it to change the name. Nothing changes until you apply.',
-        onConfirm: guard(function () { aiStarted = true; runAi(plan, who); }) });
+        function () { if (aiStarted) return; aiStarted = true; runAi(plan, aiNames()); });
     }
     function clock(ms) {
       var t = Math.max(0, Math.round(ms / 1000));

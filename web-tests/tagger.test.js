@@ -44,9 +44,17 @@ var meta = { ai_pick: ',groq,mistral,', ai_reviser: 'mistral' }, sent = [];
 global.OWL.store.getMeta = function (k, d) { return meta[k] !== undefined ? meta[k] : d; };
 global.OWL.store.setMeta = function (k, v) { meta[k] = v; };
 T.init({
-  secretGet: function (n) { return JSON.stringify({ value: /groq|mistral|cerebras/.test(n) ? 'k' : '' }); },
+  secretGet: function (n) { return JSON.stringify({ value: /groq|mistral|cerebras|claude/.test(n) ? 'k' : '' }); },
   aiPost: function (id, url, key, body) {
-    var b = JSON.parse(body), text = /Draft 1/.test(b.messages[0].content) ? 'FINAL' : /groq/.test(url) ? 'from groq' : /mistral/.test(url) ? 'from mistral' : 'from cerebras';
+    var b = JSON.parse(body);
+    if (/anthropic/.test(url)) {
+      sent.push({ url: url, body: b });
+      var reply = b.model === 'claude-haiku-5-5' ? { content: [], stop_reason: 'refusal' }
+        : { content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '["tau", ' }, { type: 'text', text: '"glia"]' }], stop_reason: 'end_turn' };
+      setTimeout(function () { T.onHttpEvent({ id: id, status: 200, body: JSON.stringify(reply) }); }, 1);
+      return;
+    }
+    var text = /Draft 1/.test(b.messages[0].content) ? 'FINAL' : /groq/.test(url) ? 'from groq' : /mistral/.test(url) ? 'from mistral' : 'from cerebras';
     sent.push(url.replace(/^https:\/\/api\.([a-z]+).*$/, '$1') + (text === 'FINAL' ? ':revise' : ''));
     setTimeout(function () { T.onHttpEvent({ id: id, status: 200, body: JSON.stringify({ choices: [{ message: { content: text } }] }) }); }, 1);
   },
@@ -59,7 +67,24 @@ T.generate({ prompt: 'TASK' }, function (err, text, info) {
   meta.ai_pick = ',cerebras,';
   T.generate({ prompt: 'TASK' }, function (e2, t2, i2) {
     eq([t2, i2.answered], ['from cerebras', 1], 'one service ticked: its answer, no revision');
-    console.log('\n' + passed + ' passed, ' + failed + ' failed');
-    process.exit(failed ? 1 : 0);
+    // Claude: the Messages API, the text parts of the answer, no sampling settings, the refusal fallback on the models that have it
+    meta.ai_pick = ',claude,';
+    sent = [];
+    eq(T.provider('claude').model, 'claude-opus-5-5', 'Claude Opus 5.5 unless another model is chosen');
+    T.generate({ prompt: 'TASK' }, function (e3, t3, i3) {
+      var req = sent[0] || { body: {} };
+      eq([e3, t3, i3.name], [null, '["tau", "glia"]', 'Anthropic Claude'], 'Claude answers: its text parts joined');
+      eq([req.url, req.body.model, req.body.max_tokens, req.body.messages, req.body.output_config, req.body.fallbacks, 'temperature' in req.body],
+        ['https://api.anthropic.com/v1/messages', 'claude-opus-5-5', 16000, [{ role: 'user', content: 'TASK' }], { effort: 'medium' }, 'default', false], 'the Messages API request');
+      meta.ai_model_claude = 'claude-haiku-5-5';
+      sent = [];
+      T.generate({ prompt: 'TASK', single: true }, function (e4) {
+        eq('fallbacks' in ((sent[0] || {}).body || {}), false, 'no refusal fallback asked of Haiku');
+        eq(!!(e4 && /Cerebras|declined/.test(e4.message)) || !!(e4 === null), true, 'a declined request moves on to the next service, or says so');
+        eq(T.claudeText(JSON.stringify({ content: [], stop_reason: 'refusal' })), { text: '', refused: true }, 'a refusal is seen');
+        console.log('\n' + passed + ' passed, ' + failed + ' failed');
+        process.exit(failed ? 1 : 0);
+      });
+    });
   });
 });
