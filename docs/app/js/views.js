@@ -3576,8 +3576,7 @@
       items.forEach(function (x) { (x.sources || []).forEach(add); });
       // the filters: the papers' keyword tags, which journal, and how recent; Filter shows or hides them
       function redraw() { draw(lastItems, lastWaiting); body.scrollTop = 0; }
-      // tapping a group's name (or its all / none) switches every chip of the group on, or all of them off
-      // one toggle on each group's head: None while any chip is on (switches all off), All once all are off
+      // tapping a group's name (Keywords, Journal) switches every chip of the group off while any is on, else all on
       function section(title, chips, list) {
         if (!chips.length) return null;
         var keys = (list || []).map(function (src) { return src.key; });
@@ -3589,7 +3588,7 @@
                 if (anyOn) picked = picked.concat(keys);
                 redraw();
               }) },
-              h('span.filter-title', title), h('span.filter-all', anyOn ? 'None' : 'All'))
+              h('span.filter-title', title))
           : h('div.filter-head', h('span.filter-title', title));
         return h('div.filter-sec.is-open', head, h('div.label-cloud.filter-body', chips));
       }
@@ -3616,7 +3615,7 @@
       SPANS.forEach(function (sp, i) { if (sp[0] === within) at = i; });
       feedSpan.paint(at);
       cloud.appendChild(h('div.feed-filters', h('div.filter-secs',
-        section('', chipsOf(tags), tags),
+        section('Keywords', chipsOf(tags), tags),
         section('Journal', chipsOf(groups.journal), groups.journal))));
       filterBtn.classList[filterOpen ? 'add' : 'remove']('is-on');
       filterBtn.setAttribute('aria-expanded', filterOpen ? 'true' : 'false');
@@ -4276,8 +4275,9 @@
     var t2Toggle = h('button.kw-more', { type: 'button', onclick: guard(function () {
       t2Open = !t2Open; S.setMeta('kw_t2_open', t2Open ? '1' : '0'); render();
     }) });
-    var noneBtn = h('button.filter-all', { type: 'button', 'aria-label': 'Take off the keywords chosen', onclick: guard(function () { go([]); }), hidden: true }, 'None');
-    var kwHead = h('div.filter-head.kw-head', { hidden: true }, noneBtn);
+    // the group's name: tap it to switch its keywords off (those chosen); none are on to begin with
+    var kwHead = h('button.filter-head.is-toggle.kw-head', { type: 'button', 'aria-label': 'Keywords: switch the chosen ones off', onclick: guard(function () { if (path.length) go([]); }) },
+      h('span.filter-title', 'Keywords'));
     // how recent, at the top of the filters: the slider across the width, its ticks under it (all on the left)
     var slider = spanSlider(span, function (i) { setSpan(i); });
     var labelsBox = h('div.labels-top.filter-panel.lib-top',
@@ -4361,76 +4361,121 @@
       D.actionSheet(name, items);
     }
 
-    // holding a keyword: let go where it is for its menu, or move and drag it (in its tier, or to the other one)
-    var CHIP_HOLD_MS = 420;
+    // holding a keyword: let go where it is for its menu, or move and drag it (in its tier, or to the other one).
+    // Touch events, not pointer events: once a hold is armed the page must not scroll, and the browser must not cancel
+    // the gesture. While dragging only a ghost follows the finger (a transform) and a thin marker shows where it lands.
+    var CHIP_HOLD_MS = 380;
+    var chipDrag = null;   // { chip, key, ghost, mark, dx, dy, x, y, raf }
+    function dragTo(d, x, y) {
+      d.x = x; d.y = y;
+      if (d.raf) return;
+      d.raf = root.requestAnimationFrame(function () {
+        d.raf = 0;
+        if (chipDrag !== d) return;
+        d.ghost.style.transform = 'translate3d(' + (d.x - d.dx) + 'px,' + (d.y - d.dy) + 'px,0)';
+        var under = root.document.elementFromPoint(d.x, d.y);
+        if (!under || !labelsBox.contains(under)) return;
+        var other = under.closest('.kw-tier1 .label-chip, .kw-tier2 .label-chip');
+        if (other && other !== d.chip) {
+          var r = other.getBoundingClientRect(), before = d.x < r.left + r.width / 2;
+          var at = before ? other : other.nextSibling;
+          if (d.mark.nextSibling !== at || d.mark.parentNode !== other.parentNode) other.parentNode.insertBefore(d.mark, at);
+          return;
+        }
+        if (other === d.chip) return;
+        var zone = under.closest('.kw-tier1, .kw-tier2, .kw-line, .kw-more, .kw-hint');
+        if (!zone) return;
+        var into = zone.closest('.kw-tier2') || zone.classList.contains('kw-tier2') ? cloud2 : cloud1;
+        if (d.mark.parentNode !== into) into.appendChild(d.mark);
+      });
+    }
+    function dragStart(c, key, x, y) {
+      var r = c.getBoundingClientRect();
+      var ghost = c.cloneNode(true);
+      ghost.className = c.className.replace(/\bis-(held|lifted)\b/g, '') + ' kw-ghost';
+      ghost.style.width = r.width + 'px';
+      ghost.style.left = '0px'; ghost.style.top = '0px';
+      ghost.style.transform = 'translate3d(' + r.left + 'px,' + r.top + 'px,0)';
+      root.document.body.appendChild(ghost);
+      var mark = h('span.kw-mark', { 'aria-hidden': 'true' });
+      c.parentNode.insertBefore(mark, c);
+      c.classList.add('is-lifted');
+      chipDrag = { chip: c, key: key, ghost: ghost, mark: mark, dx: x - r.left, dy: y - r.top, x: x, y: y, raf: 0 };
+    }
+    function dragEnd(ok) {
+      var d = chipDrag;
+      if (!d) return;
+      chipDrag = null;
+      if (d.raf) root.cancelAnimationFrame(d.raf);
+      if (d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
+      d.chip.classList.remove('is-lifted', 'is-held');
+      if (!ok || !d.mark.parentNode) { if (d.mark.parentNode) d.mark.parentNode.removeChild(d.mark); return; }
+      // the new order, kept now on this phone (and synced with the rest)
+      function keys(box) {
+        var out = [];
+        Array.prototype.forEach.call(box.children, function (x) {
+          if (x === d.mark) out.push(d.key);
+          else if (x !== d.chip && x.getAttribute && x.getAttribute('data-key')) out.push(x.getAttribute('data-key'));
+        });
+        return out;
+      }
+      var one = keys(cloud1), two = keys(cloud2);
+      d.mark.parentNode.removeChild(d.mark);
+      var t = tiers();
+      var seen = {};
+      one.concat(two).forEach(function (k) { seen[k] = 1; });
+      t.t1 = one.concat(t.t1.filter(function (k) { return !seen[k]; }));
+      t.t2 = two.concat(t.t2.filter(function (k) { return !seen[k]; }));
+      saveTiers(t);
+      render();
+    }
     function chip(name, key, isOn) {
       var c = h('button.label-chip', { type: 'button', 'class': isOn ? 'is-on' : '', 'aria-pressed': isOn ? 'true' : 'false',
         'data-key': key, style: '--c:' + labelColour(name) }, name);
       c.__shelf = { dropTag: name };   // dragging chosen papers onto a keyword gives them that keyword
-      var timer = null, from = null, armed = false, dragging = false, held = false, ghost = null;
+      var timer = null, from = null, armed = false, moved = false, held = false;
       function stop() { if (timer) { root.clearTimeout(timer); timer = null; } }
-      c.addEventListener('pointerdown', function (e) {
-        if (e.button !== 0 || drag) return;
-        held = false; armed = false; dragging = false; from = [e.clientX, e.clientY];
+      function begin(x, y) {
+        if (chipDrag || drag) return;
+        held = false; armed = false; moved = false; from = [x, y];
         stop();
         timer = root.setTimeout(function () {
           timer = null; armed = true; held = true;
           c.classList.add('is-held');
           if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (er) { /* none */ } }
-          try { c.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
         }, CHIP_HOLD_MS);
-      });
-      c.addEventListener('pointermove', function (e) {
+      }
+      function move(x, y, e) {
         if (!from) return;
-        var far = Math.abs(e.clientX - from[0]) > 8 || Math.abs(e.clientY - from[1]) > 8;
-        if (!armed) { if (far) { stop(); from = null; } return; }
-        if (!dragging && !far) return;
-        if (!dragging) {
-          dragging = true;
-          var r = c.getBoundingClientRect();
-          ghost = c.cloneNode(true);
-          ghost.className = 'label-chip kw-ghost' + (isOn ? ' is-on' : '');
-          ghost.style.width = r.width + 'px';
-          root.document.body.appendChild(ghost);
-          c.classList.add('is-lifted');
-        }
-        ghost.style.left = (e.clientX - ghost.offsetWidth / 2) + 'px';
-        ghost.style.top = (e.clientY - ghost.offsetHeight / 2) + 'px';
-        var under = root.document.elementFromPoint(e.clientX, e.clientY);
-        var other = under && under.closest ? under.closest('.kw-tier1 .label-chip, .kw-tier2 .label-chip') : null;
-        if (other && other !== c && labelsBox.contains(other)) {
-          var or = other.getBoundingClientRect();
-          other.parentNode.insertBefore(c, e.clientX < or.left + or.width / 2 ? other : other.nextSibling);
-        } else {
-          var zone = under && under.closest ? under.closest('.kw-tier1, .kw-tier2, .kw-line, .kw-more') : null;
-          if (zone && labelsBox.contains(zone)) {
-            var into = zone.classList.contains('kw-tier2') ? cloud2 : cloud1;
-            if (c.parentNode !== into) into.appendChild(c);
-          }
-        }
-        if (e.cancelable) e.preventDefault();
-      });
-      c.addEventListener('touchmove', function (e) { if (armed && e.cancelable) e.preventDefault(); }, { passive: false });
+        var far = Math.abs(x - from[0]) > 8 || Math.abs(y - from[1]) > 8;
+        if (!armed) { if (far) { stop(); from = null; } return; }   // a scroll, not a hold
+        if (e && e.cancelable) e.preventDefault();
+        if (!moved) { if (!far) return; moved = true; dragStart(c, key, x, y); }
+        dragTo(chipDrag, x, y);
+      }
       function finish(ok) {
         stop();
-        var was = dragging, wasArmed = armed;
-        armed = false; dragging = false; from = null;
-        c.classList.remove('is-held', 'is-lifted');
-        if (ghost) { ghost.remove(); ghost = null; }
-        if (!ok || !wasArmed) return;
-        if (!was) { chipMenu(name, key); return; }
-        // the new order, kept now on this phone (and synced with the rest)
-        function keys(box) { return Array.prototype.map.call(box.querySelectorAll('.label-chip[data-key]'), function (x) { return x.getAttribute('data-key'); }); }
-        var t = tiers();
-        var one = keys(cloud1), two = keys(cloud2);
-        var rest = t.t2.filter(function (k) { return two.indexOf(k) < 0 && one.indexOf(k) < 0; });
-        t.t1 = one.concat(t.t1.filter(function (k) { return one.indexOf(k) < 0 && two.indexOf(k) < 0; }));
-        t.t2 = two.concat(rest);
-        saveTiers(t);
-        render();
+        var wasArmed = armed, wasMoved = moved;
+        armed = false; moved = false; from = null;
+        c.classList.remove('is-held');
+        if (wasArmed) root.setTimeout(function () { held = false; }, 400);   // only the click right after a hold is skipped
+        if (wasMoved) { dragEnd(ok); return; }
+        if (ok && wasArmed) chipMenu(name, key);
       }
-      c.addEventListener('pointerup', guard(function () { finish(true); }));
-      c.addEventListener('pointercancel', function () { finish(false); });
+      // touch: the phone
+      c.addEventListener('touchstart', function (e) { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY); else { stop(); from = null; } }, { passive: true });
+      c.addEventListener('touchmove', function (e) { var t = e.touches[0]; if (t) move(t.clientX, t.clientY, e); }, { passive: false });
+      c.addEventListener('touchend', function (e) { if (armed && e.cancelable) e.preventDefault(); finish(true); }, { passive: false });
+      c.addEventListener('touchcancel', function () { finish(false); });
+      // a mouse
+      c.addEventListener('mousedown', function (e) {
+        if (e.button !== 0) return;
+        begin(e.clientX, e.clientY);
+        function mm(ev) { move(ev.clientX, ev.clientY, ev); }
+        function mu() { root.document.removeEventListener('mousemove', mm); root.document.removeEventListener('mouseup', mu); finish(true); }
+        root.document.addEventListener('mousemove', mm);
+        root.document.addEventListener('mouseup', mu);
+      });
       c.addEventListener('contextmenu', function (e) { e.preventDefault(); });
       c.addEventListener('click', guard(function () {
         if (held) { held = false; return; }   // the click that ends a hold
@@ -4454,8 +4499,7 @@
     function drawLabels(ix, inside, t1) {
       D.clear(cloud1); D.clear(cloud2);
       var names = ix.names;
-      noneBtn.hidden = !path.length;
-      kwHead.hidden = !path.length;
+      kwHead.classList.toggle('has-on', path.length > 0);
       t1.forEach(function (k) { cloud1.appendChild(chip(names[k] || k, k, path.indexOf(k) >= 0)); });
       if (!t1.length) cloud1.appendChild(h('p.kw-hint', 'Hold a keyword below and drag it here to keep it on top'));
       // tier 2: the keywords of these papers (and those chosen), in the order you left them, then by how many have them
@@ -4471,12 +4515,14 @@
         return ia - ib || counts[b] - counts[a] || String(names[a]).localeCompare(String(names[b]));
       });
       var chosen2 = rest.filter(function (k) { return path.indexOf(k) >= 0; });
-      (t2Open ? rest : chosen2).forEach(function (k) { cloud2.appendChild(chip(names[k] || k, k, path.indexOf(k) >= 0)); });
-      t2Toggle.hidden = !rest.length;
+      // with no tier 1 yet, tier 2 is all there is: never folded
+      var open2 = t2Open || !t1.length;
+      (open2 ? rest : chosen2).forEach(function (k) { cloud2.appendChild(chip(names[k] || k, k, path.indexOf(k) >= 0)); });
+      t2Toggle.hidden = !rest.length || !t1.length;
       t2Toggle.setAttribute('aria-expanded', t2Open ? 'true' : 'false');
       t2Toggle.setAttribute('aria-label', t2Open ? 'Fold the other keywords' : 'Show the other keywords');
       D.clear(t2Toggle);
-      t2Toggle.appendChild(h('span.kw-more-arrow', { 'class': t2Open ? 'is-open' : '' }, '\u203a'));
+      t2Toggle.appendChild(h('span.kw-more-arrow', { 'class': open2 ? 'is-open' : '' }, '\u203a'));
       paintFilter();
       labelsBox.hidden = !S.stats().count;
     }

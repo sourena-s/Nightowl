@@ -12,7 +12,7 @@ set up, the app works as before and the Authors tab says the network is not set 
 * **Coauthors.** Someone whose address isn't found, but who signed in with an institutional address (free mail such
   as Gmail is refused), names a paper they coauthored. Among that paper's authors they pick themselves and a
   corresponding author whose PubMed address shares their institution's domain. That person gets an email with an
-  approve/decline link, valid for 14 days. On approval they become a member, shown as "endorsed by" that author.
+  approve/decline link, valid for 48 hours. On approval they become a member, shown as "endorsed by" that author.
 * **Members** can search each other by name and **follow** each other: the followed person is told (and can follow
   back), and followers get the papers that person shares (one tap, no text) in their New tab. Any two members who
   have both switched messages on in their profile can message each other (off when joining); following is not needed. Profiles

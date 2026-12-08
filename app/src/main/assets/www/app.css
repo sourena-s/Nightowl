@@ -1184,9 +1184,9 @@ p.kw-or { margin: 4px 0; }
 .labels-top.filter-panel.is-open { grid-template-rows: 1fr; padding-top: 2px; padding-bottom: 10px; border-bottom-color: var(--line); }
 .filter-panel .labels-inner { min-height: 0; overflow: hidden; }
 .filter-panel.is-open .labels-inner { overflow-y: auto; }
-/* open, the filters take a third of the height and the papers two thirds; shut, the papers all of it */
-.view.has-filter-open > .labels-top.filter-panel { flex: 2 1 0; min-height: 0; max-height: none; }
-.view.has-filter-open > .view-body { flex: 1 1 0; min-height: 0; }
+/* open, the filters take as much height as their chips need, up to two thirds (then they scroll); the papers the rest */
+.view.has-filter-open > .labels-top.filter-panel { flex: 0 1 auto; min-height: 0; max-height: 66%; }
+.view.has-filter-open > .view-body { flex: 1 1 0; min-height: 30%; }
 @media (prefers-reduced-motion: reduce) { .labels-top.filter-panel { transition: none; } }
 .pv-more { color: var(--text-3); }
 .oa-steps { margin: 0 0 14px 20px; padding: 0; color: var(--text-2); font-size: 14.5px; line-height: 1.5; }
@@ -1275,9 +1275,9 @@ html[data-theme="day"] .pcard-copied { color: #1a7f45; }
 .search-hint[hidden] { display: none; }
 /* Public library filter: a group's name switches all of it on or off */
 .filter-head.is-toggle { cursor: pointer; }
-.filter-all { font: inherit; font-size: 13px; font-weight: 600; color: var(--amber); background: none; border: 0; padding: 2px 4px; cursor: pointer; }
-.filter-head.is-toggle:active .filter-all { opacity: .6; }
-.filter-all[hidden], .kw-head[hidden] { display: none; }
+.filter-panel .filter-head.is-toggle { min-height: 0; padding: 4px 2px 3px; }
+.filter-panel .filter-head.is-toggle .filter-title { color: var(--amber); font-size: 13px; font-weight: 600; }
+.filter-panel .filter-head.is-toggle:active .filter-title { opacity: .6; }
 /* Subtabs in Search and My network: drawn as the index tabs of a card file */
 .segment.net-tabs, .segment.search-tabs { border: 0; border-radius: 0; overflow: visible; gap: 2px; align-items: flex-end; border-bottom: 1px solid var(--line); margin-left: 12px; margin-right: 12px; padding: 0 4px; }
 .segment.net-tabs button, .segment.search-tabs button { flex: 0 1 auto; min-height: 32px; padding: 5px 12px 4px; font-size: 13.5px; border: 1px solid var(--line); border-bottom: 0; border-radius: 7px 7px 0 0; background: transparent; color: var(--text-3); margin-bottom: -1px; position: relative; }
@@ -1452,7 +1452,7 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .labels-top.filter-panel[hidden] { display: none; }
 
 /* Private library keywords: tier 1 on top, a faint line, tier 2 folded under > */
-.kw-head { justify-content: flex-end; min-height: 0; padding: 0 2px 2px; }
+.kw-head { cursor: pointer; }
 .kw-tier1 { min-height: 22px; align-items: flex-start; align-content: flex-start; }
 .kw-hint { margin: 0; font-size: 12px; color: var(--text-3); font-style: italic; }
 .kw-line { height: 1px; background: color-mix(in srgb, var(--text-3) 35%, transparent); margin: 8px 0 2px; }
@@ -1469,3 +1469,15 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .shelf-loose .shelf-papers { padding: 0 6px; }
 /* a Private library paper with a preprint: tap the purple mark for the preprint */
 button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, transparent); cursor: pointer; padding: 0 7px; }
+/* joining: the two ways in, the two ways to be verified, papers to tick */
+.join-big { margin-top: 12px; }
+.join-role { border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; padding: 12px 14px; background: none; color: inherit; font: inherit; }
+.join-role:active { background: var(--surface); }
+.choice.is-multi { background: none; border: 0; color: inherit; font: inherit; padding-left: 0; padding-right: 0; }
+.choice-dot.is-box { border-radius: 4px; }
+.choice.is-on .choice-dot.is-box { border-color: var(--amber); background: var(--amber); box-shadow: inset 0 0 0 3px var(--bg); }
+.join-paper { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.join-who { margin: 4px 0 10px; }
+.join-confirm { margin-top: 8px; }
+.kw-mark { display: inline-block; align-self: center; width: 3px; height: 18px; border-radius: 2px; background: var(--amber); }
+.kw-ghost { left: 0; top: 0; will-change: transform; }

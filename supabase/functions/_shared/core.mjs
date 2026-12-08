@@ -1,6 +1,7 @@
 // Server side of Eagle membership. Two entry points:
 //   app(req, deps)     - the "nightowl" function the app calls with the member's sign-in token
-//   endorse(req, deps) - the "endorse" function the approve/decline web page calls (no sign-in)
+//   endorse(req, deps) - the "endorse" function the approve/decline web page calls (no sign-in); it also answers the
+//                        app's lookups before sign-up (papers by a corresponding author's email, a paper's contact authors)
 // deps: { fetch, env, now?: () => Date }. env holds SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY,
 // and optionally NCBI_API_KEY, BREVO_API_KEY, MAIL_FROM, ENDORSE_PAGE, TEST_MEMBERS.
 
@@ -8,7 +9,7 @@ import {
   papersWithEmail, identityFrom, findPaper, emailDomain, freeMail, fold, peerReviewed, cleanAffiliation, paperContacts, endorsersByName, nameMatches,
 } from './pubmed.mjs';
 
-export const ENDORSE_DAYS = 14;
+export const ENDORSE_DAYS = 2;   // 48 hours for the corresponding author to answer
 const MAX_REQUESTS_PER_DAY = 3;
 const MAX_REQUESTS_PER_ENDORSER_PER_DAY = 10;
 export const INVITE_DAYS = 30;
@@ -96,10 +97,11 @@ export async function app(req, deps) {
   try {
     switch (input && input.action) {
       case 'status': return json(await status(rest, user));
-      case 'check_author': return await checkAuthor(rest, user, deps);
+      case 'check_author': return await checkAuthor(rest, user, deps, input);
       case 'find_endorsers': return await findEndorsers(user, input, deps);
       case 'send_address_code': return await sendAddressCode(rest, user, input, deps);
       case 'request_endorsement': return await requestEndorsement(rest, user, input, deps);
+      case 'request_coauthor': return await requestCoauthor(rest, user, input, deps);
       case 'my_papers': return await myPapers(rest, user, deps);
       case 'invite_coauthors': return await inviteCoauthors(rest, user, input, deps);
       case 'save_keys': return await saveKeys(rest, user, input, deps);
@@ -136,7 +138,7 @@ export function nameFromEmail(email) {
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ') || String(email);
 }
 
-async function checkAuthor(rest, user, deps) {
+async function checkAuthor(rest, user, deps, input = {}) {
   if (testMember(deps.env, user.email)) {
     const fields = { name: nameFromEmail(user.email), route: 'author', affiliation: null, pmids: [] };
     await rest('members?on_conflict=id', {
@@ -156,7 +158,10 @@ async function checkAuthor(rest, user, deps) {
     }
     return json({ found: false, domain: emailDomain(user.email), free_mail: freeMail(emailDomain(user.email)) });
   }
-  const id = identityFrom(matches);
+  // the papers the person chose as theirs, when they are among those found
+  const chosen = Array.isArray(input.pmids) ? input.pmids.map(Number) : [];
+  const mine = matches.filter((m) => chosen.includes(m.paper.pmid));
+  const id = identityFrom(mine.length ? mine : matches);
   await rest('members?on_conflict=id', {
     method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
     body: memberRow(user, { name: id.name, route: 'author', affiliation: id.affiliation, pmids: id.pmids }),
@@ -256,6 +261,39 @@ async function requestEndorsement(rest, user, input, deps) {
     return fail('code', 'That code is not right');
   }
 
+  const sent = await openEndorsement(rest, user, deps, c);
+  if (sent instanceof Response) return sent;
+  await rest('address_codes?id=eq.' + user.id, { method: 'PATCH', body: { code_hash: 'used' }, prefer: 'return=minimal' });
+  return json(sent);
+}
+
+/**
+ * Signed up with an institutional address (proved by the sign-in code): asks the paper's corresponding author to
+ * confirm the person as a co-author. input: { pmid, endorser_email, name (as on the paper) }.
+ */
+async function requestCoauthor(rest, user, input, deps) {
+  const members = await rest('members?select=id&id=eq.' + user.id);
+  if (members && members.length) return fail('member', 'You are already a member');
+  if (freeMail(emailDomain(user.email))) return fail('free_mail', 'Sign up with your institutional email address');
+  const name = String(input.name || '').trim().replace(/\s+/g, ' ');
+  const endorserEmail = String(input.endorser_email || '').trim().toLowerCase();
+  if (name.length < 2 || name.length > 200) return fail('name', 'Choose your name among the paper\u2019s authors');
+  const p = await findPaper(deps.fetch, String(input.pmid || ''), deps.env.NCBI_API_KEY);
+  const contact = p && peerReviewed(p) && paperContacts(p).find((c) => c.email === endorserEmail);
+  if (!contact) return fail('endorser', 'That corresponding author was not found on this paper');
+  if (endorserEmail === user.email) return fail('self', 'You are this paper\u2019s corresponding author; sign up as one');
+  if (!p.authors.some((a) => !a.collective && a !== contact.author && nameMatches(name, a.name))) {
+    return fail('not_author', 'Your name is not among this paper\u2019s authors');
+  }
+  const sent = await openEndorsement(rest, user, deps, {
+    email: user.email, pmid: p.pmid, title: p.title, claimed_name: name, endorser_name: contact.author.name, endorser_email: endorserEmail,
+  });
+  return sent instanceof Response ? sent : json(sent);
+}
+
+/** Records the request (replacing an open one) and emails the corresponding author; a Response when refused. */
+async function openEndorsement(rest, user, deps, c) {
+  const now = nowOf(deps);
   const dayAgo = new Date(now.getTime() - 86400000).toISOString();
   const mine = await rest('endorsements?select=id&created=gt.' + encodeURIComponent(dayAgo) + '&user_id=eq.' + user.id);
   if (mine.length >= MAX_REQUESTS_PER_DAY) return fail('limit', 'You can send ' + MAX_REQUESTS_PER_DAY + ' requests a day; try again tomorrow');
@@ -272,10 +310,9 @@ async function requestEndorsement(rest, user, input, deps) {
       endorser_name: c.endorser_name, endorser_email: c.endorser_email, token_hash: await sha256(token), created: now.toISOString(),
     },
   });
-  await rest('address_codes?id=eq.' + user.id, { method: 'PATCH', body: { code_hash: 'used' }, prefer: 'return=minimal' });
   await sendEndorsementMail(deps, { token, to: c.endorser_email, toName: c.endorser_name, name: c.claimed_name, email: c.email,
     paper: { pmid: c.pmid, title: c.title } });
-  return json({ sent: true, endorser: c.endorser_name, endorser_email: c.endorser_email, paper: { pmid: c.pmid, title: c.title } });
+  return { sent: true, endorser: c.endorser_name, endorser_email: c.endorser_email, paper: { pmid: c.pmid, title: c.title }, hours: ENDORSE_DAYS * 24 };
 }
 
 export function endorseLink(env, token) {
@@ -309,7 +346,7 @@ async function sendEndorsementMail(deps, m) {
     m.name + ' has requested you approve their status as a co-author of the manuscript\n\n  ' + cite + '\n\n' +
     'on which you are the corresponding author. They have mentioned ' + m.email + ' as their correct institutional email ' +
     '(they confirmed they receive mail there with a code).\n\n' +
-    'If you would like to endorse their co-author status, please simply follow this link (it works for ' + ENDORSE_DAYS + ' days):\n' + link + '\n\n' +
+    'If you would like to endorse their co-author status, please simply follow this link (it works for ' + ENDORSE_DAYS * 24 + ' hours):\n' + link + '\n\n' +
     'Their account on Eagle, a network where researchers follow each other\u2019s papers, is approved only when you do. ' +
     'If you do not know this person, decline on that page or ignore this email.\n';
   const html = '<p>Dear ' + esc(m.toName) + ',</p>' +
@@ -318,7 +355,7 @@ async function sendEndorsementMail(deps, m) {
     '<p>on which you are the corresponding author. They have mentioned <b>' + esc(m.email) + '</b> as their correct institutional email ' +
     '(they confirmed they receive mail there with a code).</p>' +
     '<p>If you would like to endorse their co-author status, please simply <a href="' + esc(link) + '">follow this link</a> ' +
-    '(it works for ' + ENDORSE_DAYS + ' days).</p>' +
+    '(it works for ' + ENDORSE_DAYS * 24 + ' hours).</p>' +
     '<p>Their account on Eagle, a network where researchers follow each other\u2019s papers, is approved only when you do. ' +
     'If you do not know this person, decline on that page or ignore this email.</p>';
   await sendMail(deps, { to: m.to, toName: m.toName, subject: m.name + ' asks you to confirm they are a co-author', text, html });
@@ -488,13 +525,15 @@ export async function endorse(req, deps) {
   if (req.method === 'GET') {
     token = new URL(req.url).searchParams.get('t');
   } else if (req.method === 'POST') {
+    let body;
     try {
-      const body = await req.json();
+      body = await req.json();
       token = body.t;
       decision = body.decision;
     } catch (e) {
       return fail('input', 'Send a JSON body');
     }
+    if (body && typeof body.action === 'string') return lookup(body, deps);
   } else {
     return fail('method', 'Use GET or POST', 405);
   }
@@ -528,6 +567,38 @@ export async function endorse(req, deps) {
     state = decision === 'approve' ? 'approved' : 'declined';
     await rest('endorsements?status=eq.pending&id=eq.' + e.id, { method: 'PATCH', body: { status: state, decided: now.toISOString() }, prefer: 'return=minimal' });
     return json(view());
+  } catch (err) {
+    return fail('server', String(err && err.message || err), 502);
+  }
+}
+
+/**
+ * Before sign-up, no sign-in: what PubMed already says, to choose from. author_papers { email }: the journal papers
+ * with that address as a contact author's. paper_contacts { query: PMID, DOI or PubMed link }: a paper, its authors
+ * and its contact authors.
+ */
+async function lookup(input, deps) {
+  try {
+    if (input.action === 'author_papers') {
+      const email = String(input.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail('email', 'Type your email address');
+      const matches = (await papersWithEmail(deps.fetch, email, deps.env.NCBI_API_KEY))
+        .filter((m) => paperContacts(m.paper).some((c) => c.email === email)).slice(0, 25);
+      return json({ email, free_mail: freeMail(emailDomain(email)),
+        papers: matches.map((m) => ({ ...paperSummary(m.paper), name: m.author.name })) });
+    }
+    if (input.action === 'paper_contacts') {
+      let q = String(input.query || '').trim();
+      const pm = /pubmed\.ncbi\.nlm\.nih\.gov\/(\d{1,9})/i.exec(q) || /^pmid:?\s*(\d{1,9})$/i.exec(q);
+      if (pm) q = pm[1];
+      if (!/^\d{1,9}$/.test(q) && !/^(https?:\/\/(dx\.)?doi\.org\/|doi:\s*)?10\.\d{4,9}\//i.test(q)) return fail('query', 'Paste the paper\u2019s PubMed link, PMID or DOI');
+      const p = await findPaper(deps.fetch, q, deps.env.NCBI_API_KEY);
+      if (!p) return fail('not_found', 'No PubMed paper with that PMID or DOI');
+      if (!peerReviewed(p)) return fail('not_journal', 'This record is not a peer-reviewed journal paper');
+      return json({ paper: paperSummary(p), authors: p.authors.filter((a) => !a.collective).map((a) => a.name),
+        contacts: paperContacts(p).map((c) => ({ name: c.author.name, email: c.email })) });
+    }
+    return fail('action', 'Unknown action');
   } catch (err) {
     return fail('server', String(err && err.message || err), 502);
   }

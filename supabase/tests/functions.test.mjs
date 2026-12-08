@@ -323,7 +323,7 @@ await test('the endorser gets a clear request naming the person, the evidence pa
   assert.equal((await call(s, 'tok-bob', { action: 'request_endorsement', code: bad })).body.error, 'code');
   assert.equal(s.tables.address_codes[0].attempts, 1);
   const r = await call(s, 'tok-bob', { action: 'request_endorsement', code: good });
-  assert.deepEqual(r.body, { sent: true, endorser: 'Ann Müller', endorser_email: 'a.muller@erasmusmc.nl', paper: { pmid: 111, title: 'Microglia in Müller cells & ageing' } });
+  assert.deepEqual(r.body, { sent: true, endorser: 'Ann Müller', endorser_email: 'a.muller@erasmusmc.nl', paper: { pmid: 111, title: 'Microglia in Müller cells & ageing' }, hours: 48 });
   const mail = s.mails[s.mails.length - 1];
   assert.deepEqual(mail.to, [{ email: 'a.muller@erasmusmc.nl', name: 'Ann Müller' }]);
   assert.equal(mail.subject, 'Bob de Vries asks you to confirm they are a co-author');
@@ -491,6 +491,37 @@ await test('API keys are kept encrypted for their owner only', async () => {
   // a row moved to another user cannot be read: the owner is bound into the encryption
   s.tables.kept_keys.push({ ...row, id: 'u-ann' });
   assert.equal((await call(s, 'tok-ann', { action: 'get_keys' })).body.error, 'keys');
+});
+
+await test('before sign-up: papers by a contact address, and a paper\u2019s authors and contacts, without sign-in', async () => {
+  const s = services();
+  const post = (body) => page(s, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+  const a = await post({ action: 'author_papers', email: 'A.Muller@erasmusmc.nl' });
+  assert.deepEqual(a.body.papers.map((p) => p.pmid), [111, 222]);
+  assert.equal(a.body.papers[0].name, 'Ann Müller');
+  assert.equal((await post({ action: 'author_papers', email: 'x' })).body.error, 'email');
+  const c = await post({ action: 'paper_contacts', query: 'https://pubmed.ncbi.nlm.nih.gov/111/' });
+  assert.equal(c.body.paper.pmid, 111);
+  assert.deepEqual(c.body.authors, ['Bob de Vries', 'Ann Müller']);
+  assert.deepEqual(c.body.contacts, [{ name: 'Ann Müller', email: 'a.muller@erasmusmc.nl' }]);
+  assert.equal((await post({ action: 'paper_contacts', query: '333' })).body.error, 'not_journal');
+  assert.equal((await post({ action: 'paper_contacts', query: 'muller' })).body.error, 'query');
+});
+
+await test('a corresponding author chooses their papers; a co-author asks with the address they signed up with', async () => {
+  const s = services();
+  const r = await call(s, 'tok-ann', { action: 'check_author', pmids: [222] });
+  assert.deepEqual(r.body.member.pmids, [222]);
+  const ask = { action: 'request_coauthor', pmid: 111, endorser_email: 'a.muller@erasmusmc.nl', name: 'Bob de Vries' };
+  assert.equal((await call(s, 'tok-gm', ask)).body.error, 'free_mail');
+  assert.equal((await call(s, 'tok-bob', { ...ask, name: 'Someone Else' })).body.error, 'not_author');
+  assert.equal((await call(s, 'tok-bob', { ...ask, endorser_email: 'x@erasmusmc.nl' })).body.error, 'endorser');
+  const ok = await call(s, 'tok-bob', ask);
+  assert.equal(ok.body.sent, true);
+  assert.equal(ok.body.hours, 48);
+  assert.equal(s.tables.endorsements[0].user_email, 'bob@erasmusmc.nl');
+  assert.match(s.mails[s.mails.length - 1].textContent, /it works for 48 hours/);
+  assert.equal((await call(s, 'tok-ann', ask)).body.error, 'member');
 });
 
 await test('endorse link uses the project reference', () => {

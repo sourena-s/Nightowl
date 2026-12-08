@@ -294,6 +294,11 @@
       if (!net) return [0, { error: 'setup' }];
       var me = netMe();
       if (path === 'auth/v1/otp') { net.codeSentTo = body.email; return [200, {}]; }
+      if (path === 'functions/v1/endorse') {   // the lookups before sign-up: no sign-in
+        var lf = (root.__netFn && root.__netFn[body.action]) || (net.fn && net.fn[body.action]);
+        var lr = typeof lf === 'function' ? lf(body, net) : lf;
+        return lr || [400, { error: 'action' }];
+      }
       if (auth && !me) return [401, { error: 'signin', message: 'Sign in again.' }];
       if (path === 'functions/v1/nightowl') {
         if (body.action === 'save_keys') { net.keys = body.keys; return [200, { saved: Object.keys(body.keys).length }]; }

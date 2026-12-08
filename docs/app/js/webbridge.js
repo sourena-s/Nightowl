@@ -170,7 +170,7 @@
     }
 
     // ---- the Eagle network (as Cloud.java)
-    var CLOUD_PATHS = ['auth/v1/otp', 'rest/v1/rpc/', 'rest/v1/follows', 'rest/v1/blocks', 'functions/v1/nightowl'];
+    var CLOUD_PATHS = ['auth/v1/otp', 'rest/v1/rpc/', 'rest/v1/follows', 'rest/v1/blocks', 'functions/v1/nightowl', 'functions/v1/endorse'];
     function cloudState() {
       return { configured: !!(cloudCfg.url && cloudCfg.key), signedIn: !!lsGet('cloud_refresh'), email: lsGet('cloud_email'), user: lsGet('cloud_user'), lastEmail: lsGet('cloud_last_email') };
     }

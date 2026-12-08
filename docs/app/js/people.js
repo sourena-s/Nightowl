@@ -408,26 +408,267 @@
     save.addEventListener('click', ui.guard(function () { var pw = f.value(); if (pw) savePassword(pw, save, function () { entry.close(); }); }));
   }
 
+  // ---------------------------------------------------------------- joining: sign up, or sign in to an Eagle account
+  // Sign up: an institutional address; then a corresponding author picks their papers (found by that address), or a
+  // co-author picks a paper and the corresponding author who will confirm them. Then the address is proved with an
+  // emailed code, a password is chosen, and the membership is checked (or the confirmation asked for).
+
+  /** What the person chose before proving their address, kept across a restart: { route, pmids } or { route: 'coauthor', ... }. */
+  function joinPlan() { try { return JSON.parse(S.getMeta('join_plan', '') || 'null'); } catch (e) { return null; } }
+  function setJoinPlan(p) { S.setMeta('join_plan', p ? JSON.stringify(p) : ''); }
+
+  function joinIntro() {
+    return [
+      h('h2.join-title', 'Join the Eagle network'),
+      h('p.join-note.join-optional', 'Joining is optional. Without an account, Eagle still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
+      h('p.join-text', 'If you join, you can follow other researchers who are on the network, see the papers they share, send papers privately to your network and share papers publicly. There is no public posting.')];
+  }
+  function joinStep(name) { join.step = name; render(); }
+  function backTo(name, label) {
+    return h('div.join-again', h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { joinStep(name); }) }, label || 'Back'));
+  }
+  function emailBox(auto) {
+    var box = h('input.input', { type: 'email', inputmode: 'email', autocomplete: auto || 'email', autocapitalize: 'none', spellcheck: 'false',
+      placeholder: 'you@university.edu', 'aria-label': 'Email address' });
+    box.value = join.email || '';
+    return box;
+  }
+  /** A personal mail service's address, not an institution's (the server has the full list). */
+  function freeMailAddress(addr) { return /@(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|aol|proton|protonmail|pm|gmx|web|mail|yandex|qq|163|126)\.[a-z.]+$/.test(addr || ''); }
+  function onEnter(input, fn) { input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ui.guard(fn)(); } }); }
+
   function renderJoin() {
     var body = view.main;
     if (!join.email) { try { join.email = C.state().lastEmail || ''; } catch (e) { /* no saved address */ } }
-    // with a password: email and password; the first time (or a forgotten password): a code by email
-    if (!join.mode) join.mode = S.getMeta('has_password', '') ? 'password' : 'code';
-    if (join.mode === 'password' && !join.sent) { renderPasswordJoin(body); return; }
+    var s = join.step || 'start';
+    if (s === 'signin') renderSignIn(body);
+    else if (s === 'email') renderSignUpEmail(body);
+    else if (s === 'role') renderRole(body);
+    else if (s === 'author') renderAuthorPapers(body);
+    else if (s === 'coauthor') renderCoauthorStart(body);
+    else if (s === 'coauthor-info') renderCoauthorInfo(body);
+    else if (s === 'code') renderCode(body);
+    else renderStart(body);
+  }
+
+  function renderStart(body) {
+    body.appendChild(h('div.join', joinIntro(),
+      h('p.join-text', 'Members are verified authors: corresponding authors by the email address on their PubMed papers, co-authors by their corresponding author.'),
+      h('button.btn.btn-primary.btn-block.join-big', { type: 'button', onclick: ui.guard(function () { joinStep('email'); }) }, 'Sign up with institutional email'),
+      h('button.btn.btn-outline.btn-block.join-big', { type: 'button', onclick: ui.guard(function () { joinStep('signin'); }) }, 'I have an Eagle account')));
+  }
+
+  function renderSignIn(body) {
+    var email = emailBox('username');
+    var pw = h('input.input', { type: 'password', autocomplete: 'current-password', placeholder: 'Password', 'aria-label': 'Password' });
+    var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Sign in');
+    function submit() {
+      var addr = email.value.trim().toLowerCase();
+      if (!C.validEmail(addr)) { D.toast('Enter your email address'); email.focus(); return; }
+      if (!pw.value) { D.toast('Enter your password'); pw.focus(); return; }
+      go.disabled = true;
+      C.signInPassword(addr, pw.value, ui.guard(function (err) {
+        go.disabled = false;
+        if (err) { D.toast(err.kind === 'network' || err.kind === 'limit' || err.kind === 'old' ? err.message : 'The email address or the password is not right.'); return; }
+        join.email = addr; join.step = '';
+        S.setMeta('has_password', '1');
+        setMember(null);
+        S.setMeta('people_seen', '');
+        render();
+      }));
+    }
+    go.addEventListener('click', ui.guard(submit));
+    onEnter(pw, submit);
+    body.appendChild(h('div.join',
+      h('h2.join-title', 'Sign in to Eagle'),
+      h('label.field', h('span.field-label', 'Email address'), email),
+      h('label.field', h('span.field-label', 'Password'), pw),
+      go,
+      h('div.join-again',
+        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () {
+          join.email = email.value.trim().toLowerCase() || join.email;
+          join.purpose = 'reset'; join.sent = false; joinStep('code');
+        }) }, 'I forgot my password'),
+        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { joinStep(''); }) }, 'Back'))));
+    root.setTimeout(function () { (email.value ? pw : email).focus(); }, 60);
+  }
+
+  function renderSignUpEmail(body) {
+    var email = emailBox();
+    var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Continue');
+    function submit() {
+      var addr = email.value.trim().toLowerCase();
+      if (!C.validEmail(addr)) { D.toast('Enter your email address'); email.focus(); return; }
+      join.email = addr;
+      joinStep('role');
+    }
+    go.addEventListener('click', ui.guard(submit));
+    onEnter(email, submit);
+    body.appendChild(h('div.join',
+      h('h2.join-title', 'Sign up with institutional email'),
+      h('p.join-text', 'Your address at your university, hospital or institute: the one on your papers, if you are a corresponding author.'),
+      h('label.field', h('span.field-label', 'Institutional email address'), email),
+      go, backTo('')));
+    root.setTimeout(function () { email.focus(); }, 60);
+  }
+
+  function renderRole(body) {
+    body.appendChild(h('div.join',
+      h('h2.join-title', 'How should we verify you?'),
+      h('p.join-text', h('b', join.email)),
+      h('button.choice.join-role', { type: 'button', onclick: ui.guard(function () { joinStep('author'); }) },
+        h('span.choice-main', h('span.choice-title', 'I am a published corresponding author'),
+          h('span.choice-sub', 'Eagle finds the journal papers that give this address for correspondence; you choose yours.'))),
+      h('button.choice.join-role', { type: 'button', onclick: ui.guard(function () { joinStep('coauthor'); }) },
+        h('span.choice-main', h('span.choice-title', 'I am a co-author, to be verified by a colleague'),
+          h('span.choice-sub', 'The corresponding author of a paper you published together confirms you.'))),
+      backTo('email', 'Change the address')));
+  }
+
+  /** Several to tick: [{ title, sub, data }]; onChange(list of data ticked). */
+  function tickList(items, label, onChange) {
+    var list = h('div.choices', { role: 'group', 'aria-label': label });
+    var on = [];
+    items.forEach(function (it, i) {
+      var node = h('button.choice.is-multi', { type: 'button', role: 'checkbox', 'aria-checked': 'false', onclick: ui.guard(function () {
+        var k = on.indexOf(i);
+        if (k >= 0) on.splice(k, 1); else on.push(i);
+        node.classList.toggle('is-on', k < 0);
+        node.setAttribute('aria-checked', k < 0 ? 'true' : 'false');
+        onChange(on.map(function (j) { return items[j].data; }));
+      }) }, h('span.choice-dot.is-box'), h('span.choice-main', h('span.choice-title', it.title), it.sub ? h('span.choice-sub', it.sub) : null));
+      list.appendChild(node);
+    });
+    return list;
+  }
+  function paperLine(p) { return [p.journal, p.year, p.pmid ? 'PMID ' + p.pmid : ''].filter(Boolean).join(' \u00b7 '); }
+
+  function renderAuthorPapers(body) {
+    var box = h('div.join', h('h2.join-title', 'Your papers as corresponding author'));
+    body.appendChild(box);
+    var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Looking for ' + join.email + ' on PubMed\u2026'));
+    box.appendChild(status);
+    box.appendChild(backTo('role'));
+    var asked = join.email;
+    C.lookup('author_papers', { email: join.email }, ui.guard(function (err, r) {
+      if (!isRoot() || join.step !== 'author' || join.email !== asked) return;
+      if (status.parentNode) status.parentNode.removeChild(status);
+      var back = box.lastChild;
+      if (err) { box.insertBefore(h('p.join-note', err.message), back); return; }
+      if (!r.papers.length) {
+        box.insertBefore(h('div',
+          h('p.join-text', 'No PubMed journal paper gives ', h('b', join.email), ' as the corresponding author\u2019s address (preprints do not count).'),
+          h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(function () { joinStep('coauthor'); }) }, 'I am a co-author instead'),
+          h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(function () { joinStep('email'); }) }, 'Use another address')), back);
+        return;
+      }
+      var picked = [];
+      var go = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Choose at least one');
+      box.insertBefore(h('p.join-text', 'Tick the papers that are yours (at least one).'), back);
+      box.insertBefore(tickList(r.papers.map(function (p) { return { title: p.title, sub: p.name + ' \u2013 ' + paperLine(p), data: p }; }), 'Your papers',
+        function (list) { picked = list; go.disabled = !list.length; go.textContent = list.length ? 'Continue with ' + (list.length === 1 ? 'this paper' : list.length + ' papers') : 'Choose at least one'; }), back);
+      go.addEventListener('click', ui.guard(function () {
+        if (!picked.length) return;
+        setJoinPlan({ route: 'author', email: join.email, pmids: picked.map(function (p) { return p.pmid; }) });
+        join.purpose = 'signup'; join.sent = false;
+        joinStep('code');
+      }));
+      box.insertBefore(go, back);
+    }));
+  }
+
+  /**
+   * A co-author finds the paper, says which author they are, and checks the corresponding author's address found on it.
+   * done(plan): { pmid, title, journal, year, name, endorser_name, endorser_email }
+   */
+  function coauthorPicker(done) {
+    var wrap = h('div.endorse');
+    var query = h('input.input', { type: 'search', autocomplete: 'off', spellcheck: 'false', placeholder: 'PubMed link, PMID or DOI', 'aria-label': 'Your paper: PubMed link, PMID or DOI' });
+    var search = h('button.btn.btn-outline.btn-block', { type: 'button' }, 'Find the paper');
+    var results = h('div.endorse-results');
+    function run() {
+      var q = query.value.trim();
+      if (q.length < 2) { query.focus(); return; }
+      search.disabled = true;
+      D.clear(results);
+      results.appendChild(h('p.note-line.flush', 'Looking it up on PubMed\u2026'));
+      C.lookup('paper_contacts', { query: U.cleanDoi(q) && !/pubmed/i.test(q) ? U.cleanDoi(q) : q }, ui.guard(function (err, r) {
+        search.disabled = false;
+        D.clear(results);
+        if (err) { results.appendChild(h('p.join-note', err.message)); return; }
+        var p = r.paper;
+        results.appendChild(h('div.join-paper', h('b', p.title), h('span.choice-sub', paperLine(p))));
+        if (!r.contacts.length) {
+          results.appendChild(h('p.join-note', 'This paper gives no institutional address for its corresponding author, so Eagle cannot ask them. Choose another paper of yours.'));
+          return;
+        }
+        var contact = r.contacts.length === 1 ? r.contacts[0] : null, me = null;
+        var contactNames = r.contacts.map(function (c) { return c.name; });
+        var others = r.authors.filter(function (a) { return contactNames.indexOf(a) < 0; });
+        var confirmBox = h('div.join-confirm');
+        function paintConfirm() {
+          D.clear(confirmBox);
+          if (!contact || !me) return;
+          confirmBox.appendChild(h('p.join-text', 'Is this the corresponding author\u2019s email address?'));
+          confirmBox.appendChild(h('p.join-text.join-who', h('b', contact.name), h('br'), contact.email));
+          confirmBox.appendChild(h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(function () {
+            done({ pmid: p.pmid, title: p.title, journal: p.journal, year: p.year, name: me, endorser_name: contact.name, endorser_email: contact.email });
+          }) }, 'Yes, that is right'));
+          confirmBox.appendChild(h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () {
+            D.clear(confirmBox);
+            confirmBox.appendChild(h('p.join-note', 'Eagle can only reach the corresponding author at the address printed on the paper. ' +
+              (r.contacts.length > 1 ? 'Choose another of its contact authors above, or another paper of yours.' : 'Choose another paper you published together.')));
+          }) }, 'No'));
+        }
+        results.appendChild(h('h3.section-title', 'Which author are you?'));
+        results.appendChild(choiceList(others.map(function (a) { return { name: a, data: a }; }), 'Which author are you?', function (it) { me = it.data; paintConfirm(); }));
+        if (r.contacts.length > 1) {
+          results.appendChild(h('h3.section-title', 'Who should confirm you?'));
+          results.appendChild(choiceList(r.contacts.map(function (c) { return { name: c.name, sub: c.email, data: c }; }), 'Who should confirm you?', function (it) { contact = it.data; paintConfirm(); }));
+        }
+        results.appendChild(confirmBox);
+      }));
+    }
+    search.addEventListener('click', ui.guard(run));
+    onEnter(query, run);
+    wrap.appendChild(h('p.join-text', 'Find a paper you published together with its corresponding author: paste its PubMed link, PMID or DOI.'));
+    wrap.appendChild(h('label.field', h('span.field-label', 'Your paper'), query));
+    wrap.appendChild(search);
+    wrap.appendChild(results);
+    return wrap;
+  }
+
+  function renderCoauthorStart(body) {
+    if (freeMailAddress(join.email)) {
+      body.appendChild(h('div.join', h('h2.join-title', 'Verified by your corresponding author'),
+        h('p.join-text', h('b', join.email), ' is a personal address. Co-authors sign up with their institutional address, so that their corresponding author can recognise it.'),
+        h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(function () { joinStep('email'); }) }, 'Use another address'), backTo('role')));
+      return;
+    }
+    body.appendChild(h('div.join', h('h2.join-title', 'Verified by your corresponding author'),
+      coauthorPicker(function (plan) { plan.route = 'coauthor'; plan.email = join.email; setJoinPlan(plan); joinStep('coauthor-info'); }),
+      backTo('role')));
+  }
+
+  function renderCoauthorInfo(body) {
+    var plan = joinPlan() || {};
+    body.appendChild(h('div.join', h('h2.join-title', 'Let ' + plan.endorser_name + ' know'),
+      h('p.join-text', 'Please get in touch with ', h('b', plan.endorser_name), ' (', plan.endorser_email, '), with whom you published ',
+        h('i', plan.title), ', and ask them to confirm that you are a co-author and that ', h('b', join.email), ' is your address.'),
+      h('p.join-text', 'Next, confirm your own address with a code. Eagle then emails them a link to confirm you.'),
+      h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(function () { join.purpose = 'signup'; join.sent = false; joinStep('code'); }) }, 'Confirm my address'),
+      backTo('coauthor')));
+  }
+
+  /** The address proved with an emailed code: for signing up, or for a new password. */
+  function renderCode(body) {
+    var reset = join.purpose === 'reset';
     var sent = !!join.sent;
-    // one box: the email address, then the code sent to it
     var box = sent
       ? h('input.input.code-input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '12',
-          placeholder: 'Enter code sent to ' + join.email, 'aria-label': 'Code sent to ' + join.email })
-      : h('input.input', { type: 'email', inputmode: 'email', autocomplete: 'email', autocapitalize: 'none', spellcheck: 'false',
-          placeholder: 'you@university.edu', 'aria-label': 'Email address' });
-    if (!sent) box.value = join.email;
-    var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, sent ? 'Sign in' : 'Email me a code');
-    var again = sent ? h('div.join-again',
-      h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { sendTo(join.email); }) }, 'Send a new code'),
-      h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { join.sent = false; render(); }) }, 'Change address')) :
-      h('div.join-again', h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { join.mode = 'password'; render(); }) }, 'I have a password'));
-
+          placeholder: 'Code sent to ' + join.email, 'aria-label': 'Code sent to ' + join.email })
+      : emailBox();
+    var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, sent ? (reset ? 'Continue' : 'Confirm') : 'Email me a code');
     function sendTo(addr) {
       go.disabled = true;
       C.sendCode(addr, ui.guard(function (err) {
@@ -452,7 +693,7 @@
       C.verify(join.email, c, ui.guard(function (err) {
         go.disabled = false;
         if (err) { D.toast(err.kind === 'signin' || err.kind === 'server' ? 'That code is not right or has expired.' : err.message); return; }
-        join.sent = false;
+        join.sent = false; join.step = '';
         join.askPassword = true;   // a password from now on (or a new one, after a forgotten one)
         setMember(null);   // whoever was cached before (say, from a restored backup) is checked afresh
         S.setMeta('people_seen', '');
@@ -460,56 +701,21 @@
       }));
     }
     go.addEventListener('click', ui.guard(submit));
-    box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ui.guard(submit)(); } });
-
+    onEnter(box, submit);
+    var plan = joinPlan();
     body.appendChild(h('div.join',
-      h('h2.join-title', 'Join the Eagle network'),
-      h('p.join-note.join-optional', 'Joining is optional. Without an account, Eagle still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
-      h('p.join-text', 'If you join, you can follow other researchers who are on the network, see the papers they share, send papers privately to your network and share papers publicly. There is no public posting.'),
-      h('p.join-text', 'Authors are verified. Sign in with the email address you gave as corresponding author on a PubMed journal paper. ' +
-        'Co-authors can sign in with their institutional address and ask the paper\u2019s corresponding author, who has the same institutional email domain, to confirm them. ' +
-        'Each corresponding author can also invite up to seven researchers from their own institution.'),
+      h('h2.join-title', reset ? 'Reset your password' : 'Confirm your address'),
+      h('p.join-text', sent ? 'We emailed a code to ' + join.email + '. It can take a minute; check the spam folder too.'
+        : reset ? 'We email you a code; with it you choose a new password.' : 'We email you a code to show the address is yours.'),
       h('label.field', h('span.field-label', sent ? 'Code' : 'Email address'), box),
-      go, again));
-  }
-
-  function joinIntro() {
-    return [
-      h('h2.join-title', 'Join the Eagle network'),
-      h('p.join-note.join-optional', 'Joining is optional. Without an account, Eagle still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
-      h('p.join-text', 'If you join, you can follow other researchers who are on the network, see the papers they share, send papers privately to your network and share papers publicly. There is no public posting.')];
-  }
-
-  function renderPasswordJoin(body) {
-    var email = h('input.input', { type: 'email', inputmode: 'email', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: 'you@university.edu', 'aria-label': 'Email address' });
-    email.value = join.email || '';
-    var pw = h('input.input', { type: 'password', autocomplete: 'current-password', placeholder: 'Password', 'aria-label': 'Password' });
-    var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Sign in');
-    function submit() {
-      var addr = email.value.trim().toLowerCase();
-      if (!C.validEmail(addr)) { D.toast('Enter your email address'); email.focus(); return; }
-      if (!pw.value) { D.toast('Enter your password'); pw.focus(); return; }
-      go.disabled = true;
-      C.signInPassword(addr, pw.value, ui.guard(function (err) {
-        go.disabled = false;
-        if (err) { D.toast(err.kind === 'network' || err.kind === 'limit' || err.kind === 'old' ? err.message : 'The email address or the password is not right. No password yet? Tap \u201cFirst time\u201d below.'); return; }
-        join.email = addr;
-        S.setMeta('has_password', '1');
-        setMember(null);
-        S.setMeta('people_seen', '');
-        render();
-      }));
-    }
-    go.addEventListener('click', ui.guard(submit));
-    pw.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ui.guard(submit)(); } });
-    function byCode() { join.email = email.value.trim().toLowerCase() || join.email; join.mode = 'code'; render(); }
-    body.appendChild(h('div.join', joinIntro(),
-      h('label.field', h('span.field-label', 'Email address'), email),
-      h('label.field', h('span.field-label', 'Password'), pw),
       go,
       h('div.join-again',
-        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(byCode) }, 'Forgot the password?'),
-        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(byCode) }, 'First time: email me a code'))));
+        sent ? h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { sendTo(join.email); }) }, 'Send a new code') : null,
+        h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () {
+          join.sent = false;
+          joinStep(reset ? 'signin' : plan && plan.route === 'coauthor' ? 'coauthor-info' : plan ? 'author' : '');
+        }) }, 'Back'))));
+    if (!sent && reset && join.email) root.setTimeout(function () { box.focus(); }, 60);
   }
 
   // ---------------------------------------------------------------- verification
@@ -521,6 +727,7 @@
 
   function welcome(m) {
     setMember(m);
+    setJoinPlan(null);
     C.schedule(true);
     S.setMeta('people_seen', '');
     poll();   // sets the starting point for "new" followers and messages
@@ -536,9 +743,12 @@
       if (!isRoot()) return;
       if (err) { if (!signedOutBy(err)) problem(err.message); return; }
       if (s.member) { welcome(s.member); return; }
-      if (s.endorsement && s.endorsement.status === 'pending') { renderPending(s); return; }
+      if (s.endorsement && s.endorsement.status === 'pending') { setJoinPlan(null); renderPending(s); return; }
+      var plan = joinPlan();
+      if (plan && plan.email && plan.email !== s.email) plan = null;   // chosen for another address
+      if (plan && plan.route === 'coauthor') { renderAskCoauthor(s, plan); return; }
       waiting('Looking for ' + s.email + ' on PubMed\u2026');
-      C.fn('check_author', null, ui.guard(function (err2, r) {
+      C.fn('check_author', plan && plan.pmids ? { pmids: plan.pmids } : null, ui.guard(function (err2, r) {
         if (!isRoot()) return;
         if (err2) { if (!signedOutBy(err2)) problem(err2.message); return; }
         if (r.found) welcome(r.member);
@@ -547,12 +757,36 @@
     }));
   }
 
+  /** The co-author's address is proved: Eagle asks the corresponding author to confirm them. */
+  function renderAskCoauthor(s, plan) {
+    D.clear(view.main);
+    var send = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Send the request');
+    send.addEventListener('click', ui.guard(function () {
+      send.disabled = true;
+      C.fn('request_coauthor', { pmid: plan.pmid, endorser_email: plan.endorser_email, name: plan.name }, ui.guard(function (err, res) {
+        send.disabled = false;
+        if (err) { if (!signedOutBy(err)) D.toast(err.message); return; }
+        setJoinPlan(null);
+        D.toast('Request sent to ' + res.endorser);
+        render();
+      }));
+    }));
+    view.main.appendChild(h('div.join',
+      h('h2.join-title', 'Your address is confirmed'),
+      h('p.join-text', 'We are now going to email your co-author ', h('b', plan.endorser_name), ' (', plan.endorser_email, ') to confirm that you, ',
+        plan.name, ', are a co-author of ', h('i', plan.title), ' and that ', h('b', s.email), ' is your address.'),
+      h('p.join-text', 'They have 48 hours to confirm. You can use the network as soon as they do.'),
+      send,
+      h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () { setJoinPlan(null); render(); }) }, 'Choose another paper')));
+  }
+
   function problem(text) {
     D.clear(view.main);
     view.main.appendChild(h('div.empty', h('h2.empty-title', 'Could not check your membership'), h('p.empty-text', text),
       h('button.btn.btn-outline', { type: 'button', onclick: ui.guard(render) }, 'Try again')));
   }
 
+  /** Signed in, but not a corresponding author by PubMed: a co-author can be confirmed by theirs. */
   function renderNotFound(s) {
     var body = view.main;
     D.clear(body);
@@ -562,139 +796,27 @@
       h('p.join-text', h('b', s.email), ' is not the contact address on any PubMed journal paper (preprints do not count).'),
       e && e.status === 'declined' ? h('p.join-note', e.endorser + ' declined your last request.') : null,
       e && e.status === 'expired' ? h('p.join-note', 'Your last request to ' + e.endorser + ' expired.') : null,
-      h('p.join-text', 'If you are a co-author of a paper, its corresponding author can confirm you. You prove your address at their institution with a code, and they get an email asking them to approve.'),
-      h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(function () { openEndorse(s); }) },
-        'Ask the corresponding author of my paper'));
-    if (s.free_mail) {
-      box.appendChild(h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(function () { signOut(); }) }, 'Sign in with another email address'));
-    }
+      h('p.join-text', 'If you are a co-author of a paper, its corresponding author can confirm you.'),
+      s.free_mail ? h('p.join-note', 'Co-authors join with their institutional address; sign out and sign up with it.') :
+        coauthorPicker(function (plan) { plan.route = 'coauthor'; plan.email = s.email; setJoinPlan(plan); render(); }));
+    if (s.free_mail) box.appendChild(h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(function () { signOut(); }) }, 'Sign out'));
     box.appendChild(h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(render) }, 'Check PubMed again'));
     body.appendChild(box);
   }
 
   function choiceList(items, label, onPick) {
     var list = h('div.choices', { role: 'radiogroup', 'aria-label': label });
-    var picked = null;
     items.forEach(function (it) {
       var node = h('button.choice', { type: 'button', role: 'radio', 'aria-checked': 'false', onclick: ui.guard(function () {
         var all = list.querySelectorAll('.choice');
         for (var i = 0; i < all.length; i++) { all[i].classList.remove('is-on'); all[i].setAttribute('aria-checked', 'false'); }
         node.classList.add('is-on');
         node.setAttribute('aria-checked', 'true');
-        picked = it;
         onPick(it);
       }) }, h('span.choice-dot'), h('span.choice-main', h('span.choice-title', it.name), it.sub ? h('span.choice-sub', it.sub) : null));
       list.appendChild(node);
     });
     return list;
-  }
-
-  // Endorsement: find a corresponding author by name or paper, prove an address at their institution, then ask them.
-  function openEndorse(s) {
-    var chosen = null, codeSent = false;
-    var query = h('input.input', { type: 'search', autocomplete: 'off', spellcheck: 'false', placeholder: 'PubMed link, PMID or DOI', 'aria-label': 'Your paper: PubMed link, PMID or DOI' });
-    var search = h('button.btn.btn-outline.btn-block', { type: 'button' }, 'Search PubMed');
-    var results = h('div.endorse-results');
-    var who = h('p.join-note');
-    var name = h('input.input', { type: 'text', autocomplete: 'name', placeholder: 'As on your papers', 'aria-label': 'Your name' });
-    var local = h('input.input.input-local', { type: 'text', inputmode: 'email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
-      placeholder: 'your.name', 'aria-label': 'Your address before the @' });
-    var suffix = h('span.input-suffix');
-    var getCode = h('button.btn.btn-outline.btn-block', { type: 'button' }, 'Email me a code');
-    var codeNote = h('p.join-note');
-    var code = h('input.input.code-input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '6-digit code', 'aria-label': 'Code' });
-    var codeBox = h('div.endorse-code', { hidden: true }, codeNote, h('label.field', h('span.field-label', 'Code'), code));
-    var details = h('div.endorse-details', { hidden: true },
-      who,
-      h('label.field', h('span.field-label', 'Your name'), name),
-      h('label.field', h('span.field-label', 'Your address at the same institution'), h('span.input-split', local, suffix)),
-      getCode, codeBox);
-    var send = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Ask for endorsement');
-
-    function sync() {
-      send.disabled = !(chosen && codeSent && /^\d{6}$/.test(code.value.trim()));
-      send.textContent = chosen ? 'Ask ' + chosen.name + ' to confirm me' : 'Ask to confirm me';
-    }
-    function pick(c) {
-      chosen = c;
-      codeSent = false;
-      codeBox.hidden = true;
-      code.value = '';
-      D.clear(who);
-      who.appendChild(document.createTextNode('The request goes to ' + c.name + ' at '));
-      who.appendChild(h('b', c.email));
-      who.appendChild(document.createTextNode(', asking them to confirm you as a co-author of '));
-      who.appendChild(h('b', c.paper.title));
-      who.appendChild(document.createTextNode(' and that the address below is your correct institutional address. First confirm the address with a code.'));
-      suffix.textContent = '@' + c.domain;
-      details.hidden = false;
-      sync();
-    }
-    function run() {
-      var q = query.value.trim();
-      var pm = /pubmed\.ncbi\.nlm\.nih\.gov\/(\d{1,9})/i.exec(q) || /^pmid:?\s*(\d{1,9})$/i.exec(q);
-      if (pm) q = pm[1];
-      else if (U.cleanDoi(q)) q = U.cleanDoi(q);
-      if (q.length < 2) { query.focus(); return; }
-      search.disabled = true;
-      D.clear(results);
-      results.appendChild(h('p.note-line.flush', 'Searching PubMed\u2026'));
-      C.fn('find_endorsers', { query: q }, ui.guard(function (err, r) {
-        search.disabled = false;
-        D.clear(results);
-        if (err) { fail(err); return; }
-        chosen = null;
-        details.hidden = true;
-        sync();
-        if (!r.endorsers.length) {
-          results.appendChild(h('p.note-line.flush', r.by === 'paper' ? 'No author of this paper has an institutional email address in PubMed.' :
-            'No corresponding author with that name has an institutional email address on a recent PubMed paper.'));
-          return;
-        }
-        results.appendChild(h('h3.section-title', r.by === 'paper' ? 'Which corresponding author should confirm you?' : 'Who should confirm you, and with which paper?'));
-        results.appendChild(choiceList(r.endorsers.map(function (c) {
-          return { name: c.name + ' \u2013 ' + c.email, sub: c.paper.title + (c.paper.year ? ' (' + c.paper.year + ')' : ''), data: c };
-        }), 'Who should endorse you?', function (it) { pick(it.data); }));
-      }));
-    }
-    search.addEventListener('click', ui.guard(run));
-    query.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); run(); } });
-    code.addEventListener('input', sync);
-    getCode.addEventListener('click', ui.guard(function () {
-      if (!chosen) return;
-      if (name.value.trim().length < 2) { name.focus(); return; }
-      if (!local.value.trim()) { local.focus(); return; }
-      getCode.disabled = true;
-      C.fn('send_address_code', { endorser_email: chosen.email, pmid: chosen.paper.pmid, name: name.value.trim(), local: local.value.trim() },
-        ui.guard(function (err, r) {
-          getCode.disabled = false;
-          if (err) { fail(err); return; }
-          codeSent = true;
-          getCode.textContent = 'Send a new code';
-          D.clear(codeNote);
-          codeNote.appendChild(document.createTextNode('We emailed a code to '));
-          codeNote.appendChild(h('b', r.email));
-          codeNote.appendChild(document.createTextNode('. It can take a minute; check the spam folder too.'));
-          codeBox.hidden = false;
-          code.focus();
-          sync();
-        }));
-    }));
-
-    var wrap = h('div.endorse',
-      h('p.join-text', 'Find a paper you are a co-author of: paste its PubMed link, PMID or DOI. Eagle finds its corresponding author\u2019s email.'),
-      h('label.field', h('span.field-label', 'Your paper'), query), search, results, details);
-    var v = ui.frame('Confirm me as a co-author', null, [wrap], send);
-    send.addEventListener('click', ui.guard(function () {
-      send.disabled = true;
-      C.fn('request_endorsement', { code: code.value.trim() }, ui.guard(function (err, res) {
-        if (err) { sync(); fail(err); return; }
-        ui.pop();
-        D.toast('Request sent to ' + res.endorser);
-        render();
-      }));
-    }));
-    ui.push(v);
   }
 
   // ---------------------------------------------------------------- a corresponding author invites co-authors
@@ -822,10 +944,10 @@
     D.clear(view.main);
     view.main.appendChild(h('div.join',
       h('h2.join-title', 'Waiting for ' + e.endorser),
-      h('p.join-text', 'We emailed ' + e.endorser + ' at ' + e.endorser_email + ' asking them to endorse your registration. ' +
-        'The link works for 14 days. You can use the network as soon as they approve.'),
+      h('p.join-text', 'We emailed your co-author ' + e.endorser + ' (' + e.endorser_email + ') asking them to confirm you. ' +
+        'They have 48 hours to do so. You can use the network as soon as they do.'),
       h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(render) }, 'Check again'),
-      h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () { openEndorse(s); }) }, 'Ask someone else')));
+      h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () { renderNotFound(s); }) }, 'Ask someone else')));
   }
 
   // ---------------------------------------------------------------- members' home

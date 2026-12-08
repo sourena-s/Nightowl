@@ -70,6 +70,13 @@
     call('POST', 'functions/v1/nightowl', body, true, cb);
   }
 
+  /** Before sign-up, no sign-in: author_papers { email }, paper_contacts { query }. */
+  function lookup(action, args, cb) {
+    var body = { action: action };
+    for (var k in (args || {})) if (Object.prototype.hasOwnProperty.call(args, k)) body[k] = args[k];
+    call('POST', 'functions/v1/endorse', body, false, cb);
+  }
+
   function validEmail(email) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email || ''); }
 
   function sendCode(email, cb) {
@@ -109,7 +116,7 @@
   }
 
   OWL.cloud = {
-    init: init, state: state, onEvent: onEvent, rpc: rpc, fn: fn, call: call,
+    init: init, state: state, onEvent: onEvent, rpc: rpc, fn: fn, lookup: lookup, call: call,
     validEmail: validEmail, sendCode: sendCode, verify: verify, signInPassword: signInPassword, setPassword: setPassword, signOut: signOut,
     follow: follow, unfollow: unfollow, removeFollower: removeFollower, block: block, unblock: unblock,
     schedule: function (on) { try { bridge.cloudSchedule(!!on); } catch (e) { /* older shell */ } },
