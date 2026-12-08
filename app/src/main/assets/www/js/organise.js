@@ -8,7 +8,19 @@
   'use strict';
   var OWL = root.OWL = root.OWL || {};
   var U = OWL.util;
-  var PER_PAPER = 10, NEW_PER_PAPER = 5;   // keywords the AI gives each paper, and how many of them at least are new
+  var PER_PAPER = 10, NEW_PER_PAPER = 5;
+  /**
+   * How the keywords should be, shown to the researcher before the AI is asked (they can revise it): it goes into every
+   * request, in front of the fixed answer format Eagle reads back.
+   */
+  var DEFAULT_GUIDE = 'Write every keyword as 1 to 3 words, in lower case unless it is an acronym or a proper name, in British English ' +
+    'spelling (tumour, ageing, haemorrhage), with no stray punctuation and hyphens only where English needs them.\n' +
+    'Fix the capitals of keywords that break this: microglia, not Microglia; MRI, not mri; Alzheimer\'s disease, not alzheimers disease.\n' +
+    'Merge keywords that mean the same: synonyms, other spellings, abbreviations, singular and plural.\n' +
+    'Delete keywords that say nothing about a topic, such as misc, temp, test, new or untitled.\n' +
+    'Give each paper keywords that cover the disease or condition studied (its type and, where it matters, its subtype), the methods ' +
+    '(study design, techniques, analyses, models or organisms) and the main topic.';
+  function guideOf(opt) { var g = String((opt && opt.guide) || '').trim(); return g || DEFAULT_GUIDE; }   // keywords the AI gives each paper, and how many of them at least are new
 
   // tags that say what to do with a paper rather than what it is about
   var STATUS = { 'to read': 1, 'read': 1, 'todo': 1, 'to do': 1, 'favourite': 1, 'favorite': 1, 'favourites': 1, 'favorites': 1, 'important': 1, 'starred': 1, 'later': 1 };
@@ -170,11 +182,9 @@
     var list = shelves(refs);
     var mode = opt.only === 'shelves' ? 'shelves' : opt.only === 'concepts' ? 'concepts' : opt.tagged ? 'moves' : 'papers';
     var papers = mode === 'shelves' || mode === 'concepts' ? [] : (opt.tagged || opt.loose || refs.filter(function (r) { return !topical(r).length; }));
-    var head = 'You help a researcher tidy the keywords of their library of scientific papers.\n';
+    var head = 'You help a researcher tidy the keywords of their library of scientific papers.\n\nHow the researcher wants their keywords:\n' + guideOf(opt) + '\n\n';
     var each = 'Give each paper ' + PER_PAPER + ' keywords in all: reuse keywords from the list below where they fit, and make at least ' + NEW_PER_PAPER +
-      ' of them new ones that are not in the list yet. Cover the disease or condition studied (its type and, where it matters, its subtype), ' +
-      'the methods (study design, techniques, analyses, models or organisms) and the main topic. A keyword is 1 to 3 words, lower case unless ' +
-      'it is an acronym or a proper name, in British English spelling (tumour, ageing, haemorrhage).\n';
+      ' of them new ones that are not in the list yet, as described above.\n';
     var cs = opt.concepts || [];
     if (mode === 'concepts') {
       head += 'A Concept is a name standing for a group of related keywords (in their reading logic it matches a paper with any one of them). ' +
@@ -189,8 +199,7 @@
     } else if (mode === 'shelves') {
       head += 'Look at the keywords below. Write one line per change and nothing else:\n' +
         'MERGE: keyword a | keyword b -> name   (keywords that mean the same: synonyms, spellings, abbreviations, singular and plural)\n' +
-        'RENAME: keyword -> better name   (unclear names, and to fix punctuation, hyphens, capitals or spelling: lower case unless an acronym or a proper name, ' +
-        'no stray punctuation, hyphens only where English needs them, British English spelling)\n' +
+        'RENAME: keyword -> better name   (unclear names, and to fix capitals, spelling, punctuation or hyphens, as described above)\n' +
         'DELETE: keyword   (keywords that say nothing about a topic, such as misc, temp, test, new or untitled)\n' +
         'Write NONE if nothing needs changing.\n';
     } else if (mode === 'papers') {
@@ -231,7 +240,9 @@
    * shelf names (merge, rename); the papers without keywords the phone could not place; then the shelved papers, to suggest
    * a better or a new shelf (at most maxMoves of them). Each step: { label, prompt } where prompt is for parse().
    */
-  function steps(refs, local, size, maxMoves, concepts) {
+  function steps(refs, local, size, maxMoves, concepts, more) {
+    more = more || {};
+    var g = { guide: more.guide || '' };
     size = size || 10;
     maxMoves = maxMoves === undefined ? 200 : maxMoves;
     var out = [], placed = {};
@@ -240,20 +251,46 @@
     var n = shelves(refs).length;
     // the Concepts (when given): revised, renamed and new ones
     if (concepts && (concepts.length || n >= 3)) out.push({ label: concepts.length ? 'Checking ' + concepts.length + (concepts.length === 1 ? ' Concept' : ' Concepts') + ': spellings, wordings, related keywords and names' : 'Looking for Concepts among the keywords',
-      prompt: prompt(refs, 5000, { only: 'concepts', concepts: concepts }) });
-    if (n >= 2) out.push({ label: 'Checking ' + n + ' keyword names for synonyms and unclear names', prompt: prompt(refs, 3500, { only: 'shelves' }) });
+      prompt: prompt(refs, 5000, { only: 'concepts', concepts: concepts, guide: g.guide }) });
+    if (n >= 2) out.push({ label: 'Checking ' + n + ' keyword names for synonyms and unclear names', prompt: prompt(refs, 3500, { only: 'shelves', guide: g.guide }) });
     for (var i = 0; i < loose.length; i += size) {
       var part = loose.slice(i, i + size);
-      out.push({ label: 'Reading papers without keywords ' + (i + 1) + ' to ' + Math.min(i + size, loose.length) + ' of ' + loose.length + ' (titles and abstracts)', prompt: prompt(refs, 9000, { loose: part }) });
+      out.push({ label: 'Reading papers without keywords ' + (i + 1) + ' to ' + Math.min(i + size, loose.length) + ' of ' + loose.length + ' (titles and abstracts)', prompt: prompt(refs, 9000, { loose: part, guide: g.guide }) });
     }
     if (n >= 1 && maxMoves > 0) {
       var shelved = refs.filter(function (r) { return topical(r).length; }).slice(0, maxMoves);
       for (var k = 0; k < shelved.length; k += size) {
         out.push({ label: 'Checking papers with keywords ' + (k + 1) + ' to ' + Math.min(k + size, shelved.length) + ' of ' + shelved.length + ' for a better keyword',
-          prompt: prompt(refs, 9000, { tagged: shelved.slice(k, k + size) }) });
+          prompt: prompt(refs, 9000, { tagged: shelved.slice(k, k + size), guide: g.guide }) });
       }
     }
+    // asked for: each paper with a PDF read in full, for 10 new keywords of its own
+    if (more.fullText) {
+      var withPdf = refs.filter(function (r) { return r.pdf; });
+      withPdf.forEach(function (r, i) {
+        out.push({ label: 'Reading the full text of paper ' + (i + 1) + ' of ' + withPdf.length + ' for ' + PER_PAPER + ' new keywords', pdf: r.pdf,
+          prompt: fullTextPrompt(refs, r, g.guide) });
+      });
+    }
     return out;
+  }
+
+  /**
+   * One paper read in full: 10 new keywords it does not have yet. The caller adds the paper's text (or attaches the PDF);
+   * the answer is read like the papers-without-keywords step.
+   */
+  function fullTextPrompt(refs, r, guide) {
+    var have = topical(r);
+    var text = 'You help a researcher tidy the keywords of their library of scientific papers.\n\nHow the researcher wants their keywords:\n' +
+      guideOf({ guide: guide }) + '\n\n' +
+      'Read the whole paper below, not only its abstract, and give it ' + PER_PAPER + ' new keywords that it does not have yet' +
+      (have.length ? ' (it has: ' + have.join(', ') + ')' : '') + ', as described above. Reuse keywords from the library list where they fit. ' +
+      'Write one line and nothing else: the number 1, a colon, and the keywords separated by semicolons.\n' +
+      'Example:\n1: sleep spindles; polysomnography; cohort study; ageing; memory consolidation; thalamus; EEG; older adults; sleep quality; actigraphy\n';
+    var list = shelves(refs).slice(0, 150);
+    text += '\nKeywords in the library:\n' + (list.length ? list.map(function (x) { return x.tag; }).join('; ') : '(none yet)') + '\n';
+    text += '\n1. ' + String(r.title || 'Untitled').slice(0, 200) + '\n';
+    return { text: text, papers: [r.id], refs: refs, concepts: [], only: 'moves' };   // read as for papers with keywords: what it has is skipped
   }
 
   function jsonIn(text) {
@@ -483,5 +520,5 @@
     return picks;
   }
 
-  OWL.organise = { cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
+  OWL.organise = { DEFAULT_GUIDE: DEFAULT_GUIDE, fullTextPrompt: fullTextPrompt, cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
 })(typeof window !== 'undefined' ? window : global);

@@ -55,7 +55,7 @@ eq(O.move(['a', 'c'], 'a', 'C'), ['c'], 'already on the target');
 var pr = O.prompt(refs);
 eq(pr.papers, [7, 8, 9, 10, 11, 12], 'untagged papers numbered');
 eq(pr.text.indexOf('Microglia (2)') > 0 && pr.text.indexOf('6. Nothing in common') > 0, true, 'prompt lists shelves and papers');
-eq(O.prompt(refs, 900).text.length <= 900, true, 'fits the budget');
+eq(O.prompt(refs, 2000).text.length <= 2000, true, 'fits the budget (the guidance included)');
 var ai = O.parse('```json\n{"merge":[{"from":["tau","Tauopathy","nope"],"into":"tau"}],"rename":[{"from":"deep__learning","to":"synapses"}],"shelve":[{"paper":6,"shelf":"Misc"},{"paper":1,"shelf":"TAU"},{"paper":99,"shelf":"x"}]}\n```', pr);
 eq(strip(ai).map(function (s) { return [s.kind, s.from || s.shelf, s.into || s.to || s.ids, !!s.fresh]; }),
   [['merge', ['tau', 'tauopathy'], 'tau', false], ['rename', 'deep__learning', 'synapses', false], ['shelve', 'Misc', [12], true], ['shelve', 'tau', [7], false]], 'AI answer checked against the library');
@@ -107,5 +107,16 @@ eq(cOut.map(function (p) { return p.kind + ':' + (p.to || p.name); }), ['concept
 eq(cOut[1].add, ['ageing'], 'what the revision adds');
 eq(cOut[2].was, '', 'a new Concept');
 eq(O.parse('MERGE: a | b -> a', cStep.prompt), [], 'keyword merges are not read in the Concept step');
+// the guidance: the default goes into every request; a revised one replaces it; full text: one step per paper with a PDF
+var gDef = O.prompt(refs, 6000, { only: 'shelves' }).text, gMine = O.prompt(refs, 6000, { only: 'shelves', guide: 'Use American spelling.' }).text;
+eq(gDef.indexOf(O.DEFAULT_GUIDE) > 0 && /Microglia/.test(gDef), true, 'the default guidance, capitals included, is sent');
+eq(gMine.indexOf('Use American spelling.') > 0 && gMine.indexOf(O.DEFAULT_GUIDE) < 0, true, 'a revised guidance replaces it');
+var ftRefs = [{ id: 1, title: 'Owls at night', tags: ['owls'], pdf: 'a.pdf' }, { id: 2, title: 'No PDF', tags: [] }];
+var ft = O.steps(ftRefs, [], 10, 0, null, { fullText: true }).filter(function (x) { return x.pdf; });
+eq(ft.length, 1, 'one full-text step per paper with a PDF');
+eq(/it has: owls/.test(ft[0].prompt.text) && /10 new keywords/.test(ft[0].prompt.text), true, 'asks for 10 new keywords beside the ones it has');
+var ftAns = O.parse('1: owls; nocturnal hunting; barn owl', ft[0].prompt);
+eq(ftAns.map(function (x) { return x.shelf || x.tag || x.into; }).indexOf('owls') < 0 && ftAns.length === 2, true, 'keywords it already has are not proposed again');
+
 console.log('organise: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

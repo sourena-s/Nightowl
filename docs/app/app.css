@@ -1600,3 +1600,12 @@ html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-
 /* filter chips that are on: a clearly whiter fill, the colour in a thicker border, the text not bold */
 .lib-top .label-chip.is-on, .feed-filters .label-chip.is-on { background: rgba(255, 255, 255, .22); font-weight: 400; color: color-mix(in srgb, var(--c) 55%, white); }
 html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-filters .label-chip.is-on { background: rgba(0, 0, 0, .1); }
+
+/* Organise with AI: the instructions to read and revise, and the full-text tick */
+.ai-guide-box { margin: 0 0 14px; }
+.ai-guide-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.ai-guide { width: 100%; min-height: 150px; font-size: 13.5px; line-height: 1.4; resize: vertical; }
+.ai-fulltext { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.ai-fulltext input { margin-top: 3px; accent-color: var(--amber); width: 18px; height: 18px; flex: none; }
+.ai-fulltext-title { display: block; font-size: 14.5px; }
+.ai-fulltext-sub { display: block; font-size: 12.5px; color: var(--text-2); margin-top: 2px; }

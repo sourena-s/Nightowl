@@ -2466,7 +2466,7 @@
     opts.forEach(function (o) { var op = h('option', { value: o.id }, o.name); if (o.id === cur) op.selected = true; sel.appendChild(op); });
   }
   /** Opens the choice; go() once confirmed, with the choice saved (and used again by jobs that start on their own). */
-  function chooseAi(title, confirm, note, go) {
+  function chooseAi(title, confirm, note, go, extra) {
     if (!T.configured()) { openTagSetup(); return; }
     var ready = T.chain(), on = {}, entry = null;
     T.picked().forEach(function (p) { on[p.id] = true; });
@@ -2475,6 +2475,7 @@
     function draw() {
       D.clear(box);
       if (note) box.appendChild(h('p.dialog-body', note));
+      if (extra) box.appendChild(extra);
       ready.forEach(function (p) {
         var tick = h('input', { type: 'checkbox', 'aria-label': 'Ask ' + p.name });
         tick.checked = !!on[p.id];
@@ -5226,12 +5227,32 @@
         return;
       }
       if (aiStarted) { D.toast('AI is already working on it'); return; }
-      var plan = G.steps(refs, local, 10, undefined, S.concepts());
-      if (!plan.length) { D.toast('Nothing for the AI to look at yet'); return; }
+      if (!G.steps(refs, local, 10, undefined, S.concepts()).length) { D.toast('Nothing for the AI to look at yet'); return; }
+      // the instructions the AI gets, to read and revise (kept for next time); and whether to read every full text
+      var guide = h('textarea.input.ai-guide', { rows: '9', 'aria-label': 'Instructions for the AI', spellcheck: 'true' });
+      guide.value = S.getMeta('ai_organise_guide', '') || G.DEFAULT_GUIDE;
+      var reset = h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: function () { guide.value = G.DEFAULT_GUIDE; } }, 'Back to the default');
+      var pdfs = refs.filter(function (r) { return r.pdf; }).length;
+      var full = h('input', { type: 'checkbox', 'aria-label': 'Read every full text' });
+      full.checked = S.getMeta('ai_organise_fulltext', '') === '1';
+      if (!pdfs) full.disabled = true;
+      var extra = h('div.ai-guide-box',
+        h('div.ai-guide-head', h('span.field-label', 'Instructions for the AI'), reset),
+        guide,
+        h('p.note-line.flush', 'Eagle adds your keywords, Concepts and papers after this, and the answer format it reads back.'),
+        h('label.ai-fulltext', full, h('span', h('span.ai-fulltext-title', 'Read every full text: 10 new keywords per paper'),
+          h('span.ai-fulltext-sub', pdfs ? 'One more request for ' + (pdfs === 1 ? 'the paper' : 'each of the ' + pdfs + ' papers') + ' with a PDF (slower; the whole PDF with Gemini, its first pages with the other services).' : 'None of your papers has a PDF yet.'))));
       chooseAi('Organise keywords with AI?', 'Organise',
-        'The AI reads your keywords, your Concepts and the papers\u2019 titles and abstracts; it revises and adds Concepts (other spellings, wordings and closely related keywords, and better names), and proposes merges, renames (spelling, punctuation, hyphens, capitals), deletes, and ' +
+        'The AI reads your keywords, your Concepts and the papers\u2019 titles and abstracts; it revises and adds Concepts (other spellings, wordings and closely related keywords, and better names), and proposes merges, renames (capitals, spelling, punctuation, hyphens), deletes, and ' +
           '10 keywords for each paper, at least 5 of them new. Each comes as a coloured chip, switched on: tap one to switch it off, hold it to change the name. Nothing changes until you apply.',
-        function () { if (aiStarted) return; aiStarted = true; runAi(plan, aiNames()); });
+        function () {
+          if (aiStarted) return;
+          var g = guide.value.trim();
+          S.setMeta('ai_organise_guide', !g || g === G.DEFAULT_GUIDE ? '' : g);
+          S.setMeta('ai_organise_fulltext', full.checked ? '1' : '');
+          var plan = G.steps(refs, local, 10, undefined, S.concepts(), { guide: g, fullText: full.checked && pdfs > 0 });
+          aiStarted = true; runAi(plan, aiNames());
+        }, extra);
     }
     function clock(ms) {
       var t = Math.max(0, Math.round(ms / 1000));
@@ -5291,7 +5312,13 @@
         if (i >= plan.length || stopping) { finish(stopping && i < plan.length ? 'Stopped after ' + done + ' of ' + plan.length + ' steps.' : (found ? 'Finished.' : 'Finished; the AI had nothing more to propose.')); return; }
         var st = plan[i], t0 = Date.now();
         status.textContent = 'Step ' + (i + 1) + ' of ' + plan.length + ': ' + st.label + '\u2026';
-        T.generate({ prompt: st.prompt.text }, guard(function (err, text, info) {
+        var job = { prompt: st.prompt.text };
+        if (st.pdf) {
+          var pages = '';
+          try { pages = JSON.parse(bridge.pdfText(st.pdf)).text || ''; } catch (e) { pages = ''; }
+          job = { prompt: st.prompt.text + (pages ? '\nThe paper\'s text:\n' + pages.slice(0, 30000) : ''), pdfFile: st.pdf, pdfPrompt: st.prompt.text + '\nThe paper is the attached PDF.' };
+        }
+        T.generate(job, guard(function (err, text, info) {
           if (!aiRow.isConnected) { clearInterval(timer); return; }
           var secs = Math.round((Date.now() - t0) / 1000);
           done++;
