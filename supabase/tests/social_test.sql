@@ -34,6 +34,10 @@ insert into public.members (id, name, name_key, route, email_domain, affiliation
   ('aaaaaaaa-0000-0000-0000-000000000001', 'Ann Müller', 'ann muller', 'author', 'uni.nl', 'Erasmus MC', '{111,222}', null),
   ('bbbbbbbb-0000-0000-0000-000000000002', 'Bob de Vries', 'bob de vries', 'endorsed', 'uni.nl', null, '{111}', 'Ann Müller'),
   ('cccccccc-0000-0000-0000-000000000003', 'Cat Annan', 'cat annan', 'author', 'lab.org', null, '{333}', null);
+-- new members start with their network off; these switch it on (as their profile would)
+select public.t_eq((select count(*) from public.members where network_off), 3::bigint, 'the network starts off for new members');
+update public.members set network_off = false;
+
 reset role;
 
 -- signed out
@@ -242,6 +246,8 @@ select public.t_as('cccccccc-0000-0000-0000-000000000003');
 select public.t_eq((public.set_profile('{"network_off": true}') ->> 'messages_on')::boolean, false, 'network off switches messages off');
 select public.t_eq((public.me() ->> 'network_off')::boolean, true, 'network off is kept');
 select public.t_err($$select public.set_profile('{"messages_on": true}')$$, 'network on first', 'no messages while the network is off');
+select public.t_err($$select public.share_paper('{"doi": "10.7777/off1", "title": "Not shared"}')$$, 'network on to share', 'no sharing while the network is off');
+select public.t_eq(public.timeline(), '[]'::jsonb, 'no shared papers come in while the network is off');
 select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
 select public.t_eq(public.member('cccccccc-0000-0000-0000-000000000003') ->> 'name', 'Cat Annan', 'a follower still sees them');
 select public.t_err($$select public.send_message('cccccccc-0000-0000-0000-000000000003', 'hi')$$, 'does not take messages', 'no messages to a member whose network is off');

@@ -732,7 +732,7 @@
     render();
     D.dialog({ title: 'Welcome, ' + m.name, cancel: 'Start',
       body: 'You are verified as ' + (m.route === 'endorsed' ? 'a coauthor.' : 'a corresponding author.') +
-        ' Find colleagues by name and follow them. Messages are off until you switch them on in Profile.' });
+        ' Find colleagues by name and follow them. Your network is off until you switch it on in Profile: until then nobody can find you on Eagle.' });
   }
 
   function renderVerify(st) {
@@ -1711,7 +1711,7 @@
 
     function paint() {
       D.clear(head);
-      var face = D.avatar(p.photo, 104);
+      var face = D.avatar(p.photo, 120, Math.round(120 * GOLDEN));   // upright, at the golden ratio
       head.appendChild(mine ? h('button.profile-photo', { type: 'button', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, face, h('span.profile-photo-edit', icon('camera', 16)))
         : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, face)
         : h('div.profile-photo', face));
@@ -1740,7 +1740,7 @@
           }) }, h('span.switch-knob'));
         head.appendChild(h('div.setting',
           h('span.setting-text', h('span.setting-title', 'Deactivate network'),
-            h('span.setting-sub', 'Other users cannot find your Eagle profile, follow your account or send you messages. They can still find your name through your publication record and read your papers. Your current followers and the people you follow stay connected, but they cannot message you any more.')),
+            h('span.setting-sub', 'Other users cannot find your Eagle profile, follow you or send you messages. Like any other scientist, they can still find your name through your publication record and read your papers. The people who already follow you, and those you follow, stay connected, but nobody can message you. You cannot share new papers with your followers, and the papers the people you follow share publicly no longer come to you.')),
           sw));
         // joined before the network switch, with messages never switched on: one tap to switch them on
         if (!off && !p.messages_on) head.appendChild(h('p.note-line.flush', 'Your messages are off. ',
@@ -1800,11 +1800,12 @@
     openCropper(ev.data, done);
   }
 
-  /** Square crop shown through a round window: drag to move, pinch or slide to zoom. Saves a 256 px JPEG. */
+  var GOLDEN = 1.618;   // the profile photo: upright, height = width x golden ratio
+  /** Crop to an upright rectangle at the golden ratio: drag to move, pinch or slide to zoom. Saves a 400 x 647 JPEG. */
   function openCropper(src, done) {
-    var size = Math.min(root.innerWidth - 48, 320);
+    var size = Math.min(root.innerWidth - 48, 260), tall = Math.round(size * GOLDEN);
     var img = h('img.crop-img', { alt: '', draggable: 'false' });
-    var stage = h('div.crop-stage', { style: 'width:' + size + 'px;height:' + size + 'px' }, img, h('div.crop-ring'));
+    var stage = h('div.crop-stage', { style: 'width:' + size + 'px;height:' + tall + 'px' }, img, h('div.crop-ring'));
     var zoom = h('input.crop-zoom', { type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': 'Zoom' });
     var save = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Use this photo');
     var v = ui.frame('Crop photo', null, h('div.crop', stage, h('div.crop-zoom-row', icon('image', 16), zoom, icon('image', 22)),
@@ -1814,7 +1815,7 @@
     function clamp() {
       var s = st.base * st.z, w = st.w * s, ht = st.hgt * s;
       st.x = Math.min(0, Math.max(size - w, st.x));
-      st.y = Math.min(0, Math.max(size - ht, st.y));
+      st.y = Math.min(0, Math.max(tall - ht, st.y));
     }
     function draw() {
       clamp();
@@ -1827,7 +1828,7 @@
       z = Math.max(1, Math.min(4, z));
       var old = st.base * st.z, next = st.base * z;
       cx = cx === undefined ? size / 2 : cx;
-      cy = cy === undefined ? size / 2 : cy;
+      cy = cy === undefined ? tall / 2 : cy;
       st.x = cx - (cx - st.x) * next / old;
       st.y = cy - (cy - st.y) * next / old;
       st.z = z;
@@ -1837,9 +1838,9 @@
     img.addEventListener('load', function () {
       st.w = img.naturalWidth;
       st.hgt = img.naturalHeight;
-      st.base = Math.max(size / st.w, size / st.hgt);
+      st.base = Math.max(size / st.w, tall / st.hgt);
       st.x = (size - st.w * st.base) / 2;
-      st.y = (size - st.hgt * st.base) / 2;
+      st.y = (tall - st.hgt * st.base) / 2;
       save.disabled = false;
       draw();
     });
@@ -1873,11 +1874,11 @@
     stage.addEventListener('pointercancel', up);
 
     save.addEventListener('click', ui.guard(function () {
-      var s = st.base * st.z, out = 512;   // sharp enough to show full screen; quality drops below to stay under the size limit
+      var s = st.base * st.z, out = 400, outH = Math.round(out * GOLDEN);   // sharp enough full screen; quality drops below to stay under the size limit
       var canvas = root.document.createElement('canvas');
-      canvas.width = canvas.height = out;
+      canvas.width = out; canvas.height = outH;
       var ctx = canvas.getContext('2d');
-      ctx.drawImage(img, -st.x / s, -st.y / s, size / s, size / s, 0, 0, out, out);
+      ctx.drawImage(img, -st.x / s, -st.y / s, size / s, tall / s, 0, 0, out, outH);
       var q = 0.86, data = canvas.toDataURL('image/jpeg', q);
       while (data.length > 58000 && q > 0.4) { q -= 0.08; data = canvas.toDataURL('image/jpeg', q); }
       ui.pop();

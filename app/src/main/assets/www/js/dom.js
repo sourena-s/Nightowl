@@ -40,16 +40,18 @@
   }
 
   /** A round portrait: the photo when there is one (a data: URL made by the app), else the eagle. */
-  function avatar(photo, size) {
+  /** A member's photo: round at size; with height, an upright rectangle (the profile photo, at the golden ratio). */
+  function avatar(photo, size, height) {
     size = size || 40;
     var box = doc.createElement('span');
-    box.className = 'avatar';
-    box.style.width = box.style.height = size + 'px';
+    box.className = height ? 'avatar is-rect' : 'avatar';
+    box.style.width = size + 'px';
+    box.style.height = (height || size) + 'px';
     if (photo && /^data:image\/jpeg;base64,/.test(photo)) {
       var img = doc.createElement('img');
       img.src = photo;
       img.alt = '';
-      img.width = img.height = size;
+      img.width = size; img.height = height || size;
       box.appendChild(img);
     } else {
       box.appendChild(eagleQuill(Math.round(size * 0.92)));
