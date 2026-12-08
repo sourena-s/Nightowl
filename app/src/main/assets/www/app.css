@@ -1624,3 +1624,19 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 /* filter chips: a little taller, so the text (and a thicker border when on) does not touch the edges */
 .lib-top .label-chip, .feed-filters .label-chip { padding: 3px 8px; line-height: 17px; }
 .lib-top .label-cloud, .view-feed .label-cloud.filter-body { row-gap: 7px; }
+
+/* the papers' area scrolls up and down only, so a sideways swipe on the boxes reaches the app (it changes the topic) */
+.view-folders > .view-body, .view-feed > .view-body { touch-action: pan-y; }
+/* a little room between the topic button and the first paper */
+.view-folders > .view-body, .view-feed > .view-body { margin-top: 6px; }
+
+/* the star filter at the left of the fold handle: all, two stars or more, only three */
+.star-picks { flex: none; display: flex; gap: 2px; margin-right: 6px; }
+.star-pick { height: 20px; padding: 0 6px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text-3); font-size: 11px; line-height: 18px; letter-spacing: -1px; cursor: pointer; }
+.star-pick.is-on { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 60%, transparent); background: color-mix(in srgb, var(--amber) 10%, transparent); }
+
+/* Public library: the papers already in the Private library, after a green line (and before the orange out-of-scope line) */
+.moved-line { display: flex; align-items: center; gap: 8px; margin-top: 18px; padding: 6px 2px 10px; border-top: 2px solid #3fae6a; color: #5cc488; font-size: 13px; }
+/* swiping an open paper: the stars at the height where the finger is */
+.swipe-under.at-finger { align-items: flex-start; }
+.swipe-under.at-finger .swipe-add, .swipe-under.at-finger .swipe-low { margin-top: max(0px, calc(var(--swipe-y, 0px) - 40px)); }

@@ -3086,7 +3086,11 @@
       card.swipedAt = Date.now();
       var low = ctx.isLow(x);
       if (s0.dx > 0 && low && s0.dx >= step()) { ctx.setLow(x, false, card); return; }
-      if (s0.dx < 0 && s0.level === -1) { if (ctx.left) ctx.left(x, card); else ctx.setLow(x, !low, card); return; }
+      if (s0.dx < 0 && s0.level === -1) {
+        if (card.classList.contains('is-open')) card.classList.remove('is-open');   // swiped away: the open paper closes
+        if (ctx.left) ctx.left(x, card); else ctx.setLow(x, !low, card);
+        return;
+      }
       if (s0.dx > 0 && !low && s0.level > 0) ctx.add(x, s0.level, card);
     }
     // a swipe starts on the paper's head or, when it is open, anywhere on it (not on its buttons, links or fields)
@@ -3104,6 +3108,10 @@
         if (Math.abs(dx) < 12 || Math.abs(dx) < 1.4 * Math.abs(dy)) return;
         st.on = true;
         under.style.setProperty('--swipe-h', moving().reduce(function (t, n) { return t + n.offsetHeight; }, 0) + 'px');
+        // an open paper is tall: the stars come where the finger is, not in the middle
+        var openNow = card.classList.contains('is-open');
+        under.classList.toggle('at-finger', openNow);
+        if (openNow) under.style.setProperty('--swipe-y', Math.max(0, st.y - card.getBoundingClientRect().top) + 'px');
         card.classList.add('is-swiping');
         try { card.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
       }
@@ -3306,7 +3314,16 @@
         share.by.affiliation ? ', ' + share.by.affiliation : ''));
     }
     if (share && share.note) box.appendChild(h('blockquote.sender-note.selectable', share.note));
-    if (r.abstract) box.appendChild(abstractNode(r.abstract));
+    if (r.abstract) {
+      var absNode = abstractNode(r.abstract);
+      // tapping the abstract closes the paper again
+      absNode.addEventListener('click', guard(function () {
+        var card = box.closest('.pcard'), sel = root.getSelection && root.getSelection();
+        if (!card || (sel && String(sel).trim()) || (card.swipedAt && Date.now() - card.swipedAt < 400)) return;
+        toggleFeedPreview(card, x, ctx);
+      }));
+      box.appendChild(absNode);
+    }
     else box.appendChild(h('p.pv-none', 'No abstract came with this paper.'));
     var have = x.have;
     if (have === undefined) { var d = S.checkDuplicates([r]); have = d[0]; }
@@ -3988,8 +4005,11 @@
         drawBoxes(list);
       } else {
         lastShownAll = list.length <= shown;
+        var movedLine = false;
         list.slice(0, shown).forEach(function (x, i) {
           if (fresh && i === fresh && !feedQuery) body.appendChild(h('div.fresh-end', { 'aria-hidden': 'true' }));
+          // copied before this visit: after a green line, above the out-of-scope ones
+          if (!movedLine && done.indexOf(x) >= 0) { movedLine = true; body.appendChild(h('div.moved-line', icon('check', 14), h('span', 'Moved to Private library'))); }
           body.appendChild(feedCard(x));
         });
       }
@@ -4557,6 +4577,17 @@
     var fold = foldHandle(function () {
       filterOpen = !filterOpen; S.setMeta('library_filter_open', filterOpen ? '1' : '0'); paintFilter();
     });
+    // at the left of the handle: which papers by their stars: all (one star or more), two or more, or only three
+    var minStars = Number(S.getMeta('library_min_stars', '1')) || 1;
+    var starBtns = [1, 2, 3].map(function (n) {
+      return h('button.star-pick', { type: 'button', 'aria-label': n === 1 ? 'All papers' : n === 2 ? 'Two stars or more' : 'Only three stars',
+        onclick: guard(function () { if (minStars === n) return; minStars = n; S.setMeta('library_min_stars', String(n)); paintStars(); render(); body.scrollTop = 0; }) },
+        new Array(n + 1).join('\u2605'));
+    });
+    var starPick = h('div.star-picks', { role: 'group', 'aria-label': 'Papers by stars' }, starBtns);
+    function paintStars() { starBtns.forEach(function (b, i) { var on = i + 1 === minStars; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
+    paintStars();
+    fold.node.insertBefore(starPick, fold.node.firstChild);
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () {
       span = SPAN_ALL; S.setMeta('library_span_days', '0'); slider.paint(SPAN_ALL); go([]);
     }), 'labels-clear');
@@ -4734,7 +4765,7 @@
           var flipped = n.indexOf(',') > 0 ? n.split(',')[1].trim() + ' ' + n.split(',')[0].trim() : n;
           who.forEach(function (a) { if (O.sameAuthor(a.id, n) || O.sameAuthor(a.id, flipped)) keys[a.key] = 1; });
         });
-        return { id: p.id, keys: keys, date: p.date };
+        return { id: p.id, keys: keys, date: p.date, priority: p.priority || 0 };
       });
       return { list: out, names: names, concepts: cs, authors: who };
     }
@@ -4909,7 +4940,7 @@
       S.tagCounts().forEach(function (t) { var k = U.fold(t.tag); exist[k] = 1; if (!ix.names[k]) ix.names[k] = t.tag; });
       ix.concepts.forEach(function (c) { exist[c.key] = 1; });
       path = path.filter(function (k) { return exist[k] || /^[ja]:/.test(k); });
-      var inside = ix.list.filter(function (p) { return path.every(function (k) { return p.keys[k]; }); });
+      var inside = ix.list.filter(function (p) { return path.every(function (k) { return p.keys[k]; }) && (minStars < 2 || p.priority >= minStars); });
       drawLabels(ix, inside);
       if (!inside.length) {
         body.appendChild(h('p.case-status.search-note', folderQuery ? 'Nothing matches \u201c' + folderQuery + '\u201d' + (path.length || SPANS[span][0] ? ' here.' : ', not even in the abstracts.')
