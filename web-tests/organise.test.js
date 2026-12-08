@@ -96,5 +96,16 @@ var cov = O.cover(ix([['tau', 'pet'], ['tau'], ['tau', 'sleep'], ['sleep'], ['sl
 eq(cov.map(function (c) { return c.key + ':' + c.gain; }), ['tau:3', 'sleep:2', 'mri:1', 'epilepsy:1'], 'the keyword covering most first, then what is left');
 eq(O.cover(ix([['a', 'b'], ['a'], ['a', 'c']]), {}, { c: 1 }, 10).map(function (c) { return c.key; }), ['b'], 'a keyword on every paper says nothing; chosen ones are skipped');
 eq(O.cover(ix([['a'], ['b'], ['c']]), {}, {}, 2).length, 2, 'at most n');
+// Concepts: the AI revises, renames and adds them; unchanged ones are left alone
+var cRefs = [{ id: 1, tags: ['aging', 'dementia'] }, { id: 2, tags: ['ageing', 'alzheimer'] }, { id: 3, tags: ['mri'] }];
+var cNow = [{ name: 'brain aging', words: ['aging', 'dementia'] }, { name: 'sleep', words: ['sleep'] }];
+var cStep = O.steps(cRefs, [], 10, 0, cNow)[0];
+eq(cStep.prompt.only, 'concepts', 'a step for the Concepts first');
+eq(/brain aging: aging; dementia/.test(cStep.prompt.text), true, 'the Concepts are in the request');
+var cOut = strip(O.parse('RENAME CONCEPT: brain aging -> brain ageing\nCONCEPT: brain aging -> aging; ageing; dementia\nCONCEPT: sleep -> sleep\nCONCEPT: @imaging -> mri, magnetic resonance imaging', cStep.prompt));
+eq(cOut.map(function (p) { return p.kind + ':' + (p.to || p.name); }), ['concept-rename:brain ageing', 'concept:brain aging', 'concept:imaging'], 'renamed, revised and new; sleep unchanged');
+eq(cOut[1].add, ['ageing'], 'what the revision adds');
+eq(cOut[2].was, '', 'a new Concept');
+eq(O.parse('MERGE: a | b -> a', cStep.prompt), [], 'keyword merges are not read in the Concept step');
 console.log('organise: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

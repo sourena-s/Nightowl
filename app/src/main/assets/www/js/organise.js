@@ -168,14 +168,25 @@
     max = max || 5500;
     opt = opt || {};
     var list = shelves(refs);
-    var mode = opt.only === 'shelves' ? 'shelves' : opt.tagged ? 'moves' : 'papers';
-    var papers = mode === 'shelves' ? [] : (opt.tagged || opt.loose || refs.filter(function (r) { return !topical(r).length; }));
+    var mode = opt.only === 'shelves' ? 'shelves' : opt.only === 'concepts' ? 'concepts' : opt.tagged ? 'moves' : 'papers';
+    var papers = mode === 'shelves' || mode === 'concepts' ? [] : (opt.tagged || opt.loose || refs.filter(function (r) { return !topical(r).length; }));
     var head = 'You help a researcher tidy the keywords of their library of scientific papers.\n';
     var each = 'Give each paper ' + PER_PAPER + ' keywords in all: reuse keywords from the list below where they fit, and make at least ' + NEW_PER_PAPER +
       ' of them new ones that are not in the list yet. Cover the disease or condition studied (its type and, where it matters, its subtype), ' +
       'the methods (study design, techniques, analyses, models or organisms) and the main topic. A keyword is 1 to 3 words, lower case unless ' +
       'it is an acronym or a proper name, in British English spelling (tumour, ageing, haemorrhage).\n';
-    if (mode === 'shelves') {
+    var cs = opt.concepts || [];
+    if (mode === 'concepts') {
+      head += 'A Concept is a name standing for a group of related keywords (in their reading logic it matches a paper with any one of them). ' +
+        'Different Concepts may share keywords. Assess the Concepts below, as a hierarchy over the keywords, and complement or revise them: ' +
+        'add the other spellings (British and American), wordings, abbreviations, singular and plural forms and closely related keywords, ' +
+        'from the keyword list below where it has them; take out keywords that do not belong; improve a Concept\'s name where it is unclear; ' +
+        'and propose new Concepts for groups of related keywords that have none. Write one line per change and nothing else:\n' +
+        'CONCEPT: name -> keyword; keyword; keyword   (a new Concept, or an existing one with its whole revised list of keywords)\n' +
+        'RENAME CONCEPT: name -> better name\n' +
+        'Write NONE if nothing needs changing.\n';
+      head += '\nConcepts now:\n' + (cs.length ? cs.map(function (c) { return c.name + ': ' + c.words.join('; '); }).join('\n') : '(none yet)') + '\n';
+    } else if (mode === 'shelves') {
       head += 'Look at the keywords below. Write one line per change and nothing else:\n' +
         'MERGE: keyword a | keyword b -> name   (keywords that mean the same: synonyms, spellings, abbreviations, singular and plural)\n' +
         'RENAME: keyword -> better name   (unclear names, and to fix punctuation, hyphens, capitals or spelling: lower case unless an acronym or a proper name, ' +
@@ -212,7 +223,7 @@
         ids.push(papers[j].id);
       }
     }
-    return { text: text, papers: ids, refs: refs, only: mode === 'shelves' ? 'shelves' : mode === 'moves' ? 'moves' : (opt.loose ? 'papers' : '') };
+    return { text: text, papers: ids, refs: refs, concepts: cs, only: mode === 'shelves' || mode === 'concepts' ? mode : mode === 'moves' ? 'moves' : (opt.loose ? 'papers' : '') };
   }
 
   /**
@@ -220,13 +231,16 @@
    * shelf names (merge, rename); the papers without keywords the phone could not place; then the shelved papers, to suggest
    * a better or a new shelf (at most maxMoves of them). Each step: { label, prompt } where prompt is for parse().
    */
-  function steps(refs, local, size, maxMoves) {
+  function steps(refs, local, size, maxMoves, concepts) {
     size = size || 10;
     maxMoves = maxMoves === undefined ? 200 : maxMoves;
     var out = [], placed = {};
     (local || []).forEach(function (s) { if (s.kind === 'shelve') s.ids.forEach(function (id) { placed[id] = 1; }); });
     var loose = refs.filter(function (r) { return !placed[r.id] && !topical(r).length; });
     var n = shelves(refs).length;
+    // the Concepts (when given): revised, renamed and new ones
+    if (concepts && (concepts.length || n >= 3)) out.push({ label: concepts.length ? 'Checking ' + concepts.length + (concepts.length === 1 ? ' Concept' : ' Concepts') + ': spellings, wordings, related keywords and names' : 'Looking for Concepts among the keywords',
+      prompt: prompt(refs, 5000, { only: 'concepts', concepts: concepts }) });
     if (n >= 2) out.push({ label: 'Checking ' + n + ' keyword names for synonyms and unclear names', prompt: prompt(refs, 3500, { only: 'shelves' }) });
     for (var i = 0; i < loose.length; i += size) {
       var part = loose.slice(i, i + size);
@@ -256,12 +270,16 @@
 
   /** The plain-line answer as { merge, rename, shelve }, or null when no line could be read. */
   function linesIn(text) {
-    var o = { merge: [], rename: [], shelve: [], 'delete': [] }, any = false;
+    var o = { merge: [], rename: [], shelve: [], 'delete': [], concepts: [], renameConcepts: [] }, any = false;
     String(text || '').split(/\r?\n/).forEach(function (line) {
       var l = line.replace(/\*\*?|`/g, '').replace(/^[\s>\-\u2022]+/, '').trim();
       if (!l) return;
       if (/^none\b/i.test(l)) { any = true; return; }
-      var m = /^merge\s*:?\s*(.+?)\s*(?:->|\u2192|=>|\binto\b)\s*(.+)$/i.exec(l);
+      var m = /^rename\s+concept\s*:?\s*(.+?)\s*(?:->|\u2192|=>|\bto\b)\s*(.+)$/i.exec(l);
+      if (m) { o.renameConcepts.push({ from: clean(m[1]), to: clean(m[2]) }); any = true; return; }
+      m = /^(?:new\s+)?concept\s*:?\s*(.+?)\s*(?:->|\u2192|=>)\s*(.+)$/i.exec(l);
+      if (m) { o.concepts.push({ name: clean(m[1]), words: m[2].split(/\s*[;,]\s*/).map(clean).filter(Boolean) }); any = true; return; }
+      m = /^merge\s*:?\s*(.+?)\s*(?:->|\u2192|=>|\binto\b)\s*(.+)$/i.exec(l);
       if (m) { o.merge.push({ from: m[1].split(/\s*(?:\||,|;|\band\b|\+)\s*/i).map(clean).filter(Boolean), into: clean(m[2]) }); any = true; return; }
       m = /^rename\s*:?\s*(.+?)\s*(?:->|\u2192|=>|\bto\b)\s*(.+)$/i.exec(l);
       if (m) { o.rename.push({ from: clean(m[1]), to: clean(m[2]) }); any = true; return; }
@@ -287,8 +305,9 @@
   /** The AI's answer (lines or JSON) as proposals, checked against the library; p is what prompt() returned. */
   function parse(answer, p) {
     var o = jsonIn(answer);
-    if (!o || typeof o !== 'object' || !(o.merge || o.rename || o.shelve || o['delete'])) o = linesIn(answer);
+    if (!o || typeof o !== 'object' || !(o.merge || o.rename || o.shelve || o['delete'] || o.concepts)) o = linesIn(answer);
     if (!o) return null;
+    if (p.only === 'concepts') return conceptProposals(o, p.concepts || []);
     var list = shelves(p.refs), by = {}, out = [];
     list.forEach(function (s) { by[U.fold(s.tag)] = s; });
     function real(t) { var s = by[U.fold(t)]; return s ? s.tag : ''; }
@@ -334,6 +353,42 @@
     return out;
   }
 
+  /** The AI's Concepts as proposals: a new Concept, a revised list of keywords for one, or a better name. */
+  function conceptProposals(o, now) {
+    var out = [], by = {};
+    now.forEach(function (c) { by[U.fold(c.name)] = c; });
+    var renamed = {};
+    (Array.isArray(o.renameConcepts) ? o.renameConcepts : []).forEach(function (m) {
+      var c = m && by[U.fold(m.from)], to = m && shortName(String(m.to || '').replace(/^@/, ''));
+      if (!c || !to || U.fold(to) === U.fold(c.name) || by[U.fold(to)] || renamed[U.fold(c.name)]) return;
+      renamed[U.fold(c.name)] = to;
+      out.push(make({ kind: 'concept-rename', from: c.name, to: to, papers: 0, why: 'Suggested by AI', ai: true }));
+    });
+    var done = {};
+    (Array.isArray(o.concepts) ? o.concepts : []).forEach(function (m) {
+      var name = m && shortName(String(m.name || '').replace(/^@/, ''));
+      if (!name || !Array.isArray(m.words)) return;
+      // a Concept named by its old or its new name
+      var c = by[U.fold(name)];
+      if (!c) Object.keys(renamed).forEach(function (k) { if (U.fold(renamed[k]) === U.fold(name)) c = by[k]; });
+      var k = U.fold(c ? c.name : name);
+      if (done[k]) return;
+      var seen = {}, words = [];
+      m.words.forEach(function (w) { w = shortName(w); if (w && !seen[U.fold(w)]) { seen[U.fold(w)] = 1; words.push(w); } });
+      if (!words.length) return;
+      words = words.slice(0, 40);
+      var had = c ? c.words : [], hadK = {};
+      had.forEach(function (w) { hadK[U.fold(w)] = 1; });
+      var add = words.filter(function (w) { return !hadK[U.fold(w)]; });
+      var drop = had.filter(function (w) { return !seen[U.fold(w)]; });
+      if (c && !add.length && !drop.length) return;
+      done[k] = 1;
+      out.push(make({ kind: 'concept', was: c ? c.name : '', name: c ? c.name : name, words: words, add: add, drop: drop, papers: 0,
+        titles: add.map(function (w) { return '+ ' + w; }).concat(drop.map(function (w) { return '\u2212 ' + w; })), why: 'Suggested by AI', ai: true }));
+    });
+    return out;
+  }
+
   /** Papers to move to a shelf: each leaves its one shelf (with several, the new shelf is added and the rest kept). */
   function moveProposal(shelf, refs, fresh, why) {
     var from = {};
@@ -350,7 +405,7 @@
       else seen[s.kind === 'merge' ? s.from.map(U.fold).sort().join('|') : U.fold(s.from)] = 1;
     });
     return ai.map(function (s) {
-      if (s.kind === 'delete') return s;
+      if (s.kind === 'delete' || s.kind === 'concept' || s.kind === 'concept-rename') return s;
       if (s.kind === 'merge' && (seen[s.from.map(U.fold).sort().join('|')])) return null;
       if (s.kind === 'rename' && seen[U.fold(s.from)]) return null;
       if (s.kind === 'move') return s;

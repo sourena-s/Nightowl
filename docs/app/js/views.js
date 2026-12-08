@@ -4944,27 +4944,31 @@
       count();
       return it;
     }
+    function isConcept(p) { return p.kind === 'concept' || p.kind === 'concept-rename'; }
     function add(p) {
-      if (p.ai) return addChip(p);
+      if (p.ai && !isConcept(p)) return addChip(p);
       var empty = list.querySelector('.org-empty');
       if (empty) empty.parentNode.removeChild(empty);
       var it = { p: p, on: true };
       var check = h('input.org-check', { type: 'checkbox', checked: 'checked', 'aria-label': 'Apply this change',
         onchange: function () { it.on = check.checked; card.classList.toggle('is-off', !it.on); count(); } });
-      var target = p.kind === 'merge' ? p.into : p.kind === 'rename' ? p.to : p.kind === 'new' ? p.tag : p.kind === 'delete' ? '' : p.shelf;
+      var target = p.kind === 'merge' ? p.into : p.kind === 'rename' || p.kind === 'concept-rename' ? p.to : p.kind === 'concept' ? p.name : p.kind === 'new' ? p.tag : p.kind === 'delete' ? '' : p.shelf;
       it.input = h('input.input.org-name', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Shelf name' });
       it.input.value = target;
       var detail = null;
       if (p.kind === 'merge') detail = 'One keyword named';
-      else if (p.kind === 'rename') detail = 'New name';
+      else if (p.kind === 'rename' || p.kind === 'concept-rename') detail = 'New name';
+      else if (p.kind === 'concept') detail = 'Concept name';
       else if (p.kind === 'new') detail = 'Name';
       else detail = p.kind === 'move' ? 'To keyword' : 'Keyword';
-      var headEl = h('span.org-head'), titles = p.kind === 'shelve' || p.kind === 'move' ? h('ul.org-titles') : null;
+      var headEl = h('span.org-head'), titles = p.kind === 'shelve' || p.kind === 'move' || p.kind === 'concept' ? h('ul.org-titles') : null;
       function refresh() {
         var head;
         if (p.kind === 'merge') head = 'Merge ' + p.from.map(quote).join(', ').replace(/, ([^,]*)$/, ' and $1');
         else if (p.kind === 'rename') head = 'Rename ' + quote(p.from);
         else if (p.kind === 'delete') head = 'Delete ' + quote(p.tag);
+        else if (p.kind === 'concept') head = p.was ? 'Revise the Concept ' + quote(p.was) + (p.add.length ? ': ' + plural(p.add.length, 'keyword') + ' more' : '') + (p.drop.length ? (p.add.length ? ', ' : ': ') + p.drop.length + ' out' : '') : 'New Concept: ' + p.words.join(', ');
+        else if (p.kind === 'concept-rename') head = 'Rename the Concept ' + quote(p.from);
         else if (p.kind === 'new') head = 'New keyword';
         else if (p.kind === 'move') head = 'Move ' + plural(p.papers, 'paper') + (p.fresh ? ' to a new keyword' : ' to another keyword');
         else head = 'Give ' + plural(p.papers, 'paper without keywords', 'papers without keywords') + (p.fresh ? ' a new keyword' : ' a keyword');
@@ -5018,10 +5022,10 @@
         return;
       }
       if (aiStarted) { D.toast('AI is already working on it'); return; }
-      var plan = G.steps(refs, local, 10);
+      var plan = G.steps(refs, local, 10, undefined, S.concepts());
       if (!plan.length) { D.toast('Nothing for the AI to look at yet'); return; }
       chooseAi('Organise keywords with AI?', 'Organise',
-        'The AI reads your keywords and the papers\u2019 titles and abstracts, and proposes merges, renames (spelling, punctuation, hyphens, capitals), deletes, and ' +
+        'The AI reads your keywords, your Concepts and the papers\u2019 titles and abstracts; it revises and adds Concepts (other spellings, wordings and closely related keywords, and better names), and proposes merges, renames (spelling, punctuation, hyphens, capitals), deletes, and ' +
           '10 keywords for each paper, at least 5 of them new. Each comes as a coloured chip, switched on: tap one to switch it off, hold it to change the name. Nothing changes until you apply.',
         function () { if (aiStarted) return; aiStarted = true; runAi(plan, aiNames()); });
     }
@@ -5118,7 +5122,8 @@
       var c = {};
       Object.keys(p).forEach(function (k) { c[k] = p[k]; });
       if (p.kind === 'merge') c.into = v || p.into;
-      else if (p.kind === 'rename') c.to = v || p.to;
+      else if (p.kind === 'rename' || p.kind === 'concept-rename') c.to = v || p.to;
+      else if (p.kind === 'concept') c.name = v || p.name;
       else if (p.kind === 'new') c.tag = v || p.tag;
       else if (p.kind !== 'delete') c.shelf = v || p.shelf;
       return c;
@@ -5128,7 +5133,10 @@
       if (!chosen.length) return;
       var lines = chosen.map(function (it) {
         if (it.chip) return (it.p.kind === 'shelve' ? 'Add ' : '') + chipText(it.p, it.input.value) + (it.p.kind === 'shelve' ? ' papers' : '');
-        return it.card.querySelector('.org-head').textContent + (it.p.kind === 'delete' || it.p.manual ? '' : ': ' + it.input.value);
+        var v = it.input.value.trim(), hd = it.card.querySelector('.org-head').textContent;
+        if (it.p.kind === 'concept-rename') return hd + ' to \u201c' + v + '\u201d';
+        if (it.p.kind === 'concept') return hd + (v && v !== it.p.name ? ', named \u201c' + v + '\u201d' : it.p.was ? '' : ', named \u201c' + it.p.name + '\u201d');
+        return hd + (it.p.kind === 'delete' || it.p.manual ? '' : ': ' + v);
       });
       D.dialog({ title: 'Apply ' + plural(chosen.length, 'change') + '?', confirm: 'Apply',
         body: h('ul.org-confirm', lines.map(function (l) { return h('li', l); })),
@@ -5143,6 +5151,7 @@
         else if (c.kind === 'rename') { keepColour(c.from, c.to); S.retag([c.from], c.to); }
         else if (c.kind === 'delete') S.retag([c.tag], '');
         else if (c.kind === 'new') S.addTag(c.tag);
+        else if (c.kind === 'concept' || c.kind === 'concept-rename') applyConcept(c);
         else {
           S.all({}).forEach(function (ref) {
             var next = G.apply({ id: ref.id, tags: ref.tags }, c);
@@ -5156,6 +5165,28 @@
       refreshLibrary(false);
       if (roots.folders && roots.folders.render) roots.folders.render();
       D.toast(changed ? 'Keywords tidied: ' + plural(changed, 'paper') + ' changed' : 'Keywords updated');
+    }
+    // Concepts: a revised or new one replaces any of the same name; a new name carries the reading logic along
+    var renamedTo = {};
+    function applyConcept(c) {
+      var list = S.concepts();
+      if (c.kind === 'concept-rename') {
+        if (list.some(function (x) { return U.fold(x.name) === U.fold(c.to); })) return;
+        list = list.map(function (x) { return U.fold(x.name) === U.fold(c.from) ? { name: c.to, words: x.words } : x; });
+        S.setConcepts(list);
+        renameConceptInLogic(c.from, c.to);
+        renamedTo[U.fold(c.from)] = c.to;
+        return;
+      }
+      // a Concept renamed in this same run is found, and kept, by its new name
+      var now = c.was ? renamedTo[U.fold(c.was)] || c.was : '';
+      var was = now && list.filter(function (x) { return U.fold(x.name) === U.fold(now); })[0];
+      var name = String(c.was && U.fold(c.name) === U.fold(c.was) ? now : c.name).replace(/[,@]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!name) return;
+      list = list.filter(function (x) { return x !== was && U.fold(x.name) !== U.fold(name); });
+      list.push({ name: name, words: c.words });
+      S.setConcepts(list);
+      if (was && U.fold(was.name) !== U.fold(name)) renameConceptInLogic(was.name, name);
     }
     function keepColour(from, to) {
       labelColour(from);
