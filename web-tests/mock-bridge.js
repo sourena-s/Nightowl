@@ -262,6 +262,14 @@
         var items = JSON.parse(itemsJson).map(function (it, i) { var f = 'back' + i + '.pdf'; files[f] = { size: 1000, modified: Date.now() }; return { id: it.id, file: f, name: it.name, size: 1000 }; });
         setTimeout(function () { push({ type: 'pdfsback', items: items }); }, 30);
       },
+      // a folder of PDFs chosen once: api.__pdfFolder lists the names it holds
+      pickPdfsBack: function (itemsJson) {
+        calls.push(['pickPdfsBack', itemsJson]);
+        var held = api.__pdfFolder || [], lower = held.map(function (n) { return n.toLowerCase(); });
+        var items = JSON.parse(itemsJson).filter(function (it) { return lower.indexOf(String(it.name).toLowerCase()) >= 0; })
+          .map(function (it, i) { var f = 'folder' + i + '.pdf'; files[f] = { size: 2000, modified: Date.now() }; return { id: it.id, file: f, name: it.name, size: 2000 }; });
+        setTimeout(function () { push({ type: 'pdfsback', items: items, looked: held.length, folder: 'Download/Nightowl/pdf' }); }, 30);
+      },
       pickPhoto: function () {
         calls.push(['pickPhoto']);
         var data = api.__photo;

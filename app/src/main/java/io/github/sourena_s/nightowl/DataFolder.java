@@ -64,6 +64,93 @@ final class DataFolder {
         }
     }
 
+    private static final String KEY_PDF_HINT = "pdf_hint";
+    private static final String STORAGE = "com.android.externalstorage.documents";
+
+    /**
+     * Where the folder picker for bringing back PDFs opens: the pdf folder next to the library file last restored
+     * from a file (as Android's storage names it, e.g. "primary:Download/Nightowl/pdf"), else Download/Eagle/pdf.
+     */
+    static Uri pdfInitialUri(Context c) {
+        String id = prefs(c).getString(KEY_PDF_HINT, "");
+        if (id.isEmpty()) id = "primary:Download/Eagle/pdf";
+        return DocumentsContract.buildDocumentUri(STORAGE, id);
+    }
+
+    /** Notes the folder a restored file came from, so the PDF picker opens at its pdf folder. */
+    static void rememberRestoreFile(Context c, Uri file) {
+        String hint = "";
+        try {
+            String id = DocumentsContract.getDocumentId(file);
+            if (STORAGE.equals(file.getAuthority())) {
+                hint = id;   // "primary:Download/Nightowl/nightowl-library.json"
+            } else if (id.startsWith("raw:")) {
+                // the Downloads provider can name the file by its path: /storage/emulated/0/Download/...
+                String path = id.substring(4);
+                String root = Environment.getExternalStorageDirectory().getAbsolutePath() + "/";
+                if (path.startsWith(root)) hint = "primary:" + path.substring(root.length());
+            }
+            int slash = hint.lastIndexOf('/');
+            hint = slash > 0 ? hint.substring(0, slash) + "/" + PDF_DIR : "";
+        } catch (Exception e) {
+            hint = "";
+        }
+        if (hint.isEmpty()) prefs(c).edit().remove(KEY_PDF_HINT).apply();
+        else prefs(c).edit().putString(KEY_PDF_HINT, hint).apply();
+    }
+
+    /**
+     * Copies PDFs from a folder the person chose (this once) into the app, for papers without one: items [{ id, name }],
+     * matched by file name (as Eagle and Nightowl name the PDFs they keep), letter case aside. Posts "pdfsback" with
+     * [{ id, file, name, size }], how many PDFs the folder held, and its name.
+     */
+    static void takePdfsFrom(Context c, Uri tree, JSONArray items) {
+        Library lib = Library.get(c);
+        JSONObject ev = Library.event("pdfsback");
+        JSONArray done = new JSONArray();
+        int pdfs = 0;
+        String label = "that folder";
+        Cursor cur = null;
+        try {
+            String treeId = DocumentsContract.getTreeDocumentId(tree);
+            int colon = treeId.indexOf(':');
+            if (colon >= 0 && colon < treeId.length() - 1) label = treeId.substring(colon + 1);
+            java.util.Map<String, Uri> have = new java.util.HashMap<String, Uri>();
+            Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, treeId);
+            cur = c.getContentResolver().query(kids, new String[] { DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME }, null, null, null);
+            while (cur != null && cur.moveToNext()) {
+                String name = cur.getString(1);
+                if (name == null || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) continue;
+                pdfs++;
+                have.put(name.toLowerCase(java.util.Locale.ROOT), DocumentsContract.buildDocumentUriUsingTree(tree, cur.getString(0)));
+            }
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject it = items.getJSONObject(i);
+                String name = it.optString("name", "");
+                Uri doc = name.isEmpty() ? null : have.get(name.toLowerCase(java.util.Locale.ROOT));
+                if (doc == null) continue;
+                File f = lib.newPdfFile();
+                InputStream in = c.getContentResolver().openInputStream(doc);
+                if (in == null) continue;
+                long size;
+                try { size = Ingest.copy(in, f, 300L * 1024 * 1024); } finally { Ingest.close(in); }
+                if (size <= 0) { f.delete(); continue; }
+                done.put(new JSONObject().put("id", it.optLong("id")).put("file", f.getName()).put("name", name).put("size", size));
+            }
+        } catch (Exception e) {
+            // what was copied so far
+        } finally {
+            if (cur != null) cur.close();
+        }
+        try {
+            ev.put("items", done).put("looked", pdfs).put("folder", label);
+        } catch (Exception ignored) {
+            // constant keys
+        }
+        lib.post(ev);
+    }
+
     /** The library file in the allowed folder: eagle-library.json, else the old nightowl-library.json. */
     private static Uri libraryFile(Context c, Uri dir) {
         Uri doc = child(c, dir, FILE);

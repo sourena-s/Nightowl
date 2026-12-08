@@ -53,7 +53,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15, REQ_FOLDER = 16, REQ_STORAGE = 17,
-            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_PDF_FOLDER = 24, REQ_DATA_FOLDER = 25;
+            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_PDF_FOLDER = 24, REQ_DATA_FOLDER = 25, REQ_PDFS_BACK = 26;
     static final String EXTRA_OPEN = "nightowl.open";
 
     private static final String TAG = "Eagle";
@@ -354,7 +354,27 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Asks the person to allow Download/Nightowl once: the library file and its PDFs are kept there. */
+    private String pdfsWanted = "[]";
+
+    /** Bringing back PDFs: the person picks the folder holding them (opening at the restored file's pdf folder). */
+    void pickPdfsBack(final String itemsJson) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                pdfsWanted = itemsJson == null ? "[]" : itemsJson;
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (Build.VERSION.SDK_INT >= 26) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, DataFolder.pdfInitialUri(MainActivity.this));
+                try {
+                    startActivityForResult(i, REQ_PDFS_BACK);
+                } catch (ActivityNotFoundException e) {
+                    toast("This phone has no folder picker.");
+                }
+            }
+        });
+    }
+
+    /** Asks the person to allow Download/Eagle once: the library file and its PDFs are kept there. */
     void pickDataFolder() {
         runOnUiThread(new Runnable() {
             @Override
@@ -503,9 +523,26 @@ public class MainActivity extends Activity {
                 });
                 return;
             }
+            case REQ_PDFS_BACK: {
+                if (!ok || data.getData() == null) return;
+                final Uri tree = data.getData();
+                final String wanted = pdfsWanted;
+                io.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            DataFolder.takePdfsFrom(app, tree, new org.json.JSONArray(wanted));
+                        } catch (org.json.JSONException ignored) {
+                            // nothing wanted
+                        }
+                    }
+                });
+                return;
+            }
             case REQ_RESTORE: {
                 if (!ok || data.getData() == null) return;
                 final Uri source = data.getData();
+                DataFolder.rememberRestoreFile(this, source);
                 io.execute(new Runnable() {
                     @Override
                     public void run() {

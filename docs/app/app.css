@@ -339,6 +339,7 @@ html[data-theme="day"] .pick-state { color: #8A5A00; }
 .tool-text { flex: 1 1 auto; min-width: 0; }
 .tool-label { display: block; font-size: 16px; }
 .tool-hint { display: block; font-size: 13.5px; color: var(--text-2); margin-top: 2px; }
+.tools .form-section { margin: 20px 20px 2px; font-size: 13px; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
 .summary { margin: 4px 16px 6px; padding: 16px; border-radius: 12px; background: var(--surface); }
 .summary-big { font-family: var(--serif); font-size: 22px; font-weight: 600; }
 .summary-sub { margin-top: 4px; font-size: 14px; color: var(--text-2); }

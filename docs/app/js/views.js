@@ -2308,16 +2308,18 @@
       body.appendChild(tool('shelf', WEB ? 'Back up the library' : 'Back up library and PDFs', WEB ? 'One file you can keep anywhere, or open in the Android app' : 'One .zip file you can keep anywhere', function () {
         bridge.backup('eagle-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup());
       }));
-      body.appendChild(tool('import', 'Restore from a file', 'A backup .zip, or a library .json from any folder (eagle-library.json, or nightowl-library.json from before); adds what is missing, nothing is overwritten', function () { bridge.pickRestore(); }));
-      // the copies kept on their own: Download/Eagle and your account
+      // importing reads from anywhere; where Eagle saves is set apart, below
+      body.appendChild(h('h2.form-section', 'Import'));
+      body.appendChild(tool('import', 'Import a library file', 'A backup .zip, or a library .json from any folder (eagle-library.json, or nightowl-library.json from before); adds what is missing, nothing is overwritten', function () { bridge.pickRestore(); }));
+      if (bridge.pickPdfsBack) body.appendChild(tool('file', 'Import PDFs from a folder', 'Any folder; it opens at the pdf folder next to the library file you imported last (else Download/Eagle/pdf). Papers without a PDF get the file of the same name.',
+        function () { pickPdfsBack(missingPdfs(null)); }));
       if (hasDataFolder()) {
         var df = dataFolder();
-        body.appendChild(tool('shelf', df.granted ? 'Kept in ' + folderName() : 'Keep a copy in Download/Eagle',
-          df.granted ? 'Papers, keywords, notes, what you read and the PDFs, updated as you go. Tap to bring them back from there.' : 'So the library stays if the app is deleted. Android asks once.',
-          function () { if (df.granted) restoreFromFolder(); else bridge.pickDataFolder(); }));
-        // kept from before the rename: one tap to allow Download/Eagle, then the library and every PDF are written there
-        if (df.granted && df.old) body.appendChild(tool('shelf', 'Move to Download/Eagle', 'Android asks once; the library and its PDFs are then kept there. Download/Nightowl stays as it is, to delete when you like.',
-          function () { bridge.pickDataFolder(); }));
+        body.appendChild(h('h2.form-section', 'Where Eagle saves'));
+        body.appendChild(tool('shelf', df.granted ? 'Saved in ' + folderName() : 'Save a copy in a folder',
+          (df.granted ? 'The library file (eagle-library.json) and its PDFs (in pdf/) are written there as you go. Tap to choose another folder.'
+            : 'So the library and its PDFs stay if the app is deleted. Choose a folder (Download/Eagle unless you pick another); Android asks once.'),
+          function () { chooseSaveFolder(); }));
       }
       var at = Number(S.getMeta('account_backup_at', '0'));
       body.appendChild(tool('import', 'Copy on your Eagle account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved a few seconds after each change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
@@ -5003,7 +5005,7 @@
     // what you read and settings, as from Download/Eagle
     var whole = false;
     try { whole = Array.isArray(JSON.parse(ev.json).follows); } catch (e) { whole = false; }
-    if (whole && !Object.keys(ev.renamed || {}).length) { bringBack(ev.json, [], 'that file'); return; }
+    if (whole && !Object.keys(ev.renamed || {}).length) { offerPdfs(bringBack(ev.json, [], 'that file')); return; }
     var res = S.restoreBackup(ev.json, ev.renamed || {}, ev.files || null);
     refreshLibrary(true);
     var cur = top();
@@ -5012,6 +5014,8 @@
     if (res.added.length) parts.push('added ' + res.added.length);
     if (res.merged.length) parts.push('updated ' + res.merged.length);
     D.toast(parts.length ? 'Backup restored: ' + parts.join(', ') : 'Backup restored: everything was already here');
+    // a .json without its PDFs (a .zip brings them along)
+    if (!ev.files || !Object.keys(ev.files).length) { try { offerPdfs(missingPdfs(JSON.parse(ev.json))); } catch (e) { /* no PDFs to offer */ } }
   }
 
   function init(b) {
@@ -5224,11 +5228,11 @@
   /** Brings a full backup in, then the PDFs kept in pdf/ for its papers. */
   function bringBack(json, pdfNames, from, quiet) {
     var data;
-    try { data = JSON.parse(json); } catch (e) { D.toast('That backup could not be read.'); return; }
+    try { data = JSON.parse(json); } catch (e) { D.toast('That backup could not be read.'); return []; }
     var present = [];
     try { present = (JSON.parse(bridge.listFiles()).files || []).map(function (f) { return f.name; }); } catch (e) { present = []; }
     var res;
-    try { res = S.restoreFull(json, present); } catch (e) { D.toast('That backup could not be read.'); return; }
+    try { res = S.restoreFull(json, present); } catch (e) { D.toast('That backup could not be read.'); return []; }
     // PDFs: for papers without one here, the file of the same name in pdf/
     var have = {};
     (pdfNames || []).forEach(function (n) { have[n] = true; });
@@ -5250,11 +5254,50 @@
     if (res.follows) parts.push(plural(res.follows, 'author or journal', 'authors and journals') + ' you read');
     if (parts.length || !quiet) D.toast(parts.length ? 'Brought back from ' + from + ': ' + parts.join(', ') + (want.length ? '; PDFs follow' : '') : 'Everything in the ' + from + ' copy was already here');
     keep.local = 0; keepNow(true);
+    return missingPdfs(data);
   }
 
   function pdfsBack(ev) {
-    (ev.items || []).forEach(function (it) { if (S.get(it.id)) S.setPdf(it.id, it.file, it.name, it.size); });
-    if ((ev.items || []).length) { refreshLibrary(false); D.toast(plural(ev.items.length, 'PDF') + ' brought back'); }
+    var n = 0;
+    (ev.items || []).forEach(function (it) { if (S.get(it.id)) { S.setPdf(it.id, it.file, it.name, it.size); n++; } });
+    if (n) { refreshLibrary(false); keep.local = 0; keepNow(true); }
+    // from a folder the person chose: say what came of it, also when nothing matched
+    if (ev.folder) D.toast(n ? plural(n, 'PDF') + ' imported from ' + ev.folder : 'No PDF in ' + ev.folder + ' matched a paper without one' + (ev.looked ? ' (' + plural(ev.looked, 'PDF') + ' looked at)' : ''));
+    else if (n) D.toast(plural(n, 'PDF') + ' brought back');
+  }
+
+  /** Papers here without a PDF, as [{ id, name }] under the name Eagle gives their PDF; with a library file's data,
+   *  only those it had a PDF for. */
+  function missingPdfs(data) {
+    if (!data) return S.all({}).filter(function (r) { return !r.pdf; }).map(function (r) { return { id: r.id, name: M.pdfDisplayName(r) }; });
+    var out = [], seen = {};
+    (data.refs || []).forEach(function (raw) {
+      if (!raw || !raw.pdf) return;
+      var ref = M.normalizeRef(raw), id = S.checkDuplicates([ref])[0];
+      var cur = id === null ? null : S.get(id);
+      if (cur && !cur.pdf && !seen[id]) { seen[id] = 1; out.push({ id: id, name: M.pdfDisplayName(ref) }); }
+    });
+    return out;
+  }
+  /** The folder picker for PDFs: any folder, opening at the pdf folder next to the last imported library file. */
+  function pickPdfsBack(items) {
+    if (!bridge.pickPdfsBack) return;
+    if (!items.length) { D.toast('Every paper here has its PDF already.'); return; }
+    bridge.pickPdfsBack(JSON.stringify(items));
+  }
+  /** After importing a library .json: its papers had PDFs that are not here; offer to take them from a folder. */
+  function offerPdfs(items) {
+    if (!items || !items.length || !bridge.pickPdfsBack) return;
+    D.dialog({ title: 'Import the PDFs too?', body: plural(items.length, 'paper') + ' in that file had a PDF. Choose the folder holding them: it opens at the pdf folder next to the file, and you can pick any other.',
+      cancel: 'Not now', confirm: 'Choose the PDF folder', onConfirm: guard(function () { pickPdfsBack(items); }) });
+  }
+
+  /** Where the library file and its PDFs are saved: any folder; the picker opens at Download/Eagle. */
+  function chooseSaveFolder() {
+    var df = dataFolder();
+    D.dialog({ title: df.granted ? 'Save somewhere else?' : 'Choose where Eagle saves',
+      body: (df.granted ? 'Now saved in ' + folderName() + '. ' : '') + 'The folder picker opens at Download/Eagle; pick it or any other folder, tap \u201cUse this folder\u201d, then Allow. Eagle writes eagle-library.json and a pdf folder there. If the folder holds a library file already, what it has is brought in first.',
+      cancel: 'Cancel', confirm: 'Choose a folder', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
   }
 
   /** From Download/Eagle (or Download/Nightowl from before): allowing the folder once (the picker opens there), then the file is read. */
@@ -5267,12 +5310,13 @@
       confirm: 'Continue', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
   }
   function dataFolderAnswer(ev) {
-    if (ev.granted) { keep.local = 0; keepNow(true); }
-    if (wantLoad) {
-      wantLoad = false;
-      if (!ev.granted) return;
-      if (ev.found) bridge.loadData(); else noLibraryFile();
-    }
+    var load = wantLoad;
+    wantLoad = false;
+    if (!ev.granted) return;
+    // a folder holding a library file: what it has comes in first (bringBack then saves the whole library there)
+    if (ev.found) { bridge.loadData(); return; }
+    keep.local = 0; keepNow(true);
+    if (load) noLibraryFile();
   }
   /** The allowed folder holds no library file: choose the file itself, from any folder. */
   function noLibraryFile() {

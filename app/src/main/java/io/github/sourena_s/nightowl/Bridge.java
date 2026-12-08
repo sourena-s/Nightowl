@@ -462,6 +462,12 @@ final class Bridge {
         });
     }
 
+    /** Bringing back PDFs from a folder the person chooses: items [{ id, name }]; answers with a "pdfsback" event. */
+    @JavascriptInterface
+    public void pickPdfsBack(String itemsJson) {
+        activity.pickPdfsBack(itemsJson);
+    }
+
     @JavascriptInterface
     public void takePdfs(final String itemsJson) {
         io.execute(new Runnable() {
