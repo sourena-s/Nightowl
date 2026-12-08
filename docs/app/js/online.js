@@ -282,6 +282,58 @@
     });
   }
 
+  /** OpenAlex's research fields ([{ id: '28', name: 'Neuroscience' }]), or the subfields of one field. */
+  function researchFields(field, cb) {
+    var url = OA + (field ? 'subfields?filter=field.id:' + encodeURIComponent(field) + '&' : 'fields?') + 'per-page=100&select=id,display_name' + oaKey();
+    L.get(url, 'application/json', function (ev) {
+      if (ev.status !== 200) { cb(new Error(ev.error || 'OpenAlex did not answer'), []); return; }
+      try {
+        cb(null, (JSON.parse(ev.body).results || []).map(function (r) {
+          return { id: String(r.id || '').replace(/^.*\//, ''), name: r.display_name || '' };
+        }).filter(function (f) { return f.id && f.name; }).sort(function (a, b) { return a.name.localeCompare(b.name); }));
+      } catch (e) { cb(e, []); }
+    });
+  }
+
+  /**
+   * The journals of a field (or subfield): those that published most of its papers in the last two years (up to 200),
+   * by impact: OpenAlex's two-year mean citedness, close to an impact factor. [{ id, name, publisher, impact, h, papers }]
+   */
+  function fieldJournals(opts, cb) {
+    var since = new Date(Date.now() - 730 * 86400000).toISOString().slice(0, 10);
+    var by = opts.subfield ? 'primary_topic.subfield.id:' + opts.subfield : 'primary_topic.field.id:' + opts.field;
+    L.get(OA + 'works?filter=' + by + ',type:article,from_publication_date:' + since + '&group_by=primary_location.source.id' + oaKey(), 'application/json', function (ev) {
+      if (ev.status !== 200) { cb(new Error(ev.error || 'OpenAlex did not answer'), []); return; }
+      var groups;
+      try { groups = JSON.parse(ev.body).group_by || []; } catch (e) { cb(e, []); return; }
+      var papers = {};
+      var ids = groups.map(function (g) { var id = String(g.key || '').replace(/^.*\//, ''); papers[id] = g.count || 0; return id; })
+        .filter(function (id) { return /^S\d+$/.test(id); });
+      if (!ids.length) { cb(null, []); return; }
+      var out = [], left = 0, failed = null;
+      for (var i = 0; i < ids.length; i += 50) {
+        left++;
+        L.get(OA + 'sources?per-page=50&select=id,display_name,host_organization_name,type,summary_stats&filter=openalex:' + ids.slice(i, i + 50).join('|') + oaKey(), 'application/json', function (sev) {
+          if (sev.status !== 200) failed = new Error(sev.error || 'OpenAlex did not answer');
+          else {
+            try {
+              (JSON.parse(sev.body).results || []).forEach(function (r) {
+                var id = String(r.id || '').replace(/^.*\//, ''), st = r.summary_stats || {};
+                if (r.type !== 'journal' || !r.display_name) return;
+                out.push({ id: id, name: M.cleanJournal(r.display_name), publisher: r.host_organization_name || '',
+                  impact: Number(st['2yr_mean_citedness']) || 0, h: Number(st.h_index) || 0, papers: papers[id] || 0 });
+              });
+            } catch (e) { failed = e; }
+          }
+          if (--left) return;
+          if (!out.length && failed) { cb(failed, []); return; }
+          out.sort(function (a, b) { return b.impact - a.impact || b.h - a.h; });
+          cb(null, out);
+        });
+      }
+    });
+  }
+
   /** A stored feed entry back to a reference. */
   function feedRef(item) {
     try {
@@ -531,6 +583,6 @@
     })();
   }
 
-  OWL.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, journalFollow: journalFollow, findJournals: findJournals, feedRef: feedRef, search: search,
+  OWL.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, journalFollow: journalFollow, findJournals: findJournals, researchFields: researchFields, fieldJournals: fieldJournals, feedRef: feedRef, search: search,
     resolveAuthor: resolveAuthor, authorWorks: authorWorks, findAuthors: findAuthors, keywordQuery: keywordQuery, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
 })(typeof window !== 'undefined' ? window : global);

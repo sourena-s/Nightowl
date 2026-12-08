@@ -161,7 +161,9 @@
             f.fresh ? h('span.person-rel', plural(f.fresh, 'new paper')) : null)),
         ticks));
     });
-    // sending what you read: in the Search tab's menu
+    // sending what you read: in the Search tab's menu. Journals: a list of a field's journals by impact, to tick
+    if (journal && ui.journalList) host.appendChild(h('div.logic-send', h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(function () { ui.journalList(); }) },
+      icon('file', 18), 'Journal list: a field\u2019s journals by impact')));
     function nameOf(x) { return journal ? x.label : ui.displayName(x.label); }
   }
 
@@ -730,7 +732,7 @@
     render();
     D.dialog({ title: 'Welcome, ' + m.name, cancel: 'Start',
       body: 'You are verified as ' + (m.route === 'endorsed' ? 'a coauthor.' : 'a corresponding author.') +
-        ' Find colleagues by name and follow them. Messages are off until you turn them on in your profile.' });
+        ' Find colleagues by name and follow them. Messages are off until you switch them on in Profile.' });
   }
 
   function renderVerify(st) {
@@ -1138,8 +1140,8 @@
     function messages(host) {
       var self = member();
       // messages are switched on and off in Profile; off, only a line saying so
-      if (!(self && self.messages_on)) host.appendChild(h('p.note-line', 'Your messages are off: nobody can message you, and you cannot send. ',
-        h('button.inline-link', { type: 'button', onclick: ui.guard(function () { section = 'profile'; tabs(); show(); }) }, 'Turn them on in Profile.')));
+      if (!(self && self.messages_on)) host.appendChild(h('p.note-line', self && self.network_off ? 'Your network is off: nobody can message you, and you cannot send. ' : 'Your messages are off: nobody can message you, and you cannot send. ',
+        h('button.inline-link', { type: 'button', onclick: ui.guard(function () { section = 'profile'; tabs(); show(); }) }, self && self.network_off ? 'Switch it on in Profile.' : 'Switch them on in Profile.')));
       var convHost = h('div', { role: 'list' });
       host.appendChild(convHost);
       convHost.appendChild(h('p.note-line', 'Loading\u2026'));
@@ -1724,20 +1726,27 @@
       if (links.firstChild) head.appendChild(links);
 
       if (mine) {
-        var on = !!p.messages_on;
-        var sw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': 'Messages', 'class': on ? 'is-on' : '',
+        // the network switch: on, others cannot find this profile, follow it or message you; connections stay
+        var off = !!p.network_off;
+        var sw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': off ? 'true' : 'false', 'aria-label': 'Deactivate network', 'class': off ? 'is-on' : '',
           onclick: ui.guard(function () {
             sw.disabled = true;
-            saveProfile({ messages_on: !on }, function (fresh) {
-              p.messages_on = fresh ? !!fresh.messages_on : !on;
-              D.toast(p.messages_on ? 'Messages are on' : 'Messages are off');
+            saveProfile({ network_off: !off }, function (fresh) {
+              p.network_off = fresh ? !!fresh.network_off : !off;
+              p.messages_on = fresh ? !!fresh.messages_on : off;
+              D.toast(p.network_off ? 'Your network is off' : 'Your network is on');
               paint();
             });
           }) }, h('span.switch-knob'));
         head.appendChild(h('div.setting',
-          h('span.setting-text', h('span.setting-title', 'Messages'),
-            h('span.setting-sub', on ? 'On: any author with messages on can message you, and you them.' : 'Off: nobody can message you, and you cannot send messages.')),
+          h('span.setting-text', h('span.setting-title', 'Deactivate network'),
+            h('span.setting-sub', 'Other users cannot find your Eagle profile, follow your account or send you messages. They can still find your name through your publication record and read your papers. Your current followers and the people you follow stay connected, but they cannot message you any more.')),
           sw));
+        // joined before the network switch, with messages never switched on: one tap to switch them on
+        if (!off && !p.messages_on) head.appendChild(h('p.note-line.flush', 'Your messages are off. ',
+          h('button.inline-link', { type: 'button', onclick: ui.guard(function () {
+            saveProfile({ messages_on: true }, function (fresh) { p.messages_on = fresh ? !!fresh.messages_on : true; D.toast('Messages are on'); paint(); });
+          }) }, 'Switch them on')));
         var edits = [];
         edits.push({ icon: 'edit', label: S.getMeta('has_password', '') ? 'Change password' : 'Set a password', hint: 'Sign in with email and password instead of a code', action: ui.guard(openPasswordSheet) });
         if (p.orcid) edits.push({ icon: 'edit', label: 'Change ORCID', action: ui.guard(function () { editField('ORCID', 'Leave empty to remove it.', p.orcid, cleanOrcid, 'orcid', '0000-0002-1825-0097'); }) });

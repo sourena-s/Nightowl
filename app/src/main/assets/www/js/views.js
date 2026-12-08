@@ -3009,7 +3009,7 @@
   function markLow(card, on) {
     card.classList.toggle('is-low', on);
     var head = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-lowline');
-    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'This paper is low priority and will move to the bottom'));
+    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'Out of scope: this paper moves to the bottom'));
     if (!on && line) line.parentNode.removeChild(line);
   }
 
@@ -3042,7 +3042,7 @@
         D.clear(stars);
         // three stars, one above the other, lit as each mark is passed
         if (!low) for (var i = 3; i >= 1; i--) stars.appendChild(h('span.swipe-star', { 'class': i <= n ? 'is-on' : '' }, i <= n ? '\u2605' : '\u2606'));
-        word.textContent = low ? (dx >= step() ? 'Not low priority' : '') : n ? PRIORITY[n] : ctx.rightHint || 'Keep going to add';
+        word.textContent = low ? (dx >= step() ? 'Back in scope' : '') : n ? PRIORITY[n] : ctx.rightHint || 'Keep going to add';
         under.classList.toggle('is-armed', low ? dx >= step() : n > 0);
         // the outline says, as it goes, what letting go now does: green, it is added (or no longer low priority)
         card.classList.toggle('arm-ok', low ? dx >= step() : n > 0);
@@ -3050,7 +3050,7 @@
       } else {
         var armed = -dx >= step();
         st.level = armed ? -1 : 0;
-        under.querySelector('.swipe-low-word').textContent = low ? 'Not low priority' : ctx.leftWord || 'Low priority';
+        under.querySelector('.swipe-low-word').textContent = low ? 'Back in scope' : ctx.leftWord || 'Out of scope';
         under.classList.toggle('is-armed', armed);
         // bright red: letting go marks it low priority (green: no longer low priority)
         card.classList.toggle('arm-low', armed && !low);
@@ -3304,10 +3304,10 @@
     } else if (ctx.swipe) {
       // swiping does it; with a mouse (a computer) the same choices are buttons too
       main = h('span.pv-swipe',
-        h('span.pv-swipe-hint', 'Swipe right to add (\u2605 to \u2605\u2605\u2605 the further you go), left for low priority'),
+        h('span.pv-swipe-hint', 'Swipe right to add (\u2605 to \u2605\u2605\u2605 the further you go), left for out of scope'),
         h('span.pv-mouse', [1, 2, 3].map(function (n) {
           return h('button.btn.btn-outline.btn-small.pv-star-btn', { type: 'button', 'aria-label': 'Add with ' + PRIORITY[n].toLowerCase(), onclick: guard(function () { added(n); }) }, new Array(n + 1).join('\u2605'));
-        }), h('button.btn.btn-quiet.btn-small.pv-low-btn', { type: 'button', onclick: guard(function () { var card = box.closest('.pcard'); ctx.setLow(x, !ctx.isLow(x), card); }) }, ctx.isLow(x) ? 'Not low priority' : 'Low priority')));
+        }), h('button.btn.btn-quiet.btn-small.pv-low-btn', { type: 'button', onclick: guard(function () { var card = box.closest('.pcard'); ctx.setLow(x, !ctx.isLow(x), card); }) }, ctx.isLow(x) ? 'Back in scope' : 'Out of scope')));
     } else {
       main = h('button.btn.btn-primary.btn-small', { type: 'button', onclick: guard(function () { added(0); }) }, icon('plus', 12), 'Add to library');
     }
@@ -3422,6 +3422,85 @@
       input.addEventListener('input', function () { if (timer) root.clearTimeout(timer); timer = root.setTimeout(guard(find), 450); });
       entry = D.sheet({ title: 'Follow a journal' }, h('div.sheet-pad', input, list));
       root.setTimeout(function () { input.focus(); }, 60);
+    }
+
+    /**
+     * The journal list: choose a field (and, if you like, a subfield); its journals come by impact, each with a tick.
+     * The ticked ones are read with the global keywords for all journals (their own keywords can be added later).
+     */
+    function journalList() {
+      var fieldSel = h('select.input.jl-select', { 'aria-label': 'Field' }, h('option', { value: '' }, 'Loading fields\u2026'));
+      var subSel = h('select.input.jl-select', { 'aria-label': 'Subfield', disabled: 'disabled' }, h('option', { value: '' }, 'All of the field'));
+      var list = h('div.jl-list', { role: 'list' });
+      var note = h('p.note-line.jl-note', 'Choose a field. Its journals come by impact (two-year mean citations per paper, from OpenAlex).');
+      var addBtn = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: 'disabled', onclick: guard(addTicked) }, 'Tick journals to read');
+      var picked = {}, found = [], seq = 0;
+      var have = {};
+      S.follows().forEach(function (f) { if (f.kind === 'journal') have[f.oa] = 1; });
+      function paintAdd() {
+        var n = Object.keys(picked).length;
+        addBtn.disabled = !n;
+        addBtn.textContent = n ? 'Read ' + plural(n, 'journal') : 'Tick journals to read';
+      }
+      function load() {
+        var mine = ++seq, field = fieldSel.value, sub = subSel.value;
+        D.clear(list); picked = {}; paintAdd();
+        if (!field) return;
+        note.textContent = 'Finding the journals of ' + (sub ? subSel.options[subSel.selectedIndex].text : fieldSel.options[fieldSel.selectedIndex].text) + '\u2026';
+        O.fieldJournals({ field: field, subfield: sub }, guard(function (err, js) {
+          if (mine !== seq) return;
+          if (err) { note.textContent = 'Could not get the journals: ' + err.message; return; }
+          found = js;
+          note.textContent = js.length ? plural(js.length, 'journal') + ', highest impact first. Impact: two-year mean citations per paper; h: h-index.' : 'No journals found for this field.';
+          js.forEach(function (j) {
+            var already = have[O.journalFollow(j, []).oa];
+            var row = h('button.choice.is-multi.jl-row', { type: 'button', role: 'checkbox', 'aria-checked': already ? 'true' : 'false', 'class': already ? 'is-on is-have' : '',
+              disabled: already ? 'disabled' : null,
+              onclick: guard(function () {
+                if (picked[j.id]) delete picked[j.id]; else picked[j.id] = j;
+                row.classList.toggle('is-on', !!picked[j.id]);
+                row.setAttribute('aria-checked', picked[j.id] ? 'true' : 'false');
+                paintAdd();
+              }) },
+              h('span.choice-dot.is-box'),
+              h('span.choice-main', h('span.choice-title', j.name),
+                h('span.choice-sub', [already ? 'Reading' : '', 'Impact ' + j.impact.toFixed(1), 'h ' + j.h, j.publisher].filter(Boolean).join(' \u00b7 '))));
+            list.appendChild(row);
+          });
+        }));
+      }
+      function addTicked() {
+        var js = Object.keys(picked).map(function (k) { return picked[k]; });
+        if (!js.length) return;
+        js.forEach(function (j) { S.addFollow(O.journalFollow(j, [])); });
+        bridge.scheduleFeed(true);
+        entry.close();
+        refreshing = true; render(); syncTabs();
+        feedNow('from ' + plural(js.length, 'journal') + ' you started reading');
+        D.toast(S.journalGroups().groups.length ? 'Reading ' + plural(js.length, 'journal') + ' with your keywords for all journals'
+          : 'Reading ' + plural(js.length, 'journal') + ': add keywords for all journals, or nothing comes');
+        refreshReading();
+      }
+      fieldSel.addEventListener('change', guard(function () {
+        D.clear(subSel); subSel.appendChild(h('option', { value: '' }, 'All of the field'));
+        subSel.disabled = true;
+        load();
+        var f = fieldSel.value;
+        if (!f) return;
+        O.researchFields(f, guard(function (err, subs) {
+          if (err || fieldSel.value !== f) return;
+          subs.forEach(function (x) { subSel.appendChild(h('option', { value: x.id }, x.name)); });
+          subSel.disabled = !subs.length;
+        }));
+      }));
+      subSel.addEventListener('change', guard(load));
+      O.researchFields('', guard(function (err, fields) {
+        D.clear(fieldSel);
+        if (err) { fieldSel.appendChild(h('option', { value: '' }, 'Could not load the fields')); note.textContent = err.message; return; }
+        fieldSel.appendChild(h('option', { value: '' }, 'Choose a field'));
+        fields.forEach(function (x) { fieldSel.appendChild(h('option', { value: x.id }, x.name)); });
+      }));
+      var entry = D.sheet({ title: 'Journal list' }, h('div.sheet-pad.jl-pad', h('div.jl-pick', fieldSel, subSel), note, list, h('div.jl-foot', addBtn)));
     }
 
     function editTopics() {
@@ -3703,6 +3782,29 @@
       if (!on && card && card.closest('.low-part')) { draw(lastItems, lastWaiting, true); return; }
       if (card) markLow(card, on);
       else draw(lastItems, lastWaiting, true);
+      // out of scope, but already kept in the Private library: ask whether to take it out of there too
+      if (on) {
+        var have = S.checkDuplicates([x.ref])[0];
+        if (have !== null && have !== undefined) offerRemoval(x, have, card);
+      }
+    }
+    function offerRemoval(x, id, card) {
+      var r = S.get(id);
+      if (!r) return;
+      D.dialog({
+        title: 'Also remove it from your Private library?', danger: true, confirm: 'Remove it', cancel: 'Keep it there',
+        body: '\u201c' + (r.title || 'Untitled') + '\u201d is already in your Private library. Do you want to remove it from there too' + (r.pdf ? ', with its PDF?' : '?'),
+        onConfirm: guard(function () {
+          var file = S.remove(id);
+          if (file) bridge.deleteFile(file);
+          x.have = null; x.copied = false;
+          delete copiedNow[keyOf(x)];
+          if (card) { card.classList.remove('is-copied'); var c = card.querySelector('.pcard-copied'); if (c) c.parentNode.removeChild(c); }
+          refreshLibrary(false);
+          syncTabs();
+          D.toast('Removed from your Private library');
+        })
+      });
     }
     var boxCtx = { scroller: body, onChange: function () { render(); }, remove: function (x) { removeItem(x); },
       swipe: true, isLow: isLow, setLow: setLow,
@@ -3790,7 +3892,7 @@
         part = h('div.low-part', { 'class': lowOpen ? 'is-open' : '' });
         part.appendChild(h('button.low-line', { type: 'button', 'aria-expanded': lowOpen ? 'true' : 'false',
           onclick: guard(function () { lowOpen = !lowOpen; draw(lastItems, lastWaiting, true); }) },
-          icon('next', 16), h('span.low-line-text', 'Low priority reads')));
+          icon('next', 16), h('span.low-line-text', 'Out of scope')));
         if (lowOpen) lowPart.slice(0, 300).forEach(function (x) { part.appendChild(feedCard(x)); });
       }
       if (loadingMore) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding older papers\u2026')));
@@ -3837,6 +3939,7 @@
 
     view.manageFollow = manageFollow;
     view.followJournal = followJournal;
+    view.journalList = journalList;
     view.followSource = followSource;
     view.render = render;
     // a visit shows what is stored; the sources are asked again only after six hours (or a change to what you read),
@@ -4527,6 +4630,7 @@
     }
 
     /** A shelf: a large coloured box around its papers, the first few shown, then all on request. Loose papers: no box. */
+    var openShelves = {};   // the shelves opened during this visit (all start folded)
     function shelfBox(name, key, ids, loose) {
       var list = h('div.shelf-papers');
       var count = 0;
@@ -4543,11 +4647,21 @@
       var tail = h('button.btn.btn-quiet.btn-small.shelf-all', { type: 'button', onclick: guard(function () { more(loose ? PAGE : ids.length - count); }) });
       list.appendChild(tail);
       if (loose) { more(first); return h('div.shelf-loose', list); }
-      var head = h('button.shelf-head', { type: 'button', onclick: guard(function () { go(path.concat([key])); }), 'aria-label': 'Only ' + name },
-        h('span.shelf-name', name), icon('next', 14));
+      // a shelf starts folded: its name, how many papers, and an arrow; tapped, it opens (and its papers are drawn)
+      var open = !!openShelves[key];
+      var head = h('button.shelf-head', { type: 'button', 'aria-expanded': open ? 'true' : 'false',
+        onclick: guard(function () { open = !open; openShelves[key] = open; paint(); }) },
+        h('span.shelf-name', name), h('span.shelf-count', String(ids.length)), h('span.shelf-arrow', icon('down', 16)));
       head.__shelf = { dropTag: name };
       var box = h('section.shelf-box', { style: '--c:' + labelColour(name) }, head, list);
-      more(first);
+      function paint() {
+        box.classList.toggle('is-open', open);
+        head.setAttribute('aria-expanded', open ? 'true' : 'false');
+        head.setAttribute('aria-label', (open ? 'Fold ' : 'Open ') + name + ', ' + plural(ids.length, 'paper'));
+        list.hidden = !open;
+        if (open && !count) more(first);
+      }
+      paint();
       return box;
     }
 
@@ -5339,7 +5453,7 @@
         push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, labelColour: labelColour, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
-        displayName: displayName, readButton: readButton, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, feedNow: feedNow, starsNode: starsNode, PRIORITY: PRIORITY, askNotify: askNotifyNow, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
+        displayName: displayName, readButton: readButton, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, journalList: function () { roots.feed.journalList(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, feedNow: feedNow, starsNode: starsNode, PRIORITY: PRIORITY, askNotify: askNotifyNow, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
       });
       roots.network = built;
     }

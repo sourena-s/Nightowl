@@ -1533,3 +1533,34 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 .fold-btn:active { background: var(--raised); }
 .fold-handle.has-filter .fold-btn { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 60%, transparent); }
 @media (prefers-reduced-motion: reduce) { .fold-btn .icon { transition: none; } }
+
+/* Private library shelves: folded by default; the arrow on the right opens and folds the box with its papers */
+.shelf-box { padding-bottom: 0; }
+.shelf-box.is-open { padding-bottom: 6px; }
+.shelf-head { align-items: center; padding: 9px 12px 9px 14px; }
+.shelf-box.is-open .shelf-head { padding-bottom: 6px; }
+.shelf-head .shelf-count { font-size: 12.5px; color: var(--text-3); }
+.shelf-arrow { margin-left: auto; display: flex; align-items: center; justify-content: center; width: 28px; height: 22px; border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); color: var(--c); }
+.shelf-arrow .icon { transition: transform .24s ease; }
+.shelf-box.is-open .shelf-arrow .icon { transform: rotate(180deg); }
+.shelf-papers[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .shelf-arrow .icon { transition: none; } }
+.shelf-head .shelf-arrow svg { margin-left: 0; }
+
+/* the journal list: field and subfield on top, the journals by impact with ticks, the Read button at the foot */
+.jl-pad { display: flex; flex-direction: column; max-height: 78vh; }
+.jl-pick { display: flex; flex-direction: column; gap: 8px; }
+.jl-select { min-height: 40px; padding: 8px 10px; }
+.jl-note { margin: 8px 0 4px; }
+.jl-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.jl-row { padding-top: 8px; padding-bottom: 8px; }
+.jl-row.is-have { opacity: .55; }
+.jl-foot { flex: none; padding-top: 10px; }
+
+/* filter chips of both libraries: on, a faint white-grey fill; off, dark black; the colour stays in the border */
+.lib-top .label-chip, .feed-filters .label-chip { background: #050505; color: color-mix(in srgb, var(--c) 70%, #9a9aa3); border-color: color-mix(in srgb, var(--c) 40%, transparent); font-weight: 400; }
+.lib-top .label-chip.is-on, .feed-filters .label-chip.is-on { background: rgba(255, 255, 255, .13); color: var(--text); border-color: color-mix(in srgb, var(--c) 75%, transparent); font-weight: 500; }
+.lib-top .label-chip.is-concept.is-on, .feed-filters .label-chip.is-concept.is-on { border-color: color-mix(in srgb, var(--c) 75%, transparent); }
+html[data-theme="day"] .lib-top .label-chip, html[data-theme="day"] .feed-filters .label-chip { background: #fff; }
+html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-filters .label-chip.is-on { background: rgba(0, 0, 0, .08); }

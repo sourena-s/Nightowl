@@ -233,6 +233,28 @@ select public.t_eq(public.send_reading_list('aaaaaaaa-0000-0000-0000-00000000000
 select public.t_err($$select public.send_reading_list('aaaaaaaa-0000-0000-0000-000000000001', '{"people":[],"journals":[]}')$$, 'empty', 'no empty lists');
 select public.t_err($$select public.send_reading_list('aaaaaaaa-0000-0000-0000-000000000001', '{"people":"x"}')$$, 'Not a reading list', 'lists are lists');
 select public.t_eq((public.thread('aaaaaaaa-0000-0000-0000-000000000001') -> -1 -> 'list' -> 'journals' -> 0 ->> 'label'), 'Glia', 'the thread carries the list');
+-- deactivate network: hidden from search and new followers, no messages; connections stay
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+delete from public.follows where follower = 'aaaaaaaa-0000-0000-0000-000000000001' or followee = 'aaaaaaaa-0000-0000-0000-000000000001';
+select public.set_profile('{"messages_on": true}');
+insert into public.follows (follower, followee) values ('aaaaaaaa-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000003');
+select public.t_as('cccccccc-0000-0000-0000-000000000003');
+select public.t_eq((public.set_profile('{"network_off": true}') ->> 'messages_on')::boolean, false, 'network off switches messages off');
+select public.t_eq((public.me() ->> 'network_off')::boolean, true, 'network off is kept');
+select public.t_err($$select public.set_profile('{"messages_on": true}')$$, 'network on first', 'no messages while the network is off');
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.t_eq(public.member('cccccccc-0000-0000-0000-000000000003') ->> 'name', 'Cat Annan', 'a follower still sees them');
+select public.t_err($$select public.send_message('cccccccc-0000-0000-0000-000000000003', 'hi')$$, 'does not take messages', 'no messages to a member whose network is off');
+delete from public.follows where follower = 'aaaaaaaa-0000-0000-0000-000000000001' and followee = 'cccccccc-0000-0000-0000-000000000003';
+select public.t_eq(jsonb_array_length(public.search_members('annan')), 0, 'not found by name once not connected');
+select public.t_eq(jsonb_array_length(public.members_for_pmids('{333}')), 0, 'not found by paper');
+select public.t_eq(public.member('cccccccc-0000-0000-0000-000000000003'), null::jsonb, 'profile not opened directly');
+select public.t_eq((select count(*) from public.members where id = 'cccccccc-0000-0000-0000-000000000003'), 0::bigint, 'not read from the table either');
+select public.t_err($$insert into public.follows (follower, followee) values ('aaaaaaaa-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000003')$$, 'row-level', 'no new followers');
+select public.t_as('cccccccc-0000-0000-0000-000000000003');
+select public.t_eq((public.set_profile('{"network_off": false}') ->> 'messages_on')::boolean, true, 'network on switches messages on');
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.t_eq(jsonb_array_length(public.search_members('annan')), 1, 'found again');
 reset role;
 
 \echo ALL SOCIAL SQL TESTS PASSED
