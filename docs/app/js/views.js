@@ -2970,8 +2970,10 @@
     pool('search', srcs.filter(function (s) { return s.role === 'search'; }));
     srcs.filter(function (s) { return s.role === 'shared' || s.role === 'sent'; }).forEach(function (src) {
       var withNote = noteFor(src);
+      // sent privately: with the sender's stars for it
+      var sentStars = src.role === 'sent' && x.share && Number(x.share.stars) > 0 ? starsNode(Number(x.share.stars), '.sent-stars') : null;
       lines.push(h('span.pcard-src', h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name), ' ' + ROLE[src.role] + (withNote ? ' ' : ''),
-        withNote ? quiet(h('button.feed-note', { type: 'button', 'aria-label': 'Open their note', onclick: openNote }, 'with a note', icon('quill', 14))) : null));
+        withNote ? quiet(h('button.feed-note', { type: 'button', 'aria-label': 'Open their note', onclick: openNote }, 'with a note', icon('quill', 14))) : null, sentStars));
     });
     return lines;
   }
@@ -4015,11 +4017,8 @@
       }
       var part = null;
       if (lowPart.length && lastShownAll) {
-        part = h('div.low-part', { 'class': lowOpen ? 'is-open' : '' });
-        part.appendChild(h('button.low-line', { type: 'button', 'aria-expanded': lowOpen ? 'true' : 'false',
-          onclick: guard(function () { lowOpen = !lowOpen; draw(lastItems, lastWaiting, true); }) },
-          icon('next', 16), h('span.low-line-text', 'Out of scope')));
-        if (lowOpen) lowPart.slice(0, 300).forEach(function (x) { part.appendChild(feedCard(x)); });
+        // out of scope: after the orange line, a grey box, folded to first author et al. (year) rows, opened to the papers
+        part = h('div.low-part', feedBox('Out of scope', '\u0000low', lowPart.slice(0, 300), true));
       }
       if (loadingMore) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding older papers\u2026')));
       else if (lastShownAll && noMore && !feedQuery) body.appendChild(h('p.case-status.search-note', 'No older papers.'));
@@ -4577,15 +4576,18 @@
     var fold = foldHandle(function () {
       filterOpen = !filterOpen; S.setMeta('library_filter_open', filterOpen ? '1' : '0'); paintFilter();
     });
-    // at the left of the handle: which papers by their stars: all (one star or more), two or more, or only three
-    var minStars = Number(S.getMeta('library_min_stars', '1')) || 1;
-    var starBtns = [1, 2, 3].map(function (n) {
-      return h('button.star-pick', { type: 'button', 'aria-label': n === 1 ? 'All papers' : n === 2 ? 'Two stars or more' : 'Only three stars',
-        onclick: guard(function () { if (minStars === n) return; minStars = n; S.setMeta('library_min_stars', String(n)); paintStars(); render(); body.scrollTop = 0; }) },
-        new Array(n + 1).join('\u2605'));
-    });
-    var starPick = h('div.star-picks', { role: 'group', 'aria-label': 'Papers by stars' }, starBtns);
-    function paintStars() { starBtns.forEach(function (b, i) { var on = i + 1 === minStars; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
+    // at the left of the handle, one button: tapped, it goes all papers, then only one star, only two, only three, and back
+    var starsOnly = Number(S.getMeta('library_stars', '0')) || 0;
+    var starPick = h('button.star-pick', { type: 'button', onclick: guard(function () {
+      starsOnly = (starsOnly + 1) % 4; S.setMeta('library_stars', String(starsOnly)); paintStars(); render(); body.scrollTop = 0;
+    }) });
+    function paintStars() {
+      D.clear(starPick);
+      for (var i = 1; i <= 3; i++) starPick.appendChild(h('span.star-dot', { 'class': starsOnly && i <= starsOnly ? 'is-on' : '' }, starsOnly && i <= starsOnly ? '\u2605' : '\u2606'));
+      if (starsOnly) while (starPick.children.length > starsOnly) starPick.removeChild(starPick.lastChild);   // exactly as many stars as asked
+      starPick.classList.toggle('is-on', starsOnly > 0);
+      starPick.setAttribute('aria-label', starsOnly ? 'Only papers with ' + plural(starsOnly, 'star') + '; tap for ' + (starsOnly === 3 ? 'all papers' : plural(starsOnly + 1, 'star')) : 'All papers; tap for papers with one star');
+    }
     paintStars();
     fold.node.insertBefore(starPick, fold.node.firstChild);
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () {
@@ -4940,7 +4942,7 @@
       S.tagCounts().forEach(function (t) { var k = U.fold(t.tag); exist[k] = 1; if (!ix.names[k]) ix.names[k] = t.tag; });
       ix.concepts.forEach(function (c) { exist[c.key] = 1; });
       path = path.filter(function (k) { return exist[k] || /^[ja]:/.test(k); });
-      var inside = ix.list.filter(function (p) { return path.every(function (k) { return p.keys[k]; }) && (minStars < 2 || p.priority >= minStars); });
+      var inside = ix.list.filter(function (p) { return path.every(function (k) { return p.keys[k]; }) && (!starsOnly || p.priority === starsOnly); });
       drawLabels(ix, inside);
       if (!inside.length) {
         body.appendChild(h('p.case-status.search-note', folderQuery ? 'Nothing matches \u201c' + folderQuery + '\u201d' + (path.length || SPANS[span][0] ? ' here.' : ', not even in the abstracts.')

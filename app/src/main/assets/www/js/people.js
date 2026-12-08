@@ -1285,6 +1285,13 @@
   function paperOf(r, note) {
     return { doi: r.doi || null, pmid: r.pmid || null, title: r.title, journal: r.journal || null, year: r.year || null, published: r.date || null, note: note || null };
   }
+  /** Sent privately, a paper carries your stars for it (from your Private library, where it is there). */
+  function sentPaperOf(r, note) {
+    var o = paperOf(r, note), n = Number(r.priority) || 0;
+    if (!n) { var id = S.checkDuplicates([r])[0]; var mine = id !== null && id !== undefined ? S.get(id) : null; n = mine ? Number(mine.priority) || 0 : 0; }
+    o.stars = Math.max(0, Math.min(3, n));
+    return o;
+  }
 
   /** Share with your followers: the paper goes to their Public library, with a short note if you write one. */
   function sharePaper(r, note) {
@@ -1573,7 +1580,7 @@
   /** After choosing the person: add a note? Then the same note editor as a paper's own note. */
   function askSendNote(rs, p) {
     function send(note) {
-      each(rs, function (r, cb) { C.rpc('send_paper', { to_member: p.id, paper: paperOf(r, note) }, cb); }, function (done, again) {
+      each(rs, function (r, cb) { C.rpc('send_paper', { to_member: p.id, paper: sentPaperOf(r, note) }, cb); }, function (done, again) {
         if (done) D.toast(rs.length === 1 ? 'Sent to ' + p.name : many(done, '1 paper') + ' sent to ' + p.name);
         else if (again) D.toast(rs.length === 1 ? 'You already sent this paper to ' + p.name : 'You already sent these papers to ' + p.name);
       });
@@ -1998,7 +2005,7 @@
     function paperBubble(x) {
       var box = ui.paperBox({
         ref: shareRef(x), at: x.at,
-        share: { id: x.id, note: x.note || '', private: true, by: x.mine ? null : p },
+        share: { id: x.id, note: x.note || '', stars: x.stars || 0, private: true, by: x.mine ? null : p },
         sources: [{ key: 'm', name: x.mine ? 'You' : p.name, role: 'sent' }]
       }, { scroller: v.body });
       return h('div.msg-card', { 'class': x.mine ? 'is-mine' : '' }, box,

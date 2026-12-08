@@ -164,7 +164,7 @@ select public.t_err('select * from public.sends', 'permission denied', 'sends on
 
 -- both switch messages on, then Ann sends Bob a paper
 select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
-select public.t_eq(public.send_paper('bbbbbbbb-0000-0000-0000-000000000002', '{"doi": "10.1000/xyz", "title": "A sent paper", "note": "For your grant"}') ->> 'again', 'false', 'send a paper');
+select public.t_eq(public.send_paper('bbbbbbbb-0000-0000-0000-000000000002', '{"doi": "10.1000/xyz", "title": "A sent paper", "note": "For your grant", "stars": 2}') ->> 'again', 'false', 'send a paper');
 select public.t_eq(public.send_paper('bbbbbbbb-0000-0000-0000-000000000002', '{"doi": "10.1000/XYZ", "title": "A sent paper"}') ->> 'again', 'true', 'sending twice does nothing');
 select public.t_err($$select public.send_paper('aaaaaaaa-0000-0000-0000-000000000001', '{"doi": "10.1000/xyz", "title": "x"}')$$, 'yourself', 'not to yourself');
 select public.t_err($$select public.send_paper('bbbbbbbb-0000-0000-0000-000000000002', '{"title": "x"}')$$, 'DOI or PubMed', 'needs an identifier');
@@ -173,6 +173,8 @@ select public.t_eq(public.received_papers(), '[]'::jsonb, 'others receive nothin
 select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
 select public.t_eq(public.received_papers() -> 0 ->> 'note', 'For your grant', 'recipient sees the paper and note');
 select public.t_eq(public.received_papers() -> 0 -> 'by' ->> 'name', 'Ann Müller', 'and who sent it');
+select public.t_eq(public.received_papers() -> 0 ->> 'stars', '2', 'with the sender''s stars');
+select public.t_eq(public.thread_papers('aaaaaaaa-0000-0000-0000-000000000001') -> 0 ->> 'stars', '2', 'the thread shows the stars too');
 select public.t_eq((public.inbox(now() - interval '1 minute') ->> 'sent')::int, 1, 'inbox counts papers sent to me');
 select public.t_eq(public.thread_papers('aaaaaaaa-0000-0000-0000-000000000001') -> 0 ->> 'title', 'A sent paper', 'the paper shows in our message thread');
 select public.t_eq(public.thread_papers('aaaaaaaa-0000-0000-0000-000000000001') -> 0 ->> 'mine', 'false', 'as sent to me');
