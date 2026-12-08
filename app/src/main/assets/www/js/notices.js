@@ -27,8 +27,15 @@
     return encodeURIComponent(doi).replace(/%2F/gi, '/');
   }
 
-  /** cb(list) with entries { type, label, severe, doi, date } or { type: 'published', doi } */
-  function check(ref, cb) {
+  /** cb(list) with entries { type, label, severe, doi, date } or { type: 'published', doi }. crossref: its record of
+   *  the paper, when already fetched (records.full), so it is not asked twice. */
+  function fromCrossref(m, notice, add) {
+    (m['updated-by'] || []).forEach(function (u) { notice(u.type, u.DOI, dateOf(u)); });
+    ((m.relation && m.relation['is-preprint-of']) || []).forEach(function (r) {
+      if (r['id-type'] === 'doi' && r.id) add({ type: 'published', label: 'Published', severe: false, doi: U.cleanDoi(r.id) });
+    });
+  }
+  function check(ref, cb, crossref) {
     var out = [], seen = {}, steps = [];
     function add(n) {
       var k = n.type + '|' + (n.doi || '').toLowerCase();
@@ -44,14 +51,9 @@
     var arxiv = /^10\.48550\/arxiv\.(.+)$/i.exec(ref.doi || '');
     if (doi && !arxiv) {
       steps.push(function (next) {
+        if (crossref) { fromCrossref(crossref, notice, add); next(); return; }
         L.get('https://api.crossref.org/works/' + crossrefPath(ref.doi), 'application/json', function (ev) {
-          try {
-            var m = JSON.parse(ev.body).message;
-            (m['updated-by'] || []).forEach(function (u) { notice(u.type, u.DOI, dateOf(u)); });
-            ((m.relation && m.relation['is-preprint-of']) || []).forEach(function (r) {
-              if (r['id-type'] === 'doi' && r.id) add({ type: 'published', label: 'Published', severe: false, doi: U.cleanDoi(r.id) });
-            });
-          } catch (e) { /* nothing known */ }
+          try { fromCrossref(JSON.parse(ev.body).message, notice, add); } catch (e) { /* nothing known */ }
           next();
         });
       });

@@ -1940,7 +1940,7 @@
       D.clear(star); star.appendChild(r.priority ? starsNode(r.priority, '.stars-bar') : icon('star'));
       D.clear(body);
       body.appendChild(h('p.d-type', M.TYPE_LABEL[r.type] || 'Reference'));
-      body.appendChild(h('h1.d-title.selectable', r.title || 'Untitled'));
+      body.appendChild(h('h1.d-title.selectable', { 'class': retractedRef(r) ? 'is-retracted' : '' }, r.title || 'Untitled'));
       var names = r.authors.length ? r.authors : r.editors;
       if (names.length) body.appendChild(authorsNode(names, !r.authors.length));
       var src = sourceNode(r, 'p.d-source.selectable', true);
@@ -2871,6 +2871,12 @@
       h('div.pcard-fold', h('div.pcard-fold-inner')));
     if (x.copied) markCopied(card, x.priority);
     if (ctx.isLow && ctx.isLow(x)) markLow(card, true);
+    var rk = OWL.records && OWL.records.known(r);
+    if (retractedRef(r) || (rk && rk.retracted)) markRetracted(card, true);
+    if (r._pair || (OWL.records && OWL.records.isPreprint(r))) {
+      var mline = card.querySelector('.pcard-meta');
+      if (mline) mline.appendChild(h('span.badge-preprint', r._pair ? 'Preprint + journal' : 'Preprint'));
+    }
     card.addEventListener('click', guard(function (e) {
       if (card.swipedAt && Date.now() - card.swipedAt < 400) { e.preventDefault(); return; }
       toggleFeedPreview(card, x, ctx);
@@ -2983,6 +2989,7 @@
       autoSuggest(id);
     }
     if (x.feed && r._item) { S.setFeedState(r._item.key, 4); r._item.copied = true; }
+    if (x.feed) (x.pairKeys || []).forEach(function (k) { S.setFeedState(k, 2); });
     if (priority !== undefined && id) S.setPriority(id, priority);
     x.have = id;
     x.copied = true;
@@ -3021,7 +3028,7 @@
    * read or follow (highlighted when mark is set), and the last (senior) author always show; a gap reads "\u2026".
    */
   var MAX_AUTHORS = 12;
-  function authorLine(authors, mark) {
+  function authorLine(authors, mark, rec) {
     var list = authors || [];
     var line = h('p.pv-authors.selectable');
     var known = list.map(function (a) { return knownAuthor(a); });
@@ -3037,9 +3044,107 @@
       else if (gap) line.appendChild(doc.createTextNode('\u2026, '));
       gap = false; first = false;
       line.appendChild(mark && known[i] ? h('mark.pv-known', name) : doc.createTextNode(name));
+      var orcid = rec && OWL.records ? OWL.records.orcidOf(rec, a) : '';
+      if (orcid) line.appendChild(h('button.orcid-mark', { type: 'button', title: 'ORCID ' + orcid, 'aria-label': 'ORCID of ' + name,
+        onclick: guard(function (e) { e.stopPropagation(); bridge.openUrl('https://orcid.org/' + orcid); }) }, 'iD'));
     });
     if (hidden) line.appendChild(h('span.pv-more', ' (' + hidden + ' more)'));
     return line;
+  }
+
+  function abstractNode(text) {
+    var ab = h('div.pv-abstract.selectable');
+    String(text).split(/\n\s*\n/).forEach(function (para) { if (para.trim()) ab.appendChild(h('p', para.trim())); });
+    return ab;
+  }
+
+  /** A retracted paper: its title bright red, and a line saying so. */
+  function markRetracted(card, on) {
+    if (!card) return;
+    card.classList.toggle('is-retracted', !!on);
+    var head = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-retracted');
+    if (on && !line && head) head.insertBefore(h('span.pcard-retracted', 'Retracted: check the notice before relying on this paper'), head.children[1] || null);
+    if (!on && line) line.parentNode.removeChild(line);
+  }
+  function retractedRef(r) {
+    if (r.retracted) return true;
+    var n = N.headline(r.notices);
+    return !!(n && n.severe && /retract|withdraw|removal/.test(n.type));
+  }
+
+  /**
+   * An open paper's full record (records.full: OpenAlex, Crossref, PubMed, Semantic Scholar): the abstract when it
+   * came without one, the authors' ORCIDs, a retraction or correction, and its other version (preprint or journal)
+   * with both PDFs and the publisher's page. got(rec) is told what was found.
+   */
+  function fillRecord(box, r, got) {
+    var R = OWL.records;
+    if (!R || !R.keyOf(r)) return;
+    var none = box.querySelector('.pv-none');
+    if (none && !R.known(r)) none.textContent = 'Looking for the abstract\u2026';
+    function apply(rec) {
+      if (!rec) { if (none) none.textContent = 'No abstract came with this paper.'; return; }
+      var card = box.closest('.pcard');
+      none = box.querySelector('.pv-none');
+      if (none) {
+        if (!r.abstract && rec.abstract) {
+          r.abstract = rec.abstract;
+          var ab = abstractNode(rec.abstract);
+          if (rec.abstractFrom) ab.appendChild(h('p.pv-from-src', 'Abstract from ' + rec.abstractFrom));
+          none.parentNode.replaceChild(ab, none);
+        } else if (rec.summary) {
+          none.parentNode.replaceChild(h('div.pv-abstract.selectable', h('p', rec.summary), h('p.pv-from-src', 'No abstract is public; this one-line summary is from Semantic Scholar.')), none);
+        } else none.textContent = 'No abstract came with this paper, and none was found online.';
+      }
+      var al = box.querySelector('.pv-authors');
+      if (al && rec.orcids && rec.orcids.length) al.parentNode.replaceChild(authorLine(r.authors, true, rec), al);
+      if (rec.retracted) { r.retracted = true; markRetracted(card, true); }
+      var shown = box.querySelector('.pv-notices');
+      if (!shown) {
+        var notes = (rec.notices || []).filter(function (n) { return n.type !== 'published'; });
+        if (notes.length || rec.retracted) {
+          var nb = h('div.pv-notices');
+          if (rec.retracted && !notes.some(function (n) { return n.severe; })) nb.appendChild(h('p.notice.is-severe', h('b', 'Retracted. '), 'Check the notice before relying on this paper.'));
+          notes.forEach(function (n) {
+            nb.appendChild(h('p.notice', { 'class': n.severe ? 'is-severe' : '' }, h('b', n.label + (n.date ? ' (' + n.date + ')' : '') + '. '),
+              n.severe ? 'Check the notice before relying on this paper. ' : 'The paper has a published update. ',
+              n.doi ? h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function (e) { e.stopPropagation(); bridge.openUrl(M.bestUrl({ doi: n.doi })); }) }, 'Read the notice') : null));
+          });
+          var at = box.querySelector('.pv-abstract, .pv-none');
+          box.insertBefore(nb, at || null);
+        }
+      }
+      if (!box.querySelector('.pv-versions')) {
+        var v = versionsNode(r, rec);
+        if (v) box.insertBefore(v, box.querySelector('.pv-actions'));
+      }
+      if (got) got(rec);
+    }
+    var have = R.known(r);
+    if (have) apply(have); else R.full(r, guard(apply));
+  }
+
+  /** A preprint and its journal version, as one: a badge, both PDFs and the publisher's page. */
+  function versionsNode(r, rec) {
+    var R = OWL.records, pre = R.isPreprint(r);
+    var other = pre ? rec && rec.published : rec && rec.preprint;
+    var pair = r._pair;   // the other version, when both came into the Public library
+    if (!other && !pair) return null;
+    var thisPdf = (r._pdf && r._pdf[0]) || (rec && rec.pdf) || '';
+    var o = other || {};
+    if (pair) o = { doi: pair.doi || o.doi, journal: pair.journal || o.journal, pdf: (pair._pdf && pair._pdf[0]) || o.pdf, url: M.bestUrl(pair) || o.url };
+    var journal = pre ? o : { doi: r.doi, journal: r.journal, pdf: thisPdf, url: M.bestUrl(r) };
+    var preprint = pre ? { doi: r.doi, journal: r.journal, pdf: thisPdf, url: M.bestUrl(r) } : o;
+    function go(url) { return guard(function (e) { e.stopPropagation(); bridge.openUrl(url); }); }
+    return h('div.pv-versions',
+      h('p.pv-versions-line', h('span.badge-preprint', 'Preprint'), pre
+        ? ' This preprint has been published' + (journal.journal ? ' in ' : '') : ' Also out as a preprint' + (preprint.journal ? ' on ' : ''),
+        h('i', pre ? (journal.journal || '') : (M.cleanJournal ? M.cleanJournal(preprint.journal || '') : preprint.journal || '')), '.'),
+      h('div.pv-versions-buttons',
+        journal.pdf ? h('button.btn.btn-outline.btn-small', { type: 'button', onclick: go(journal.pdf) }, icon('file', 12), 'Journal PDF') : null,
+        preprint.pdf ? h('button.btn.btn-outline.btn-small', { type: 'button', onclick: go(preprint.pdf) }, icon('file', 12), 'Preprint PDF') : null,
+        journal.url ? h('button.btn.btn-outline.btn-small', { type: 'button', onclick: go(journal.url) }, icon('open', 12), 'Publisher page') : null,
+        preprint.url && !preprint.pdf ? h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: go(preprint.url) }, 'Preprint page') : null));
   }
 
   function feedPreview(x, ctx) {
@@ -3053,11 +3158,8 @@
         share.by.affiliation ? ', ' + share.by.affiliation : ''));
     }
     if (share && share.note) box.appendChild(h('blockquote.sender-note.selectable', share.note));
-    if (r.abstract) {
-      var ab = h('div.pv-abstract.selectable');
-      String(r.abstract).split(/\n\s*\n/).forEach(function (para) { if (para.trim()) ab.appendChild(h('p', para.trim())); });
-      box.appendChild(ab);
-    } else box.appendChild(h('p.pv-none', 'No abstract came with this paper.'));
+    if (r.abstract) box.appendChild(abstractNode(r.abstract));
+    else box.appendChild(h('p.pv-none', 'No abstract came with this paper.'));
     var have = x.have;
     if (have === undefined) { var d = S.checkDuplicates([r]); have = d[0]; }
     function added(n) {
@@ -3089,6 +3191,7 @@
       ]));
     }), 'pv-more')));
     box.addEventListener('click', function (e) { e.stopPropagation(); });
+    root.setTimeout(function () { fillRecord(box, r); }, 0);
     return box;
   }
 
@@ -3225,7 +3328,7 @@
         var lines = (op.own ? f.keywords : []).concat(op.global ? (f.kind === 'journal' ? jg : f.kind === 'author' ? ag : []) : []);
         byLabel[f.label] = { f: f, all: all, rule: OWL.logic.compile(lines, cs) };
       });
-      return refs.filter(function (r, i) {
+      return pairVersions(refs.filter(function (r, i) {
         if (dups[i] === null || r._item.copied) return true;   // copied to the Private library from here: it stays, marked
         S.setFeedState(r._item.key, 2);
         return false;
@@ -3243,7 +3346,50 @@
             }
             return { key: 'r:' + U.fold(l), name: kind === 'author' ? displayName(l) : kind === 'journal' ? shortJournal(l) : l, role: kind === 'author' ? 'published' : kind === 'journal' ? 'journal' : 'search', matched: matched };
           }) };
+      }));
+    }
+
+    /**
+     * A preprint and its journal version (same title and first author), both in the Public library: one box, the
+     * journal version's, with the preprint beside it (its PDF too); what brought either in is shown. Adding,
+     * removing or marking it low priority counts for both.
+     */
+    function pairVersions(items) {
+      var R = OWL.records;
+      if (!R) return items;
+      function join(a, b) {
+        a.pairKeys = (a.pairKeys || []).concat(b.ref._item ? [b.ref._item.key] : [], b.pairKeys || []);
+        a.fresh = a.fresh || b.fresh;
+        a.copied = a.copied || b.copied;
+        if (b.at > a.at) a.at = b.at;
+        var seen = {};
+        a.sources = a.sources.concat(b.sources).filter(function (src) { if (seen[src.key]) return false; seen[src.key] = 1; return true; });
+        if (!a.ref.abstract && b.ref.abstract) a.ref.abstract = b.ref.abstract;
+      }
+      // the same paper by its DOI (OpenAlex can answer a preprint's DOI with the journal version): once
+      var byDoi = {};
+      items = items.filter(function (x) {
+        var k = R.keyOf(x.ref);
+        if (!k) return true;
+        if (byDoi[k]) { join(byDoi[k], x); return false; }
+        byDoi[k] = x;
+        return true;
       });
+      var byKey = {};
+      items.forEach(function (x, i) { var k = R.versionKey(x.ref); if (k) (byKey[k] = byKey[k] || []).push(i); });
+      var drop = {};
+      Object.keys(byKey).forEach(function (k) {
+        var at = byKey[k];
+        if (at.length < 2) return;
+        var pub = at.filter(function (i) { return !R.isPreprint(items[i].ref); })[0];
+        var pre = at.filter(function (i) { return R.isPreprint(items[i].ref); })[0];
+        if (pub === undefined || pre === undefined) return;
+        var a = items[pub], b = items[pre];
+        a.ref._pair = b.ref;
+        join(a, b);
+        drop[pre] = 1;
+      });
+      return items.filter(function (x, i) { return !drop[i]; });
     }
 
     function render() {
@@ -3417,7 +3563,7 @@
     }
 
     function removeItem(x) {
-      if (x.feed) { S.setFeedState(x.ref._item.key, 2); render(); D.toast('Removed from your Public library'); return; }
+      if (x.feed) { S.setFeedState(x.ref._item.key, 2); (x.pairKeys || []).forEach(function (k) { S.setFeedState(k, 2); }); render(); D.toast('Removed from your Public library'); return; }
       var share = x.share;
       if (share && share.private) {
         OWL.people.dropReceived(share.id, guard(function (err) { if (err) { D.toast(err.message || 'Could not remove it'); return; } hide(share.key); render(); D.toast('Removed'); }));
@@ -3781,13 +3927,14 @@
     var src = M.sourceLine(r);
     var line = [src, r.year, r.doi ? 'doi:' + r.doi : ''].filter(function (x) { return x; }).join(', ');
     if (line) box.appendChild(h('p.pv-source.selectable', line));
-    if (r.abstract) {
-      var ab = h('div.pv-abstract.selectable');
-      String(r.abstract).split(/\n\s*\n/).forEach(function (para) { if (para.trim()) ab.appendChild(h('p', para.trim())); });
-      box.appendChild(ab);
-    } else {
-      box.appendChild(h('p.pv-none', 'No abstract saved for this paper.'));
-    }
+    if (r.abstract) box.appendChild(abstractNode(r.abstract));
+    else box.appendChild(h('p.pv-none', 'No abstract saved for this paper.'));
+    // the full record: an abstract it lacks is saved with it; ORCIDs, notices and the other version are shown
+    root.setTimeout(function () {
+      fillRecord(box, { doi: r.doi, pmid: r.pmid, type: r.type, journal: r.journal, authors: r.authors, abstract: r.abstract, notices: r.notices }, function (rec) {
+        if (!r.abstract && rec.abstract) patchRef(id, function (fresh) { if (!fresh.abstract) fresh.abstract = rec.abstract; });
+      });
+    }, 0);
     // taps inside the preview (reading, selecting text, the buttons) leave the box open
     box.addEventListener('click', function (e) { e.stopPropagation(); });
     box.addEventListener('pointerdown', function (e) { e.stopPropagation(); });   // holding to select text is not holding the paper
@@ -3906,6 +4053,11 @@
 
   /** A paper as a grey box: title (two lines at most), first author, year and journal as in a citation, its labels. */
   function paperCard(r, open) {
+    var card = paperCardNode(r, open);
+    if (retractedRef(r)) markRetracted(card, true);
+    return card;
+  }
+  function paperCardNode(r, open) {
     var first = r.authors && r.authors.length ? String(r.authors[0]).split(',')[0] : '';
     var who = first ? first + (r.authors.length > 1 ? ' et al.' : '') : '';
     // as in a citation: Keller et al. (2025) Brain

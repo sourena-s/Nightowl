@@ -33,7 +33,7 @@ import java.util.concurrent.Executors;
 final class Bridge {
 
     private static final String[] LOOKUP_HOSTS = { "doi.org", "dx.doi.org", "api.crossref.org", "api.datacite.org", "eutils.ncbi.nlm.nih.gov",
-        "www.ebi.ac.uk", "export.arxiv.org", "api.unpaywall.org", "api.biorxiv.org", "api.openalex.org" };
+        "www.ebi.ac.uk", "export.arxiv.org", "api.unpaywall.org", "api.biorxiv.org", "api.openalex.org", "api.semanticscholar.org" };
     private static final long MAX_AI_PDF = 15L * 1024 * 1024;
     private static final String AI_HOST = "googleapis.com";
     private static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;

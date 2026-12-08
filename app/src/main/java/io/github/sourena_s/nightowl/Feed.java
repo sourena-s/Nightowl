@@ -381,7 +381,7 @@ final class Feed {
     }
 
     static final String OA_FIELDS = "id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,biblio,ids,"
-            + "abstract_inverted_index,best_oa_location,open_access";
+            + "abstract_inverted_index,best_oa_location,open_access,is_retracted";
 
     /**
      * query is "filter=author.id:A123" (a person) or "search=words" (a search), as stored by the page. A person's query

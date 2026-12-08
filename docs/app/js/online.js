@@ -85,6 +85,30 @@
    * One fast search over OpenAlex (which covers PubMed, Crossref, arXiv and more). Europe PMC is asked only when
    * OpenAlex fails (no key and the small keyless allowance used up, or no connection). cb({ results, failed, source })
    */
+  function merged(list) { return OWL.records ? OWL.records.mergeByDoi(list) : list; }
+
+  /** Semantic Scholar's search, the last resort when OpenAlex and Europe PMC have nothing. cb(list | null) */
+  function searchSemantic(q, cb) {
+    L.get('https://api.semanticscholar.org/graph/v1/paper/search?limit=25&fields=title,authors,year,venue,externalIds,abstract,publicationDate,openAccessPdf,publicationTypes&query=' + encodeURIComponent(q),
+      'application/json', function (ev) {
+        var data = null;
+        if (ev.status === 200) { try { data = JSON.parse(ev.body).data || []; } catch (e) { data = null; } }
+        if (!data) { cb(null); return; }
+        cb(data.filter(function (p) { return p && p.title; }).map(function (p) {
+          var ids = p.externalIds || {};
+          var r = M.normalizeRef({
+            type: (p.publicationTypes || []).indexOf('JournalArticle') >= 0 || !ids.ArXiv ? 'article' : 'preprint',
+            title: p.title, authors: (p.authors || []).map(function (a) { return M.normalizeName(a.name || '', true); }),
+            year: p.year, date: p.publicationDate || '', journal: p.venue || '', doi: ids.DOI || (ids.ArXiv ? '10.48550/arXiv.' + ids.ArXiv : ''),
+            pmid: ids.PubMed || '', pmcid: ids.PubMedCentral ? 'PMC' + String(ids.PubMedCentral).replace(/^PMC/i, '') : '', abstract: p.abstract || '', source: 'doi'
+          });
+          r._pdf = p.openAccessPdf && p.openAccessPdf.url ? [p.openAccessPdf.url] : [];
+          r._free = !!r._pdf.length;
+          return r;
+        }));
+      });
+  }
+
   function search(q, cb) {
     function done(list, source, failed) {
       var out = list || [];
@@ -95,8 +119,11 @@
     L.get(OA + 'works?per-page=25&select=' + OA_FIELDS + '&search=' + encodeURIComponent(q) + oaKey(), 'application/json', function (ev) {
       var list = null;
       if (ev.status === 200) { try { list = JSON.parse(ev.body).results.map(oaToRef).filter(function (r) { return r.title; }); } catch (e) { list = null; } }
-      if (list) { done(list, 'OpenAlex', 0); return; }
-      searchEpmc(q, function (fallback) { done(fallback, 'Europe PMC', fallback === null ? 2 : 1); });
+      if (list) { done(merged(list), 'OpenAlex', 0); return; }
+      searchEpmc(q, function (fallback) {
+        if (fallback && fallback.length) { done(merged(fallback), 'Europe PMC', 1); return; }
+        searchSemantic(q, function (ss) { done(ss ? merged(ss) : [], ss ? 'Semantic Scholar' : 'Europe PMC', ss ? 1 : 2); });
+      });
     });
   }
 
@@ -268,7 +295,7 @@
   // ---------------------------------------------------------------- citations (OpenAlex, Europe PMC as fallback)
 
   var OA = 'https://api.openalex.org/';
-  var OA_FIELDS = 'id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,biblio,ids,abstract_inverted_index,best_oa_location,open_access';
+  var OA_FIELDS = 'id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,biblio,ids,abstract_inverted_index,best_oa_location,open_access,is_retracted';
 
   function oaKey() {
     var k = S.getMeta('openalex_key', '');
@@ -296,6 +323,7 @@
     var pdf = w.best_oa_location && w.best_oa_location.pdf_url;
     ref._pdf = pdf ? [pdf] : [];
     ref._free = !!(w.open_access && w.open_access.is_oa);
+    if (w.is_retracted) ref.retracted = true;
     return ref;
   }
 
@@ -326,6 +354,24 @@
     });
   }
 
+  /** The reference list a publisher deposited with Crossref. cb(list | null) */
+  function crossrefReferences(doi, cb) {
+    L.get('https://api.crossref.org/works/' + encodeURIComponent(doi).replace(/%2F/gi, '/'), 'application/json', function (ev) {
+      var m = null;
+      try { m = ev.status === 200 ? JSON.parse(ev.body).message : null; } catch (e) { m = null; }
+      if (!m || !m.reference) { cb(null); return; }
+      cb(m.reference.map(function (x) {
+        var title = x['article-title'] || x['volume-title'] || '';
+        if (!title && x.unstructured) title = String(x.unstructured).replace(/<[^>]+>/g, '').slice(0, 240);
+        if (!title) return null;
+        var r = M.normalizeRef({ title: title, authors: x.author ? [M.normalizeName(x.author, true)] : [], journal: x['journal-title'] || '', year: x.year || '',
+          volume: x.volume || '', pages: x['first-page'] || '', doi: x.DOI || '', source: 'doi' });
+        r._pdf = []; r._free = false;
+        return r;
+      }).filter(Boolean));
+    });
+  }
+
   function newestFirst(list) {
     return list.slice().sort(function (a, b) { var x = sortDate(a), y = sortDate(b); return x < y ? 1 : x > y ? -1 : 0; });
   }
@@ -340,6 +386,14 @@
   function citations(ref, which, cb) {
     function fallback(note) {
       epmcCitationList(ref, which, function (list) {
+        if ((list === null || !list.length) && which === 'references' && ref.doi) {
+          crossrefReferences(ref.doi, function (cr) {
+            if (cr && cr.length) { cb({ results: marked(cr), failed: 0, note: 'From Crossref, as the publisher lists them.' }); return; }
+            if (list === null) { cb({ results: [], failed: 1, note: note }); return; }
+            cb({ results: [], failed: 0, note: note });
+          });
+          return;
+        }
         if (list === null) { cb({ results: [], failed: 1, note: note }); return; }
         cb({ results: marked(which === 'citations' ? newestFirst(list) : list), failed: 0, note: 'From Europe PMC.' });
       });

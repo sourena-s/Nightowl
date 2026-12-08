@@ -214,7 +214,7 @@
 
     // ---- new papers from what you follow (as Feed.java)
     var BASELINE = 30 * 24 * 3600 * 1000, MIN_GAP = 6 * 3600 * 1000;   // a follow is asked again after six hours; refresh asks all
-    var OA_FIELDS = 'id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,biblio,ids,abstract_inverted_index,best_oa_location,open_access';
+    var OA_FIELDS = 'id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,biblio,ids,abstract_inverted_index,best_oa_location,open_access,is_retracted';
     /** The reading logic (js/logic.js, as Logic.java on the phone): plan.all brings every paper, else plan.rule decides. */
     function wanted(plan, text) { return plan.all || plan.rule.matches(text); }
     // papers found for follows set to notify: shown as a notification of the browser when the check is done

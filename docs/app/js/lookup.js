@@ -75,6 +75,20 @@
     });
   }
 
+  /** The PubMed record carrying this DOI, if there is exactly one. cb(err, ref) */
+  function pubmedFor(doi, cb) {
+    var term = encodeURIComponent('"' + doi + '"[AID]');
+    httpGet(EUTILS + 'esearch.fcgi?db=pubmed&retmode=json&retmax=2&tool=nightowl&term=' + term, 'application/json', function (ev) {
+      var ids = [];
+      try { ids = JSON.parse(ev.body).esearchresult.idlist || []; } catch (e) { ids = []; }
+      if (ev.status !== 200 || ids.length !== 1) { cb({ kind: 'notfound' }); return; }
+      lookupPmid(ids[0], function (err, pm) {
+        if (!err && pm && pm.doi && pm.doi.toLowerCase() !== doi.toLowerCase()) { cb({ kind: 'notfound' }); return; }
+        cb(err, pm);
+      });
+    });
+  }
+
   /** Metadata for a DOI: doi.org content negotiation (Crossref, DataCite and others), then the Crossref API as a fallback. cb(err, ref) */
   function lookupDoi(doi, cb) {
     function accept(text) {
@@ -127,5 +141,5 @@
     next();
   }
 
-  OWL.lookup = { init: init, onHttpEvent: onHttpEvent, get: httpGet, lookupDoi: lookupDoi, lookupPmid: lookupPmid, resolve: resolve };
+  OWL.lookup = { init: init, onHttpEvent: onHttpEvent, get: httpGet, lookupDoi: lookupDoi, lookupPmid: lookupPmid, pubmedFor: pubmedFor, resolve: resolve };
 })(typeof window !== 'undefined' ? window : global);
