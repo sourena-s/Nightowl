@@ -1461,10 +1461,7 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .kw-more-arrow { display: inline-block; transition: transform .15s; }
 .kw-more-arrow.is-open { transform: rotate(90deg); }
 .kw-tier2:empty { display: none; }
-.lib-top .label-chip { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.lib-top .label-chip.is-held { transform: scale(1.08); box-shadow: 0 0 0 2px var(--c); }
-.lib-top .label-chip.is-lifted { opacity: .35; }
-.kw-ghost { position: fixed; z-index: 1000; pointer-events: none; opacity: .9; box-sizing: border-box; min-height: 0; padding: 0 6px; font-size: 13px; line-height: 17px; border-radius: 4px; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.lib-top .label-chip { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .shelf-loose { margin: 10px 10px 4px; }
 .shelf-loose .shelf-papers { padding: 0 6px; }
 /* a Private library paper with a preprint: tap the purple mark for the preprint */
@@ -1479,5 +1476,3 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 .join-paper { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .join-who { margin: 4px 0 10px; }
 .join-confirm { margin-top: 8px; }
-.kw-mark { display: inline-block; align-self: center; width: 3px; height: 18px; border-radius: 2px; background: var(--amber); }
-.kw-ghost { left: 0; top: 0; will-change: transform; }

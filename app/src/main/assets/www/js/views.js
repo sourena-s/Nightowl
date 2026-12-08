@@ -324,7 +324,7 @@
   /** The shelf under a point and whether the chosen papers may be dropped on it. */
   function shelfAt(view, x, y) {
     var el = root.document.elementFromPoint(x, y);
-    var node = el && el.closest ? el.closest('.shelf, .label-chip') : null;
+    var node = el && el.closest ? el.closest('.shelf, .shelf-head') : null;
     if (!node || !view.el.contains(node) || !node.__shelf) return null;
     return node;
   }
@@ -4244,7 +4244,7 @@
     var hist = [[]], hi = 0;  // the choices made, for the phone's back button
     var span = Number(S.getMeta('library_span_at', '0'));
     if (!(span >= 0 && span < SPANS.length)) span = 0;
-    // the keywords in two tiers: tier 1 on top, chosen by dragging one up; tier 2 (all the others) folded under ">"
+    // the keywords in two tiers: tier 1 on top (hold a keyword: Move to tier 1); tier 2 (all the others) folded under ">"
     function tiers() {
       var t = {};
       try { t = JSON.parse(S.getMeta('kw_tiers', '') || '{}') || {}; } catch (e) { t = {}; }
@@ -4361,121 +4361,27 @@
       D.actionSheet(name, items);
     }
 
-    // holding a keyword: let go where it is for its menu, or move and drag it (in its tier, or to the other one).
-    // Touch events, not pointer events: once a hold is armed the page must not scroll, and the browser must not cancel
-    // the gesture. While dragging only a ghost follows the finger (a transform) and a thin marker shows where it lands.
-    var CHIP_HOLD_MS = 380;
-    var chipDrag = null;   // { chip, key, ghost, mark, dx, dy, x, y, raf }
-    function dragTo(d, x, y) {
-      d.x = x; d.y = y;
-      if (d.raf) return;
-      d.raf = root.requestAnimationFrame(function () {
-        d.raf = 0;
-        if (chipDrag !== d) return;
-        d.ghost.style.transform = 'translate3d(' + (d.x - d.dx) + 'px,' + (d.y - d.dy) + 'px,0)';
-        var under = root.document.elementFromPoint(d.x, d.y);
-        if (!under || !labelsBox.contains(under)) return;
-        var other = under.closest('.kw-tier1 .label-chip, .kw-tier2 .label-chip');
-        if (other && other !== d.chip) {
-          var r = other.getBoundingClientRect(), before = d.x < r.left + r.width / 2;
-          var at = before ? other : other.nextSibling;
-          if (d.mark.nextSibling !== at || d.mark.parentNode !== other.parentNode) other.parentNode.insertBefore(d.mark, at);
-          return;
-        }
-        if (other === d.chip) return;
-        var zone = under.closest('.kw-tier1, .kw-tier2, .kw-line, .kw-more, .kw-hint');
-        if (!zone) return;
-        var into = zone.closest('.kw-tier2') || zone.classList.contains('kw-tier2') ? cloud2 : cloud1;
-        if (d.mark.parentNode !== into) into.appendChild(d.mark);
-      });
-    }
-    function dragStart(c, key, x, y) {
-      var r = c.getBoundingClientRect();
-      var ghost = c.cloneNode(true);
-      ghost.className = c.className.replace(/\bis-(held|lifted)\b/g, '') + ' kw-ghost';
-      ghost.style.width = r.width + 'px';
-      ghost.style.left = '0px'; ghost.style.top = '0px';
-      ghost.style.transform = 'translate3d(' + r.left + 'px,' + r.top + 'px,0)';
-      root.document.body.appendChild(ghost);
-      var mark = h('span.kw-mark', { 'aria-hidden': 'true' });
-      c.parentNode.insertBefore(mark, c);
-      c.classList.add('is-lifted');
-      chipDrag = { chip: c, key: key, ghost: ghost, mark: mark, dx: x - r.left, dy: y - r.top, x: x, y: y, raf: 0 };
-    }
-    function dragEnd(ok) {
-      var d = chipDrag;
-      if (!d) return;
-      chipDrag = null;
-      if (d.raf) root.cancelAnimationFrame(d.raf);
-      if (d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
-      d.chip.classList.remove('is-lifted', 'is-held');
-      if (!ok || !d.mark.parentNode) { if (d.mark.parentNode) d.mark.parentNode.removeChild(d.mark); return; }
-      // the new order, kept now on this phone (and synced with the rest)
-      function keys(box) {
-        var out = [];
-        Array.prototype.forEach.call(box.children, function (x) {
-          if (x === d.mark) out.push(d.key);
-          else if (x !== d.chip && x.getAttribute && x.getAttribute('data-key')) out.push(x.getAttribute('data-key'));
-        });
-        return out;
-      }
-      var one = keys(cloud1), two = keys(cloud2);
-      d.mark.parentNode.removeChild(d.mark);
-      var t = tiers();
-      var seen = {};
-      one.concat(two).forEach(function (k) { seen[k] = 1; });
-      t.t1 = one.concat(t.t1.filter(function (k) { return !seen[k]; }));
-      t.t2 = two.concat(t.t2.filter(function (k) { return !seen[k]; }));
-      saveTiers(t);
-      render();
-    }
+    // holding a keyword opens its menu (Concepts, tier 1 or 2); a tap chooses it. No dragging.
+    var CHIP_HOLD_MS = 450;
     function chip(name, key, isOn) {
       var c = h('button.label-chip', { type: 'button', 'class': isOn ? 'is-on' : '', 'aria-pressed': isOn ? 'true' : 'false',
         'data-key': key, style: '--c:' + labelColour(name) }, name);
-      c.__shelf = { dropTag: name };   // dragging chosen papers onto a keyword gives them that keyword
-      var timer = null, from = null, armed = false, moved = false, held = false;
+      var timer = null, from = null, held = false;
       function stop() { if (timer) { root.clearTimeout(timer); timer = null; } }
-      function begin(x, y) {
-        if (chipDrag || drag) return;
-        held = false; armed = false; moved = false; from = [x, y];
-        stop();
-        timer = root.setTimeout(function () {
-          timer = null; armed = true; held = true;
-          c.classList.add('is-held');
-          if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (er) { /* none */ } }
-        }, CHIP_HOLD_MS);
-      }
-      function move(x, y, e) {
-        if (!from) return;
-        var far = Math.abs(x - from[0]) > 8 || Math.abs(y - from[1]) > 8;
-        if (!armed) { if (far) { stop(); from = null; } return; }   // a scroll, not a hold
-        if (e && e.cancelable) e.preventDefault();
-        if (!moved) { if (!far) return; moved = true; dragStart(c, key, x, y); }
-        dragTo(chipDrag, x, y);
-      }
-      function finish(ok) {
-        stop();
-        var wasArmed = armed, wasMoved = moved;
-        armed = false; moved = false; from = null;
-        c.classList.remove('is-held');
-        if (wasArmed) root.setTimeout(function () { held = false; }, 400);   // only the click right after a hold is skipped
-        if (wasMoved) { dragEnd(ok); return; }
-        if (ok && wasArmed) chipMenu(name, key);
-      }
-      // touch: the phone
-      c.addEventListener('touchstart', function (e) { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY); else { stop(); from = null; } }, { passive: true });
-      c.addEventListener('touchmove', function (e) { var t = e.touches[0]; if (t) move(t.clientX, t.clientY, e); }, { passive: false });
-      c.addEventListener('touchend', function (e) { if (armed && e.cancelable) e.preventDefault(); finish(true); }, { passive: false });
-      c.addEventListener('touchcancel', function () { finish(false); });
-      // a mouse
-      c.addEventListener('mousedown', function (e) {
+      c.addEventListener('pointerdown', function (e) {
         if (e.button !== 0) return;
-        begin(e.clientX, e.clientY);
-        function mm(ev) { move(ev.clientX, ev.clientY, ev); }
-        function mu() { root.document.removeEventListener('mousemove', mm); root.document.removeEventListener('mouseup', mu); finish(true); }
-        root.document.addEventListener('mousemove', mm);
-        root.document.addEventListener('mouseup', mu);
+        held = false; from = [e.clientX, e.clientY];
+        stop();
+        timer = root.setTimeout(guard(function () {
+          timer = null; held = true;
+          if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (er) { /* none */ } }
+          chipMenu(name, key);
+        }), CHIP_HOLD_MS);
       });
+      c.addEventListener('pointermove', function (e) { if (from && (Math.abs(e.clientX - from[0]) > 8 || Math.abs(e.clientY - from[1]) > 8)) stop(); });
+      c.addEventListener('pointerup', stop);
+      c.addEventListener('pointercancel', stop);
+      c.addEventListener('pointerleave', stop);
       c.addEventListener('contextmenu', function (e) { e.preventDefault(); });
       c.addEventListener('click', guard(function () {
         if (held) { held = false; return; }   // the click that ends a hold
@@ -4501,7 +4407,7 @@
       var names = ix.names;
       kwHead.classList.toggle('has-on', path.length > 0);
       t1.forEach(function (k) { cloud1.appendChild(chip(names[k] || k, k, path.indexOf(k) >= 0)); });
-      if (!t1.length) cloud1.appendChild(h('p.kw-hint', 'Hold a keyword below and drag it here to keep it on top'));
+      if (!t1.length) cloud1.appendChild(h('p.kw-hint', 'Hold a keyword and choose Move to tier 1 to keep it on top'));
       // tier 2: the keywords of these papers (and those chosen), in the order you left them, then by how many have them
       var counts = {};
       inside.forEach(function (p) { Object.keys(p.keys).forEach(function (k) { counts[k] = (counts[k] || 0) + 1; }); });
