@@ -3054,11 +3054,17 @@
         for (var i = 0; i < want; i++) stars.appendChild(h('span.swipe-star', { 'class': n ? 'is-on' : '' }, '\u2605'));
         word.textContent = low ? (dx >= step() ? 'Not low priority' : '') : n ? PRIORITY[n] : 'Keep going to add';
         under.classList.toggle('is-armed', low ? dx >= step() : n > 0);
+        // the outline says, as it goes, what letting go now does: green, it is added (or no longer low priority)
+        card.classList.toggle('arm-ok', low ? dx >= step() : n > 0);
+        card.classList.remove('arm-low');
       } else {
         var armed = -dx >= step();
         st.level = armed ? -1 : 0;
         under.querySelector('.swipe-low-word').textContent = low ? 'Not low priority' : 'Low priority';
         under.classList.toggle('is-armed', armed);
+        // bright red: letting go marks it low priority (green: no longer low priority)
+        card.classList.toggle('arm-low', armed && !low);
+        card.classList.toggle('arm-ok', armed && low);
       }
     }
     function end(commit) {
@@ -3067,6 +3073,7 @@
       st = null;
       head.classList.add('is-returning');
       head.style.transform = '';
+      card.classList.remove('arm-ok', 'arm-low');
       root.setTimeout(function () { head.classList.remove('is-returning'); card.classList.remove('is-swiping'); under.className = 'swipe-under'; }, 220);
       if (!commit || !s0.on) return;
       card.swipedAt = Date.now();
