@@ -331,7 +331,7 @@ await test('the endorser gets a clear request naming the person, the evidence pa
   assert.match(mail.textContent, /Microglia in Müller cells & ageing \(PubMed 111/);
   assert.match(mail.textContent, /They have mentioned bob@erasmusmc\.nl as their correct institutional email/);
   assert.match(mail.textContent, /If you would like to endorse their co-author status, please simply follow this link/);
-  assert.match(mail.textContent, /https:\/\/sourena-s\.github\.io\/Eagle\/endorse\.html\?p=abcdefghijklmnopqrst&t=/);
+  assert.match(mail.textContent, /https:\/\/sourena-s\.github\.io\/Nightowl\/endorse\.html\?p=abcdefghijklmnopqrst&t=/);
   const token = /[?&]t=([A-Za-z0-9_-]+)/.exec(mail.textContent)[1];
   const e = s.tables.endorsements[0];
   assert.equal(e.token_hash, await sha256(token), 'only the hash is stored');
