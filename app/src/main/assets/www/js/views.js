@@ -2317,7 +2317,7 @@
           function () { if (df.granted) restoreFromFolder(); else bridge.pickDataFolder(); }));
       }
       var at = Number(S.getMeta('account_backup_at', '0'));
-      body.appendChild(tool('import', 'Copy on your Eagle account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved every ten minutes after a change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
+      body.appendChild(tool('import', 'Copy on your Eagle account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved a few seconds after each change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
         restoreFromAccount));
       var stray = [];
       try {
@@ -4952,11 +4952,12 @@
     applyTheme();
     syncTabs();
     if (S.follows().length) { bridge.scheduleFeed(true); bridge.checkFeed(false); }
-    // keep the library: every half minute what changed, and at once when the app goes to the background
-    root.setInterval(guard(function () { keepNow(false); }), 30000);
+    // keep the library: a few seconds after each change, and at once when the app or the page is put away
+    root.setInterval(guard(function () { keepNow(false); }), 2000);
+    root.addEventListener('pagehide', guard(function () { keepNow(false, true); }));
     root.setTimeout(guard(function () { if (accountReady()) { keysOnStart(); } keepNow(true); }), 8000);   // a first copy, then on changes
     doc.addEventListener('visibilitychange', guard(function () {
-      if (doc.hidden) keepNow(false);
+      if (doc.hidden) keepNow(false, true);
       // side by side the Public library is never left, so its new papers count as seen when the page is put away
       if (wide && roots.feed) { if (doc.hidden) { if (roots.feed.onHide) roots.feed.onHide(); } else if (roots.feed.onShow) roots.feed.onShow(); }
     }));
@@ -4976,8 +4977,20 @@
   // Keeping the library: a file in Download/Nightowl (with the PDFs in pdf/) and a copy on your account
   // =====================================================================
 
-  var keep = { local: 0, server: 0, serverTry: 0, busy: false };
-  var SERVER_GAP = 10 * 60 * 1000;   // the account copy at most every ten minutes
+  var keep = { local: 0, server: 0, serverTry: 0, busy: false, fails: 0, localDirty: 0, serverDirty: 0, keysAt: 0 };
+  var QUIET = 3000;          // a change is kept once 3 seconds pass without another one
+  var LONGEST = 20000;       // and, while changes keep coming, at least every 20 seconds
+  var SERVER_MIN = 6000;     // the server takes one copy every 5 seconds at most
+  var BACKOFF = [5000, 30000, 120000, 600000];   // after a failed upload: wait longer each time, then try again
+
+  /** Whether the copy `which` (local or server) has changes to write now; flush: the app is being put away. */
+  function ready(which, changed, now, flush) {
+    var dirty = which + 'Dirty';
+    if (!changed || changed <= keep[which]) { keep[dirty] = 0; return false; }
+    if (!keep[dirty]) keep[dirty] = now;
+    return !!flush || now - changed >= QUIET || now - keep[dirty] >= LONGEST;
+  }
+  function serverWait(force) { return keep.fails ? BACKOFF[Math.min(keep.fails, BACKOFF.length) - 1] : (force ? 60000 : SERVER_MIN); }
 
   function hasDataFolder() { return !!(bridge && bridge.saveData); }
   function dataFolder() { try { return JSON.parse(bridge.dataFolderInfo()); } catch (e) { return {}; } }
@@ -5010,25 +5023,34 @@
     } catch (e) { cb(null); }
   }
 
-  /** Writes what changed: the file in Download/Nightowl now, the account copy when ten minutes have passed. */
-  function keepNow(force) {
-    var changed = S.lastChange();
+  /** Writes what changed, to the file in Download/Nightowl and to the copy on your account: a few seconds after a
+   *  change (QUIET, or LONGEST while changes keep coming), at once with flush (the app is put away), and with force
+   *  even when nothing changed. A change made while an upload is on its way is sent with the next one. */
+  function keepNow(force, flush) {
+    var changed = S.lastChange(), now = Date.now(), some = null;
+    function hasSome() { if (some === null) some = S.stats().count + S.follows().length > 0; return some; }
     if (!changed && !force) return;
-    if (hasDataFolder() && (force || changed > keep.local) && S.stats().count + S.follows().length > 0) {
-      keep.local = Date.now();
+    if (hasDataFolder() && (force || ready('local', changed, now, flush)) && hasSome()) {
+      keep.local = Math.max(changed, 1);
+      keep.localDirty = 0;
       bridge.saveData(S.fullBackup(), JSON.stringify(keptPdfs()));
     }
-    if (accountReady() && !keep.busy && (changed > keep.server || force) && Date.now() - keep.serverTry > (force ? 60000 : SERVER_GAP) && S.stats().count + S.follows().length > 0) {
+    if (accountReady() && !keep.busy && (force || ready('server', changed, now, flush)) && now - keep.serverTry >= serverWait(force) && hasSome()) {
+      var upTo = Math.max(changed, 1);
       keep.busy = true;
-      keep.serverTry = Date.now();
+      keep.serverTry = now;
       pack(S.fullBackup(), guard(function (b) {
         OWL.cloud.rpc('save_backup', { data: b.data, encoding: b.encoding, papers: S.stats().count }, guard(function (err) {
           keep.busy = false;
-          if (!err) { keep.server = Date.now(); S.setMeta('account_backup_at', String(keep.server)); }
+          if (err) { keep.fails++; return; }
+          keep.fails = 0;
+          keep.server = Math.max(keep.server, upTo);
+          if (S.lastChange() <= keep.server) keep.serverDirty = 0;
+          S.setMeta('account_backup_at', String(Date.now()));
         }));
       }));
     }
-    if (accountReady()) { keysOnStart(); keepKeys(); }
+    if (accountReady() && (force || now - keep.keysAt >= 30000)) { keep.keysAt = now; keysOnStart(); keepKeys(); }
   }
 
   // ---- the API keys, kept on your account encrypted (the server encrypts them; only you get them back)
@@ -5158,5 +5180,5 @@
   }
 
   root.__openDetailForTest = function (id) { openDetail(id); };
-  OWL.views = { init: init, back: back, handleEvents: handleEvents, applyTheme: applyTheme, reportError: reportError, keepNow: function (f) { keepNow(!!f); } };
+  OWL.views = { init: init, back: back, handleEvents: handleEvents, applyTheme: applyTheme, reportError: reportError, keepNow: function (f, flush) { keepNow(!!f, !!flush); } };
 })(window);

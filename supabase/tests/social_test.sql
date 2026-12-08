@@ -219,7 +219,7 @@ select public.t_err($$select public.send_message('cccccccc-0000-0000-0000-000000
 select public.t_eq(public.save_backup('H4sIAAAA', 'gzip+base64', 12) ->> 'saved', 'true', 'backup saved');
 select public.t_eq(public.backup_info() ->> 'papers', '12', 'backup info without the data');
 select public.t_eq(public.my_backup() ->> 'data', 'H4sIAAAA', 'the backup comes back');
-select public.t_err($$select public.save_backup('again')$$, 'less than a minute', 'not more than once a minute');
+select public.t_err($$select public.save_backup('again')$$, 'less than 5 seconds', 'not more than once every 5 seconds');
 select public.t_err($$select public.save_backup('x', 'zip')$$, 'Unknown encoding', 'known encodings only');
 select public.t_err($$select * from public.backups$$, 'permission denied', 'nobody reads the table directly');
 select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');

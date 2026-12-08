@@ -870,12 +870,14 @@
 
   function setMeta(k, v) {
     exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', [k, String(v)]);
-    if (BACKUP_META.indexOf(k) >= 0) changedAt = Date.now();
+    if (BACKUP_META.indexOf(k) >= 0 || FOLLOW_META.indexOf(k) >= 0) changedAt = Date.now();
   }
 
   // ---------------------------------------------------------------- the full backup: library, what you read, settings
 
   // settings that travel with the backup (not the device's own state: what was seen, the network session, models)
+  // the switches on each author or journal you read: kept in the backup through follows, so a change to them is a change too
+  var FOLLOW_META = ['read_all', 'own_off', 'global_off', 'notify_off'];
   var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts'];
 
   /** Everything worth keeping, as one JSON text: papers (with tags and notes), what you read with its keywords, settings. */

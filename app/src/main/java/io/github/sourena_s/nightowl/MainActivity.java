@@ -216,6 +216,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        // whatever changed in the last seconds goes to the account copy and Download/Nightowl before the app is put away
+        if (web != null) web.evaluateJavascript("try { OWL.views.keepNow(false, true); } catch (e) {}", null);
         if (web != null) web.onPause();
         super.onPause();
     }
