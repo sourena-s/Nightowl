@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android's automatic cloud backup (Android 11 and older): the reference database and the account (email and session,
-     so a reinstall stays signed in). AI keys come along too. PDFs would exceed the 25 MB limit; use "Back up library and PDFs". -->
+<!-- Android's automatic cloud backup (Android 11 and older): the account (email and session, so a reinstall stays signed
+     in) and the AI keys, not the library: a fresh install starts empty; the library comes back from your Eagle account, the
+     save folder or a file. -->
 <full-backup-content>
-    <include domain="database" path="." />
     <include domain="sharedpref" path="account.xml" />
         <include domain="sharedpref" path="secrets.xml" />
 </full-backup-content>
