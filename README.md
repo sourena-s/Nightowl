@@ -108,6 +108,15 @@ New with the Tesseract version (8 December 2026):
       linked from emails, are `sourena-s.github.io/eagle`). Library files and folders from before
       (`eagle-library.json`, `nightowl-library.json`, `Download/Eagle`, `Download/Nightowl`) are still read.
 - [ ] **Deploy the functions again** so their emails say Tesseract (sign-in codes, invites, endorsements).
+- [ ] **Terms of Use and Privacy Notice** (`docs/terms.html`, version `2026-12-09`, published at
+      `sourena-s.github.io/eagle/terms.html`): accepted with a tick before the sign-up code is sent, recorded on the
+      account (`terms_acceptances`, migration `20261209200000_terms.sql`); the server makes nobody a member without it,
+      and members are asked once. To change them: edit the page, raise `TERMS_VERSION` in `supabase/functions/_shared/core.mjs`
+      and `js/people.js` together, deploy. Not legal advice: have a lawyer check them.
+- [ ] **Developer invites**: the developer (server setting `DEVELOPERS`, comma-separated; by default
+      `sourena.soheili@gmail.com`) sends invites to any address, without a limit, from My network's menu, *Send invites
+      (developer)*. Every invite email now carries an activation link (`/app/#invite=address`) that opens Tesseract at
+      the code step with the address filled in. Needs the functions deployed again.
 - [ ] **Database**: `20261208120000_backup_often.sql` (`save_backup` takes a copy every 5 seconds instead of once a
       minute: the app now sends the library a few seconds after each change). Applied by the *Deploy the network*
       workflow when pushed.

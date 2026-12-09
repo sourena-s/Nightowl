@@ -13,6 +13,64 @@
   var inbox = { unread: 0, followers: [], now: null };
   var shownFollowers = [];  // new followers listed during this visit to the tab
   var join = { email: '', sent: false };
+
+  // ---- the Terms of Use and Privacy Notice (docs/terms.html): accepted when joining, and again when they change
+  var TERMS_VERSION = '2026-12-09';
+  var TERMS_URL = 'https://sourena-s.github.io/eagle/terms.html';
+  function termsAcceptedHere() { return S.getMeta('terms_accepted', '') === TERMS_VERSION; }
+  /** The tick to accept them, with a link to read them; onChange(on). */
+  function termsTick(onChange) {
+    var on = S.getMeta('terms_ticked', '') === TERMS_VERSION;
+    var box = h('button.logic-tick.terms-tick', { type: 'button', role: 'checkbox', 'aria-checked': on ? 'true' : 'false', 'class': on ? 'is-on' : '',
+      onclick: ui.guard(function () {
+        on = !on;
+        box.classList.toggle('is-on', on);
+        box.setAttribute('aria-checked', on ? 'true' : 'false');
+        S.setMeta('terms_ticked', on ? TERMS_VERSION : '');
+        onChange(on);
+      }) }, h('span.check', icon('check', 11)),
+      h('span.tick-text', 'I am 16 or older and I accept the Terms of Use and the Privacy Notice'));
+    var read = h('button.inline-link.terms-read', { type: 'button', onclick: ui.guard(function () { openUrl(TERMS_URL); }) }, 'Read the Terms of Use and Privacy Notice');
+    return { node: h('div.terms-box', box, read), on: function () { return on; } };
+  }
+  /** Records the acceptance on the account (once signed in): done(ok) */
+  function recordTerms(done) {
+    C.fn('accept_terms', { version: TERMS_VERSION }, ui.guard(function (err) {
+      if (err && err.kind !== 'action') { fail(err); done(false); return; }
+      S.setMeta('terms_accepted', TERMS_VERSION);
+      done(true);
+    }));
+  }
+  /** Asks, in a screen of its own, for the terms to be accepted (a member, after they changed, or before joining). */
+  function renderTerms(next) {
+    D.clear(view.main);
+    var go = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Accept and continue');
+    var tick = termsTick(function (on) { go.disabled = !on; });
+    go.disabled = !tick.on();
+    go.addEventListener('click', ui.guard(function () {
+      go.disabled = true;
+      recordTerms(function (ok) { go.disabled = false; if (ok) next(); });
+    }));
+    view.main.appendChild(h('div.join',
+      h('h2.join-title', 'Terms of Use and Privacy Notice'),
+      h('p.join-text', 'To use the Tesseract network, accept the Terms of Use and the Privacy Notice (version ' + TERMS_VERSION + '). ' +
+        'In short: Tesseract is free and provided as is, without warranty; you keep the rights to your content and share only what you may; ' +
+        'the app is \u00a9 Sourena Soheili; your data is used only to run the network, never sold. Your library on this device works without an account.'),
+      tick.node, go,
+      h('div.join-again', h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(signOut) }, 'Not now: sign out'))));
+  }
+  var termsAsked = false;
+  /** A member whose accepted version is not the one in force (or not known here) is asked once per run. */
+  function checkTermsSoon() {
+    if (termsAsked || termsAcceptedHere()) return;
+    termsAsked = true;
+    C.fn('status', null, ui.guard(function (err, s) {
+      if (err || !s || !s.terms) return;
+      if (s.terms.accepted) { S.setMeta('terms_accepted', TERMS_VERSION); return; }
+      if (S.getMeta('terms_ticked', '') === TERMS_VERSION) { recordTerms(function () { /* recorded */ }); return; }
+      if (isRoot()) renderTerms(function () { render(); });
+    }));
+  }
   var pollTimer = null;
   var POLL_MS = 60000, THREAD_POLL_MS = 10000;
 
@@ -121,8 +179,21 @@
   // The People tab
   // =====================================================================
 
+  /** An invite's activation link (#invite=address): the join flow at "Email me a code", with the address filled in. */
+  function takeInviteLink() {
+    var m = /[#&]invite=([^&]+)/.exec(String(root.location && root.location.hash || ''));
+    if (!m) return false;
+    var addr = '';
+    try { addr = decodeURIComponent(m[1]).trim().toLowerCase(); } catch (e) { return false; }
+    if (!C.validEmail(addr)) return false;
+    join.email = addr; join.purpose = 'signup'; join.sent = false; join.step = 'code'; join.invited = true;
+    try { root.history.replaceState(root.history.state, '', root.location.pathname + root.location.search + '#network'); } catch (e) { /* stays */ }
+    return true;
+  }
+
   function build(api) {
     ui = api;
+    var invited = takeInviteLink();
     if (S.getMeta('people_demo', '') === '1') {   // left over from the sample data of earlier versions
       ['people_demo', 'people_member', 'people_seen', 'shares_seen', 'people_blocked'].forEach(function (k) { S.setMeta(k, ''); });
     }
@@ -140,6 +211,7 @@
     pollTimer = root.setInterval(ui.guard(poll), POLL_MS);
     root.document.addEventListener('visibilitychange', ui.guard(function () { if (!root.document.hidden) poll(); }));
     root.setTimeout(ui.guard(poll), 2500);
+    if (invited) view.openOnStart = true;
     return view;
   }
 
@@ -440,7 +512,7 @@
     }
     if (!st.signedIn) { if (member()) setMember(null); renderJoin(); return; }
     if (join.askPassword) { renderSetPassword(); return; }
-    if (member()) renderMember();
+    if (member()) { renderMember(); checkTermsSoon(); }
     else renderVerify(st);
   }
 
@@ -545,7 +617,9 @@
     body.appendChild(h('div.join', joinIntro(),
       h('p.join-text', 'Members are verified authors: corresponding authors by the email address on their PubMed papers, co-authors by their corresponding author.'),
       h('button.btn.btn-primary.btn-block.join-big', { type: 'button', onclick: ui.guard(function () { joinStep('email'); }) }, 'Sign up with institutional email'),
-      h('button.btn.btn-outline.btn-block.join-big', { type: 'button', onclick: ui.guard(function () { joinStep('signin'); }) }, 'I have a Tesseract account')));
+      h('button.btn.btn-outline.btn-block.join-big', { type: 'button', onclick: ui.guard(function () { joinStep('signin'); }) }, 'I have a Tesseract account'),
+      h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () { join.purpose = 'signup'; join.sent = false; join.invited = true; joinStep('code'); }) },
+        'I was invited: activate my account')));
   }
 
   function renderSignIn(body) {
@@ -759,6 +833,9 @@
           placeholder: 'Code sent to ' + join.email, 'aria-label': 'Code sent to ' + join.email })
       : emailBox();
     var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, sent ? (reset ? 'Continue' : 'Confirm') : 'Email me a code');
+    // joining: the terms are accepted before the code is sent (recorded on the account once the code is confirmed)
+    var terms = !sent && !reset ? termsTick(function (on) { go.disabled = !on; }) : null;
+    if (terms) go.disabled = !terms.on();
     function sendTo(addr) {
       go.disabled = true;
       C.sendCode(addr, ui.guard(function (err) {
@@ -772,6 +849,7 @@
     }
     function submit() {
       if (!sent) {
+        if (terms && !terms.on()) { D.toast('Accept the Terms of Use and Privacy Notice first'); return; }
         var addr = box.value.trim().toLowerCase();
         if (!C.validEmail(addr)) { D.toast('Enter your email address'); box.focus(); return; }
         sendTo(addr);
@@ -794,10 +872,13 @@
     onEnter(box, submit);
     var plan = joinPlan();
     body.appendChild(h('div.join',
-      h('h2.join-title', reset ? 'Reset your password' : 'Confirm your address'),
+      h('h2.join-title', reset ? 'Reset your password' : join.invited ? 'Activate your account' : 'Confirm your address'),
       h('p.join-text', sent ? 'We emailed a code to ' + join.email + '. It can take a minute; check the spam folder too.'
-        : reset ? 'We email you a code; with it you choose a new password.' : 'We email you a code to show the address is yours.'),
+        : reset ? 'We email you a code; with it you choose a new password.'
+        : join.invited ? 'Use the address your invite was sent to. We email you a code to show it is yours, and your account is ready.'
+        : 'We email you a code to show the address is yours.'),
       h('label.field', h('span.field-label', sent ? 'Code' : 'Email address'), box),
+      terms ? terms.node : null,
       go,
       h('div.join-again',
         sent ? h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(function () { sendTo(join.email); }) }, 'Send a new code') : null,
@@ -832,6 +913,13 @@
     C.fn('status', null, ui.guard(function (err, s) {
       if (!isRoot()) return;
       if (err) { if (!signedOutBy(err)) problem(err.message); return; }
+      if (s.terms && !s.terms.accepted) {
+        // ticked on this device before the code was sent: recorded now; otherwise asked here
+        if (S.getMeta('terms_ticked', '') === TERMS_VERSION) recordTerms(function (ok) { if (ok) renderVerify(st); });
+        else renderTerms(function () { renderVerify(st); });
+        return;
+      }
+      if (s.terms) S.setMeta('terms_accepted', TERMS_VERSION);
       if (s.member) { welcome(s.member); return; }
       if (s.endorsement && s.endorsement.status === 'pending') { setJoinPlan(null); renderPending(s); return; }
       var plan = joinPlan();
@@ -840,6 +928,7 @@
       waiting('Looking for ' + s.email + ' on PubMed\u2026');
       C.fn('check_author', plan && plan.pmids ? { pmids: plan.pmids } : null, ui.guard(function (err2, r) {
         if (!isRoot()) return;
+        if (err2 && err2.kind === 'terms') { renderTerms(function () { renderVerify(st); }); return; }
         if (err2) { if (!signedOutBy(err2)) problem(err2.message); return; }
         if (r.found) welcome(r.member);
         else renderNotFound(s);
@@ -2227,6 +2316,7 @@
     var items = [];
     items.push({ icon: 'sparkle', label: 'AI models and services', action: ui.guard(function () { ui.openTagSetup(); }) });
     if (st.signedIn && m) items.push({ icon: 'tome', label: 'Send your reading list', hint: 'The people and journals you read, with their keywords, to someone on Tesseract', action: ui.guard(openSendReading) });
+    if (st.signedIn && m && isDeveloper(st.email)) items.push({ icon: 'envelope', label: 'Send invites (developer)', hint: 'Any address, as many as you like', action: ui.guard(openDeveloperInvite) });
     if (st.signedIn && m && m.route === 'author') items.push({ icon: 'envelope', label: 'Invite researchers', hint: 'Co-authors and colleagues at your institution, up to seven', action: ui.guard(openInvite) });
     if (st.signedIn && m) items.push({ icon: 'person', label: 'Your profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
     var blocked = S.getMeta('people_blocked', '');
@@ -2235,8 +2325,72 @@
       items.push({ icon: 'export', label: 'Sign out', hint: st.email, action: ui.guard(signOut) });
       items.push({ icon: 'trash', label: 'Delete my account', hint: 'Removes your membership, follows and messages', action: ui.guard(deleteAccount) });
     }
+    items.push({ icon: 'file', label: 'Terms of Use and Privacy', hint: 'Version ' + TERMS_VERSION, action: ui.guard(function () { openUrl(TERMS_URL); }) });
     items.push({ icon: 'link', label: 'Network server', hint: 'For testing your own setup', action: ui.guard(openServer) });
     D.actionSheet('My network', items);
+  }
+
+  // the developers (the server decides; this only shows the way in): as the server's DEVELOPERS setting by default
+  var DEVELOPERS = ['sourena.soheili@gmail.com'];
+  function isDeveloper(email) { return DEVELOPERS.indexOf(String(email || '').toLowerCase()) >= 0; }
+
+  /** Addresses as typed or pasted: one per line or separated by commas, each "address" or "Name <address>". */
+  function parseInvitees(text) {
+    var out = [], seen = {};
+    String(text || '').split(/[\n,;]+/).forEach(function (line) {
+      line = line.trim();
+      if (!line) return;
+      var m = /^(.*?)<\s*([^<>\s]+@[^<>\s]+)\s*>\s*$/.exec(line);
+      var email = (m ? m[2] : line.split(/\s+/).filter(function (w) { return w.indexOf('@') > 0; })[0] || line).trim().toLowerCase().replace(/^mailto:/, '');
+      var name = m ? m[1].replace(/["']/g, '').trim() : line.replace(email, '').replace(/[<>"']/g, '').trim();
+      if (seen[email]) return;
+      seen[email] = 1;
+      out.push({ email: email, name: name });
+    });
+    return out;
+  }
+
+  /** The developer sends invites with an activation link to any addresses, up to 100 at a time. */
+  function openDeveloperInvite() {
+    var box = h('textarea.input.dev-invite-box', { rows: '8', autocapitalize: 'none', spellcheck: 'false',
+      placeholder: 'one per line:\nana@uni.edu\nBen Lee <ben.lee@gmail.com>', 'aria-label': 'Addresses to invite' });
+    var count = h('p.invite-left');
+    var results = h('div.dev-invite-results');
+    var send = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Send invites');
+    function sync() {
+      var list = parseInvitees(box.value).filter(function (x) { return C.validEmail(x.email); });
+      send.disabled = !list.length;
+      send.textContent = list.length ? 'Send ' + (list.length === 1 ? 'an invite' : list.length + ' invites') : 'Send invites';
+      count.textContent = list.length > 100 ? 'At most 100 at a time: send the first 100, then the rest.' : '';
+    }
+    box.addEventListener('input', sync);
+    send.addEventListener('click', ui.guard(function () {
+      var parsed = parseInvitees(box.value);
+      var invalid = parsed.filter(function (x) { return !C.validEmail(x.email); });
+      var all = parsed.filter(function (x) { return C.validEmail(x.email); });
+      var list = all.slice(0, 100);
+      send.disabled = true;
+      var b = D.busy('Sending ' + plural(list.length, 'invite') + '\u2026');
+      C.fn('developer_invite', { invites: list }, ui.guard(function (err, res) {
+        b.close();
+        send.disabled = false;
+        if (err) { fail(err); return; }
+        D.clear(results);
+        var bad = res.results.filter(function (x) { return !x.ok; }).concat(invalid.map(function (x) { return { email: x.email, ok: false, reason: 'not an email address' }; }));
+        results.appendChild(h('p.join-text', plural(res.sent, 'invite') + ' sent' + (bad.length ? '; ' + bad.length + ' not sent:' : '.')));
+        bad.forEach(function (x) { results.appendChild(h('p.person-sub.is-warn', x.email + ': ' + x.reason)); });
+        // what was not sent (and any beyond the first 100) stays in the box, to fix or send next
+        var left = bad.map(function (x) { return x.email; }).concat(all.slice(100).map(function (x) { return x.name ? x.name + ' <' + x.email + '>' : x.email; }));
+        box.value = left.join('\n');
+        sync();
+        D.toast(plural(res.sent, 'invite') + ' sent');
+      }));
+    }));
+    var v = ui.frame('Send invites', null, [h('div.invite-wrap',
+      h('p.join-text.invite-lead', 'Anyone, at any address. Each gets an email with an activation link: it opens Tesseract with their address filled in, they confirm it with a code, and they join already confirmed. Invites work for 30 days; sending again renews one.'),
+      h('label.field', h('span.field-label', 'Addresses'), box), count, results)], send);
+    ui.push(v);
+    root.setTimeout(function () { box.focus(); }, 60);
   }
 
   function openBlocked() {
