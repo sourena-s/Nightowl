@@ -14,6 +14,8 @@ export const ENDORSE_DAYS = 2;   // 48 hours for the corresponding author to ans
 const MAX_REQUESTS_PER_DAY = 3;
 const MAX_REQUESTS_PER_ENDORSER_PER_DAY = 10;
 export const INVITE_DAYS = 30;
+// the Terms of Use and Privacy Notice in force (docs/terms.html): a member accepts this version before joining
+export const TERMS_VERSION = '2026-12-09';
 export const MAX_INVITES = 7;   // per corresponding author, in all
 
 export const CORS = {
@@ -134,9 +136,13 @@ export async function app(req, deps) {
   if (input && joining.includes(input.action) && !provedByCode(req)) {
     return fail('code_signin', 'To join, sign in once with a code emailed to your address', 403);
   }
+  // nobody becomes a member without having accepted the Terms of Use and Privacy Notice in force
+  if (input && joining.includes(input.action) && !(await acceptedTerms(db(deps), user))) {
+    return fail('terms', 'Accept the Terms of Use and Privacy Notice first', 403);
+  }
   try {
     switch (input && input.action) {
-      case 'status': return json(await status(rest, user));
+      case 'status': return json(await status(rest, user, deps));
       case 'check_author': return await checkAuthor(rest, user, deps, input);
       case 'find_endorsers': return await findEndorsers(user, input, deps);
       case 'send_address_code': return await sendAddressCode(rest, user, input, deps);
@@ -144,6 +150,8 @@ export async function app(req, deps) {
       case 'request_coauthor': return await requestCoauthor(rest, user, input, deps);
       case 'my_papers': return await myPapers(rest, user, deps);
       case 'invite_coauthors': return await inviteCoauthors(rest, user, input, deps);
+      case 'developer_invite': return await developerInvite(rest, user, input, deps);
+      case 'accept_terms': return await acceptTerms(rest, user, input, deps, req);
       case 'save_keys': return await saveKeys(rest, user, input, deps);
       case 'get_keys': return await getKeys(rest, user, deps);
       case 'delete_account': return await deleteAccount(user, deps);
@@ -154,7 +162,7 @@ export async function app(req, deps) {
   }
 }
 
-async function status(rest, user) {
+async function status(rest, user, deps) {
   const members = await rest('members?select=*&id=eq.' + user.id);
   const ends = await rest('endorsements?select=status,pmid,title,endorser_name,endorser_email,created&order=created.desc&limit=1&user_id=eq.' + user.id);
   const e = ends && ends[0];
@@ -163,8 +171,20 @@ async function status(rest, user) {
     domain: emailDomain(user.email),
     free_mail: freeMail(emailDomain(user.email)),
     member: members && members[0] ? { name: members[0].name, route: members[0].route, affiliation: members[0].affiliation, pmids: members[0].pmids } : null,
+    developer: developer(deps && deps.env, user.email),
+    terms: { version: TERMS_VERSION, accepted: await acceptedTerms(rest, user) },
     endorsement: e ? { status: e.status, pmid: e.pmid, title: e.title, endorser: e.endorser_name, endorser_email: e.endorser_email, created: e.created } : null,
   };
+}
+
+/**
+ * The developers: they invite anyone, at any address, as many as they like (the DEVELOPERS setting, comma-separated;
+ * by default the app's developer).
+ */
+const DEVELOPERS = 'sourena.soheili@gmail.com';
+export function developer(env, email) {
+  return String((env && env.DEVELOPERS) || DEVELOPERS).split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)
+    .includes(String(email || '').toLowerCase());
 }
 
 /** Addresses in the TEST_MEMBERS setting (comma-separated) join without the PubMed check. For testing only. */
@@ -498,6 +518,63 @@ async function inviteCoauthors(rest, user, input, deps) {
   return json({ sent: sentTo.length, emails: sentTo, invites_left: left - sentTo.length, failed: out.length - sentTo.length });
 }
 
+/**
+ * A developer invites people at any address: [{ email, name? }], up to 100 per call, no limit in all. Each address is
+ * answered on its own (sent, or why not), so one bad address does not stop the rest.
+ */
+const DEV_BATCH = 100;
+async function developerInvite(rest, user, input, deps) {
+  if (!developer(deps.env, user.email)) return fail('not_developer', 'Only the developer can send these invites', 403);
+  const me = (await rest('members?select=name&id=eq.' + user.id))[0];
+  const from = (me && me.name) || nameFromEmail(user.email);
+  const list = Array.isArray(input.invites) ? input.invites : [];
+  if (!list.length) return fail('invites', 'Add at least one address');
+  if (list.length > DEV_BATCH) return fail('limit', 'Send at most ' + DEV_BATCH + ' at a time');
+  const results = [], seen = {};
+  for (const it of list) {
+    const email = String((it && it.email) || '').trim().toLowerCase();
+    let name = String((it && it.name) || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) { results.push({ email, ok: false, reason: 'not an email address' }); continue; }
+    if (seen[email]) continue;
+    seen[email] = 1;
+    if (email === user.email) { results.push({ email, ok: false, reason: 'your own address' }); continue; }
+    const old = (await rest('invites?select=used&email=eq.' + encodeURIComponent(email)))[0];
+    if (old && old.used) { results.push({ email, ok: false, reason: 'has joined already' }); continue; }
+    if (name.length < 2) name = nameFromEmail(email);
+    try {
+      await sendInviteMail(deps, { to: email, toName: name, from, domain: emailDomain(email), paper: null, developer: true });
+    } catch (e) {
+      if (!e.shown) console.error(e);
+      results.push({ email, ok: false, reason: 'the email could not be sent' });
+      continue;
+    }
+    // a newer invite replaces an older one for the same address (yours or someone else's that was not used)
+    await rest('invites?on_conflict=email', {
+      method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
+      body: { email, name, inviter_id: user.id, inviter_name: from, pmid: null, title: null, created: nowOf(deps).toISOString(), used: null },
+    });
+    results.push({ email, ok: true });
+  }
+  return json({ sent: results.filter((r) => r.ok).length, results });
+}
+
+/** Whether this account has accepted the Terms version in force. */
+async function acceptedTerms(rest, user) {
+  const rows = await rest('terms_acceptances?select=version&user_id=eq.' + user.id + '&version=eq.' + encodeURIComponent(TERMS_VERSION));
+  return !!(rows && rows.length);
+}
+
+/** Records that the signed-in person accepted the Terms version in force: who, which version, when, from what. */
+async function acceptTerms(rest, user, input, deps, req) {
+  if (String(input.version || '') !== TERMS_VERSION) return fail('terms_version', 'These terms have changed; read them again and accept', 409);
+  await rest('terms_acceptances?on_conflict=user_id,version', {
+    method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal',
+    body: { user_id: user.id, email: user.email, version: TERMS_VERSION, accepted_at: nowOf(deps).toISOString(),
+      client: String((req && req.headers.get('user-agent')) || '').slice(0, 300) },
+  });
+  return json({ accepted: true, version: TERMS_VERSION });
+}
+
 async function openInvite(rest, user, deps) {
   const rows = await rest('invites?select=*&email=eq.' + encodeURIComponent(user.email));
   const inv = rows && rows[0];
@@ -506,22 +583,32 @@ async function openInvite(rest, user, deps) {
   return inv;
 }
 
+/** The page that opens Tesseract ready to join with this address: its activation link. */
+export function activationLink(env, email) {
+  return (env.APP_PAGE || 'https://sourena-s.github.io/eagle/app/') + '#invite=' + encodeURIComponent(email);
+}
+
 async function sendInviteMail(deps, m) {
-  const web = deps.env.APP_PAGE || 'https://sourena-s.github.io/eagle/app/';
+  const link = activationLink(deps.env, m.to);
   const apk = 'https://github.com/sourena-s/eagle/releases/latest';
-  const who = m.paper ? m.from + ', corresponding author of\n\n  ' + m.paper.title + ' (PubMed ' + m.paper.pmid + ')\n\n'
+  const who = m.developer ? m.from + ', the developer of Tesseract, '
+    : m.paper ? m.from + ', corresponding author of\n\n  ' + m.paper.title + ' (PubMed ' + m.paper.pmid + ')\n\n'
     : m.from + ', a corresponding author at your institution (' + m.domain + '), ';
   const text = 'Dear ' + m.toName + ',\n\n' + who +
     'invites you to join Tesseract, a reference manager where researchers follow each other\u2019s new papers and share them.\n\n' +
-    'To join, open Tesseract and sign in with this address, ' + m.to + '. ' + m.from + ' has already confirmed you.\n\n' +
-    'On a phone or computer: ' + web + '\nAndroid app: ' + apk + '\n\nThe invite works for ' + INVITE_DAYS + ' days. If you were not expecting it, ignore this email.\n';
-  const html = '<p>Dear ' + esc(m.toName) + ',</p>' + (m.paper
+    'To activate your account, open this link and confirm your address (' + m.to + ') with the code Tesseract emails you:\n' + link + '\n\n' +
+    m.from + ' has already confirmed you. On Android you can also install the app (' + apk + ') and sign up with this address.\n\n' +
+    'The invite works for ' + INVITE_DAYS + ' days. If you were not expecting it, ignore this email.\n';
+  const html = '<p>Dear ' + esc(m.toName) + ',</p>' + (m.developer
+    ? '<p><b>' + esc(m.from) + '</b>, the developer of Tesseract, '
+    : m.paper
     ? '<p><b>' + esc(m.from) + '</b>, corresponding author of</p>' +
       '<p style="margin-left:1em"><i>' + esc(m.paper.title) + '</i><br><a href="https://pubmed.ncbi.nlm.nih.gov/' + m.paper.pmid + '/">PubMed ' + m.paper.pmid + '</a></p><p>'
     : '<p><b>' + esc(m.from) + '</b>, a corresponding author at your institution (' + esc(m.domain) + '), ') +
     'invites you to join Tesseract, a reference manager where researchers follow each other\u2019s new papers and share them.</p>' +
-    '<p>To join, open Tesseract and sign in with this address, <b>' + esc(m.to) + '</b>. ' + esc(m.from) + ' has already confirmed you.</p>' +
-    '<p><a href="' + esc(web) + '">Open Tesseract in the browser</a> or <a href="' + esc(apk) + '">get the Android app</a>.</p>' +
+    '<p><a href="' + esc(link) + '" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#F3B63F;color:#1D1604;font-weight:600;text-decoration:none">Activate your account</a></p>' +
+    '<p>The link opens Tesseract with your address (<b>' + esc(m.to) + '</b>) filled in; confirm it with the code Tesseract emails you. ' +
+    esc(m.from) + ' has already confirmed you. On Android you can also <a href="' + esc(apk) + '">install the app</a> and sign up with this address.</p>' +
     '<p>The invite works for ' + INVITE_DAYS + ' days. If you were not expecting it, ignore this email.</p>';
   await sendMail(deps, { to: m.to, toName: m.toName, subject: m.from + ' invites you to Tesseract', text, html });
 }

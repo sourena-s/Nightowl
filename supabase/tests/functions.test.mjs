@@ -1,7 +1,7 @@
 // Tests the membership server logic with fake PubMed, Europe PMC, Supabase and Brevo services.
 // Run: node supabase/tests/functions.test.mjs
 import assert from 'node:assert/strict';
-import { app, endorse, sha256, endorseLink, ENDORSE_DAYS, signInMethods } from '../functions/_shared/core.mjs';
+import { app, endorse, sha256, endorseLink, ENDORSE_DAYS, signInMethods, developer, TERMS_VERSION } from '../functions/_shared/core.mjs';
 import {
   parsePubmedXml, emailsIn, cleanAffiliation, sameInstitution, freeMail, identityFrom, maskEmail, fold, paperContacts,
 } from '../functions/_shared/pubmed.mjs';
@@ -48,7 +48,9 @@ const pubmedXml = (ids) => '<?xml version="1.0"?><PubmedArticleSet>' + ids.map((
 // ------------------------------------------------------------------ fake services
 
 function services(opts = {}) {
-  const tables = { members: [], endorsements: [], address_codes: [], invites: [], kept_keys: [], lookup_hits: [], lookup_cache: [] };
+  const tables = { members: [], endorsements: [], address_codes: [], invites: [], kept_keys: [], lookup_hits: [], lookup_cache: [],
+    // the people in these tests have accepted the terms (one test takes it back)
+    terms_acceptances: ['u-ann', 'u-bd', 'u-bob', 'u-dev', 'u-gm', 'u-late', 'u-new', 'u-p1', 'u-x'].map((id) => ({ user_id: id, version: TERMS_VERSION })) };
   const users = { 'tok-ann': { id: 'u-ann', email: 'A.Muller@erasmusmc.nl', email_confirmed_at: 'x' },
     'tok-bob': { id: 'u-bob', email: 'bob@erasmusmc.nl', email_confirmed_at: 'x' },
     'tok-gm': { id: 'u-gm', email: 'sam@gmail.com', email_confirmed_at: 'x' },
@@ -448,7 +450,8 @@ await test('a corresponding author invites co-authors at their own domain; signi
   const mail = s.mails[s.mails.length - 1];
   assert.deepEqual(mail.to, [{ email: 'b.devries@erasmusmc.nl', name: 'Bob de Vries' }]);
   assert.equal(mail.subject, 'Ann Müller invites you to Tesseract');
-  assert.match(mail.textContent, /sign in with this address, b\.devries@erasmusmc\.nl/);
+  assert.match(mail.textContent, /confirm your address \(b\.devries@erasmusmc\.nl\)/);
+  assert.match(mail.textContent, /\/app\/#invite=b\.devries%40erasmusmc\.nl/, 'the activation link opens Tesseract with the address');
   assert.equal(s.tables.invites[0].inviter_id, 'u-ann');
   // the invited address signs in (as tok-new, renamed to that address) and joins without PubMed
   const s2 = s;
@@ -598,6 +601,58 @@ await test('an endorsement is answered once', async () => {
   const b = await page(s, { method: 'POST', body: JSON.stringify({ t: token, decision: 'approve' }) });
   assert.equal(b.status, 409);
   assert.equal(s.tables.members.length, 0);
+});
+
+
+await test('the developer invites anyone, at any address, without a limit', async () => {
+  const s = services();
+  s.deps.fetch = ((f) => async (url, init) => {
+    if (String(url).endsWith('/auth/v1/user')) return new Response(JSON.stringify({ id: 'u-dev', email: 'sourena.soheili@gmail.com', email_confirmed_at: 'x' }), { status: 200 });
+    return f(url, init);
+  })(s.deps.fetch);
+  assert.equal(developer({}, 'Sourena.Soheili@gmail.com'), true);
+  assert.equal(developer({ DEVELOPERS: 'a@b.org' }, 'sourena.soheili@gmail.com'), false, 'the setting replaces the default');
+  assert.equal((await call(s, 'tok-dev', { action: 'status' })).body.developer, true);
+  const many = Array.from({ length: 12 }, (_, i) => ({ email: 'person' + i + '@gmail.com' }));
+  const r = await call(s, 'tok-dev', { action: 'developer_invite', invites: many.concat([{ email: 'Prof.X@harvard.edu', name: 'Prof X' }, { email: 'not an address' }]) });
+  assert.equal(r.body.sent, 13, 'more than seven, free mail and any institution');
+  assert.equal(r.body.results.find((x) => x.email === 'not an address').ok, false);
+  assert.equal(s.tables.invites.length, 13);
+  const mail = s.mails.find((m) => m.to[0].email === 'prof.x@harvard.edu');
+  assert.match(mail.textContent, /the developer of Tesseract/);
+  assert.match(mail.textContent, /#invite=prof\.x%40harvard\.edu/);
+  // the invited address joins through its invite
+  s.deps.fetch = ((f) => async (url, init) => {
+    if (String(url).endsWith('/auth/v1/user')) return new Response(JSON.stringify({ id: 'u-p1', email: 'person1@gmail.com', email_confirmed_at: 'x' }), { status: 200 });
+    return f(url, init);
+  })(s.deps.fetch);
+  const j = await call(s, 'tok-p1', { action: 'check_author' });
+  assert.equal(j.body.found, true);
+  assert.equal(j.body.invited, true);
+});
+
+await test('only a developer sends developer invites', async () => {
+  const s = services();
+  const r = await call(s, 'tok-ann', { action: 'developer_invite', invites: [{ email: 'x@gmail.com' }] });
+  assert.equal(r.status, 403);
+  assert.equal(s.mails.length, 0);
+});
+
+await test('nobody joins without accepting the terms; accepting is recorded', async () => {
+  const s = services();
+  s.tables.terms_acceptances.length = 0;
+  const before = await call(s, 'tok-ann', { action: 'check_author' });
+  assert.equal(before.status, 403);
+  assert.equal(before.body.error, 'terms');
+  assert.equal(s.tables.members.length, 0);
+  assert.equal((await call(s, 'tok-ann', { action: 'status' })).body.terms.accepted, false);
+  assert.equal((await call(s, 'tok-ann', { action: 'accept_terms', version: '2020-01-01' })).status, 409, 'an old version is not accepted');
+  const ok = await call(s, 'tok-ann', { action: 'accept_terms', version: TERMS_VERSION });
+  assert.equal(ok.body.accepted, true);
+  assert.equal(s.tables.terms_acceptances[0].user_id, 'u-ann');
+  assert.ok(s.tables.terms_acceptances[0].accepted_at);
+  assert.equal((await call(s, 'tok-ann', { action: 'status' })).body.terms.accepted, true);
+  assert.equal((await call(s, 'tok-ann', { action: 'check_author' })).body.found, true);
 });
 
 console.log('functions: ' + passed + ' tests passed');

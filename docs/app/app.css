@@ -1739,3 +1739,10 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 .logic-head > .logic-name { display: inline; white-space: normal; color: var(--text); }
 .logic-head > .logic-name.is-on { color: #ffd84d; }
 .logic-notify { font-family: var(--sans); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.dev-invite-box { width: 100%; min-height: 150px; resize: vertical; font: 15px/1.45 var(--sans); padding: 10px 12px; }
+.dev-invite-results { margin-top: 10px; }
+/* joining: the tick to accept the Terms of Use and Privacy Notice, with the link to read them */
+.terms-box { margin: 4px 0 14px; }
+.terms-box .terms-tick { align-items: flex-start; text-align: left; }
+.terms-box .terms-tick .check { margin-top: 2px; }
+.terms-box .terms-read { display: block; margin: 4px 0 0 27px; font-size: 13px; }
