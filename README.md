@@ -45,11 +45,14 @@ Needs Android 7.0 or newer.
 - Tabs, in order: Private library, Public library, Paper search, Author search.
 - **Author search**: search published authors (OpenAlex), optionally only those with papers on given topics. An author's page shows their profile first, with **Read** and **Follow**, then their papers. **Read** is private: their new papers (all, or only as senior or corresponding author) come to the Public library, and nobody is told. On the optional network, verified researchers can also **Follow** each other: the followed author is told and can follow back, and followers get the papers that author shares (one tap, no text). Any two authors who have both switched messages on can exchange private messages of up to 500 characters (off when joining; following not needed). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or an eagle with a quill).
 - **Keywords, notes, priorities** and sorting. Organise keywords: rename, merge, delete, British or American spelling, Concepts, and AI proposals as coloured chips (on by default; hold or double-click one to change it).
-- **Keyword suggestions** (optional): the AI proposes keywords for a reference, offering the ones you already use first; all come switched on, and you switch off the ones not to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your keyword list are sent; never notes. Keys are stored outside the database. So that a reinstall does not ask for them again, they are kept on your Eagle account, encrypted on the server (AES-256-GCM), and come back when you sign in.
+- **Keyword suggestions** (optional): the AI proposes keywords for a reference, offering the ones you already use first; all come switched on, and you switch off the ones not to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your keyword list are sent; never notes. Keys are stored outside the database. If you switch on *Keep AI keys on my Eagle account* (Library tools), they are also kept on your Eagle account, encrypted on the server (AES-256-GCM), and come back when you sign in after a reinstall.
 - **Export** the library as BibTeX or RIS. **Back up** everything, PDFs included, to one zip file and restore it
   on another phone.
 
-Everything stays on the phone. The internet permission is used only for the DOI / PubMed lookups you ask for.
+The library lives on the phone. The internet is used for the lookups you ask for (doi.org, Crossref, PubMed, OpenAlex,
+Europe PMC, Semantic Scholar, Unpaywall), the twice-daily check for new papers, the AI services you set up, and, once you
+sign in to the Eagle network, a copy of the library on your account. AI keys go to your account only if you switch on
+*Keep AI keys on my Eagle account* in Library tools (they are then encrypted with the server's key).
 
 ## On an iPhone (or any browser)
 
@@ -58,6 +61,13 @@ tap *Share > Add to Home Screen*; it then opens full screen like an app and work
 
 - Your library (papers, tags, notes, follows) is kept in the browser on that phone. Back it up from
   *Import, back up and more*; the backup opens in the Android app too, and Android backups open here.
+- Safari may clear a website's data after a week without a visit, and the Home Screen app has storage of its own: use
+  Eagle from the Home Screen and sign in to the Eagle network so there is a copy on your account.
+- Only one tab saves the library; a second tab says so and saves nothing. If the browser's storage cannot be read,
+  Eagle says so and does not save over it.
+- On a computer: drop a citation file on the page or paste citation text to import it; `/` searches, `1`-`4` switch
+  tabs, `n` adds a paper, Esc and the browser's Back close what is open; `#private`, `#public`, `#search`, `#network`
+  open a tab directly.
 - PDFs are not kept: *PDF online* opens the free copy (or the article page) in a new tab.
 - New papers from the authors and journals you follow are checked when the page opens.
 - AI runs only through the online services (Claude, Gemini, Groq and others), not on the phone.
@@ -145,6 +155,17 @@ Done before:
 - [ ] **Before sharing the app widely**: send from an address on your own domain (with DKIM) so codes do not land in
       spam (Outlook files mail from a Gmail address sent through Brevo as junk), and remove `TEST_MEMBERS`.
 
+### To do on the server: hardening (9 December 2026)
+
+- [ ] **Database**: `20261209100000_hardening.sql` (members readable only through the functions, photos fetched once
+      per person, member search index, the account copy saved only over the copy the device saw and the day-old copy
+      kept, limits and a cache for lookups before sign-up). Applied by *Deploy the network*.
+- [ ] **Functions**: deploy `nightowl` and `endorse` again (sign-up needs a session from an emailed code; same
+      institution for co-author requests; single-use codes; invites; lookup limits; plain error messages).
+- [ ] **Supabase dashboard, Authentication, Providers, Email: turn "Confirm email" on.** With it off, anyone can sign up
+      with a password for another person's address and the account counts as confirmed. The function now refuses to
+      make such a session a member, but the account itself would still exist. Sign-in codes keep working with it on.
+
 ### Later
 
 - [ ] **Two-way sync** between phones and the web: today the copy on your account is a one-way backup (the last
@@ -224,12 +245,20 @@ The UI tests replace the Java layer with `web-tests/mock-bridge.js`, which imple
 
 ### The signing key
 
-`app/nightowl.keystore` is in the repository with its password in `app/build.gradle`. Android only lets an update
-replace an installed app when both are signed with the same key, and keeping the key here is what lets every
-build, from any machine, update the one on your phone. The cost: anyone who can read this repository could sign
-an APK that your phone would accept as an update, if you were to install it. Keep the repository private, or
-replace the key with one held in GitHub Actions secrets, if that matters to you. Changing the key means
-uninstalling the app once; back up the library first.
+`app/nightowl.keystore` is in the repository with its password in `app/build.gradle`, so anyone who can read this
+public repository could sign an APK that a phone would accept as an update. The *Build APK* workflow therefore signs
+with a private key when the repository has these Actions secrets, and warns when it falls back to the public one:
+
+| Secret | Value |
+|---|---|
+| `EAGLE_KEYSTORE_BASE64` | a keystore, base64 (`keytool -genkeypair -keystore eagle.keystore -alias eagle -keyalg RSA -keysize 4096 -validity 20000`, then `base64 -w0 eagle.keystore`) |
+| `EAGLE_KEYSTORE_PASSWORD` | its password |
+| `EAGLE_KEY_ALIAS` | optional, default `eagle` |
+| `EAGLE_KEY_PASSWORD` | optional, default the keystore password |
+
+Android only installs an update signed with the same key as the installed app, so the first build with the new key
+needs the app uninstalled once: back up the library (or sign in, for the copy on your account) first. After that,
+delete `app/nightowl.keystore` from the repository.
 
 ## Credits
 
