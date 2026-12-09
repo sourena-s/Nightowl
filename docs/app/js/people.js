@@ -175,16 +175,23 @@
           disabled: disabled ? 'disabled' : null, title: title || null, 'aria-label': label + ' for ' + nameOf(f),
           onclick: ui.guard(function (e) {
             e.stopPropagation();
-            S.setFollowOption(f.id, which, !on);
+            if (which === 'senior') {
+              // the author's papers only as first, last or corresponding author, or all of them: asked anew
+              var oa = String(f.oa || '').replace(/;senior$/, '');
+              S.setFollow(f.id, on ? oa : oa + ';senior', f.keywords);
+            } else S.setFollowOption(f.id, which, !on);
             if (which === 'notify') { if (!on && ui.askNotify) ui.askNotify(); }
             else ui.feedNow('after you changed what you read of ' + nameOf(f));
             redraw();
             if (ui.feedChanged) ui.feedChanged();
-          }) }, h('span.check' + (which === 'notify' ? '.is-bell' : ''), icon(which === 'notify' ? 'bell' : 'check', which === 'notify' ? 12 : 11)), h('span', label));
+          }) },
+          // the bell only while notifying; unticked, the box is empty
+          h('span.check' + (which === 'notify' ? '.is-bell' : ''), which === 'notify' ? (on ? icon('bell', 12) : null) : icon('check', 11)), h('span', label));
       }
       var ticks = h('span.logic-ticks',
         tick('\u222a Global keywords', op.global && !all, 'global', all),
         journal ? null : tick('All papers', all, 'all', false, 'Every new paper (no keywords)'),
+        journal ? null : tick('Only first/senior author', !!f.senior, 'senior', false, 'Only papers where they are first, last (senior) or corresponding author'),
         tick('Notify me of new papers', op.notify, 'notify', false, 'A notification on the phone for each new paper'));
       // the formula: {a \u2229 b} \u222a {c} \u222a global keywords
       var formula;

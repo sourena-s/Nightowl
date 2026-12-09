@@ -2985,6 +2985,7 @@
           });
         });
       });
+      words.sort(function (a, b) { return a.length - b.length; });
       lines.push(h('span.pcard-src',
         h('span.src-who', list.map(function (src) { return h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name); }), h('span', ROLE[role])),
         words.length ? h('span.src-matched', words.map(function (w) { return h('span.ltag', { style: '--c:' + labelColour(w) }, w); })) : null));
@@ -3364,12 +3365,8 @@
     if (have !== null && have !== undefined) {
       main = h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () { openDetail(have); }) }, icon('shelf', 12), 'In your library');
     } else if (ctx.swipe) {
-      // swiping does it; with a mouse (a computer) the same choices are buttons too
-      main = h('span.pv-swipe',
-        h('span.pv-swipe-hint', 'Swipe right to add (\u2605 to \u2605\u2605\u2605 the further you go), left for out of scope'),
-        h('span.pv-mouse', [1, 2, 3].map(function (n) {
-          return h('button.btn.btn-outline.btn-small.pv-star-btn', { type: 'button', 'aria-label': 'Add with ' + PRIORITY[n].toLowerCase(), onclick: guard(function () { added(n); }) }, new Array(n + 1).join('\u2605'));
-        }), h('button.btn.btn-quiet.btn-small.pv-low-btn', { type: 'button', onclick: guard(function () { var card = box.closest('.pcard'); ctx.setLow(x, !ctx.isLow(x), card); }) }, ctx.isLow(x) ? 'Back in scope' : 'Out of scope')));
+      // swiping adds it (right, with stars) or puts it out of scope (left), with a finger or a mouse: no button here
+      main = null;
     } else {
       main = h('button.btn.btn-primary.btn-small', { type: 'button', onclick: guard(function () { added(0); }) }, icon('plus', 12), 'Add to library');
     }
@@ -3377,8 +3374,7 @@
     box.appendChild(h('div.pv-actions', main, D.iconButton('more', 'More', guard(function () {
       D.actionSheet('', shareActions([r]).concat([
         url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null,
-        share && share.by ? { icon: 'person', label: share.by.name, hint: 'Their profile', action: guard(function () { OWL.people.openMember(share.by); }) } : null,
-        ctx.remove ? { icon: 'close', label: 'Remove from Public library', hint: share && share.private ? 'Deletes your copy; the sender is not told' : 'Only from your view', danger: true, action: guard(function () { ctx.remove(x); }) } : null
+        share && share.by ? { icon: 'person', label: share.by.name, hint: 'Their profile', action: guard(function () { OWL.people.openMember(share.by); }) } : null
       ]));
     }), 'pv-more')));
     box.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -3859,6 +3855,13 @@
       return (x.sources || []).filter(function (src) { return roles.indexOf(src.role) >= 0; }).map(function (src) { return { key: src.key, name: src.name }; });
     }
     /** The papers in coloured boxes, one per Concept, keyword, journal or author (by the page shown), then Uncategorized. */
+    // a paper's publication date as text that sorts (2025-03-14, or the year alone), '' when unknown (sorts last)
+    function pubKey(r) {
+      r = r || {};
+      var d = String(r.date || r.published || '');
+      if (/^\d{4}(-\d\d){0,2}/.test(d)) return d.slice(0, 10);
+      return r.year ? String(r.year) : '';
+    }
     function drawBoxes(list) {
       var page = feedPage < 0 ? 0 : feedPage, groups = {}, order = [], none = [];
       list.forEach(function (x) {
@@ -3878,6 +3881,7 @@
       if (none.length) body.appendChild(feedBox('Uncategorized', page + '|\u0000none', none, true));
     }
     function feedBox(name, key, items, uncategorised) {
+      items = items.slice().sort(function (a, b) { return pubKey(b.ref).localeCompare(pubKey(a.ref)); });
       var open = !!openBoxes[key], CITES = 8, allCites = false, page = feedPage < 0 ? 0 : feedPage;
       var list = h('div.shelf-papers'), cites = h('div.shelf-cites', { role: 'list' });
       var head = h('button.shelf-head', { type: 'button', onclick: guard(function () { open = !open; openBoxes[key] = open; paint(); }) },
