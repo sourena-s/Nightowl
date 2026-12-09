@@ -53,6 +53,29 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Signing key
+        # With the secret EAGLE_KEYSTORE_BASE64 (a keystore, base64) and EAGLE_KEYSTORE_PASSWORD (and optionally
+        # EAGLE_KEY_ALIAS, EAGLE_KEY_PASSWORD), the APK is signed with that private key; without them, with the old key
+        # in the repository. Switching keys means uninstalling the app once (README, "The signing key").
+        env:
+          KEYSTORE_B64: ${{ secrets.EAGLE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.EAGLE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EAGLE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.EAGLE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/eagle.keystore"
+            {
+              echo "EAGLE_KEYSTORE_FILE=$RUNNER_TEMP/eagle.keystore"
+              echo "EAGLE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              [ -n "$KEY_ALIAS" ] && echo "EAGLE_KEY_ALIAS=$KEY_ALIAS"
+              [ -n "$KEY_PASSWORD" ] && echo "EAGLE_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Signing with the private key from the repository secrets."
+          else
+            echo "::warning::Signing with the public key in the repository: anyone could sign an update. Add EAGLE_KEYSTORE_BASE64 and EAGLE_KEYSTORE_PASSWORD (README, The signing key)."
+          fi
+
       - name: Unit tests and release build
         run: ./gradlew --no-daemon --stacktrace testReleaseUnitTest assembleRelease
 

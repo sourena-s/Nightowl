@@ -81,6 +81,7 @@
       if (next.onEnter) next.onEnter();   // Search and My network open on their first subtab
       if (next.onShow) next.onShow();
       if (next.body) next.body.scrollTop = next.scroll || 0;
+      historyTab(name);
     } else if (next.onReselect) {
       next.onReselect();
     }
@@ -108,10 +109,12 @@
     doc.getElementById('views').appendChild(view.el);
     if (view.onShow) view.onShow();
     syncTabs();
+    historyStep();
   }
 
   function pop() {
     if (stack.length <= 1) return false;
+    historyOwe();
     var gone = stack.pop();
     if (gone.el.parentNode) gone.el.parentNode.removeChild(gone.el);
     if (gone.onClose) gone.onClose();
@@ -1483,8 +1486,13 @@
     O.findPdf(ref, guard(function (urls) {
       var url = urls[0] || M.bestUrl(ref);
       if (!url) { if (tab) tab.close(); D.toast('No free copy was found, and there is no article page to open.'); return; }
-      if (!urls.length) D.toast('No free PDF was found; opening the article page.');
-      if (tab) tab.location.href = url; else root.open(url, '_blank');
+      if (tab) {
+        if (!urls.length) D.toast('No free PDF was found; opening the article page.');
+        tab.location.href = url;
+      } else {
+        // no tab was allowed: a tap opens it (a tap may open a page where a delayed opening is blocked)
+        D.toast(urls.length ? 'A free copy was found.' : 'No free PDF was found; the article page is ready.', 'Open', function () { root.open(url, '_blank', 'noopener'); });
+      }
     }));
   }
 
@@ -1648,8 +1656,8 @@
       { icon: 'import', label: 'Import a file', hint: 'BibTeX, RIS, EndNote, PubMed .nbib, or a PDF', action: guard(function () { bridge.pickImport(); }) },
       { icon: 'paste', label: 'Paste a citation', hint: 'Exported text, or any citation that has a DOI', action: guard(openPaste) },
       { icon: 'hash', label: 'Look up a DOI or PubMed ID', hint: 'Fetches the details online', action: guard(openLookupPrompt) },
-      { icon: 'camera', label: 'Scan a poster, slide or printed reference', hint: 'Reads the text on the phone, then finds the paper', action: guard(function () { bridge.takePhoto(); }) },
-      { icon: 'image', label: 'Read a screenshot', hint: 'Pick an image that shows a reference', action: guard(function () { bridge.pickImage(); }) },
+      WEB ? null : { icon: 'camera', label: 'Scan a poster, slide or printed reference', hint: 'Reads the text on the phone, then finds the paper', action: guard(function () { bridge.takePhoto(); }) },
+      WEB ? null : { icon: 'image', label: 'Read a screenshot', hint: 'Pick an image that shows a reference', action: guard(function () { bridge.pickImage(); }) },
       { icon: 'pencil', label: 'Enter by hand', action: guard(function () { openEdit(null, null); }) }
     ]);
   }
@@ -2335,7 +2343,7 @@
       D.clear(body);
       var st = S.stats();
       var info = JSON.parse(bridge.info());
-      var theme = S.getMeta('theme', 'system');
+      var theme = S.getMeta('theme', 'night');
       body.appendChild(h('div.summary',
         h('p.summary-big', plural(st.count, 'reference')),
         h('p.summary-sub', st.withPdf ? plural(st.withPdf, 'PDF') + ' attached, ' + U.formatBytes(st.pdfBytes) + ' on this phone' : 'No PDFs attached yet')));
@@ -2375,9 +2383,25 @@
       }
       if (!WEB) body.appendChild(tool('import', 'Downloads', 'PDFs are saved in ' + folderInfo().label, openDownloadSettings));
       body.appendChild(tool('sparkle', 'AI models and services', T.configured() ? 'On: ' + T.chain().map(function (p) { return p.name; }).join(', ') : 'Keywords and summaries with a free AI service', openTagSetup));
+      var keepOn = keysKeptOn();
+      body.appendChild(tool('shelf', 'Keep AI keys on my Eagle account: ' + (keepOn ? 'on' : 'off'),
+        keepOn ? 'Your keys are stored on the server, encrypted with the server\u2019s key, and come back after a reinstall. Tap to stop (the stored copy is removed).'
+          : 'Off: your AI keys stay on this ' + (WEB ? 'browser' : 'phone') + ' only. Tap to keep an encrypted copy on your account, so a reinstall does not ask for them again.',
+        function () {
+          setKeysKept(!keepOn);
+          render();
+        }));
+      var THEMES = [['night', 'Night'], ['day', 'Day'], ['system', 'As the ' + (WEB ? 'computer' : 'phone') + ' is set']];
+      var ti = Math.max(0, THEMES.map(function (t) { return t[0]; }).indexOf(theme));
+      body.appendChild(tool('sparkle', 'Appearance: ' + THEMES[ti][1], 'Tap to switch: night, day, or as the ' + (WEB ? 'computer' : 'phone') + ' is set', function () {
+        S.setMeta('theme', THEMES[(ti + 1) % THEMES.length][0]);
+        applyTheme();
+        render();
+      }));
       body.appendChild(h('h2.section-title', 'Help'));
       body.appendChild(tool('help', 'How adding works', 'Google Scholar, PubMed, journal pages, PDFs', openHelp));
-      body.appendChild(h('p.about', 'Eagle ' + (info.version || '') + '. Everything stays on this phone; the internet is used only to look up a DOI or PubMed ID. Text is set in STIX Two (SIL Open Font License).'));
+      body.appendChild(h('p.about', 'Eagle ' + (info.version || '') + '. The library stays on this ' + (WEB ? 'browser' : 'phone') +
+        (accountReady() ? ', with a copy on your Eagle account' : '') + '. Lookups go to the services named in each step (doi.org, Crossref, PubMed, OpenAlex and others), and AI requests to the services you set up. Text is set in STIX Two (SIL Open Font License).'));
     }
     view.onShow = guard(render);
     push(view);
@@ -5599,8 +5623,11 @@
   // =====================================================================
 
   /** One palette everywhere: the dark one, whatever the phone's own setting. */
+  /** The theme chosen in Library tools: night (the default), day, or as the phone or computer is set. */
   function applyTheme() {
-    var night = true;
+    var choice = S.getMeta('theme', 'night'), night = true;
+    if (choice === 'day') night = false;
+    else if (choice === 'system') { try { night = !!JSON.parse(bridge.info()).night; } catch (e) { night = true; } }
     doc.documentElement.setAttribute('data-theme', night ? 'night' : 'day');
     try { bridge.setChrome(night ? '#000000' : '#F3F4F9', night); } catch (e) { /* older shell */ }
   }
@@ -5610,7 +5637,9 @@
   // =====================================================================
 
   function handleEvents(events) {
-    if (S.forgetIndex) S.forgetIndex();   // whatever happened in the app may have changed the library
+    // the library may have changed in the app itself (an import, a restore, a PDF): look again then, not on every answer
+    var CHANGES = { text: 1, pdf: 1, restore: 1, dataload: 1, download: 1, pdfsback: 1, folderpdfs: 1, feed: 1, feedmore: 1 };
+    if (S.forgetIndex && events.some(function (ev) { return CHANGES[ev.type]; })) S.forgetIndex();
     var texts = [];
     events.forEach(function (ev) {
       try {
@@ -5714,6 +5743,7 @@
     }));
     syncWide();
     if (root.matchMedia) root.addEventListener('resize', guard(syncWide));
+    if (WEB) initWeb();
     root.setTimeout(guard(askDataFolder), 2500);
     root.setTimeout(guard(function () {
       N.sweep(function (id) {
@@ -5728,9 +5758,9 @@
   // Keeping the library: a file in Download/Eagle (with the PDFs in pdf/) and a copy on your account
   // =====================================================================
 
-  var keep = { local: 0, server: 0, serverTry: 0, busy: false, fails: 0, localDirty: 0, serverDirty: 0, keysAt: 0 };
-  var QUIET = 3000;          // a change is kept once 3 seconds pass without another one
-  var LONGEST = 20000;       // and, while changes keep coming, at least every 20 seconds
+  var keep = { local: 0, server: 0, serverTry: 0, busy: false, fails: 0, localDirty: 0, serverDirty: 0, keysAt: 0, localSum: null, serverSum: null };
+  var QUIET = 5000;          // a change is kept once 5 seconds pass without another one
+  var LONGEST = 60000;       // and, while changes keep coming, at least every minute
   var SERVER_MIN = 6000;     // the server takes one copy every 5 seconds at most
   var BACKOFF = [5000, 30000, 120000, 600000];   // after a failed upload: wait longer each time, then try again
 
@@ -5807,23 +5837,45 @@
    *  change (QUIET, or LONGEST while changes keep coming), at once with flush (the app is put away), and with force
    *  even when nothing changed. A change made while an upload is on its way is sent with the next one. */
   function keepNow(force, flush) {
-    var changed = S.lastChange(), now = Date.now(), some = null;
+    var changed = S.lastChange(), now = Date.now(), some = null, text = null, sum = null;
     function hasSome() { if (some === null) some = S.stats().count + S.follows().length > 0; return some; }
+    // the whole library as text: made once per call, however many copies are written
+    function full() { if (text === null) { text = S.fullBackup(); sum = hashOf(text.replace(/"exported":\d+,/, '')); } return text; }
     if (!changed && !force) return;
     if (hasDataFolder() && (force || ready('local', changed, now, flush)) && hasSome()) {
       keep.local = Math.max(changed, 1);
       keep.localDirty = 0;
-      bridge.saveData(S.fullBackup(), JSON.stringify(keptPdfs()));
+      full();
+      // nothing actually changed (a setting written again): the file is not written again
+      if (force || sum !== keep.localSum) { keep.localSum = sum; bridge.saveData(text, JSON.stringify(keptPdfs())); }
     }
     if (accountReady() && !pull.done) pullFirst();
     if (accountReady() && pull.done && !keep.busy && (force || ready('server', changed, now, flush)) && now - keep.serverTry >= serverWait(force) && hasSome()) {
       var upTo = Math.max(changed, 1);
+      full();
+      if (!force && sum === keep.serverSum) { keep.server = Math.max(keep.server, upTo); keep.serverDirty = 0; }
+      else sendCopy(upTo, now);
+    }
+    if (accountReady() && (force || now - keep.keysAt >= 30000)) { keep.keysAt = now; keysOnStart(); keepKeys(); }
+
+    function sendCopy(upTo, now) {
+      var sending = sum;
       keep.busy = true;
       keep.serverTry = now;
-      pack(S.fullBackup(), guard(function (b) {
-        OWL.cloud.rpc('save_backup', { data: b.data, encoding: b.encoding, papers: S.stats().count }, guard(function (err, saved) {
+      pack(text, guard(function (b) {
+        var args = { data: b.data, encoding: b.encoding, papers: S.stats().count };
+        if (!keep.noBase) args.base = S.getMeta('account_backup_server_at', '') || null;
+        OWL.cloud.rpc('save_backup', args, guard(function (err, saved) {
           keep.busy = false;
+          // a server not yet updated does not know base: send without it from now on
+          if (err && !keep.noBase && (err.kind === 'PGRST202' || /could not find the function/i.test(err.message || ''))) { keep.noBase = true; keep.serverTry = 0; return; }
+          if (err && /conflict/i.test(err.message || '')) {
+            // another device saved meanwhile: its copy comes in first (nothing is removed), then this one is sent
+            pull.done = false; pull.tried = 0;
+            return;
+          }
           if (err) { keep.fails++; return; }
+          keep.serverSum = sending;
           if (saved && saved.at) S.setMeta('account_backup_server_at', String(saved.at));
           keep.fails = 0;
           keep.server = Math.max(keep.server, upTo);
@@ -5832,7 +5884,6 @@
         }));
       }));
     }
-    if (accountReady() && (force || now - keep.keysAt >= 30000)) { keep.keysAt = now; keysOnStart(); keepKeys(); }
   }
 
   // ---- the API keys, kept on your account encrypted (the server encrypts them; only you get them back)
@@ -5851,7 +5902,20 @@
     return out;
   }
   function hashOf(text) { var h = 5381; for (var i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0; return String(h); }
+  /** Whether the AI keys are kept on the account: chosen in Library tools; on for those who kept them before. */
+  function keysKeptOn() {
+    var v = S.getMeta('keep_keys', '');
+    return v ? v === '1' : !!S.getMeta('keys_kept', '');
+  }
+  function setKeysKept(on) {
+    S.setMeta('keep_keys', on ? '1' : '0');
+    if (on) { S.setMeta('keys_kept', ''); if (accountReady()) keepKeys(); else D.toast('Sign in to the Eagle network (My network) and your keys are kept there.'); return; }
+    S.setMeta('keys_kept', '');
+    // the stored copy is replaced by an empty one
+    if (accountReady()) OWL.cloud.fn('save_keys', { keys: {} }, guard(function (err) { D.toast(err ? 'The keys on your account could not be removed now; try again later.' : 'Your keys are no longer kept on your account'); }));
+  }
   function keepKeys() {
+    if (!keysKeptOn()) return;
     var keys = collectKeys(), text = JSON.stringify(keys), hsh = hashOf(text);
     if (!Object.keys(keys).length || S.getMeta('keys_kept', '') === hsh) return;
     OWL.cloud.fn('save_keys', { keys: keys }, guard(function (err) { if (!err) S.setMeta('keys_kept', hsh); }));
@@ -6005,6 +6069,114 @@
     S.setMeta('datafolder_asked', '1');
     D.dialog({ title: 'Keep your library safe?', body: 'Eagle can keep your papers, keywords, notes, what you read and its PDFs in Download/Eagle, where they stay if the app is deleted or reinstalled. Android asks once: tap \u201cUse this folder\u201d, then Allow.',
       cancel: 'Not now', confirm: 'Choose Download/Eagle', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
+  }
+
+  // =====================================================================
+  // In a browser: Back and Forward, links to a tab, keyboard, dropped and pasted citations
+  // =====================================================================
+
+  // Each open screen and sheet is one step in the browser's history, so Back (the button, a swipe, Alt+Left) closes
+  // the top one instead of leaving Eagle. Closing one inside the page takes its step back out of the history.
+  var hist = { on: false, skip: 0, owed: 0, timer: null, popping: false };
+  var TAB_HASH = { folders: 'private', feed: 'public', library: 'search', network: 'network' };
+  function historyStep() {
+    if (!hist.on || hist.popping) return;
+    try { root.history.pushState({ eagle: stack.length + D.overlayCount() }, ''); } catch (e) { /* not allowed */ }
+  }
+  function historyOwe() {
+    if (!hist.on || hist.popping) return;
+    hist.owed++;
+    if (hist.timer) return;
+    hist.timer = root.setTimeout(function () {
+      var n = hist.owed;
+      hist.owed = 0; hist.timer = null;
+      if (n > 0) { hist.skip++; root.history.go(-n); }
+    }, 0);
+  }
+  function historyTab(name) {
+    if (!hist.on || !TAB_HASH[name]) return;
+    try { root.history.replaceState(root.history.state, '', '#' + TAB_HASH[name]); } catch (e) { /* not allowed */ }
+  }
+  function initWeb() {
+    if (!root.history || !root.history.pushState) return;
+    hist.on = true;
+    D.hooks.opened = function () { historyStep(); };
+    D.hooks.closed = function (entry, fromHistory) { if (!fromHistory) historyOwe(); };
+    try { root.history.replaceState({ eagle: 0 }, ''); } catch (e) { /* not allowed */ }
+    root.addEventListener('popstate', guard(function (e) {
+      if (hist.skip) { hist.skip--; return; }
+      var before = stack.length + D.overlayCount();
+      // Forward (or a step whose screen is gone): nothing to close
+      var depth = e.state && typeof e.state.eagle === 'number' ? e.state.eagle : 0;
+      if (depth >= before) return;
+      hist.popping = true;
+      var handled = false;
+      try {
+        if (D.closeTopOverlay(true)) handled = true;
+        else handled = back();
+      } finally { hist.popping = false; }
+      // handled without closing anything (choosing ended, or back to the Private library): keep a step to come back to
+      if (handled && stack.length + D.overlayCount() === before) historyStep();
+    }));
+    // a link to a tab: #private, #public, #search, #network
+    var want = String(root.location.hash || '').replace(/^#/, '');
+    Object.keys(TAB_HASH).forEach(function (k) { if (TAB_HASH[k] === want && roots[k] && k !== 'folders') showRoot(k); });
+
+    // keys: / searches, 1 to 4 switch tabs, n adds a paper, Esc goes back (sheets close themselves on Esc)
+    doc.addEventListener('keydown', guard(function (e) {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      var t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+      if (e.key === 'Escape') {
+        if (D.hasOverlay()) return;
+        if (typing) { t.blur(); return; }
+        if (pick || stack.length > 1) { e.preventDefault(); back(); }
+        return;
+      }
+      if (typing || D.hasOverlay()) return;
+      if (e.key === '/') {
+        var cur = top(), box = cur && cur.el.querySelector('input[type=search]');
+        if (box) { e.preventDefault(); box.focus(); box.select(); }
+      } else if (/^[1-4]$/.test(e.key) && stack.length === 1) {
+        var names = ['folders', 'feed', 'library', 'network'];
+        if (roots[names[Number(e.key) - 1]]) { e.preventDefault(); showRoot(names[Number(e.key) - 1]); }
+      } else if (e.key === 'n') {
+        e.preventDefault(); openAddSheet();
+      }
+    }));
+
+    // a citation file dropped on the page, or citation text pasted outside a text field, is imported as if shared
+    function readFiles(list) {
+      var files = Array.prototype.slice.call(list || []);
+      var pdfs = files.filter(function (f) { return /\.pdf$/i.test(f.name) || f.type === 'application/pdf'; });
+      var texts = files.filter(function (f) { return pdfs.indexOf(f) < 0 && f.size < 20 * 1048576; });
+      if (pdfs.length && !texts.length) { D.toast('PDFs are not kept in the web version. Drop a citation file (.bib, .ris, .nbib, .enw) instead.'); return; }
+      var got = [], left = texts.length;
+      texts.forEach(function (f) {
+        f.text().then(function (text) { got.push({ name: f.name, text: text, subject: '' }); }, function () { /* unreadable */ })
+          .then(function () { if (--left === 0 && got.length) guard(receiveText)(got); });
+      });
+    }
+    doc.addEventListener('dragover', function (e) {
+      if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) { e.preventDefault(); doc.body.classList.add('is-drop'); }
+    });
+    doc.addEventListener('dragleave', function (e) { if (!e.relatedTarget) doc.body.classList.remove('is-drop'); });
+    doc.addEventListener('drop', function (e) {
+      doc.body.classList.remove('is-drop');
+      if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+      e.preventDefault();
+      readFiles(e.dataTransfer.files);
+    });
+    doc.addEventListener('paste', function (e) {
+      var t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) || D.hasOverlay()) return;
+      var cd = e.clipboardData;
+      if (!cd) return;
+      if (cd.files && cd.files.length) { e.preventDefault(); readFiles(cd.files); return; }
+      var text = cd.getData('text/plain');
+      if (!text || !text.trim()) return;
+      e.preventDefault();
+      guard(receiveText)([{ name: '', text: text, subject: '' }]);
+    });
   }
 
   root.__openDetailForTest = function (id) { openDetail(id); };

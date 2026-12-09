@@ -37,7 +37,11 @@ final class Library {
     }
 
     synchronized SQLiteDatabase db() {
-        if (db == null || !db.isOpen()) db = app.openOrCreateDatabase(DATABASE, Context.MODE_PRIVATE, null);
+        if (db == null || !db.isOpen()) {
+            db = app.openOrCreateDatabase(DATABASE, Context.MODE_PRIVATE, null);
+            // readers (the page) no longer wait for the background check's writes, and writes are cheaper
+            try { db.enableWriteAheadLogging(); } catch (RuntimeException ignored) { /* stays in rollback mode */ }
+        }
         return db;
     }
 

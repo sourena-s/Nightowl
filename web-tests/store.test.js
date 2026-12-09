@@ -168,6 +168,23 @@ initSqlJs().then(function (SQL) {
   ])));
   ok(out.error && S.stats().count === before, 'batch is atomic');
 
+  // a paper deleted on purpose does not come back from a copy saved before (the account, another device)
+  var copy = S.fullBackup();
+  var gid = S.insert(M.normalizeRef({ type: 'article', title: 'A paper that will be deleted soon', doi: '10.9999/gone', year: 2020 }));
+  var withIt = S.fullBackup();
+  S.remove(gid);
+  S.restoreFull(withIt, []);
+  ok(!S.list({ q: 'deleted soon' }).total, 'a deleted paper stays deleted after restoring an older copy');
+  ok(/10\.9999\/gone/.test(JSON.parse(S.fullBackup()).meta.deleted_keys), 'the deletion travels with the backup');
+  var later = JSON.parse(withIt);
+  later.refs.forEach(function (r) { if (r.doi === '10.9999/gone') r.added = Date.now() + 60000; });
+  S.restoreFull(JSON.stringify(later), []);
+  ok(S.list({ q: 'deleted soon' }).total === 1, 'added again after the deletion (on another device): it comes in');
+  S.remove(S.list({ q: 'deleted soon' }).rows[0].id);
+  S.importRefs([M.normalizeRef({ type: 'article', title: 'A paper that will be deleted soon', doi: '10.9999/gone', year: 2020 })]);
+  ok(S.list({ q: 'deleted soon' }).total === 1 && !/10\.9999\/gone/.test(S.getMeta('deleted_keys', '')), 'importing it yourself forgets the deletion');
+  ok(copy.length > 0, 'backup made');
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 }).catch(function (e) { console.error(e); process.exit(1); });

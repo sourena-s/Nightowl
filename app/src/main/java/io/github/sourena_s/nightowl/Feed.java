@@ -12,6 +12,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.os.Build;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.InputStream;
@@ -408,6 +409,9 @@ final class Feed {
                 + (key.isEmpty() ? "" : "&api_key=" + URLEncoder.encode(key, "UTF-8"));
         JSONArray list = new JSONObject(get(url, "application/json", agent)).getJSONArray("results");
         int added = 0;
+        // all 100 in one transaction: one write to storage instead of one per paper
+        db.beginTransaction();
+        try {
         for (int i = 0; i < list.length(); i++) {
             JSONObject o = list.getJSONObject(i);
             String doi = o.optString("doi", "").replaceFirst("^https?://(dx\\.)?doi\\.org/", "").toLowerCase(Locale.ROOT);
@@ -418,11 +422,49 @@ final class Feed {
             boolean want = wanted(plan, text) && (!senior || leadAuthor(o.optJSONArray("authorships"), author));
             JSONObject src = o.optJSONObject("primary_location") == null ? null : o.optJSONObject("primary_location").optJSONObject("source");
             String[] n = want && before.isEmpty() ? note(plan, o.optString("display_name", ""), src == null ? "" : src.optString("display_name", ""), text) : null;
-            int one = store(db, follow, k, "openalex", o.toString(), o.optString("publication_date", ""), first, now, want, !before.isEmpty());
+            int one = store(db, follow, k, "openalex", compact(o, text.substring(o.optString("display_name", "").length()).trim()), o.optString("publication_date", ""), first, now, want, !before.isEmpty());
             if (one > 0 && n != null && !first) synchronized (notes) { notes.add(n); }
             added += one;
         }
+        db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
         return added;
+    }
+
+    /**
+     * The parts of an OpenAlex work the app shows (as js/online.js oaToRef reads them), with the abstract as plain text:
+     * a fraction of the full answer, which carried every author's institutions and the abstract as a word index.
+     */
+    static String compact(JSONObject o, String abstractText) {
+        try {
+            JSONObject w = new JSONObject();
+            String[] keep = { "id", "doi", "display_name", "publication_year", "publication_date", "type", "biblio", "is_retracted" };
+            for (String k : keep) if (o.has(k)) w.put(k, o.get(k));
+            JSONArray as = o.optJSONArray("authorships"), out = new JSONArray();
+            if (as != null) for (int i = 0; i < as.length(); i++) {
+                JSONObject a = as.optJSONObject(i);
+                JSONObject au = a == null ? null : a.optJSONObject("author");
+                if (au == null) continue;
+                out.put(new JSONObject().put("author", new JSONObject().put("id", au.optString("id", "")).put("display_name", au.optString("display_name", "")))
+                    .put("author_position", a.optString("author_position", "")).put("is_corresponding", a.optBoolean("is_corresponding", false)));
+            }
+            w.put("authorships", out);
+            JSONObject pl = o.optJSONObject("primary_location");
+            JSONObject src = pl == null ? null : pl.optJSONObject("source");
+            if (src != null) w.put("primary_location", new JSONObject().put("source", new JSONObject().put("id", src.optString("id", "")).put("display_name", src.optString("display_name", ""))));
+            JSONObject ids = o.optJSONObject("ids");
+            if (ids != null) w.put("ids", new JSONObject().put("pmid", ids.optString("pmid", "")).put("pmcid", ids.optString("pmcid", "")));
+            JSONObject best = o.optJSONObject("best_oa_location");
+            if (best != null && !best.isNull("pdf_url")) w.put("best_oa_location", new JSONObject().put("pdf_url", best.optString("pdf_url", "")));
+            JSONObject oa = o.optJSONObject("open_access");
+            if (oa != null) w.put("open_access", new JSONObject().put("is_oa", oa.optBoolean("is_oa", false)));
+            if (abstractText != null && !abstractText.isEmpty()) w.put("abstract", abstractText);
+            return w.toString();
+        } catch (JSONException e) {
+            return o.toString();
+        }
     }
 
     /** An OpenAlex abstract (an index of word positions) back to its text, in order. */

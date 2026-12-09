@@ -33,7 +33,7 @@ html {
   --scrim: rgba(0, 0, 0, 0.7);
   --lift: 0 10px 30px rgba(0, 0, 0, 0.6);
   --serif: "STIX Two Text", "Noto Serif", Georgia, serif;
-  --sans: Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
 }
 html[data-theme="day"] {
   --bg: #F3F4F9;
@@ -104,7 +104,7 @@ html[data-theme="day"] .row.is-fresh .row-year { color: #8A5A00; }
 html[data-theme="day"] .follow-btn.is-on { color: #8A5A00; }
 
 /* notices */
-.badge-notice { display: block; margin-bottom: 6px; padding: 2px 6px 1px; border-radius: 5px; border: 1px solid var(--text-3); color: var(--text-2); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.badge-notice { display: block; margin-bottom: 6px; padding: 2px 6px 1px; border-radius: 5px; border: 1px solid var(--text-3); color: var(--text-2); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .badge-notice.is-severe { border-color: var(--danger); color: var(--danger); }
 .d-notices { margin: 2px 0 14px; }
 .notice { padding: 10px 12px 4px; margin-bottom: 8px; border-radius: 10px; background: var(--raised); font-size: 14.5px; line-height: 1.45; }
@@ -208,13 +208,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .row-source strong { font-weight: 600; }
 .row-flags { flex: none; display: flex; flex-direction: column; align-items: flex-end; padding: 3px 0 0 10px; min-width: 14px; }
 .row-flags .icon { color: var(--amber); margin-bottom: 6px; }
-.badge-pdf { display: block; padding: 2px 6px 1px; border-radius: 5px; background: var(--amber); color: var(--amber-ink); font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; }
+.badge-pdf { display: block; padding: 2px 6px 1px; border-radius: 5px; background: var(--amber); color: var(--amber-ink); font-size: 11px; font-weight: 700; letter-spacing: 0.05em; }
 .list-divider { height: 1px; margin-left: 60px; background: var(--line); }
 .list-end { padding: 18px 16px 96px; text-align: center; font-size: 13px; color: var(--text-3); }
 .online-btn { margin-top: 14px; max-width: 100%; }
 .online-status { display: flex; align-items: center; padding: 6px 20px 12px; font-size: 14px; color: var(--text-2); }
 .online-status .spinner { margin-right: 12px; width: 20px; height: 20px; }
-.badge-free, .badge-have { display: block; padding: 2px 6px 1px; border-radius: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; }
+.badge-free, .badge-have { display: block; padding: 2px 6px 1px; border-radius: 5px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; }
 .badge-free { border: 1px solid var(--amber); color: var(--amber); }
 html[data-theme="day"] .badge-free { color: #8A5A00; border-color: #8A5A00; }
 .badge-have { background: var(--raised); color: var(--text-2); }
@@ -625,7 +625,7 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .book-meta { margin-top: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font-size: 10px; line-height: 12px; letter-spacing: 0.03em; color: var(--shelf-sub); }
 .book-more { flex: none; align-self: flex-end; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 56px; height: 56px; border: 1px solid var(--shelf-line); border-radius: 1px;
   background: none; color: var(--shelf-sub); font-size: 14px; }
-.book-more-sub { font-size: 10.5px; opacity: 0.8; }
+.book-more-sub { font-size: 11px; opacity: 0.8; }
 .bookcase-foot { height: 40px; }
 .case-status { color: var(--shelf-sub); }
 .shelf-empty { align-self: center; margin: 0; padding: 16px 0; font-size: 13.5px; color: var(--shelf-label); }
@@ -1219,7 +1219,7 @@ p.kw-or { margin: 4px 0; }
 .me-line { font-size: 13.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .me-mail { color: var(--text); }
 .me-orcid { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
-.me-orcid-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #a6ce39; color: #fff; font-size: 9px; font-weight: 700; letter-spacing: -.02em; }
+.me-orcid-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #a6ce39; color: #fff; font-size: 11px; font-weight: 700; letter-spacing: -.02em; }
 .me-orcid.is-empty { color: var(--link); }
 .me-orcid.is-empty .me-orcid-mark { background: none; border: 1px dashed var(--text-3); color: var(--text-3); box-sizing: border-box; }
 .me-facts { font-size: 12.5px; color: var(--text-3); white-space: normal; }
@@ -1482,7 +1482,7 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 .kw-pages { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .kw-pages::-webkit-scrollbar { display: none; }
 .kw-page { flex: 0 0 100%; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; min-width: 0;
-  max-height: calc((100vh - 170px) / 3 - 70px); min-height: 60px; overflow-y: auto; overscroll-behavior-y: contain; }
+  max-height: calc((100vh - 170px) / 3 - 70px); max-height: calc((100dvh - 170px) / 3 - 70px); min-height: 60px; overflow-y: auto; overscroll-behavior-y: contain; }
 .feed-pages .filter-sec { margin: 0; }
 .kw-page1 { flex-basis: calc(100% - 10px); padding-right: 8px; }
 
@@ -1497,7 +1497,7 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 /* the filters: little room between the chips, the time strip and the papers */
 .labels-top.filter-panel.is-open { padding-bottom: 4px; }
 .filter-panel .filter-head.is-toggle { padding: 2px 2px 2px; }
-.kw-page { max-height: calc((100vh - 150px) / 3 - 40px); min-height: 44px; }
+.kw-page { max-height: calc((100vh - 150px) / 3 - 40px); max-height: calc((100dvh - 150px) / 3 - 40px); min-height: 44px; }
 .kw-page + .kw-page { border-left: 2px solid var(--line); padding-left: 10px; }
 .kw-page.kw-page1 { flex-basis: calc(100% - 10px); padding-right: 8px; border-left: 0; padding-left: 0; }
 .lib-pager { display: flex; justify-content: center; gap: 5px; margin: 3px 0 0; }
