@@ -168,12 +168,24 @@ Done before:
 
 ### Later
 
-- [ ] **Two-way sync** between phones and the web: today the copy on your account is a one-way backup (the last
-      device to save wins; restoring adds what is missing, so a paper deleted on one device comes back from another). Two-way would need per-record change times and merging of papers,
-      keywords, notes and what you read.
+- [ ] **Two-way sync** between phones and the web: the copy on your account is now saved only over the copy a device
+      last saw (another device's save is brought in first) and deleted papers stay deleted, but each save still sends
+      the whole library. True two-way sync would send per-record changes and merge papers, keywords, notes and what you read.
 - [ ] **Semantic Scholar key** (optional): the app uses its public allowance; a key would raise it.
-- [ ] **Browser tests** (`npm run test:ui`, `test:web`, Playwright): texts were updated for keywords and Eagle, but
-      the tests for the old year chips and the old Organise list need rewriting for the new screens.
+- [ ] **Browser tests** (`npm run test:ui`, `test:web`, `people`, `ribbon`, `tags`, `drag`, `keep`, `local`, Playwright):
+      all fail on the current screens (they did before the December review too) and need rewriting; then run them, and
+      `web-tests/web-safety.test.js` (passing), in the *Tests* workflow.
+- [ ] **Backups encrypted on the device**: the library copy on your account is stored as sent (gzip), and kept AI keys
+      are encrypted with the server's key, so the server could read both. Encrypting on the device needs a key the
+      owner keeps (a passphrase or recovery code): losing it would lose the copy, so it needs a recovery design first.
+- [ ] **Signing key**: add the `EAGLE_KEYSTORE_*` secrets (see *The signing key*), uninstall and reinstall once, then
+      delete `app/nightowl.keystore` from the repository.
+- [ ] **Server speed**: the function asks the auth server who the caller is on every call; for actions that need no
+      fresh check, the token's claims (already verified by the gateway) would do and save a round trip.
+- [ ] **Desktop paper cards**: swipes and long-press have mouse equivalents (the open preview's buttons, right-click),
+      but the closed cards in the lists show no buttons for them; hover buttons would make them discoverable.
+- [ ] **Java changes from the December review** (compact feed records, WAL, AI thread pool) were not compiled before
+      merging (no Android SDK in that session): check the *Build APK* run and the feed on a phone.
 
 ### Free email services
 
