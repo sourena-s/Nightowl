@@ -3829,7 +3829,9 @@
     function filedUnder(x, page) {
       if (page === 0) { var cs = {}; S.concepts().forEach(function (c) { cs['c:' + U.fold(c.name)] = c.name; }); return conceptKeys(x).map(function (k) { return { key: k, name: cs[k] || k.slice(2) }; }); }
       if (page === 1) return tagsOf(x).map(function (t) { return { key: 't:' + U.fold(t), name: t }; });
-      var roles = page === 2 ? ['journal'] : ['published', 'shared', 'sent'];
+      // journals: where the paper itself appeared (not the journal you read that brought it, which may be none)
+      if (page === 2) { var jn = x.ref && M.cleanJournal(x.ref.journal || ''); return jn ? [{ key: 'j:' + U.fold(jn), name: shortJournal(jn) }] : []; }
+      var roles = ['published', 'shared', 'sent'];
       return (x.sources || []).filter(function (src) { return roles.indexOf(src.role) >= 0; }).map(function (src) { return { key: src.key, name: src.name }; });
     }
     /** The papers in coloured boxes, one per Concept, keyword, journal or author (by the page shown), then Uncategorized. */
@@ -3852,7 +3854,7 @@
       if (none.length) body.appendChild(feedBox('Uncategorized', page + '|\u0000none', none, true));
     }
     function feedBox(name, key, items, uncategorised) {
-      var open = !!openBoxes[key], CITES = 8, page = feedPage < 0 ? 0 : feedPage;
+      var open = !!openBoxes[key], CITES = 8, allCites = false, page = feedPage < 0 ? 0 : feedPage;
       var list = h('div.shelf-papers'), cites = h('div.shelf-cites', { role: 'list' });
       var head = h('button.shelf-head', { type: 'button', onclick: guard(function () { open = !open; openBoxes[key] = open; paint(); }) },
         h('span.shelf-name', name), h('span.shelf-count', String(items.length)), h('span.shelf-arrow', icon('down', 16)));
@@ -3870,14 +3872,15 @@
         if (open && !list.firstChild) items.forEach(function (x) { list.appendChild(feedCard(x)); });
         if (!open && !cites.firstChild) {
           // folded: each paper as a row, first author et al. (year); tapped, the box opens on that paper
-          items.slice(0, CITES).forEach(function (x, i) {
+          D.clear(cites);
+          items.slice(0, allCites ? items.length : CITES).forEach(function (x, i) {
             cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', title: (x.ref && x.ref.title) || '', onclick: guard(function () {
               open = true; openBoxes[key] = true; paint();
               var card = list.children[i];
               if (card) { if (!card.classList.contains('is-open')) toggleFeedPreview(card, x, boxCtx); root.setTimeout(function () { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); }
             }) }, cite(x), (page !== 2 || uncategorised) && x.ref && x.ref.journal ? h('i.shelf-cite-journal', ' ' + shortJournal(x.ref.journal)) : null));
           });
-          if (items.length > CITES) cites.appendChild(h('button.shelf-cite.is-more', { type: 'button', onclick: guard(function () { open = true; openBoxes[key] = true; paint(); }) },
+          if (!allCites && items.length > CITES) cites.appendChild(h('button.shelf-cite.is-more', { type: 'button', onclick: guard(function () { allCites = true; D.clear(cites); paint(); }) },
             'and ' + plural(items.length - CITES, 'more paper')));
         }
       }
@@ -4838,17 +4841,17 @@
         h('span.shelf-name', name), h('span.shelf-count', String(ids.length)), h('span.shelf-arrow', icon('down', 16)));
       if (!uncategorised && onPage(key, '')) head.__shelf = { dropTag: name };   // papers dropped on a keyword shelf get that keyword
       // folded, each paper as a row under the name: first author et al. (year); tap one to open it
-      var CITES = 8;
+      var CITES = 8, allCites = false;   // folded: the first rows, and the rest on request (the box stays folded)
       var cites = h('div.shelf-cites', { role: 'list' });
       function drawCites() {
         D.clear(cites);
-        S.rowsFor(ids.slice(0, CITES)).forEach(function (r) {
+        S.rowsFor(ids.slice(0, allCites ? ids.length : CITES)).forEach(function (r) {
           // the journal too, unless the boxes are the journals (then only in Uncategorized)
           var jn = (PAGES[libPage][0] !== 'j:' || uncategorised) && r.journal ? shortJournal(M.cleanJournal(r.journal)) : '';   // in journal boxes the box names it, but not in Uncategorized
           cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', title: r.title || '', onclick: guard(function () { openDetail(r.id); }) },
             shortCite(r), jn ? h('i.shelf-cite-journal', ' ' + jn) : null));
         });
-        if (ids.length > CITES) cites.appendChild(h('button.shelf-cite.is-more', { type: 'button', onclick: guard(function () { open = true; openShelves[key] = true; paint(); }) },
+        if (!allCites && ids.length > CITES) cites.appendChild(h('button.shelf-cite.is-more', { type: 'button', onclick: guard(function () { allCites = true; drawCites(); }) },
           'and ' + plural(ids.length - CITES, 'more paper')));
       }
       var box = h('section.shelf-box', { style: '--c:' + (uncategorised ? '#8a8b93' : labelColour(name)), 'class': uncategorised ? 'is-uncategorised' : '' }, head, cites, list);

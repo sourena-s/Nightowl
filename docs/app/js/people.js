@@ -144,7 +144,7 @@
           }) }, h('span.check' + (which === 'notify' ? '.is-bell' : ''), icon(which === 'notify' ? 'bell' : 'check', which === 'notify' ? 12 : 11)), h('span', label));
       }
       var ticks = h('span.logic-ticks',
-        tick('Global keywords', op.global && !all, 'global', all),
+        tick('\u222a Global keywords', op.global && !all, 'global', all),
         journal ? null : tick('All papers', all, 'all', false, 'Every new paper (no keywords)'),
         tick('Notify me of new papers', op.notify, 'notify', false, 'A notification on the phone for each new paper'));
       // the formula: {a \u2229 b} \u222a {c} \u222a global keywords
@@ -152,8 +152,9 @@
       var own = op.own ? f.keywords : [], useGlobal = op.global && global.length;
       if (all) formula = h('span.person-sub', 'Every new paper' + (f.senior ? ' as first, last or corresponding author' : ''));
       else if (!own.length && !useGlobal) formula = h('span.person-sub.is-warn', 'Nothing comes: add keywords, or tick ' + (journal ? 'Global keywords' : 'Global keywords or All papers'));
-      else formula = h('span.person-sub.kw-line', f.senior ? h('span.kw-lead', 'As first, last or corresponding author: ') : null, own.length ? groupsNode(own) : null,
-        useGlobal ? h('span.kw-plus', (own.length ? '\u222a ' : '') + 'global keywords') : null);
+      // the global keywords are said by their tick (\u222a Global keywords), not again here
+      else formula = own.length || f.senior ? h('span.person-sub.kw-line', f.senior ? h('span.kw-lead', 'As first, last or corresponding author: ') : null, own.length ? groupsNode(own) : null)
+        : h('span.person-sub', 'Only the global keywords');
       // the ticks sit beside the row's button, not inside it (a button in a button is not allowed)
       host.appendChild(h('div.reading-row.logic-row', { role: 'listitem' },
         h('button.person-row', { type: 'button', onclick: ui.guard(function () { ui.manageFollow(f); }) },
