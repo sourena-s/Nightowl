@@ -147,8 +147,8 @@
 
   /**
    * The reading logic (privately, on this phone), in the Search tab: kind 'journal' or 'author'. First the keywords for
-   * all of them (once), then each one: its name, the ticks right below it (global keywords; for authors all papers and only
-   * first/senior author; notify), then what it reads. At the bottom: send it.
+   * all of them (once), then each one: a bell (notify) and its name; for authors All papers and a switch for only
+   * first/senior author; the Global keywords tick; then its own keywords. At the bottom: send it.
    */
   function readingPane(host, kind) {
     var journal = kind === 'journal';
@@ -187,40 +187,54 @@
       D.clear(row);
       var op = S.followOptions(f.id);
       var all = !journal && op.all;
+      var own = op.own ? f.keywords : [];
       function open() { ui.manageFollow(f); }
+      function change(which, on) {
+        if (which === 'senior') {
+          // the author's papers only as first, last or corresponding author, or all of them: asked anew
+          var oa = String(f.oa || '').replace(/;senior$/, '');
+          S.setFollow(f.id, on ? oa : oa + ';senior', f.keywords);
+          f = S.follows().filter(function (x) { return x.id === f.id; })[0] || f;
+        } else S.setFollowOption(f.id, which, !on);
+        if (which === 'notify') { if (!on && ui.askNotify) ui.askNotify(); }
+        else askSoon(nameOf(f));
+        drawRow(row, f);
+      }
       function tick(label, on, which, disabled, title) {
         return h('button.logic-tick', { type: 'button', role: 'checkbox', 'aria-checked': on ? 'true' : 'false', 'class': (on ? 'is-on' : '') + (disabled ? ' is-off' : ''),
           disabled: disabled ? 'disabled' : null, title: title || null, 'aria-label': label + ' for ' + nameOf(f),
-          onclick: ui.guard(function (e) {
-            e.stopPropagation();
-            if (which === 'senior') {
-              // the author's papers only as first, last or corresponding author, or all of them: asked anew
-              var oa = String(f.oa || '').replace(/;senior$/, '');
-              S.setFollow(f.id, on ? oa : oa + ';senior', f.keywords);
-              f = S.follows().filter(function (x) { return x.id === f.id; })[0] || f;
-            } else S.setFollowOption(f.id, which, !on);
-            if (which === 'notify') { if (!on && ui.askNotify) ui.askNotify(); }
-            else askSoon(nameOf(f));
-            drawRow(row, f);
-          }) },
-          // the notify box carries a bell: grey while off, on amber while on
-          h('span.check' + (which === 'notify' ? '.is-bell' : ''), icon(which === 'notify' ? 'bell' : 'check', which === 'notify' ? 12 : 11)), h('span.tick-text', label));
+          onclick: ui.guard(function (e) { e.stopPropagation(); change(which, on); }) },
+          h('span.check', icon('check', 11)), h('span.tick-text', label));
       }
-      var ticks = h('div.logic-ticks',
-        tick('Global keywords', op.global && !all, 'global', all),
-        journal ? null : tick('All papers', all, 'all', false, 'Every new paper (no keywords)'),
-        journal ? null : tick('Only first/senior author', !!f.senior, 'senior', false, 'Only papers where they are first, last (senior) or corresponding author'),
-        tick('Notify me', op.notify, 'notify', false, 'A notification for each new paper'));
-      // what it reads: its own keyword groups (the global ones are said by their tick)
-      var own = op.own ? f.keywords : [], useGlobal = op.global && global.length, formula = null;
-      if (all) formula = h('span.person-sub', 'Every new paper' + (f.senior ? ' as first, last or corresponding author' : ''));
-      else if (!own.length && !useGlobal) formula = h('span.person-sub.is-warn', 'Nothing comes: add keywords, or tick ' + (journal ? 'Global keywords' : 'Global keywords or All papers'));
-      else if (own.length || f.senior) formula = h('span.person-sub.kw-line', f.senior ? h('span.kw-lead', 'As first, last or corresponding author: ') : null, own.length ? groupsNode(own) : null);
-      // name and keywords open the author or journal; the ticks sit between them (a button in a button is not allowed)
-      row.appendChild(h('button.person-row.logic-name', { type: 'button', onclick: ui.guard(open) },
-        h('span.person-text', h('span.person-name', nameOf(f)), f.fresh ? h('span.person-rel', plural(f.fresh, 'new paper')) : null)));
-      row.appendChild(ticks);
-      if (formula) row.appendChild(h('button.person-row.logic-reads', { type: 'button', onclick: ui.guard(open) }, h('span.person-text', formula)));
+      // notify: a bell box in front of the name; "Notify me" shows only while it is on
+      var bell = h('button.logic-bell', { type: 'button', role: 'switch', 'aria-checked': op.notify ? 'true' : 'false', 'class': op.notify ? 'is-on' : '',
+        title: op.notify ? 'Notifying you of new papers: tap to stop' : 'Tap to be notified of new papers', 'aria-label': 'Notify me of new papers from ' + nameOf(f),
+        onclick: ui.guard(function (e) { e.stopPropagation(); change('notify', op.notify); }) },
+        h('span.check.is-bell', icon('bell', 12)));
+      // "Notify me" at the end of the line while on (so the name never moves); a tap there stops it too
+      var bellText = op.notify ? h('button.logic-bell-text', { type: 'button', tabindex: '-1', 'aria-hidden': 'true',
+        onclick: ui.guard(function (e) { e.stopPropagation(); change('notify', true); }) }, 'Notify me') : null;
+      row.appendChild(h('div.logic-head', bell,
+        h('button.person-row.logic-name', { type: 'button', onclick: ui.guard(open) },
+          h('span.person-text', h('span.person-name', nameOf(f)), f.fresh ? h('span.person-rel', plural(f.fresh, 'new paper')) : null)), bellText));
+      // authors: all papers, and a switch for only first/senior author
+      if (!journal) {
+        var senior = !!f.senior;
+        row.appendChild(h('div.logic-ticks',
+          tick('All papers', all, 'all', false, 'Every new paper (no keywords)'),
+          h('button.logic-switch', { type: 'button', role: 'switch', 'aria-checked': senior ? 'true' : 'false', 'class': senior ? 'is-on' : '',
+            title: 'Only papers where they are first, last (senior) or corresponding author', 'aria-label': 'Only first or senior author for ' + nameOf(f),
+            onclick: ui.guard(function (e) { e.stopPropagation(); change('senior', senior); }) },
+            h('span.switch-track', h('span.switch-knob')), h('span.switch-text', 'Only first/senior author'))));
+      }
+      // then the keywords: the global ones (a union with this one's own, when it has some), and its own below
+      row.appendChild(h('div.logic-ticks.is-keys', tick('Global keywords' + (own.length && !all ? ' \u222a' : ''), op.global && !all, 'global', all)));
+      var useGlobal = op.global && global.length, reads = null;
+      if (all) reads = h('span.person-sub', 'Every new paper' + (f.senior ? ' as first, last or corresponding author' : ''));
+      else if (!own.length && !useGlobal) reads = h('span.person-sub.is-warn', 'Nothing comes: add keywords, or tick ' + (journal ? 'Global keywords' : 'Global keywords or All papers'));
+      else if (own.length) reads = h('span.person-sub.kw-line', groupsNode(own));
+      if (reads) row.appendChild(h('button.person-row.logic-reads', { type: 'button', onclick: ui.guard(open) },
+        h('span.person-text', own.length && !all ? h('span.logic-own-label', journal ? 'This journal\u2019s keywords' : 'This author\u2019s keywords') : null, reads)));
     }
   }
 

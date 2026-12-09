@@ -1694,3 +1694,36 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 .logic-tick .check.is-bell { color: var(--text-3); }
 .logic-tick.is-on .check.is-bell { color: var(--amber-ink); }
 @media (max-width: 300px) { .logic-ticks { grid-template-columns: minmax(0, 1fr); } }
+
+/* What you read, each author or journal: [bell] name; All papers and the senior switch; Global keywords; its own keywords */
+.logic-head { display: flex; align-items: center; padding-left: 20px; }
+.logic-head > .logic-name { flex: 1; min-width: 0; padding-left: 10px; }
+.logic-bell { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0; background: none; border: 0; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.logic-bell .check { width: 20px; height: 20px; border: 1.5px solid var(--text-3); border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); box-sizing: border-box; }
+.logic-bell.is-on .check { background: var(--amber); border-color: var(--amber); color: var(--amber-ink); }
+.logic-bell.is-on { color: var(--amber); }
+.logic-bell .bell-text { white-space: nowrap; }
+.logic-ticks { grid-template-columns: max-content minmax(0, 1fr); }
+.logic-ticks.is-keys { grid-template-columns: minmax(0, 1fr); }
+.logic-switch { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px; padding: 0; background: none; border: 0; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; justify-self: start; }
+.logic-switch .switch-text { white-space: nowrap; }
+.logic-switch .switch-track { flex: none; position: relative; width: 30px; height: 17px; border-radius: 9px; background: var(--raised); border: 1.5px solid var(--text-3); box-sizing: border-box; transition: background .15s, border-color .15s; }
+.logic-switch .switch-knob { position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); transition: transform .15s, background .15s; }
+.logic-switch.is-on { color: var(--text); }
+.logic-switch.is-on .switch-track { background: var(--amber); border-color: var(--amber); }
+.logic-switch.is-on .switch-knob { transform: translateX(13px); background: var(--amber-ink); }
+@media (prefers-reduced-motion: reduce) { .logic-switch .switch-track, .logic-switch .switch-knob { transition: none; } }
+.logic-own-label { display: block; font-size: 12px; color: var(--text-3); margin-bottom: 2px; }
+/* Public library boxes: a new paper's row in bright yellow */
+.shelf-cite.is-fresh, .shelf-cite.is-fresh .shelf-cite-journal { color: #ffd84d; font-weight: 600; }
+.logic-head { padding-right: 16px; }
+.logic-bell-text { flex: none; background: none; border: 0; padding: 0 0 0 8px; color: var(--amber); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.logic-row > .logic-reads { padding-top: 0; }
+.logic-row > .logic-ticks.is-keys { margin-bottom: 2px; }
+.logic-head { align-items: flex-start; }
+.logic-head > .logic-bell { margin-top: 11px; }
+.logic-head > .logic-bell-text { margin-top: 16px; }
+.logic-head { padding-top: 10px; }
+.logic-head > .logic-name { padding-top: 0; padding-bottom: 4px; }
+.logic-head > .logic-bell, .logic-head > .logic-bell-text { margin-top: 0; min-height: 0; height: 26px; align-self: flex-start; }
+.logic-head .person-text, .logic-reads .person-text { display: block; margin-left: 0; }

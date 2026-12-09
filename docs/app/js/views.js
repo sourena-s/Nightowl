@@ -3902,7 +3902,8 @@
           // folded: each paper as a row, first author et al. (year); tapped, the box opens on that paper
           D.clear(cites);
           items.slice(0, allCites ? items.length : CITES).forEach(function (x, i) {
-            cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', title: (x.ref && x.ref.title) || '', onclick: guard(function () {
+            // a new paper (the ones the banner counts) stands out in bright yellow
+            cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', 'class': x.fresh ? 'is-fresh' : '', title: (x.fresh ? 'New: ' : '') + ((x.ref && x.ref.title) || ''), onclick: guard(function () {
               open = true; openBoxes[key] = true; paint();
               var card = list.children[i];
               if (card) { if (!card.classList.contains('is-open')) toggleFeedPreview(card, x, boxCtx); root.setTimeout(function () { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); }
