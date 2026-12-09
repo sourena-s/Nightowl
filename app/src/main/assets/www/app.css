@@ -1672,3 +1672,12 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 .pcard-src { row-gap: 4px; }
 .pcard-src .src-matched .ltag, .pcard-src .src-who .ltag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .pv-actions .pv-more:only-child { margin-left: auto; }
+
+/* boxes of papers (both libraries, folded and open): no frame, one line in the box's colour down the left side, from
+   the box's name to its last paper */
+.shelf-box { border: 0; border-left: 2px solid var(--c); border-radius: 0; background: none; margin-left: 10px; }
+.shelf-box.is-uncategorised { border-left-style: solid; }
+.shelf-head { padding-left: 10px; }
+.shelf-box .shelf-cites { padding-left: 10px; }
+.shelf-box .shelf-papers { padding: 0 0 0 8px; }
+.low-part .shelf-box { margin-left: 0; }
