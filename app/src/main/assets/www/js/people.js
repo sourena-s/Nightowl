@@ -147,7 +147,8 @@
 
   /**
    * The reading logic (privately, on this phone), in the Search tab: kind 'journal' or 'author'. First the keywords for
-   * all of them (once), then each one: its name with small ticks on the same line (the global keywords, Read all papers for authors, notify), and below what it reads as a formula. At the bottom: send it.
+   * all of them (once), then each one: its name, the ticks right below it (global keywords; for authors all papers and only
+   * first/senior author; notify), then what it reads. At the bottom: send it.
    */
   function readingPane(host, kind) {
     var journal = kind === 'journal';
@@ -168,8 +169,25 @@
         : 'You do not read any author yet. Search for one by name and tap Read: nobody is told, and their new papers come to your Public library.'));
     }
     list.forEach(function (f) {
+      var row = h('div.reading-row.logic-row', { role: 'listitem' });
+      host.appendChild(row);
+      drawRow(row, f);
+    });
+    // sending what you read: in the Search tab's menu. Journals: a list of a field's journals by impact, to tick
+    if (journal && ui.journalList) host.appendChild(h('div.logic-send', h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(function () { ui.journalList(); }) },
+      icon('file', 18), 'Journal list: a field\u2019s journals by impact')));
+    function nameOf(x) { return journal ? x.label : ui.displayName(x.label); }
+
+    /**
+     * One author or journal: its name, the ticks right below it (always the same height, so ticking never moves the
+     * row), then what it reads. A tick changes only its own row; the new papers are asked for a moment after the
+     * last tick, not once per tick.
+     */
+    function drawRow(row, f) {
+      D.clear(row);
       var op = S.followOptions(f.id);
       var all = !journal && op.all;
+      function open() { ui.manageFollow(f); }
       function tick(label, on, which, disabled, title) {
         return h('button.logic-tick', { type: 'button', role: 'checkbox', 'aria-checked': on ? 'true' : 'false', 'class': (on ? 'is-on' : '') + (disabled ? ' is-off' : ''),
           disabled: disabled ? 'disabled' : null, title: title || null, 'aria-label': label + ' for ' + nameOf(f),
@@ -179,39 +197,39 @@
               // the author's papers only as first, last or corresponding author, or all of them: asked anew
               var oa = String(f.oa || '').replace(/;senior$/, '');
               S.setFollow(f.id, on ? oa : oa + ';senior', f.keywords);
+              f = S.follows().filter(function (x) { return x.id === f.id; })[0] || f;
             } else S.setFollowOption(f.id, which, !on);
             if (which === 'notify') { if (!on && ui.askNotify) ui.askNotify(); }
-            else ui.feedNow('after you changed what you read of ' + nameOf(f));
-            redraw();
-            if (ui.feedChanged) ui.feedChanged();
+            else askSoon(nameOf(f));
+            drawRow(row, f);
           }) },
-          // the bell only while notifying; unticked, the box is empty
-          h('span.check' + (which === 'notify' ? '.is-bell' : ''), which === 'notify' ? (on ? icon('bell', 12) : null) : icon('check', 11)), h('span', label));
+          // the notify box carries a bell: grey while off, on amber while on
+          h('span.check' + (which === 'notify' ? '.is-bell' : ''), icon(which === 'notify' ? 'bell' : 'check', which === 'notify' ? 12 : 11)), h('span.tick-text', label));
       }
-      var ticks = h('span.logic-ticks',
-        tick('\u222a Global keywords', op.global && !all, 'global', all),
+      var ticks = h('div.logic-ticks',
+        tick('Global keywords', op.global && !all, 'global', all),
         journal ? null : tick('All papers', all, 'all', false, 'Every new paper (no keywords)'),
         journal ? null : tick('Only first/senior author', !!f.senior, 'senior', false, 'Only papers where they are first, last (senior) or corresponding author'),
-        tick('Notify me of new papers', op.notify, 'notify', false, 'A notification on the phone for each new paper'));
-      // the formula: {a \u2229 b} \u222a {c} \u222a global keywords
-      var formula;
-      var own = op.own ? f.keywords : [], useGlobal = op.global && global.length;
+        tick('Notify me', op.notify, 'notify', false, 'A notification for each new paper'));
+      // what it reads: its own keyword groups (the global ones are said by their tick)
+      var own = op.own ? f.keywords : [], useGlobal = op.global && global.length, formula = null;
       if (all) formula = h('span.person-sub', 'Every new paper' + (f.senior ? ' as first, last or corresponding author' : ''));
       else if (!own.length && !useGlobal) formula = h('span.person-sub.is-warn', 'Nothing comes: add keywords, or tick ' + (journal ? 'Global keywords' : 'Global keywords or All papers'));
-      // the global keywords are said by their tick (\u222a Global keywords), not again here
-      else formula = own.length || f.senior ? h('span.person-sub.kw-line', f.senior ? h('span.kw-lead', 'As first, last or corresponding author: ') : null, own.length ? groupsNode(own) : null)
-        : h('span.person-sub', 'Only the global keywords');
-      // the ticks sit beside the row's button, not inside it (a button in a button is not allowed)
-      host.appendChild(h('div.reading-row.logic-row', { role: 'listitem' },
-        h('button.person-row', { type: 'button', onclick: ui.guard(function () { ui.manageFollow(f); }) },
-          h('span.person-text', h('span.person-name', nameOf(f)), formula,
-            f.fresh ? h('span.person-rel', plural(f.fresh, 'new paper')) : null)),
-        ticks));
-    });
-    // sending what you read: in the Search tab's menu. Journals: a list of a field's journals by impact, to tick
-    if (journal && ui.journalList) host.appendChild(h('div.logic-send', h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(function () { ui.journalList(); }) },
-      icon('file', 18), 'Journal list: a field\u2019s journals by impact')));
-    function nameOf(x) { return journal ? x.label : ui.displayName(x.label); }
+      else if (own.length || f.senior) formula = h('span.person-sub.kw-line', f.senior ? h('span.kw-lead', 'As first, last or corresponding author: ') : null, own.length ? groupsNode(own) : null);
+      // name and keywords open the author or journal; the ticks sit between them (a button in a button is not allowed)
+      row.appendChild(h('button.person-row.logic-name', { type: 'button', onclick: ui.guard(open) },
+        h('span.person-text', h('span.person-name', nameOf(f)), f.fresh ? h('span.person-rel', plural(f.fresh, 'new paper')) : null)));
+      row.appendChild(ticks);
+      if (formula) row.appendChild(h('button.person-row.logic-reads', { type: 'button', onclick: ui.guard(open) }, h('span.person-text', formula)));
+    }
+  }
+
+  // the new papers after a change to what you read: once, shortly after the last tick
+  var askTimer = null, askWho = '';
+  function askSoon(who) {
+    askWho = who;
+    if (askTimer) root.clearTimeout(askTimer);
+    askTimer = root.setTimeout(ui.guard(function () { askTimer = null; ui.feedNow('after you changed what you read of ' + askWho); }), 1500);
   }
 
   // ---------------------------------------------------------------- My network's search: only what is already yours

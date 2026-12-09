@@ -1681,3 +1681,16 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 .shelf-box .shelf-cites { padding-left: 10px; }
 .shelf-box .shelf-papers { padding: 0 0 0 8px; }
 .low-part .shelf-box { margin-left: 0; }
+
+/* What you read, each author or journal: name, then the ticks (two columns that fit the screen; a long label wraps
+   inside its column, never off the edge), then the keywords. Ticking changes colours only, so nothing moves. */
+.logic-row > .logic-name { padding-bottom: 2px; }
+.logic-row > .logic-name .person-text { gap: 0; }
+.logic-row > .logic-reads { padding-top: 4px; padding-bottom: 2px; }
+.logic-ticks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; row-gap: 2px; padding: 0 16px 0 20px; margin: 0; }
+.logic-tick, .logic-tick.is-on { min-width: 0; min-height: 30px; align-items: center; }
+.logic-tick .tick-text { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.logic-tick .check { flex: none; }
+.logic-tick .check.is-bell { color: var(--text-3); }
+.logic-tick.is-on .check.is-bell { color: var(--amber-ink); }
+@media (max-width: 300px) { .logic-ticks { grid-template-columns: minmax(0, 1fr); } }
