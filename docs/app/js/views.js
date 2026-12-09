@@ -893,7 +893,7 @@
   function editAuthorGroups() {
     var ag = S.authorGroups();
     groupSheet({ title: 'All authors', groups: ag.groups, confirm: 'Save',
-      note: 'The global keywords for authors: they apply to every author you read with Global keywords ticked, on top of each author\u2019s personal keywords (not to authors read in full). Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
+      note: 'The global keywords for authors: they apply to every author you read with Include global keywords ticked, on top of each author\u2019s personal keywords (not to authors read in full). Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
       onSave: function (groups) {
         S.setAuthorGroups(groups);
         if (roots.feed) { roots.feed.render(); }
@@ -907,7 +907,7 @@
   function editJournalGroups() {
     var jg = S.journalGroups();
     groupSheet({ title: 'All journals', groups: jg.groups, confirm: 'Save',
-      note: 'The global keywords for journals: they apply to every journal you read with Global keywords ticked, on top of each journal\u2019s own. Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
+      note: 'The global keywords for journals: they apply to every journal you read with Include global keywords ticked, on top of each journal\u2019s own. Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
       onSave: function (groups) {
         S.setJournalGroups(groups);
         if (roots.feed) { roots.feed.render(); }
@@ -3902,7 +3902,8 @@
           // folded: each paper as a row, first author et al. (year); tapped, the box opens on that paper
           D.clear(cites);
           items.slice(0, allCites ? items.length : CITES).forEach(function (x, i) {
-            cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', title: (x.ref && x.ref.title) || '', onclick: guard(function () {
+            // a new paper (the ones the banner counts) stands out in bright yellow
+            cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', 'class': x.fresh ? 'is-fresh' : '', title: (x.fresh ? 'New: ' : '') + ((x.ref && x.ref.title) || ''), onclick: guard(function () {
               open = true; openBoxes[key] = true; paint();
               var card = list.children[i];
               if (card) { if (!card.classList.contains('is-open')) toggleFeedPreview(card, x, boxCtx); root.setTimeout(function () { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); }
