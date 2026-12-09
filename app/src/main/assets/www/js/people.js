@@ -183,9 +183,22 @@
      * row), then what it reads. A tick changes only its own row; the new papers are asked for a moment after the
      * last tick, not once per tick.
      */
+    /** Why nothing would come, and the ways out, as things stand (are global keywords ticked, do any exist). */
+    function nothingComes() {
+      var who = journal ? 'this journal\u2019s' : 'this author\u2019s';
+      var why = op_.global && !global.length ? 'there are no global keywords yet' : 'no keywords are chosen';
+      var ways = ['tap here to add ' + who + ' keywords'];
+      if (!global.length) ways.push('add global keywords above');
+      else if (!op_.global) ways.push('tick Include global keywords');
+      if (!journal) ways.push('tick All papers');
+      return 'Nothing comes: ' + why + '. ' + ways[0].charAt(0).toUpperCase() + ways[0].slice(1) +
+        (ways.length > 2 ? ', ' + ways.slice(1, -1).join(', ') + ',' : '') + (ways.length > 1 ? ' or ' + ways[ways.length - 1] : '') + '.';
+    }
+    var op_ = {};
     function drawRow(row, f) {
       D.clear(row);
       var op = S.followOptions(f.id);
+      op_ = op;
       var all = !journal && op.all;
       var own = op.own ? f.keywords : [];
       function open() { ui.manageFollow(f); }
@@ -229,10 +242,12 @@
             h('span.switch-track', h('span.switch-knob')), h('span.switch-text', senior ? 'Only as first or senior author' : 'In any author position'))));
       }
       // then the keywords: the global ones (a union with this one's own, when it has some), and its own below
-      row.appendChild(h('div.logic-ticks.is-keys', tick('Include global keywords', op.global && !all, 'global', all)));
+      // the tick says when there are no global keywords to include yet
+      row.appendChild(h('div.logic-ticks.is-keys', tick('Include global keywords' + (global.length ? '' : ' (none yet)'), op.global && !all, 'global', all,
+        global.length ? null : 'There are no global keywords yet: add them under All ' + kind + 's \u2013 global keywords, above')));
       var useGlobal = op.global && global.length, reads = null;
       if (all) reads = h('span.person-sub', 'Every new paper' + (f.senior ? ' as first, last or corresponding author' : ''));
-      else if (!own.length && !useGlobal) reads = h('span.person-sub.is-warn', 'Nothing comes: add keywords, or tick ' + (journal ? 'Include global keywords' : 'Include global keywords or All papers'));
+      else if (!own.length && !useGlobal) reads = h('span.person-sub.is-warn', nothingComes());
       else if (own.length) reads = h('span.person-sub.kw-line', groupsNode(own));
       if (reads) row.appendChild(h('button.person-row.logic-reads', { type: 'button', onclick: ui.guard(open) },
         h('span.person-text', own.length && !all ? h('span.logic-own-label', journal ? 'This journal\u2019s keywords' : 'This author\u2019s keywords') : null, reads)));
