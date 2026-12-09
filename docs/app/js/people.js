@@ -226,17 +226,17 @@
           title: op.notify ? 'Notifying you of new papers: tap to stop' : 'Tap to be notified of new papers',
           'aria-label': 'Notify me of new papers from ' + nameText,
           onclick: ui.guard(function (e) { e.stopPropagation(); change('notify', op.notify); }) },
-          nameText, op.notify ? h('span.logic-notify', ' (\ud83d\udd14) Notify me') : null),
+          nameText, op.notify ? h('span.logic-notify', ' (\ud83d\udd14 Notify me)') : null),
         f.fresh ? h('span.person-rel.logic-fresh', plural(f.fresh, 'new paper')) : null));
-      // authors: all papers, then (on a row of its own) a switch between any author position and first or senior only
+      // authors: first the author position (it narrows their papers before any keyword), then all papers
       if (!journal) {
         var senior = !!f.senior;
-        row.appendChild(h('div.logic-ticks.is-one', tick('Read all papers (no keyword required)', all, 'all', false, 'Every new paper, whatever its keywords')));
         row.appendChild(h('div.logic-ticks.is-one',
           h('button.logic-switch', { type: 'button', role: 'switch', 'aria-checked': senior ? 'true' : 'false', 'class': senior ? 'is-on' : '',
             title: 'Only papers where they are first, last (senior) or corresponding author', 'aria-label': 'Only first or senior author for ' + nameOf(f),
             onclick: ui.guard(function (e) { e.stopPropagation(); change('senior', senior); }) },
             h('span.switch-track', h('span.switch-knob')), h('span.switch-text', senior ? 'Only as first or senior author' : 'In any author position'))));
+        row.appendChild(h('div.logic-ticks.is-one', tick('Read all papers (no keyword required)', all, 'all', false, 'Every new paper, whatever its keywords')));
       }
       // then the keywords: the global ones (a union with this one's own, when it has some), and its own below
       // the tick says when there are no global keywords to include yet
@@ -1103,7 +1103,7 @@
       D.clear(seg);
       if (section === 'reading') section = 'shared';
       // only unread messages are counted
-      [['shared', 'Shared'], ['messages', 'Messages'], ['followers', 'Followers'], ['following', 'Following'], ['profile', 'Profile']].forEach(function (t) {
+      [['profile', 'Profile'], ['shared', 'Shared'], ['messages', 'Messages'], ['followers', 'Followers'], ['following', 'Following']].forEach(function (t) {
         var n = t[0] === 'messages' ? counts.messages : null;
         seg.appendChild(h('button', { type: 'button', role: 'tab', 'class': section === t[0] ? 'is-on' : '', 'aria-selected': section === t[0] ? 'true' : 'false',
           'data-section': t[0], onclick: ui.guard(function () { section = t[0]; tabs(); show(); }) },
