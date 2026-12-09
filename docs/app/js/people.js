@@ -141,7 +141,7 @@
             else ui.feedNow('after you changed what you read of ' + nameOf(f));
             redraw();
             if (ui.feedChanged) ui.feedChanged();
-          }) }, h('span.check', icon('check', 11)), h('span', label));
+          }) }, h('span.check' + (which === 'notify' ? '.is-bell' : ''), icon(which === 'notify' ? 'bell' : 'check', which === 'notify' ? 12 : 11)), h('span', label));
       }
       var ticks = h('span.logic-ticks',
         tick('Global keywords', op.global && !all, 'global', all),

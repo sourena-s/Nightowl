@@ -3875,7 +3875,7 @@
               open = true; openBoxes[key] = true; paint();
               var card = list.children[i];
               if (card) { if (!card.classList.contains('is-open')) toggleFeedPreview(card, x, boxCtx); root.setTimeout(function () { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); }
-            }) }, cite(x), page !== 2 && x.ref && x.ref.journal ? h('i.shelf-cite-journal', ' ' + shortJournal(x.ref.journal)) : null));
+            }) }, cite(x), (page !== 2 || uncategorised) && x.ref && x.ref.journal ? h('i.shelf-cite-journal', ' ' + shortJournal(x.ref.journal)) : null));
           });
           if (items.length > CITES) cites.appendChild(h('button.shelf-cite.is-more', { type: 'button', onclick: guard(function () { open = true; openBoxes[key] = true; paint(); }) },
             'and ' + plural(items.length - CITES, 'more paper')));
@@ -4584,7 +4584,6 @@
     function paintStars() {
       D.clear(starPick);
       for (var i = 1; i <= 3; i++) starPick.appendChild(h('span.star-dot', { 'class': starsOnly && i <= starsOnly ? 'is-on' : '' }, starsOnly && i <= starsOnly ? '\u2605' : '\u2606'));
-      if (starsOnly) while (starPick.children.length > starsOnly) starPick.removeChild(starPick.lastChild);   // exactly as many stars as asked
       starPick.classList.toggle('is-on', starsOnly > 0);
       starPick.setAttribute('aria-label', starsOnly ? 'Only papers with ' + plural(starsOnly, 'star') + '; tap for ' + (starsOnly === 3 ? 'all papers' : plural(starsOnly + 1, 'star')) : 'All papers; tap for papers with one star');
     }
@@ -4844,8 +4843,8 @@
       function drawCites() {
         D.clear(cites);
         S.rowsFor(ids.slice(0, CITES)).forEach(function (r) {
-          // the journal too, unless the boxes are the journals
-          var jn = PAGES[libPage][0] !== 'j:' && r.journal ? shortJournal(M.cleanJournal(r.journal)) : '';
+          // the journal too, unless the boxes are the journals (then only in Uncategorized)
+          var jn = (PAGES[libPage][0] !== 'j:' || uncategorised) && r.journal ? shortJournal(M.cleanJournal(r.journal)) : '';   // in journal boxes the box names it, but not in Uncategorized
           cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', title: r.title || '', onclick: guard(function () { openDetail(r.id); }) },
             shortCite(r), jn ? h('i.shelf-cite-journal', ' ' + jn) : null));
         });
