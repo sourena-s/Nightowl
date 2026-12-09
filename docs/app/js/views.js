@@ -4203,7 +4203,7 @@
 
   // ---- label colours: each label keeps the colour it was first given, the next unused one in turn
   var LABEL_COLOURS = ['#3fb2a8', '#e0a63e', '#d56a86', '#9d83e6', '#56a3de', '#76b86f', '#e3804f', '#b8c64e', '#c96cc4', '#8fa1b6', '#e06b6b', '#5cc2d6'];
-  var labelMap = null;
+  var labelMap = null, labelSave = null;
 
   function labelColour(tag) {
     var k = U.fold(tag);
@@ -4214,7 +4214,7 @@
       var best = 0;
       for (var i = 1; i < LABEL_COLOURS.length; i++) if ((used[i] || 0) < (used[best] || 0)) best = i;
       labelMap[k] = best;
-      S.setMeta('label_colours', JSON.stringify(labelMap));
+      if (!labelSave) labelSave = root.setTimeout(function () { labelSave = null; S.setMeta('label_colours', JSON.stringify(labelMap)); }, 0);
     }
     return LABEL_COLOURS[labelMap[k] % LABEL_COLOURS.length];
   }
@@ -4949,7 +4949,11 @@
     }
     var more = h('button.btn.btn-quiet.btn-block.pcard-more', { type: 'button', onclick: guard(function () { flatPage(); }) }, 'Show more');
 
+    var drawnFor = null;   // the library's generation when the shelves were last drawn
     function render() {
+      try { renderNow(); } finally { drawnFor = S.generation ? S.generation() : null; }
+    }
+    function renderNow() {
       if (observer) { observer.disconnect(); observer = null; }
       D.clear(body);
       shown = 0;
@@ -5031,6 +5035,8 @@
         joinedAt = S.stats().count;
         if (joined) { refreshLibrary(false); D.toast(joined === 1 ? 'A preprint was joined to its journal version' : joined + ' preprints were joined to their journal versions'); }
       }
+      // nothing changed since the shelves were drawn (only another tab was visited): they stay as they are
+      if (drawnFor !== null && S.generation && drawnFor === S.generation()) return;
       render();
     });
     view.render = render;

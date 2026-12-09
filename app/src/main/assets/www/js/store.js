@@ -15,15 +15,15 @@
   }
   function query(sql, args) { return unwrap(bridge.dbQuery(sql, JSON.stringify(args || []))).rows; }
   // when the library or what you read last changed, for the backups (Download/Eagle and your account)
-  var changedAt = 0;
+  var changedAt = 0, changeSeq = 0;   // when the library last changed, and how many changes (caches compare the count)
   function touches(sql) { return /\b(refs|follows)\b/i.test(sql) && !/^\s*select/i.test(sql); }
   function exec(sql, args) {
-    if (touches(sql)) changedAt = Date.now();
+    if (touches(sql)) { changedAt = Date.now(); changeSeq++; }
     return unwrap(bridge.dbExec(sql, JSON.stringify(args || [])));
   }
   function batch(stmts) {
     if (!stmts.length) return [];
-    if (stmts.some(function (s) { return touches(s.sql); })) changedAt = Date.now();
+    if (stmts.some(function (s) { return touches(s.sql); })) { changedAt = Date.now(); changeSeq++; }
     return unwrap(bridge.dbBatch(JSON.stringify(stmts))).results;
   }
 
@@ -497,9 +497,9 @@
   // from it on every refresh)
   var overviewRows = null, overviewAt = -1;
   function overview() {
-    if (!overviewRows || overviewAt !== changedAt) {
+    if (!overviewRows || overviewAt !== changeSeq) {
       overviewRows = query('SELECT id, tags, year, date, journal, authors, starred FROM refs ORDER BY added DESC, id DESC');
-      overviewAt = changedAt;
+      overviewAt = changeSeq;
     }
     return overviewRows;
   }
@@ -550,13 +550,28 @@
     return out;
   }
 
+  // counts and keyword counts: asked for on every screen, worked out once per change of the library
+  var statsMemo = null, statsAt = -1, countsMemo = null, countsAt = -1, gen = 0;
+  /** Changes whenever the library may have changed (here or on the native side): screens that show it compare it. */
+  function generation() { return changeSeq + ':' + gen; }
   function stats() {
+    if (statsMemo && statsAt === changeSeq) return statsMemo;
+    statsAt = changeSeq;
+    return (statsMemo = statsNow());
+  }
+  function statsNow() {
     var r = query("SELECT COUNT(*) AS n, SUM(CASE WHEN pdf <> '' THEN 1 ELSE 0 END) AS pdfs, SUM(pdf_size) AS bytes, SUM(CASE WHEN starred > 0 THEN 1 ELSE 0 END) AS stars FROM refs")[0];
     return { count: Number(r.n) || 0, withPdf: Number(r.pdfs) || 0, pdfBytes: Number(r.bytes) || 0, starred: Number(r.stars) || 0 };
   }
 
   /** Every tag in use with the number of references carrying it, most used first. */
   function tagCounts() {
+    if (countsMemo && countsAt === changeSeq) return countsMemo.slice();
+    countsAt = changeSeq;
+    countsMemo = tagCountsNow();
+    return countsMemo.slice();
+  }
+  function tagCountsNow() {
     var seen = {}, out = [];
     query("SELECT tags FROM refs WHERE tags <> ''").forEach(function (row) {
       String(row.tags).split('\n').forEach(function (t) {
@@ -894,9 +909,9 @@
   // the library's index of DOIs, PMIDs and titles, kept until the library changes (the Public library asks on every visit)
   var cachedIndex = null, cachedAt = -1;
   /** The library may have changed outside this page (an import or restore in the app itself): look again next time. */
-  function forgetIndex() { cachedIndex = null; overviewRows = null; }
+  function forgetIndex() { cachedIndex = null; overviewRows = null; statsMemo = null; countsMemo = null; gen++; }
   function checkDuplicates(refs) {
-    if (!cachedIndex || cachedAt !== changedAt) { cachedIndex = loadIndex(); cachedAt = changedAt; }
+    if (!cachedIndex || cachedAt !== changeSeq) { cachedIndex = loadIndex(); cachedAt = changeSeq; }
     var index = cachedIndex;
     return refs.map(function (r) { return findDuplicate(index, r); });
   }
@@ -973,7 +988,7 @@
 
   function setMeta(k, v) {
     exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', [k, String(v)]);
-    if (BACKUP_META.indexOf(k) >= 0 || FOLLOW_META.indexOf(k) >= 0) changedAt = Date.now();
+    if (BACKUP_META.indexOf(k) >= 0 || FOLLOW_META.indexOf(k) >= 0) { changedAt = Date.now(); changeSeq++; }
   }
 
   // ---------------------------------------------------------------- the full backup: library, what you read, settings
@@ -1091,7 +1106,7 @@
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, joinVersions: joinVersions, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,
-    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, fullBackup: fullBackup, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
+    shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, generation: generation, fullBackup: fullBackup, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
     feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
     checkDuplicates: checkDuplicates, importRefs: importRefs,
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,
