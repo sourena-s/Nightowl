@@ -147,7 +147,7 @@
 
   /**
    * The reading logic (privately, on this phone), in the Search tab: kind 'journal' or 'author'. First the keywords for
-   * all of them (once), then each one: its name and a bell (notify); for authors All papers and a switch for any author position or only
+   * all of them (once), then each one: its name (a tap turns notifying on or off); for authors All papers and a switch for any author position or only
    * first/senior author; Include global keywords; then its own keywords. At the bottom: send it.
    */
   function readingPane(host, kind) {
@@ -190,7 +190,7 @@
       var ways = ['tap here to add ' + who + ' keywords'];
       if (!global.length) ways.push('add global keywords above');
       else if (!op_.global) ways.push('tick Include global keywords');
-      if (!journal) ways.push('tick All papers');
+      if (!journal) ways.push('tick Read all papers');
       return 'Nothing comes: ' + why + '. ' + ways[0].charAt(0).toUpperCase() + ways[0].slice(1) +
         (ways.length > 2 ? ', ' + ways.slice(1, -1).join(', ') + ',' : '') + (ways.length > 1 ? ' or ' + ways[ways.length - 1] : '') + '.';
     }
@@ -219,26 +219,19 @@
           onclick: ui.guard(function (e) { e.stopPropagation(); change(which, on); }) },
           h('span.check', icon('check', 11)), h('span.tick-text', label));
       }
-      // notify: a bell box after the name; "Notify me" shows only while it is on
-      var bell = h('button.logic-bell', { type: 'button', role: 'switch', 'aria-checked': op.notify ? 'true' : 'false', 'class': op.notify ? 'is-on' : '',
-        title: op.notify ? 'Notifying you of new papers: tap to stop' : 'Tap to be notified of new papers', 'aria-label': 'Notify me of new papers from ' + nameOf(f),
-        onclick: ui.guard(function (e) { e.stopPropagation(); change('notify', op.notify); }) },
-        h('span.check.is-bell', icon('bell', 12)));
-      // "Notify me" at the end of the line while on (so the name never moves); a tap there stops it too
-      var bellText = op.notify ? h('button.logic-bell-text', { type: 'button', tabindex: '-1', 'aria-hidden': 'true',
-        onclick: ui.guard(function (e) { e.stopPropagation(); change('notify', true); }) }, 'Notify me') : null;
-      // the name, then the bell right after it (and "Notify me" while on)
-      // one line of text: the bell follows the name's last word, however the name wraps
-      // the last word of the name and the bell never part, so the bell is always right after the name
-      var full = nameOf(f), cut = full.search(/\S+$/), lead = cut > 0 ? full.slice(0, cut) : '', tail = full.slice(cut > 0 ? cut : 0);
+      // notify: a tap on the name turns it on or off. Off, the name is white; on, bright yellow followed by (bell) Notify me
+      var nameText = nameOf(f);
       row.appendChild(h('div.logic-head',
-        lead ? h('button.logic-name', { type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: ui.guard(open) }, lead) : null,
-        h('span.logic-name-end', h('button.logic-name', { type: 'button', 'aria-label': full, onclick: ui.guard(open) }, tail), bell, bellText),
+        h('button.logic-name', { type: 'button', role: 'switch', 'aria-checked': op.notify ? 'true' : 'false', 'class': op.notify ? 'is-on' : '',
+          title: op.notify ? 'Notifying you of new papers: tap to stop' : 'Tap to be notified of new papers',
+          'aria-label': 'Notify me of new papers from ' + nameText,
+          onclick: ui.guard(function (e) { e.stopPropagation(); change('notify', op.notify); }) },
+          nameText, op.notify ? h('span.logic-notify', ' (\ud83d\udd14) Notify me') : null),
         f.fresh ? h('span.person-rel.logic-fresh', plural(f.fresh, 'new paper')) : null));
       // authors: all papers, then (on a row of its own) a switch between any author position and first or senior only
       if (!journal) {
         var senior = !!f.senior;
-        row.appendChild(h('div.logic-ticks.is-one', tick('All papers (no keyword)', all, 'all', false, 'Every new paper, whatever its keywords')));
+        row.appendChild(h('div.logic-ticks.is-one', tick('Read all papers (no keyword required)', all, 'all', false, 'Every new paper, whatever its keywords')));
         row.appendChild(h('div.logic-ticks.is-one',
           h('button.logic-switch', { type: 'button', role: 'switch', 'aria-checked': senior ? 'true' : 'false', 'class': senior ? 'is-on' : '',
             title: 'Only papers where they are first, last (senior) or corresponding author', 'aria-label': 'Only first or senior author for ' + nameOf(f),

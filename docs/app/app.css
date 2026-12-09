@@ -1745,3 +1745,7 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
   font-family: var(--serif); font-size: 18px; font-weight: 600; cursor: pointer; }
 .logic-name-end > .logic-bell { display: inline-flex; vertical-align: -3px; height: auto; margin: 0; }
 .logic-name-end > .logic-bell-text { display: inline; height: auto; margin: 0; padding-left: 6px; }
+/* the name is the notify switch: white when off, bright yellow with "(bell) Notify me" when on */
+.logic-head > .logic-name { display: inline; white-space: normal; color: var(--text); }
+.logic-head > .logic-name.is-on { color: #ffd84d; }
+.logic-notify { font-family: var(--sans); font-size: 14px; font-weight: 500; white-space: nowrap; }
