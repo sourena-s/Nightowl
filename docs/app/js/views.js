@@ -893,7 +893,7 @@
   function editAuthorGroups() {
     var ag = S.authorGroups();
     groupSheet({ title: 'All authors', groups: ag.groups, confirm: 'Save',
-      note: 'The global keywords for authors: they apply to every author you read with Global keywords ticked, on top of each author\u2019s personal keywords (not to authors read in full). Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
+      note: 'The global keywords for authors: they apply to every author you read with Include global keywords ticked, on top of each author\u2019s personal keywords (not to authors read in full). Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
       onSave: function (groups) {
         S.setAuthorGroups(groups);
         if (roots.feed) { roots.feed.render(); }
@@ -907,7 +907,7 @@
   function editJournalGroups() {
     var jg = S.journalGroups();
     groupSheet({ title: 'All journals', groups: jg.groups, confirm: 'Save',
-      note: 'The global keywords for journals: they apply to every journal you read with Global keywords ticked, on top of each journal\u2019s own. Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
+      note: 'The global keywords for journals: they apply to every journal you read with Include global keywords ticked, on top of each journal\u2019s own. Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
       onSave: function (groups) {
         S.setJournalGroups(groups);
         if (roots.feed) { roots.feed.render(); }

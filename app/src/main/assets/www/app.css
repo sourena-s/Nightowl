@@ -1727,3 +1727,8 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 .logic-head > .logic-name { padding-top: 0; padding-bottom: 4px; }
 .logic-head > .logic-bell, .logic-head > .logic-bell-text { margin-top: 0; min-height: 0; height: 26px; align-self: flex-start; }
 .logic-head .person-text, .logic-reads .person-text { display: block; margin-left: 0; }
+/* name first, its bell right after it */
+.logic-head > .logic-name { flex: 0 1 auto; padding-left: 0; padding-right: 10px; }
+.logic-head { padding-left: 20px; }
+.logic-ticks.is-one { grid-template-columns: minmax(0, 1fr); }
+.logic-head > .logic-name { width: auto; }
