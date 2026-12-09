@@ -1,5 +1,5 @@
 -- The API keys a member has entered in the app (AI services, Hugging Face, OpenAlex), so they need not be typed again
--- after reinstalling. The nightowl function encrypts them (AES-256-GCM, with the server setting KEYS_SECRET) before
+-- after reinstalling. The tesseract function encrypts them (AES-256-GCM, with the server setting KEYS_SECRET) before
 -- they are stored here, and only it reads them back, for their owner. Nobody else can read this table.
 
 create table if not exists public.kept_keys (

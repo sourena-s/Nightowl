@@ -1,8 +1,8 @@
-/* Eagle - writers for BibTeX and RIS. */
+/* Tesseract - writers for BibTeX and RIS. */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
-  var U = OWL.util, M = OWL.model;
+  var TESS = root.TESS = root.TESS || {};
+  var U = TESS.util, M = TESS.model;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
@@ -128,5 +128,5 @@
     return refs.map(toRis).join('\n');
   }
 
-  OWL.exporters = { toBibtex: toBibtex, toRis: toRis, libraryToBibtex: libraryToBibtex, libraryToRis: libraryToRis };
+  TESS.exporters = { toBibtex: toBibtex, toRis: toRis, libraryToBibtex: libraryToBibtex, libraryToRis: libraryToRis };
 })(typeof window !== 'undefined' ? window : global);

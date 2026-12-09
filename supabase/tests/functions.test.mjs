@@ -152,7 +152,7 @@ function services(opts = {}) {
   }
   let clock = new Date('2026-12-03T10:00:00Z');
   const env = { SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'service-key', SUPABASE_ANON_KEY: 'anon',
-    BREVO_API_KEY: 'brevo', MAIL_FROM: 'nightowl@example.org' };
+    BREVO_API_KEY: 'brevo', MAIL_FROM: 'tesseract@example.org' };
   return { deps: { fetch, env, now: () => clock }, tables, mails, calls, deleted, setClock: (d) => { clock = d; } };
 }
 
@@ -447,7 +447,7 @@ await test('a corresponding author invites co-authors at their own domain; signi
   assert.deepEqual(r.body, { sent: 1, emails: ['b.devries@erasmusmc.nl'], invites_left: 6, failed: 0 });
   const mail = s.mails[s.mails.length - 1];
   assert.deepEqual(mail.to, [{ email: 'b.devries@erasmusmc.nl', name: 'Bob de Vries' }]);
-  assert.equal(mail.subject, 'Ann Müller invites you to Eagle');
+  assert.equal(mail.subject, 'Ann Müller invites you to Tesseract');
   assert.match(mail.textContent, /sign in with this address, b\.devries@erasmusmc\.nl/);
   assert.equal(s.tables.invites[0].inviter_id, 'u-ann');
   // the invited address signs in (as tok-new, renamed to that address) and joins without PubMed

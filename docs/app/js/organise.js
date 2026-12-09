@@ -6,12 +6,12 @@
  */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
-  var U = OWL.util;
+  var TESS = root.TESS = root.TESS || {};
+  var U = TESS.util;
   var PER_PAPER = 10, NEW_PER_PAPER = 5;
   /**
    * How the keywords should be, shown to the researcher before the AI is asked (they can revise it): it goes into every
-   * request, in front of the fixed answer format Eagle reads back.
+   * request, in front of the fixed answer format Tesseract reads back.
    */
   var DEFAULT_GUIDE = 'Write every keyword as 1 to 3 words, in lower case unless it is an acronym or a proper name, in British English ' +
     'spelling (tumour, ageing, haemorrhage), with no stray punctuation and hyphens only where English needs them.\n' +
@@ -520,5 +520,5 @@
     return picks;
   }
 
-  OWL.organise = { DEFAULT_GUIDE: DEFAULT_GUIDE, fullTextPrompt: fullTextPrompt, cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
+  TESS.organise = { DEFAULT_GUIDE: DEFAULT_GUIDE, fullTextPrompt: fullTextPrompt, cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
 })(typeof window !== 'undefined' ? window : global);

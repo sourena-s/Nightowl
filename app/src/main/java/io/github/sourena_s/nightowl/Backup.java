@@ -87,7 +87,7 @@ final class Backup {
             is = context.getContentResolver().openInputStream(source);
             if (is == null) throw new IOException("no stream");
             BufferedInputStream buffered = new BufferedInputStream(is, 1 << 16);
-            // a library .json (eagle-library.json, nightowl-library.json, or the JSON of a backup) instead of a .zip
+            // a library .json (tesseract-library.json or one under an earlier name, or the JSON of a backup) instead of a .zip
             buffered.mark(4096);
             int first = buffered.read();
             while (first == ' ' || first == '\n' || first == '\r' || first == '\t' || first == 0xEF || first == 0xBB || first == 0xBF) first = buffered.read();
@@ -139,7 +139,7 @@ final class Backup {
             }
             if (json == null) {
                 ev.put("ok", false);
-                ev.put("message", "That file is not an Eagle backup.");
+                ev.put("message", "That file is not a Tesseract backup.");
             } else {
                 ev.put("ok", true);
                 ev.put("json", json);

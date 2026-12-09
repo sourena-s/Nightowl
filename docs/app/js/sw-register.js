@@ -1,4 +1,4 @@
-/* Keeps Eagle's pages on the phone, so it opens without a connection, and says when a new version is ready. */
+/* Keeps Tesseract's pages on the phone, so it opens without a connection, and says when a new version is ready. */
 (function (root) {
   'use strict';
   var sw = root.navigator.serviceWorker;
@@ -20,7 +20,7 @@
     el.className = 'web-banner is-update';
     el.setAttribute('role', 'status');
     var t = root.document.createElement('span');
-    t.textContent = 'A new version of Eagle is ready.';
+    t.textContent = 'A new version of Tesseract is ready.';
     var b = root.document.createElement('button');
     b.type = 'button';
     b.textContent = 'Reload';

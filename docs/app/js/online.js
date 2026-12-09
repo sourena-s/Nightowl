@@ -1,8 +1,8 @@
-/* Eagle - searching for articles online (Europe PMC, Crossref, arXiv) and finding free PDFs to download. */
+/* Tesseract - searching for articles online (Europe PMC, Crossref, arXiv) and finding free PDFs to download. */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
-  var U = OWL.util, M = OWL.model, P = OWL.parsers, L = OWL.lookup, S = OWL.store;
+  var TESS = root.TESS = root.TESS || {};
+  var U = TESS.util, M = TESS.model, P = TESS.parsers, L = TESS.lookup, S = TESS.store;
 
   var EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&pageSize=20&query=';
 
@@ -85,7 +85,7 @@
    * One fast search over OpenAlex (which covers PubMed, Crossref, arXiv and more). Europe PMC is asked only when
    * OpenAlex fails (no key and the small keyless allowance used up, or no connection). cb({ results, failed, source })
    */
-  function merged(list) { return OWL.records ? OWL.records.mergeByDoi(list) : list; }
+  function merged(list) { return TESS.records ? TESS.records.mergeByDoi(list) : list; }
 
   /** Semantic Scholar's search, the last resort when OpenAlex and Europe PMC have nothing. cb(list | null) */
   function searchSemantic(q, cb) {
@@ -583,6 +583,6 @@
     })();
   }
 
-  OWL.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, journalFollow: journalFollow, findJournals: findJournals, researchFields: researchFields, fieldJournals: fieldJournals, feedRef: feedRef, search: search,
+  TESS.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, journalFollow: journalFollow, findJournals: findJournals, researchFields: researchFields, fieldJournals: fieldJournals, feedRef: feedRef, search: search,
     resolveAuthor: resolveAuthor, authorWorks: authorWorks, findAuthors: findAuthors, keywordQuery: keywordQuery, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
 })(typeof window !== 'undefined' ? window : global);

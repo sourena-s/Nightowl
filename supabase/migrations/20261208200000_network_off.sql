@@ -1,4 +1,4 @@
--- Deactivate network: a member can step out of the Eagle network. Others then cannot find their profile (search, by
+-- Deactivate network: a member can step out of the Tesseract network. Others then cannot find their profile (search, by
 -- paper, or opened directly), cannot start following them and cannot message them. Their current followers and the
 -- people they follow stay connected (and keep seeing each other), but messages are off both ways. Their name and
 -- papers stay findable through their publication record, which is outside the network.

@@ -1,6 +1,6 @@
 {
-  "name": "Eagle",
-  "short_name": "Eagle",
+  "name": "Tesseract",
+  "short_name": "Tesseract",
   "description": "Your scientific papers, keywords and notes, and new publications from the authors and journals you follow.",
   "start_url": "./",
   "scope": "./",

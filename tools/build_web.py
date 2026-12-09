@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Eagle's web version (for iPhones and any browser) into docs/app, served by GitHub Pages.
+"""Builds Tesseract's web version (for iPhones and any browser) into docs/app, served by GitHub Pages.
 
 The pages are the Android app's own (app/src/main/assets/www): the same app.css, fonts and scripts. web/ adds what a
 browser needs instead of the phone: index.html, the stand-in bridge (js/webbridge.js), the manifest, the icons and the

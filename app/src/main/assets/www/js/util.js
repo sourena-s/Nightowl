@@ -1,7 +1,7 @@
-/* Eagle - small shared helpers. Plain ES2015, no dependencies. */
+/* Tesseract - small shared helpers. Plain ES2015, no dependencies. */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
+  var TESS = root.TESS = root.TESS || {};
 
   var FOLD_MAP = {
     '\u00df': 'ss', '\u00e6': 'ae', '\u00c6': 'ae', '\u0153': 'oe', '\u0152': 'oe',
@@ -174,7 +174,7 @@
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   }
 
-  OWL.util = {
+  TESS.util = {
     fold: fold, titleKey: titleKey, clean: clean, cleanLine: cleanLine, stripTags: stripTags, decodeEntities: decodeEntities,
     cleanDoi: cleanDoi, extractYear: extractYear, uniq: uniq, cleanPages: cleanPages, cleanDate: cleanDate,
     formatBytes: formatBytes, formatDay: formatDay, isoDay: isoDay, MONTHS: MONTHS, pad2: pad2

@@ -14,13 +14,13 @@ function eq(a, e, label) {
 }
 function ok(c, label) { eq(!!c, true, label); }
 const settle = (page, ms) => page.waitForTimeout(ms || 250);
-const tagsOf = (page, title) => page.evaluate((t) => OWL.store.all({}).filter((r) => r.title === t)[0].tags, title);
+const tagsOf = (page, title) => page.evaluate((t) => TESS.store.all({}).filter((r) => r.title === t)[0].tags, title);
 
 (async () => {
   const app = await openApp({ stayHome: true });
   const page = app.page;
   await page.evaluate(() => {
-    const add = (title, tags) => OWL.store.insert({ type: 'article', title: title, authors: ['Noctua, Athene'], year: 2024, tags: tags, keywords: [], abstract: '' });
+    const add = (title, tags) => TESS.store.insert({ type: 'article', title: title, authors: ['Noctua, Athene'], year: 2024, tags: tags, keywords: [], abstract: '' });
     add('Alpha one', ['alpha']); add('Alpha two', ['alpha']); add('Beta one', ['beta']); add('Loose one', []);
   });
   await goSearch(page, 'library'); await page.click('.tab[data-root=folders]'); await settle(page);

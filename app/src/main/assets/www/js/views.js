@@ -1,8 +1,8 @@
-/* Eagle - screens and flows. */
+/* Tesseract - screens and flows. */
 (function (root) {
   'use strict';
-  var OWL = root.OWL;
-  var U = OWL.util, M = OWL.model, P = OWL.parsers, X = OWL.exporters, S = OWL.store, L = OWL.lookup, T = OWL.tagger, O = OWL.online, N = OWL.notices, D = OWL.dom, G = OWL.organise;
+  var TESS = root.TESS;
+  var U = TESS.util, M = TESS.model, P = TESS.parsers, X = TESS.exporters, S = TESS.store, L = TESS.lookup, T = TESS.tagger, O = TESS.online, N = TESS.notices, D = TESS.dom, G = TESS.organise;
   var h = D.h, icon = D.icon;
   var doc = root.document;
   var bridge = null;
@@ -19,7 +19,7 @@
   /** The top-level places. Only shown while no other screen is open. */
   function syncTabs() {
     if (!tabbar) return;
-    if (OWL.people && OWL.people.syncFound) OWL.people.syncFound();
+    if (TESS.people && TESS.people.syncFound) TESS.people.syncFound();
     var show = stack.length === 1;
     doc.body.classList[show ? 'add' : 'remove']('has-tabs');
     var btns = tabbar.querySelectorAll('.tab');
@@ -28,7 +28,7 @@
       btns[i].classList[on ? 'add' : 'remove']('is-on');
       btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
     }
-    var counts = { feed: S.feedUnseen() + (OWL.people ? OWL.people.sharedUnseen() : 0), network: OWL.people ? OWL.people.badge() : 0 };
+    var counts = { feed: S.feedUnseen() + (TESS.people ? TESS.people.sharedUnseen() : 0), network: TESS.people ? TESS.people.badge() : 0 };
     var badges = tabbar.querySelectorAll('.tab-badge');
     for (var j = 0; j < badges.length; j++) {
       var n = counts[badges[j].getAttribute('data-for')] || 0;
@@ -467,19 +467,19 @@
 
   /** Share (publicly, to your followers) and Send privately (to one person, in your messages), each with a short note if you like. */
   function shareActions(refs, before) {
-    if (!OWL.people) return [];
+    if (!TESS.people) return [];
     return [
-      { icon: 'dish', label: 'Share publicly', hint: 'In your followers\u2019 Public library, with a short note if you like', action: guard(function () { if (needNetwork(true)) return; if (before) before(); OWL.people.askShare(refs); }) },
-      { icon: 'envelope', label: 'Send privately', hint: 'To one person, in your messages with them, with a short note if you like', action: guard(function () { if (needNetwork(false)) return; if (before) before(); OWL.people.askSend(refs); }) }
+      { icon: 'dish', label: 'Share publicly', hint: 'In your followers\u2019 Public library, with a short note if you like', action: guard(function () { if (needNetwork(true)) return; if (before) before(); TESS.people.askShare(refs); }) },
+      { icon: 'envelope', label: 'Send privately', hint: 'To one person, in your messages with them, with a short note if you like', action: guard(function () { if (needNetwork(false)) return; if (before) before(); TESS.people.askSend(refs); }) }
     ];
   }
 
   /** Share or Send privately from a paper while choosing: the chosen papers, this one included. */
   /** Sharing and sending go through the (optional) network: when not a member yet, say so and offer the way there. */
   function needNetwork(publicly) {
-    if (OWL.people && OWL.people.canShare()) return false;
+    if (TESS.people && TESS.people.canShare()) return false;
     D.dialog({ title: publicly ? 'Share needs the network' : 'Sending needs the network',
-      body: 'Sharing and sending papers go through the Eagle network, which is optional. Join it in My network with your email address; then these work.',
+      body: 'Sharing and sending papers go through the Tesseract network, which is optional. Join it in My network with your email address; then these work.',
       confirm: 'Open My network', cancel: 'Not now', onConfirm: guard(function () { endPick(); showRoot('network'); }) });
     return true;
   }
@@ -490,7 +490,7 @@
     if (ids.indexOf(id) < 0) ids.push(id);
     var refs = ids.map(function (x) { return S.get(x); }).filter(Boolean);
     endPick();
-    if (publicly) OWL.people.askShare(refs); else OWL.people.askSend(refs);
+    if (publicly) TESS.people.askShare(refs); else TESS.people.askSend(refs);
   }
 
   function deletePicked() {
@@ -500,7 +500,7 @@
     var what = ids.length === 1 ? 'this reference' : 'these ' + ids.length + ' references';
     D.dialog({
       title: 'Delete ' + plural(ids.length, 'reference') + '?', danger: true, confirm: 'Delete',
-      body: 'Eagle removes ' + what + (pdfs ? ' and ' + (pdfs === 1 ? 'its PDF' : plural(pdfs, 'PDF')) : '') + ' from this phone. This cannot be undone.',
+      body: 'Tesseract removes ' + what + (pdfs ? ' and ' + (pdfs === 1 ? 'its PDF' : plural(pdfs, 'PDF')) : '') + ' from this phone. This cannot be undone.',
       onConfirm: guard(function () {
         ids.forEach(function (id) {
           var file = S.remove(id);
@@ -576,8 +576,8 @@
     var bar = h('div.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), lib.input, lib.clear),
       D.iconButton('menu', 'Search menu', guard(function () {
         D.actionSheet('Search', [
-          OWL.people && OWL.people.sendReading ? { icon: 'envelope', label: 'Send my reading logic to a follower', hint: 'The authors and journals you read, with their keywords, as a message',
-            action: guard(function () { if (needNetwork(false)) return; OWL.people.sendReading(); }) } : null,
+          TESS.people && TESS.people.sendReading ? { icon: 'envelope', label: 'Send my reading logic to a follower', hint: 'The authors and journals you read, with their keywords, as a message',
+            action: guard(function () { if (needNetwork(false)) return; TESS.people.sendReading(); }) } : null,
           { icon: 'more', label: 'Library tools', hint: 'Export, back up, import and more', action: guard(openTools) }
         ]);
       }), 'ribbon-menu'));
@@ -605,7 +605,7 @@
         readLead.textContent = sub === 'journals'
           ? 'The journals whose new papers come to your Public library, and the keywords they must have. Find more with the search above.'
           : 'The authors whose new papers come to your Public library (nobody is told), and the keywords they must have. Find more with the search above.';
-        OWL.people.readingPane(readHost, sub === 'journals' ? 'journal' : 'author');
+        TESS.people.readingPane(readHost, sub === 'journals' ? 'journal' : 'author');
       },
       onBack: function () {
         if (sub !== 'search') { showSub('search'); return true; }
@@ -635,7 +635,7 @@
     lib.findTimer = root.setTimeout(guard(function () {
       if (onlineQuery() !== q) return;
       lib.lastFind = q;
-      if (OWL.people && OWL.people.findOnline) OWL.people.findOnline(q, [], lib.found);
+      if (TESS.people && TESS.people.findOnline) TESS.people.findOnline(q, [], lib.found);
       onlinePapers(q, lib.papers);
     }), ms === undefined ? 600 : ms);
   }
@@ -719,9 +719,9 @@
 
   function emptyLibrary() {
     return h('div.empty',
-      D.eagleEye(96),
+      D.mark(96),
       h('h2.empty-title', 'Nothing to read yet'),
-      h('p.empty-text', 'Share a citation, an article page or a PDF to Eagle from your browser, or add one here.'),
+      h('p.empty-text', 'Share a citation, an article page or a PDF to Tesseract from your browser, or add one here.'),
       h('button.btn.btn-primary', { type: 'button', onclick: guard(openAddSheet) }, 'Add references'),
       h('div', h('button.btn.btn-quiet', { type: 'button', onclick: guard(openHelp) }, 'How adding works')));
   }
@@ -1248,11 +1248,11 @@
       bridge.pickPdfFolder();
     }) }, icon('file', 18), WEB ? 'Choose PDFs or a folder of them' : 'Choose a folder of PDFs');
     var form = h('div.form',
-      h('p.form-lead', 'Paste links or DOIs; Eagle looks each one up, and you tick which to add.'),
+      h('p.form-lead', 'Paste links or DOIs; Tesseract looks each one up, and you tick which to add.'),
       h('label.field', area), find,
       h('h2.form-section', 'From a folder'),
-      h('p.form-lead', WEB ? 'Eagle reads which paper each PDF in the folder is (up to 100 MB each) and lists them to tick. The PDFs themselves stay where they are.'
-        : 'Eagle reads which paper each PDF in the folder is (up to 100 MB each, subfolders too), looks them up, and lists them to tick. Ticked papers keep their PDF.'),
+      h('p.form-lead', WEB ? 'Tesseract reads which paper each PDF in the folder is (up to 100 MB each) and lists them to tick. The PDFs themselves stay where they are.'
+        : 'Tesseract reads which paper each PDF in the folder is (up to 100 MB each, subfolders too), looks them up, and lists them to tick. Ticked papers keep their PDF.'),
       folder, status);
     var v = frame('Import papers', null, form);
     v.status = status;
@@ -1373,7 +1373,7 @@
     readBtn.classList.remove('btn-quiet');
     readBtn.classList.add('btn-outline');
     var about = [author.institution, author.orcid ? 'ORCID ' + author.orcid : '', author.topics.join(', ')].filter(function (x) { return x; });
-    card = OWL.people ? OWL.people.authorCard(author, readBtn, about.join(' \u2013 ')) : null;
+    card = TESS.people ? TESS.people.authorCard(author, readBtn, about.join(' \u2013 ')) : null;
     var head = h('div.person-head',
       card ? card.node : [about.length ? h('p.person', about.join(' \u2013 ')) : null, readBtn],
       keywords.length ? h('button.btn.btn-quiet.person-all', { type: 'button', onclick: guard(function () { pop(); openPerson(author, ref, []); }) },
@@ -1402,7 +1402,7 @@
   var downloads = {}, dlSeq = 0;
 
   function folderInfo() {
-    try { return JSON.parse(bridge.folderInfo()); } catch (e) { return { label: 'Download/Eagle/pdf', custom: false }; }
+    try { return JSON.parse(bridge.folderInfo()); } catch (e) { return { label: 'Download/Tesseract/pdf', custom: false }; }
   }
 
   /** The first time, say where downloads go and let the user pick another folder. */
@@ -1630,9 +1630,9 @@
       h('p.form-lead', 'Downloaded PDFs are attached to their reference and a copy is saved in ', h('b', info.label), '.'),
       h('div.stack-inline',
         h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { S.setMeta('folder_asked', '1'); bridge.pickFolder(); }) }, 'Choose another folder'),
-        info.custom ? h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.resetFolder(); pop(); openDownloadSettings(); D.toast('Saving to Download/Eagle'); }) }, 'Use Download/Eagle') : null),
+        info.custom ? h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.resetFolder(); pop(); openDownloadSettings(); D.toast('Saving to Download/Tesseract'); }) }, 'Use Download/Tesseract') : null),
       h('h2.form-section', 'Finding free copies'),
-      h('p.form-lead', 'Eagle tries the publisher\u2019s own free PDF first, then PubMed Central, then preprint servers. Unpaywall is the best guide to publishers\u2019 free copies; it asks for an email address with each lookup.'),
+      h('p.form-lead', 'Tesseract tries the publisher\u2019s own free PDF first, then PubMed Central, then preprint servers. Unpaywall is the best guide to publishers\u2019 free copies; it asks for an email address with each lookup.'),
       h('label.field', h('span.field-label', 'Your email, for Unpaywall (optional)'), email,
         h('span.field-hint', 'Sent only to Unpaywall, with the DOI being looked up.')),
       h('p.form-lead', 'The OpenAlex key (for citation lists and new papers) is under AI models and services.')),
@@ -1683,7 +1683,7 @@
     function go() {
       var ids = P.findIdentifiers(input.value);
       if (!ids.dois.length && !ids.pmids.length) {
-        error.textContent = 'That is not a DOI, a PubMed ID or an article link Eagle can read.';
+        error.textContent = 'That is not a DOI, a PubMed ID or an article link Tesseract can read.';
         error.hidden = false;
         return;
       }
@@ -1737,7 +1737,7 @@
     }
     D.dialog({
       title: 'No DOI in this link',
-      body: 'Eagle could not find a DOI or PubMed ID in ' + url.replace(/^https?:\/\//, '').slice(0, 80) + '. You can keep it as a web page and fill in the details.',
+      body: 'Tesseract could not find a DOI or PubMed ID in ' + url.replace(/^https?:\/\//, '').slice(0, 80) + '. You can keep it as a web page and fill in the details.',
       confirm: 'Keep as web page', cancel: 'Cancel',
       onConfirm: guard(function () { openEdit(null, { type: 'web', title: title, url: url, source: 'link' }); })
     });
@@ -2099,7 +2099,7 @@
           h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.sharePdf(r.pdf, M.pdfDisplayName(r)); }) }, 'Share'),
           h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () { bridge.pickPdf(String(id)); }) }, 'Replace'),
           h('button.btn.btn-quiet', { type: 'button', onclick: guard(function () {
-            D.dialog({ title: 'Remove the PDF?', body: 'The file is deleted from Eagle. The reference stays.', confirm: 'Remove', danger: true, onConfirm: guard(function () {
+            D.dialog({ title: 'Remove the PDF?', body: 'The file is deleted from Tesseract. The reference stays.', confirm: 'Remove', danger: true, onConfirm: guard(function () {
               var old = S.setPdf(id, '', '', 0);
               if (old) bridge.deleteFile(old);
               render();
@@ -2163,7 +2163,7 @@
       { icon: 'trash', label: 'Delete reference', danger: true, action: guard(function () {
         D.dialog({
           title: 'Delete this reference?', danger: true, confirm: 'Delete',
-          body: r.pdf ? 'The reference and its PDF are removed from Eagle. This cannot be undone.' : 'The reference is removed from Eagle. This cannot be undone.',
+          body: r.pdf ? 'The reference and its PDF are removed from Tesseract. This cannot be undone.' : 'The reference is removed from Tesseract. This cannot be undone.',
           onConfirm: guard(function () {
             var file = S.remove(r.id);
             if (file) bridge.deleteFile(file);
@@ -2328,8 +2328,8 @@
     var refs = S.all({});
     if (!refs.length) { D.toast('Your library is empty.'); return; }
     var day = U.isoDay(Date.now());
-    if (kind === 'bib') bridge.saveText('eagle-library-' + day + '.bib', 'application/x-bibtex', X.libraryToBibtex(refs));
-    else bridge.saveText('eagle-library-' + day + '.ris', 'application/x-research-info-systems', X.libraryToRis(refs));
+    if (kind === 'bib') bridge.saveText('tesseract-library-' + day + '.bib', 'application/x-bibtex', X.libraryToBibtex(refs));
+    else bridge.saveText('tesseract-library-' + day + '.ris', 'application/x-research-info-systems', X.libraryToRis(refs));
   }
 
   function openTools() {
@@ -2350,23 +2350,23 @@
       body.appendChild(tool('export', 'Export as BibTeX', 'All references in one .bib file', function () { exportLibrary('bib'); }));
       body.appendChild(tool('export', 'Export as RIS', 'For Zotero, EndNote, Mendeley and others', function () { exportLibrary('ris'); }));
       body.appendChild(tool('shelf', WEB ? 'Back up the library' : 'Back up library and PDFs', WEB ? 'One file you can keep anywhere, or open in the Android app' : 'One .zip file you can keep anywhere', function () {
-        bridge.backup('eagle-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup());
+        bridge.backup('tesseract-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup());
       }));
-      // importing reads from anywhere; where Eagle saves is set apart, below
+      // importing reads from anywhere; where Tesseract saves is set apart, below
       body.appendChild(h('h2.form-section', 'Import'));
-      body.appendChild(tool('import', 'Import a library file', 'A backup .zip, or a library .json from any folder (eagle-library.json, or nightowl-library.json from before); adds what is missing, nothing is overwritten', function () { bridge.pickRestore(); }));
-      if (bridge.pickPdfsBack) body.appendChild(tool('file', 'Import PDFs from a folder', 'Any folder; it opens at the pdf folder next to the library file you imported last (else Download/Eagle/pdf). Papers without a PDF get the file of the same name.',
+      body.appendChild(tool('import', 'Import a library file', 'A backup .zip, or a library .json from any folder (tesseract-library.json, or one from before); adds what is missing, nothing is overwritten', function () { bridge.pickRestore(); }));
+      if (bridge.pickPdfsBack) body.appendChild(tool('file', 'Import PDFs from a folder', 'Any folder; it opens at the pdf folder next to the library file you imported last (else Download/Tesseract/pdf). Papers without a PDF get the file of the same name.',
         function () { pickPdfsBack(missingPdfs(null)); }));
       if (hasDataFolder()) {
         var df = dataFolder();
-        body.appendChild(h('h2.form-section', 'Where Eagle saves'));
+        body.appendChild(h('h2.form-section', 'Where Tesseract saves'));
         body.appendChild(tool('shelf', df.granted ? 'Saved in ' + folderName() : 'Save a copy in a folder',
-          (df.granted ? 'The library file (eagle-library.json) and its PDFs (in pdf/) are written there as you go. Tap to choose another folder.'
-            : 'So the library and its PDFs stay if the app is deleted. Choose a folder (Download/Eagle unless you pick another); Android asks once.'),
+          (df.granted ? 'The library file (tesseract-library.json) and its PDFs (in pdf/) are written there as you go. Tap to choose another folder.'
+            : 'So the library and its PDFs stay if the app is deleted. Choose a folder (Download/Tesseract unless you pick another); Android asks once.'),
           function () { chooseSaveFolder(); }));
       }
       var at = Number(S.getMeta('account_backup_at', '0'));
-      body.appendChild(tool('import', 'Copy on your Eagle account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved a few seconds after each change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
+      body.appendChild(tool('import', 'Copy on your Tesseract account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved a few seconds after each change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
         restoreFromAccount));
       var stray = [];
       try {
@@ -2384,7 +2384,7 @@
       if (!WEB) body.appendChild(tool('import', 'Downloads', 'PDFs are saved in ' + folderInfo().label, openDownloadSettings));
       body.appendChild(tool('sparkle', 'AI models and services', T.configured() ? 'On: ' + T.chain().map(function (p) { return p.name; }).join(', ') : 'Keywords and summaries with a free AI service', openTagSetup));
       var keepOn = keysKeptOn();
-      body.appendChild(tool('shelf', 'Keep AI keys on my Eagle account: ' + (keepOn ? 'on' : 'off'),
+      body.appendChild(tool('shelf', 'Keep AI keys on my Tesseract account: ' + (keepOn ? 'on' : 'off'),
         keepOn ? 'Your keys are stored on the server, encrypted with the server\u2019s key, and come back after a reinstall. Tap to stop (the stored copy is removed).'
           : 'Off: your AI keys stay on this ' + (WEB ? 'browser' : 'phone') + ' only. Tap to keep an encrypted copy on your account, so a reinstall does not ask for them again.',
         function () {
@@ -2400,8 +2400,8 @@
       }));
       body.appendChild(h('h2.section-title', 'Help'));
       body.appendChild(tool('help', 'How adding works', 'Google Scholar, PubMed, journal pages, PDFs', openHelp));
-      body.appendChild(h('p.about', 'Eagle ' + (info.version || '') + '. The library stays on this ' + (WEB ? 'browser' : 'phone') +
-        (accountReady() ? ', with a copy on your Eagle account' : '') + '. Lookups go to the services named in each step (doi.org, Crossref, PubMed, OpenAlex and others), and AI requests to the services you set up. Text is set in STIX Two (SIL Open Font License).'));
+      body.appendChild(h('p.about', 'Tesseract ' + (info.version || '') + '. The library stays on this ' + (WEB ? 'browser' : 'phone') +
+        (accountReady() ? ', with a copy on your Tesseract account' : '') + '. Lookups go to the services named in each step (doi.org, Crossref, PubMed, OpenAlex and others), and AI requests to the services you set up. Text is set in STIX Two (SIL Open Font License).'));
     }
     view.onShow = guard(render);
     push(view);
@@ -2423,25 +2423,25 @@
     }
     var body = h('div.help',
       sec('From Google Scholar',
-        p('Under a result, tap ', ['b', 'Cite'], ', then ', ['b', 'RefMan'], ' or ', ['b', 'EndNote'], '. Open the downloaded file and choose Eagle.'),
-        p(['b', 'BibTeX'], ' opens as a page of text instead: select it all, tap Share, and choose Eagle. Or copy it and use Paste a citation.')),
+        p('Under a result, tap ', ['b', 'Cite'], ', then ', ['b', 'RefMan'], ' or ', ['b', 'EndNote'], '. Open the downloaded file and choose Tesseract.'),
+        p(['b', 'BibTeX'], ' opens as a page of text instead: select it all, tap Share, and choose Tesseract. Or copy it and use Paste a citation.')),
       sec('From PubMed',
-        p('On an article page, use your browser\u2019s ', ['b', 'Share'], ' and choose Eagle. It reads the PubMed ID from the link and fetches the full record, abstract included.'),
-        p('Or tap ', ['b', 'Cite'], ', download the ', ['code', '.nbib'], ' file and open it with Eagle. A saved search exported in PubMed format works the same way.')),
+        p('On an article page, use your browser\u2019s ', ['b', 'Share'], ' and choose Tesseract. It reads the PubMed ID from the link and fetches the full record, abstract included.'),
+        p('Or tap ', ['b', 'Cite'], ', download the ', ['code', '.nbib'], ' file and open it with Tesseract. A saved search exported in PubMed format works the same way.')),
       sec('From a journal page or preprint',
-        p('Share the page to Eagle. When the link carries a DOI or an arXiv number, the details are fetched for you. Otherwise you can keep it as a web page.')),
+        p('Share the page to Tesseract. When the link carries a DOI or an arXiv number, the details are fetched for you. Otherwise you can keep it as a web page.')),
       sec('PDFs',
-        p('Share or open a PDF with Eagle. If the file names its DOI, Eagle offers to look it up; you can also attach it to a reference you already have.'),
+        p('Share or open a PDF with Tesseract. If the file names its DOI, Tesseract offers to look it up; you can also attach it to a reference you already have.'),
         p('On a reference page, ', ['b', 'Attach PDF'], ' picks a file from your phone. PDFs open in the PDF app you already use.')),
       sec('From another reference manager',
         p('Export a ', ['code', '.bib'], ', ', ['code', '.ris'], ' or ', ['code', '.enw'], ' file from Zotero, EndNote, Mendeley or Scopus and open it here. You choose which entries to add; ones you already have are completed, never doubled.')),
       sec('New papers',
-        p('On an author page or an online search, tap ', ['b', 'Follow'], '. You can give keywords: then only papers mentioning at least one of them come through. Eagle checks every six hours and lists new papers under ', ['b', 'New'], '.')),
+        p('On an author page or an online search, tap ', ['b', 'Follow'], '. You can give keywords: then only papers mentioning at least one of them come through. Tesseract checks every six hours and lists new papers under ', ['b', 'New'], '.')),
       sec('Authors',
         p('On the ', ['b', 'Authors'], ' tab you find authors and ', ['b', 'Read'], ' them: privately, their new papers (all, or only as senior or corresponding author) come to New. Nobody is told.'),
-        p('Authors on the Eagle network can also be ', ['b', 'followed'], ': they are told, and the papers they share come to your New tab. Any two authors who have both switched messages on can exchange private messages of up to 500 characters; following is not needed. Sign in with the email address you gave as corresponding author on a PubMed paper; coauthors ask their corresponding author to confirm them.')),
+        p('Authors on the Tesseract network can also be ', ['b', 'followed'], ': they are told, and the papers they share come to your New tab. Any two authors who have both switched messages on can exchange private messages of up to 500 characters; following is not needed. Sign in with the email address you gave as corresponding author on a PubMed paper; coauthors ask their corresponding author to confirm them.')),
       sec('Warnings',
-        p('Eagle checks Crossref (which includes the Retraction Watch database) for retractions, corrections and expressions of concern, and whether a preprint has come out in a journal. A label appears on the reference.')),
+        p('Tesseract checks Crossref (which includes the Retraction Watch database) for retractions, corrections and expressions of concern, and whether a preprint has come out in a journal. A label appears on the reference.')),
       sec('Library',
         p('Your keywords are the shelves of a bookcase. Papers stand on them newest first, with brass markers between the years. Tap a shelf\u2019s nameplate to see the other keywords its papers carry as shelves of their own, and narrow down step by step.')),
       sec('Keywords',
@@ -3032,9 +3032,9 @@
       h('div.pcard-fold', h('div.pcard-fold-inner')));
     if (x.copied) markCopied(card, x.priority);
     if (ctx.isLow && ctx.isLow(x)) markLow(card, true);
-    var rk = OWL.records && OWL.records.known(r);
+    var rk = TESS.records && TESS.records.known(r);
     if (retractedRef(r) || (rk && rk.retracted)) markRetracted(card, true);
-    if (r._pair || (OWL.records && OWL.records.isPreprint(r))) {
+    if (r._pair || (TESS.records && TESS.records.isPreprint(r))) {
       var mline = card.querySelector('.pcard-meta');
       if (mline) mline.appendChild(h('span.badge-preprint', r._pair ? 'Preprint + journal' : 'Preprint'));
     }
@@ -3227,7 +3227,7 @@
       else if (gap) line.appendChild(doc.createTextNode('\u2026, '));
       gap = false; first = false;
       line.appendChild(mark && known[i] ? h('mark.pv-known', name) : doc.createTextNode(name));
-      var orcid = rec && OWL.records ? OWL.records.orcidOf(rec, a) : '';
+      var orcid = rec && TESS.records ? TESS.records.orcidOf(rec, a) : '';
       if (orcid) line.appendChild(h('button.orcid-mark', { type: 'button', title: 'ORCID ' + orcid, 'aria-label': 'ORCID of ' + name,
         onclick: guard(function (e) { e.stopPropagation(); bridge.openUrl('https://orcid.org/' + orcid); }) }, 'iD'));
     });
@@ -3261,7 +3261,7 @@
    * with both PDFs and the publisher's page. got(rec) is told what was found.
    */
   function fillRecord(box, r, got) {
-    var R = OWL.records;
+    var R = TESS.records;
     if (!R || !R.keyOf(r)) return;
     var none = box.querySelector('.pv-none');
     if (none && !R.known(r)) none.textContent = 'Looking for the abstract\u2026';
@@ -3309,7 +3309,7 @@
 
   /** A preprint and its journal version, as one: a badge, both PDFs and the publisher's page. */
   function versionsNode(r, rec) {
-    var R = OWL.records, pre = R.isPreprint(r);
+    var R = TESS.records, pre = R.isPreprint(r);
     var other = pre ? rec && rec.published : rec && rec.preprint;
     var pair = r._pair;   // the other version, when both came into the Public library
     if (!other && !pair) return null;
@@ -3337,7 +3337,7 @@
     var line = [M.sourceLine(r), r.year, r.doi ? 'doi:' + r.doi : ''].filter(function (v) { return v; }).join(', ');
     if (line) box.appendChild(h('p.pv-source.selectable', line));
     if (share && share.by) {
-      box.appendChild(h('p.pv-from', (share.private ? 'Sent to you by ' : 'Shared by ') , h('button.pv-person', { type: 'button', onclick: guard(function () { OWL.people.openMember(share.by); }) }, share.by.name),
+      box.appendChild(h('p.pv-from', (share.private ? 'Sent to you by ' : 'Shared by ') , h('button.pv-person', { type: 'button', onclick: guard(function () { TESS.people.openMember(share.by); }) }, share.by.name),
         share.by.affiliation ? ', ' + share.by.affiliation : ''));
     }
     if (share && share.note) box.appendChild(h('blockquote.sender-note.selectable', share.note));
@@ -3374,7 +3374,7 @@
     box.appendChild(h('div.pv-actions', main, D.iconButton('more', 'More', guard(function () {
       D.actionSheet('', shareActions([r]).concat([
         url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null,
-        share && share.by ? { icon: 'person', label: share.by.name, hint: 'Their profile', action: guard(function () { OWL.people.openMember(share.by); }) } : null
+        share && share.by ? { icon: 'person', label: share.by.name, hint: 'Their profile', action: guard(function () { TESS.people.openMember(share.by); }) } : null
       ]));
     }), 'pv-more')));
     box.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -3608,7 +3608,7 @@
       S.follows().forEach(function (f) {
         var op = S.followOptions(f.id), all = f.kind === 'author' && op.all;
         var lines = (op.own ? f.keywords : []).concat(op.global ? (f.kind === 'journal' ? jg : f.kind === 'author' ? ag : []) : []);
-        byLabel[f.label] = { f: f, all: all, rule: OWL.logic.compile(lines, cs) };
+        byLabel[f.label] = { f: f, all: all, rule: TESS.logic.compile(lines, cs) };
       });
       return pairVersions(refs.filter(function (r, i) {
         if (dups[i] === null || r._item.copied) return true;   // copied to the Private library from here: it stays, marked
@@ -3623,7 +3623,7 @@
             // the keyword groups of its query that this paper matched
             var matched = [];
             if (f && (kind === 'journal' || kind === 'author') && !e.all) {
-              if (said === null) said = OWL.logic.canon([r.title, r.abstract].join(' '));
+              if (said === null) said = TESS.logic.canon([r.title, r.abstract].join(' '));
               matched = e.rule.words(said);
             }
             return { key: 'r:' + U.fold(l), name: kind === 'author' ? displayName(l) : kind === 'journal' ? shortJournal(l) : l, role: kind === 'author' ? 'published' : kind === 'journal' ? 'journal' : 'search', matched: matched };
@@ -3637,7 +3637,7 @@
      * removing or marking it low priority counts for both.
      */
     function pairVersions(items) {
-      var R = OWL.records;
+      var R = TESS.records;
       if (!R) return items;
       function join(a, b) {
         a.pairKeys = (a.pairKeys || []).concat(b.ref._item ? [b.ref._item.key] : [], b.pairKeys || []);
@@ -3677,17 +3677,17 @@
     function render() {
       var seq = ++renderSeq;
       var items = readItems();
-      if (OWL.people && OWL.people.canShare() && OWL.people.followingNames && !following.loaded) {
+      if (TESS.people && TESS.people.canShare() && TESS.people.followingNames && !following.loaded) {
         following.loaded = true;
-        OWL.people.followingNames(guard(function (names) { following = names || []; following.loaded = true; followedNames = following.slice(); draw(lastItems, lastWaiting); }));
+        TESS.people.followingNames(guard(function (names) { following = names || []; following.loaded = true; followedNames = following.slice(); draw(lastItems, lastWaiting); }));
       }
-      if (OWL.people && OWL.people.canShare()) {
+      if (TESS.people && TESS.people.canShare()) {
         draw(items, true);   // what we have now; shares follow
-        OWL.people.timeline(guard(function (list) {
+        TESS.people.timeline(guard(function (list) {
           if (seq !== renderSeq || !list || !list.length) return;
           var gone = hiddenKeys();
           list = list.filter(function (sh) { return gone.indexOf(sh.key) < 0; });
-          var refs = list.map(OWL.people.shareRef);
+          var refs = list.map(TESS.people.shareRef);
           var have = S.checkDuplicates(refs);
           list.forEach(function (sh, i) {
             // shared papers are dated by when they were published, papers sent to you by when they were sent
@@ -3981,7 +3981,7 @@
       if (x.feed) { S.setFeedState(x.ref._item.key, 2); (x.pairKeys || []).forEach(function (k) { S.setFeedState(k, 2); }); render(); D.toast('Removed from your Public library'); return; }
       var share = x.share;
       if (share && share.private) {
-        OWL.people.dropReceived(share.id, guard(function (err) { if (err) { D.toast(err.message || 'Could not remove it'); return; } hide(share.key); render(); D.toast('Removed'); }));
+        TESS.people.dropReceived(share.id, guard(function (err) { if (err) { D.toast(err.message || 'Could not remove it'); return; } hide(share.key); render(); D.toast('Removed'); }));
         return;
       }
       hide(share.key);
@@ -3999,7 +3999,7 @@
         if (!waiting && !refreshing) {
           body.appendChild(h('div.empty.bookcase-empty',
             h('h2.empty-title', 'Nothing here yet'),
-            h('p.empty-text', 'Read authors from My network (privately) and their new papers arrive here. Follow authors on the Eagle network and the papers they share arrive too.')));
+            h('p.empty-text', 'Read authors from My network (privately) and their new papers arrive here. Follow authors on the Tesseract network and the papers they share arrive too.')));
         }
         return;
       }
@@ -4913,7 +4913,7 @@
       left: function (r) {
         D.dialog({
           title: 'Delete this paper?', danger: true, confirm: 'Delete',
-          body: 'Eagle removes \u201c' + (r.title || 'Untitled') + '\u201d' + (r.pdf ? ' and its PDF' : '') + ' from your Private library. This cannot be undone.',
+          body: 'Tesseract removes \u201c' + (r.title || 'Untitled') + '\u201d' + (r.pdf ? ' and its PDF' : '') + ' from your Private library. This cannot be undone.',
           onConfirm: guard(function () {
             var file = S.remove(r.id);
             if (file) bridge.deleteFile(file);
@@ -4928,7 +4928,7 @@
     /** Where this paper's preprint is: its stored link, or the preprint found when it was looked up. */
     function preprintUrl(r) {
       var p = r.preprint;
-      if (!p && OWL.records) { var rk = OWL.records.known(r); p = rk && rk.preprint ? rk.preprint.doi || rk.preprint.url : ''; }
+      if (!p && TESS.records) { var rk = TESS.records.known(r); p = rk && rk.preprint ? rk.preprint.doi || rk.preprint.url : ''; }
       if (!p) return '';
       return /^10\./.test(p) ? 'https://doi.org/' + p : p;
     }
@@ -4964,10 +4964,10 @@
         body.appendChild(h('div.empty.bookcase-empty', h('h2.empty-title', 'Your library is empty'),
           h('p.empty-text', 'Add papers from Search. Their keywords appear here; tap one to see only its papers.'),
           h('div.keeper',
-            h('p.empty-text', 'Reinstalled Eagle? Bring back your papers, keywords, notes and what you read.'),
+            h('p.empty-text', 'Reinstalled Tesseract? Bring back your papers, keywords, notes and what you read.'),
             hasDataFolder() ? h('button.btn.btn-primary', { type: 'button', onclick: guard(restoreFromFolder) }, 'From ' + folderName()) : null,
             h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { bridge.pickRestore(); }) }, 'From a file'),
-            h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromAccount) }, 'From your Eagle account'))));
+            h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromAccount) }, 'From your Tesseract account'))));
         return;
       }
       var res = S.tagIndex({ q: folderQuery, since: since() });
@@ -5031,8 +5031,8 @@
     var joinedAt = -1;
     view.onShow = guard(function () {
       var n = S.stats().count;
-      if (n !== joinedAt && OWL.records) {
-        var joined = S.joinVersions(OWL.records.isPreprint, OWL.records.versionKey);
+      if (n !== joinedAt && TESS.records) {
+        var joined = S.joinVersions(TESS.records.isPreprint, TESS.records.versionKey);
         joinedAt = S.stats().count;
         if (joined) { refreshLibrary(false); D.toast(joined === 1 ? 'A preprint was joined to its journal version' : joined + ' preprints were joined to their journal versions'); }
       }
@@ -5270,7 +5270,7 @@
           choosing = false; sel = [];
           var n = 0;
           list.forEach(function (from) {
-            var v = OWL.logic.spellAs(from, way);
+            var v = TESS.logic.spellAs(from, way);
             if (v === from) return;
             n++;
             var into = preview().filter(function (x) { return U.fold(x) === U.fold(v) && U.fold(x) !== U.fold(from); })[0];
@@ -5442,7 +5442,7 @@
       var extra = h('div.ai-guide-box',
         h('div.ai-guide-head', h('span.field-label', 'Instructions for the AI'), reset),
         guide,
-        h('p.note-line.flush', 'Eagle adds your keywords, Concepts and papers after this, and the answer format it reads back.'),
+        h('p.note-line.flush', 'Tesseract adds your keywords, Concepts and papers after this, and the answer format it reads back.'),
         h('label.ai-fulltext', full, h('span', h('span.ai-fulltext-title', 'Read every full text: 10 new keywords per paper'),
           h('span.ai-fulltext-sub', pdfs ? 'One more request for ' + (pdfs === 1 ? 'the paper' : 'each of the ' + pdfs + ' papers') + ' with a PDF (slower; the whole PDF with Gemini, its first pages with the other services).' : 'None of your papers has a PDF yet.'))));
       chooseAi('Organise keywords with AI?', 'Organise',
@@ -5533,7 +5533,7 @@
           var more = G.parse(text, st.prompt);
           if (!more) {
             var said = String(text || '').replace(/\s+/g, ' ').trim();
-            note('Step ' + (i + 1) + ': ' + info.name + ' answered in a form Eagle could not read (' + secs + ' s)' +
+            note('Step ' + (i + 1) + ': ' + info.name + ' answered in a form Tesseract could not read (' + secs + ' s)' +
               (said ? ': \u201c' + said.slice(0, 140) + (said.length > 140 ? '\u2026' : '') + '\u201d' : ': an empty answer') +
               '. A larger model gives better results.');
           }
@@ -5660,8 +5660,8 @@
         if (ev.type === 'text') texts.push({ name: ev.name || '', text: ev.text || '', subject: ev.subject || '' });
         else if (ev.type === 'pdf') receivePdf(ev);
         else if (ev.type === 'http') { if (!T.onHttpEvent(ev)) L.onHttpEvent(ev); }
-        else if (ev.type === 'cloud') OWL.cloud.onEvent(ev);
-        else if (ev.type === 'photo') { if (OWL.people) OWL.people.onPhoto(ev); }
+        else if (ev.type === 'cloud') TESS.cloud.onEvent(ev);
+        else if (ev.type === 'photo') { if (TESS.people) TESS.people.onPhoto(ev); }
         else if (ev.type === 'error') D.toast(ev.message || 'Something went wrong.');
         else if (ev.type === 'saved') {
           if (!ev.ok) D.toast(ev.message || 'The file could not be saved.');
@@ -5700,8 +5700,8 @@
 
   function restore(ev) {
     if (!ev.ok) { D.toast(ev.message || 'That file could not be read as a backup.'); return; }
-    // a whole library file (eagle-library.json, nightowl-library.json, or the account copy saved as a file): papers,
-    // what you read and settings, as from Download/Eagle
+    // a whole library file (tesseract-library.json or one under an earlier name, or the account copy saved as a file): papers,
+    // what you read and settings, as from Download/Tesseract
     var whole = false;
     try { whole = Array.isArray(JSON.parse(ev.json).follows); } catch (e) { whole = false; }
     if (whole && !Object.keys(ev.renamed || {}).length) { offerPdfs(bringBack(ev.json, [], 'that file')); return; }
@@ -5730,8 +5730,8 @@
     roots.library = buildLibrary();
     roots.folders = buildFolders();
     roots.feed = buildFeed();
-    if (OWL.people) {
-      var built = OWL.people.build({
+    if (TESS.people) {
+      var built = TESS.people.build({
         push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, labelColour: labelColour, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
@@ -5769,7 +5769,7 @@
   }
 
   // =====================================================================
-  // Keeping the library: a file in Download/Eagle (with the PDFs in pdf/) and a copy on your account
+  // Keeping the library: a file in Download/Tesseract (with the PDFs in pdf/) and a copy on your account
   // =====================================================================
 
   var keep = { local: 0, server: 0, serverTry: 0, busy: false, fails: 0, localDirty: 0, serverDirty: 0, keysAt: 0, localSum: null, serverSum: null };
@@ -5795,11 +5795,11 @@
     if (pull.done || pull.busy || !accountReady() || Date.now() - pull.tried < 30000) return;
     pull.busy = true;
     pull.tried = Date.now();
-    OWL.cloud.rpc('backup_info', {}, guard(function (err, info) {
+    TESS.cloud.rpc('backup_info', {}, guard(function (err, info) {
       if (err) { pull.busy = false; return; }
       var at = info && info.at ? String(info.at) : '';
       if (!at || at === S.getMeta('account_backup_server_at', '')) { pull.busy = false; pull.done = true; return; }
-      OWL.cloud.rpc('my_backup', {}, guard(function (e2, b) {
+      TESS.cloud.rpc('my_backup', {}, guard(function (e2, b) {
         if (e2) { pull.busy = false; return; }
         if (!b || !b.data) { pull.busy = false; pull.done = true; return; }
         unpack(b, guard(function (json) {
@@ -5807,7 +5807,7 @@
           if (!json) return;   // unreadable here: nothing is sent over it
           pull.done = true;
           S.setMeta('account_backup_server_at', at);
-          bringBack(json, [], 'your Eagle account', true);
+          bringBack(json, [], 'your Tesseract account', true);
         }));
       }));
     }));
@@ -5816,9 +5816,9 @@
 
   function hasDataFolder() { return !!(bridge && bridge.saveData); }
   function dataFolder() { try { return JSON.parse(bridge.dataFolderInfo()); } catch (e) { return {}; } }
-  /** The folder the library is kept in, as the phone names it: Download/Eagle, or Download/Nightowl from before the rename. */
-  function folderName() { return dataFolder().label || 'Download/Eagle'; }
-  function accountReady() { return !!(OWL.people && OWL.people.canShare && OWL.people.canShare()); }
+  /** The folder the library is kept in, as the phone names it: Download/Tesseract, or a folder from before the rename. */
+  function folderName() { return dataFolder().label || 'Download/Tesseract'; }
+  function accountReady() { return !!(TESS.people && TESS.people.canShare && TESS.people.canShare()); }
 
   /** The PDFs to keep in pdf/: each paper's PDF under its readable name. */
   function keptPdfs() {
@@ -5847,7 +5847,7 @@
     } catch (e) { cb(null); }
   }
 
-  /** Writes what changed, to the file in Download/Eagle and to the copy on your account: a few seconds after a
+  /** Writes what changed, to the file in Download/Tesseract and to the copy on your account: a few seconds after a
    *  change (QUIET, or LONGEST while changes keep coming), at once with flush (the app is put away), and with force
    *  even when nothing changed. A change made while an upload is on its way is sent with the next one. */
   function keepNow(force, flush) {
@@ -5879,7 +5879,7 @@
       pack(text, guard(function (b) {
         var args = { data: b.data, encoding: b.encoding, papers: S.stats().count };
         if (!keep.noBase) args.base = S.getMeta('account_backup_server_at', '') || null;
-        OWL.cloud.rpc('save_backup', args, guard(function (err, saved) {
+        TESS.cloud.rpc('save_backup', args, guard(function (err, saved) {
           keep.busy = false;
           // a server not yet updated does not know base: send without it from now on
           if (err && !keep.noBase && (err.kind === 'PGRST202' || /could not find the function/i.test(err.message || ''))) { keep.noBase = true; keep.serverTry = 0; return; }
@@ -5923,20 +5923,20 @@
   }
   function setKeysKept(on) {
     S.setMeta('keep_keys', on ? '1' : '0');
-    if (on) { S.setMeta('keys_kept', ''); if (accountReady()) keepKeys(); else D.toast('Sign in to the Eagle network (My network) and your keys are kept there.'); return; }
+    if (on) { S.setMeta('keys_kept', ''); if (accountReady()) keepKeys(); else D.toast('Sign in to the Tesseract network (My network) and your keys are kept there.'); return; }
     S.setMeta('keys_kept', '');
     // the stored copy is replaced by an empty one
-    if (accountReady()) OWL.cloud.fn('save_keys', { keys: {} }, guard(function (err) { D.toast(err ? 'The keys on your account could not be removed now; try again later.' : 'Your keys are no longer kept on your account'); }));
+    if (accountReady()) TESS.cloud.fn('save_keys', { keys: {} }, guard(function (err) { D.toast(err ? 'The keys on your account could not be removed now; try again later.' : 'Your keys are no longer kept on your account'); }));
   }
   function keepKeys() {
     if (!keysKeptOn()) return;
     var keys = collectKeys(), text = JSON.stringify(keys), hsh = hashOf(text);
     if (!Object.keys(keys).length || S.getMeta('keys_kept', '') === hsh) return;
-    OWL.cloud.fn('save_keys', { keys: keys }, guard(function (err) { if (!err) S.setMeta('keys_kept', hsh); }));
+    TESS.cloud.fn('save_keys', { keys: keys }, guard(function (err) { if (!err) S.setMeta('keys_kept', hsh); }));
   }
   /** Puts back the keys kept on your account, where this phone has none. */
   function takeKeys(quiet) {
-    OWL.cloud.fn('get_keys', null, guard(function (err, r) {
+    TESS.cloud.fn('get_keys', null, guard(function (err, r) {
       if (err || !r || !r.keys) return;
       var n = 0;
       Object.keys(r.keys).forEach(function (k) {
@@ -5949,7 +5949,7 @@
         if (!cur) { bridge.secretSet(k, v); n++; }
       });
       if (n && !quiet) D.toast(plural(n, 'key') + ' brought back from your account');
-      if (n && quiet) D.toast('Your keys are back from your Eagle account');
+      if (n && quiet) D.toast('Your keys are back from your Tesseract account');
     }));
   }
   var keysAsked = false;
@@ -6000,7 +6000,7 @@
     else if (n) D.toast(plural(n, 'PDF') + ' brought back');
   }
 
-  /** Papers here without a PDF, as [{ id, name }] under the name Eagle gives their PDF; with a library file's data,
+  /** Papers here without a PDF, as [{ id, name }] under the name Tesseract gives their PDF; with a library file's data,
    *  only those it had a PDF for. */
   function missingPdfs(data) {
     if (!data) return S.all({}).filter(function (r) { return !r.pdf; }).map(function (r) { return { id: r.id, name: M.pdfDisplayName(r) }; });
@@ -6026,21 +6026,21 @@
       cancel: 'Not now', confirm: 'Choose the PDF folder', onConfirm: guard(function () { pickPdfsBack(items); }) });
   }
 
-  /** Where the library file and its PDFs are saved: any folder; the picker opens at Download/Eagle. */
+  /** Where the library file and its PDFs are saved: any folder; the picker opens at Download/Tesseract. */
   function chooseSaveFolder() {
     var df = dataFolder();
-    D.dialog({ title: df.granted ? 'Save somewhere else?' : 'Choose where Eagle saves',
-      body: (df.granted ? 'Now saved in ' + folderName() + '. ' : '') + 'The folder picker opens at Download/Eagle; pick it or any other folder, tap \u201cUse this folder\u201d, then Allow. Eagle writes eagle-library.json and a pdf folder there. If the folder holds a library file already, what it has is brought in first.',
+    D.dialog({ title: df.granted ? 'Save somewhere else?' : 'Choose where Tesseract saves',
+      body: (df.granted ? 'Now saved in ' + folderName() + '. ' : '') + 'The folder picker opens at Download/Tesseract; pick it or any other folder, tap \u201cUse this folder\u201d, then Allow. Tesseract writes tesseract-library.json and a pdf folder there. If the folder holds a library file already, what it has is brought in first.',
       cancel: 'Cancel', confirm: 'Choose a folder', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
   }
 
-  /** From Download/Eagle (or Download/Nightowl from before): allowing the folder once (the picker opens there), then the file is read. */
+  /** From Download/Tesseract (or a folder from before): allowing the folder once (the picker opens there), then the file is read. */
   var wantLoad = false;
   function restoreFromFolder() {
     if (!hasDataFolder()) return;
     if (dataFolder().granted) { bridge.loadData(); return; }
     wantLoad = true;
-    D.dialog({ title: 'Allow ' + folderName(), body: 'Android asks once: the folder picker opens at Download/Eagle; for a copy kept from before, choose Download/Nightowl instead. Tap \u201cUse this folder\u201d, then Allow.',
+    D.dialog({ title: 'Allow ' + folderName(), body: 'Android asks once: the folder picker opens at Download/Tesseract; for a copy kept from before, choose the folder it is in (Download/Eagle or Download/Nightowl). Tap \u201cUse this folder\u201d, then Allow.',
       confirm: 'Continue', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
   }
   function dataFolderAnswer(ev) {
@@ -6054,7 +6054,7 @@
   }
   /** The allowed folder holds no library file: choose the file itself, from any folder. */
   function noLibraryFile() {
-    D.dialog({ title: 'No library file there', body: 'There is no eagle-library.json (or nightowl-library.json) in ' + folderName() + '. Choose the file yourself: any library .json or backup .zip, from any folder.',
+    D.dialog({ title: 'No library file there', body: 'There is no library file (tesseract-library.json) in ' + folderName() + '. Choose the file yourself: any library .json or backup .zip, from any folder.',
       confirm: 'Choose a file', onConfirm: guard(function () { bridge.pickRestore(); }) });
   }
   function dataLoaded(ev) {
@@ -6064,9 +6064,9 @@
   }
 
   function restoreFromAccount() {
-    if (!accountReady()) { D.toast('Sign in to the Eagle network (My network) to use the copy on your account.'); return; }
+    if (!accountReady()) { D.toast('Sign in to the Tesseract network (My network) to use the copy on your account.'); return; }
     takeKeys(false);
-    OWL.cloud.rpc('my_backup', {}, guard(function (err, b) {
+    TESS.cloud.rpc('my_backup', {}, guard(function (err, b) {
       if (err) { D.toast(err.message || 'The copy on your account could not be fetched.'); return; }
       if (!b || !b.data) { D.toast('There is no copy on your account yet.'); return; }
       unpack(b, guard(function (json) {
@@ -6076,13 +6076,13 @@
     }));
   }
 
-  /** Once, with something in the library: keep it in Download/Eagle, where it outlives the app. */
+  /** Once, with something in the library: keep it in Download/Tesseract, where it outlives the app. */
   function askDataFolder() {
     if (!hasDataFolder() || WEB || dataFolder().granted || S.getMeta('datafolder_asked', '')) return;
     if (!S.stats().count && !S.follows().length) return;
     S.setMeta('datafolder_asked', '1');
-    D.dialog({ title: 'Keep your library safe?', body: 'Eagle can keep your papers, keywords, notes, what you read and its PDFs in Download/Eagle, where they stay if the app is deleted or reinstalled. Android asks once: tap \u201cUse this folder\u201d, then Allow.',
-      cancel: 'Not now', confirm: 'Choose Download/Eagle', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
+    D.dialog({ title: 'Keep your library safe?', body: 'Tesseract can keep your papers, keywords, notes, what you read and its PDFs in Download/Tesseract, where they stay if the app is deleted or reinstalled. Android asks once: tap \u201cUse this folder\u201d, then Allow.',
+      cancel: 'Not now', confirm: 'Choose Download/Tesseract', onConfirm: guard(function () { bridge.pickDataFolder(); }) });
   }
 
   // =====================================================================
@@ -6090,12 +6090,12 @@
   // =====================================================================
 
   // Each open screen and sheet is one step in the browser's history, so Back (the button, a swipe, Alt+Left) closes
-  // the top one instead of leaving Eagle. Closing one inside the page takes its step back out of the history.
+  // the top one instead of leaving Tesseract. Closing one inside the page takes its step back out of the history.
   var hist = { on: false, skip: 0, owed: 0, timer: null, popping: false };
   var TAB_HASH = { folders: 'private', feed: 'public', library: 'search', network: 'network' };
   function historyStep() {
     if (!hist.on || hist.popping) return;
-    try { root.history.pushState({ eagle: stack.length + D.overlayCount() }, ''); } catch (e) { /* not allowed */ }
+    try { root.history.pushState({ tesseract: stack.length + D.overlayCount() }, ''); } catch (e) { /* not allowed */ }
   }
   function historyOwe() {
     if (!hist.on || hist.popping) return;
@@ -6116,12 +6116,12 @@
     hist.on = true;
     D.hooks.opened = function () { historyStep(); };
     D.hooks.closed = function (entry, fromHistory) { if (!fromHistory) historyOwe(); };
-    try { root.history.replaceState({ eagle: 0 }, ''); } catch (e) { /* not allowed */ }
+    try { root.history.replaceState({ tesseract: 0 }, ''); } catch (e) { /* not allowed */ }
     root.addEventListener('popstate', guard(function (e) {
       if (hist.skip) { hist.skip--; return; }
       var before = stack.length + D.overlayCount();
       // Forward (or a step whose screen is gone): nothing to close
-      var depth = e.state && typeof e.state.eagle === 'number' ? e.state.eagle : 0;
+      var depth = e.state && typeof e.state.tesseract === 'number' ? e.state.tesseract : 0;
       if (depth >= before) return;
       hist.popping = true;
       var handled = false;
@@ -6194,5 +6194,5 @@
   }
 
   root.__openDetailForTest = function (id) { openDetail(id); };
-  OWL.views = { init: init, back: back, handleEvents: handleEvents, applyTheme: applyTheme, reportError: reportError, keepNow: function (f, flush) { keepNow(!!f, !!flush); } };
+  TESS.views = { init: init, back: back, handleEvents: handleEvents, applyTheme: applyTheme, reportError: reportError, keepNow: function (f, flush) { keepNow(!!f, !!flush); } };
 })(window);

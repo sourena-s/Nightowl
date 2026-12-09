@@ -9,7 +9,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   const app = await openApp({ stayHome: true });
   const page = app.page;
   await page.evaluate(() => {
-    const add = (t, a, tags, abs) => OWL.store.insert({ type: 'article', title: t, authors: [a], year: 2024, tags: tags, abstract: abs || '' });
+    const add = (t, a, tags, abs) => TESS.store.insert({ type: 'article', title: t, authors: [a], year: 2024, tags: tags, abstract: abs || '' });
     add('Microglia in ageing', 'Noctua, Athene', ['glia'], 'Inflammation rises.');
     add('Tau seeds', 'Strix, Varia', ['tau'], 'The glymphatic system clears tau.');
     add('Sleep spindles', 'Noctua, Athene', [], '');
@@ -71,7 +71,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   eq(await loose.locator('.ltag-add', { hasText: 'Add tags' }).count(), 0, 'no Add tags button');
   await loose.locator('.pcard-title').click(); await page.waitForTimeout(350);
   // a paper with a note: the scroll opens it, with Edit and Delete
-  await page.evaluate(() => { const r = OWL.store.all({}).filter((x) => x.title === 'Tau seeds')[0]; r.notes = 'Compare with our data.'; OWL.store.update(r.id, r); });
+  await page.evaluate(() => { const r = TESS.store.all({}).filter((x) => x.title === 'Tau seeds')[0]; r.notes = 'Compare with our data.'; TESS.store.update(r.id, r); });
   await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await page.waitForTimeout(300);
   eq(await page.$$eval('.view-folders .pcard-note', (n) => n.length), 1, 'only the paper with a note shows the scroll');
   await page.click('.view-folders .pcard-note'); await page.waitForTimeout(400);
@@ -82,15 +82,15 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   await hold('.view-folders .pcard.is-open .pv-note-text');
   eq(await page.inputValue('.view-folders .pcard.is-open .pv-note-input'), 'Compare with our data.', 'holding the note makes it a box in place');
   eq(await page.$$eval('.view-folders .pcard.is-open .pv-note-icons .icon-btn', (n) => n.map((e) => e.getAttribute('aria-label'))), ['Delete note', 'Save note'], 'delete and save icons under it');
-  eq(await page.evaluate(() => OWL.store.all({}).length && document.querySelectorAll('.view-folders .pcard.is-picked').length), 0, 'holding the note does not choose the paper');
+  eq(await page.evaluate(() => TESS.store.all({}).length && document.querySelectorAll('.view-folders .pcard.is-picked').length), 0, 'holding the note does not choose the paper');
   await page.fill('.view-folders .pcard.is-open .pv-note-input', 'Compare with our new data.');
   await page.click('.view-folders .pcard.is-open .pv-note-save'); await page.waitForTimeout(300);
-  eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds')[0].notes), 'Compare with our new data.', 'saved');
+  eq(await page.evaluate(() => TESS.store.all({}).filter((r) => r.title === 'Tau seeds')[0].notes), 'Compare with our new data.', 'saved');
   eq(await texts(page, '.view-folders .pcard.is-open .pv-note-text p'), ['Compare with our new data.'], 'and shown again');
   await hold('.view-folders .pcard.is-open .pv-note-text');
   await page.click('.view-folders .pcard.is-open .pv-note-delete'); await page.waitForTimeout(200);
   await page.click('.dialog .btn-danger'); await page.waitForTimeout(300);
-  eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds')[0].notes), '', 'the note is deleted');
+  eq(await page.evaluate(() => TESS.store.all({}).filter((r) => r.title === 'Tau seeds')[0].notes), '', 'the note is deleted');
   eq(await page.$$eval('.view-folders .pcard-note', (n) => n.length), 0, 'and its scroll is gone');
   await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(200);
   eq(await texts(page, '.sheet .action-label'), ['Import papers', 'Organise keywords', 'AI models and services', 'Import, back up and more'], 'the Private library menu');

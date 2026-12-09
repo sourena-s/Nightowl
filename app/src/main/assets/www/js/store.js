@@ -1,8 +1,8 @@
-/* Eagle - the library database. All SQL lives here; the native side only executes it (SQLite). */
+/* Tesseract - the library database. All SQL lives here; the native side only executes it (SQLite). */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
-  var U = OWL.util, M = OWL.model;
+  var TESS = root.TESS = root.TESS || {};
+  var U = TESS.util, M = TESS.model;
 
   var bridge = null;
 
@@ -14,7 +14,7 @@
     return res;
   }
   function query(sql, args) { return unwrap(bridge.dbQuery(sql, JSON.stringify(args || []))).rows; }
-  // when the library or what you read last changed, for the backups (Download/Eagle and your account)
+  // when the library or what you read last changed, for the backups (Download/Tesseract and your account)
   var changedAt = 0, changeSeq = 0;   // when the library last changed, and how many changes (caches compare the count)
   function touches(sql) { return /\b(refs|follows)\b/i.test(sql) && !/^\s*select/i.test(sql); }
   function exec(sql, args) {
@@ -1003,7 +1003,7 @@
     var meta = {};
     BACKUP_META.forEach(function (k) { var v = getMeta(k, null); if (v !== null && v !== '') meta[k] = v; });
     return JSON.stringify({
-      app: 'eagle', format: 2, exported: Date.now(),
+      app: 'tesseract', format: 2, exported: Date.now(),
       refs: all({}),
       follows: follows().map(function (f) {
         var o = { kind: f.kind, label: f.label, oa: f.oa, keywords: f.keywords };
@@ -1058,7 +1058,7 @@
   // ---------------------------------------------------------------- backup
 
   function buildBackup() {
-    return JSON.stringify({ app: 'eagle', format: 1, exported: Date.now(), refs: all({}) });
+    return JSON.stringify({ app: 'tesseract', format: 1, exported: Date.now(), refs: all({}) });
   }
 
   /**
@@ -1068,7 +1068,7 @@
   function restoreBackup(jsonText, renamed, present, keepBuried) {
     var data = JSON.parse(jsonText);
     var list = data && Array.isArray(data.refs) ? data.refs : null;
-    if (!list) throw new Error('This file is not an Eagle backup.');
+    if (!list) throw new Error('This file is not a Tesseract backup.');
     renamed = renamed || {};
     var have = {};
     (present || []).forEach(function (f) { have[f] = true; });
@@ -1102,7 +1102,7 @@
     return gone.length;
   }
 
-  OWL.store = { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
+  TESS.store = { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, joinVersions: joinVersions, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck,

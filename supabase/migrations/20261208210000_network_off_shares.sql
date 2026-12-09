@@ -1,4 +1,4 @@
--- New members start with their network off: nobody finds them on Eagle until they switch it on in Profile.
+-- New members start with their network off: nobody finds them on Tesseract until they switch it on in Profile.
 -- (Members who joined before keep theirs as it is.)
 alter table public.members alter column network_off set default true;
 

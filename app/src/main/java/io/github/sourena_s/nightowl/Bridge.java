@@ -348,7 +348,7 @@ final class Bridge {
 
     /**
      * Small secrets (the AI keys) in app-private preferences. Android's own cloud backup carries them (see
-     * res/xml/*_rules.xml); the Eagle account keeps an encrypted copy only when the owner switches that on in Library tools.
+     * res/xml/*_rules.xml); the Tesseract account keeps an encrypted copy only when the owner switches that on in Library tools.
      */
     @JavascriptInterface
     public String secretGet(String name) {
@@ -399,7 +399,7 @@ final class Bridge {
 
     @JavascriptInterface
     public void checkFeed(final boolean force) {
-        final String agent = "Eagle/" + activity.versionName() + " (Android reference manager)";
+        final String agent = "Tesseract/" + activity.versionName() + " (Android reference manager)";
         network.execute(new Runnable() {
             @Override
             public void run() {
@@ -419,7 +419,7 @@ final class Bridge {
         });
     }
 
-    // ------------------------------------------------------------------ the library kept in Download/Nightowl
+    // ------------------------------------------------------------------ the library kept in Download/Tesseract
 
     @JavascriptInterface
     public String dataFolderInfo() {
@@ -431,7 +431,7 @@ final class Bridge {
         activity.pickDataFolder();
     }
 
-    /** Writes nightowl-library.json (in the background) and copies PDFs not there yet into pdf/. */
+    /** Writes tesseract-library.json (in the background) and copies PDFs not there yet into pdf/. */
     @JavascriptInterface
     public void saveData(final String json, final String pdfsJson) {
         io.execute(new Runnable() {
@@ -487,7 +487,7 @@ final class Bridge {
     /** Scrolling back in the Public library: the next 100 papers before the oldest found, for every follow. */
     @JavascriptInterface
     public void feedMore() {
-        final String agent = "Eagle/" + activity.versionName() + " (Android reference manager)";
+        final String agent = "Tesseract/" + activity.versionName() + " (Android reference manager)";
         network.execute(new Runnable() {
             @Override
             public void run() {
@@ -563,7 +563,7 @@ final class Bridge {
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(ai ? 140000 : 25000);
                     c.setInstanceFollowRedirects(!ai);
-                    c.setRequestProperty("User-Agent", "Eagle/" + activity.versionName() + " (Android reference manager)");
+                    c.setRequestProperty("User-Agent", "Tesseract/" + activity.versionName() + " (Android reference manager)");
                     if (accept != null && !accept.isEmpty()) c.setRequestProperty("Accept", accept);
                     if (ai && apiKey != null && !apiKey.isEmpty()) {
                         String host = u.getHost().toLowerCase(java.util.Locale.ROOT);
@@ -614,7 +614,7 @@ final class Bridge {
         });
     }
 
-    // ------------------------------------------------------------------ the Eagle network (see Cloud)
+    // ------------------------------------------------------------------ the Tesseract network (see Cloud)
 
     @JavascriptInterface
     public String cloudState() {
@@ -715,7 +715,7 @@ final class Bridge {
         } catch (JSONException e) {
             return;
         }
-        final String agent = "Mozilla/5.0 (Linux; Android " + android.os.Build.VERSION.RELEASE + ") Eagle/" + activity.versionName();
+        final String agent = "Mozilla/5.0 (Linux; Android " + android.os.Build.VERSION.RELEASE + ") Tesseract/" + activity.versionName();
         network.execute(new Runnable() {
             @Override
             public void run() {

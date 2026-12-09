@@ -22,7 +22,7 @@ async function openApp(options) {
   await page.addInitScript({ content: fs.readFileSync(path.join(ROOT, 'node_modules', 'sql.js', 'dist', 'sql-asm.js'), 'utf8') + '\n;window.initSqlJs = initSqlJs;' });
   await page.addInitScript({ path: path.join(__dirname, 'mock-bridge.js') });
   await page.addInitScript(opts => {
-    window.__owlBridgePromise = initSqlJs().then(SQL => { window.Android = createMockBridge(SQL, opts); });
+    window.__tessBridgePromise = initSqlJs().then(SQL => { window.Android = createMockBridge(SQL, opts); });
   }, { night: options.night !== false, http: options.http || {}, cloud: options.cloud || null });
   if (options.cloudScript) await page.addInitScript({ content: options.cloudScript });
   await page.goto(INDEX);

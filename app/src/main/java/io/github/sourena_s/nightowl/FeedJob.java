@@ -34,7 +34,7 @@ public class FeedJob extends JobService {
             @Override
             public void run() {
                 try {
-                    int added = Feed.check(app, false, "Eagle (Android reference manager)");
+                    int added = Feed.check(app, false, "Tesseract (Android reference manager)");
                     if (added > 0) Feed.notifyPapers(app);
                 } catch (Throwable ignored) {
                     // try again next time

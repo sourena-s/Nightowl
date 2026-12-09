@@ -1,4 +1,4 @@
--- Nightowl social layer: verified members, follows, short private messages, blocks and reports.
+-- Tesseract social layer: verified members, follows, short private messages, blocks and reports.
 --
 -- Who is a member: only someone the "nightowl" server function has verified, either
 --   * route 'author'   - their sign-in email is the corresponding-author email of a PubMed journal article, or
@@ -191,7 +191,7 @@ begin
           order by m.name limit 50) m), '[]'::jsonb);
 end $$;
 
--- Members verified by any of these papers (used to show "on Nightowl" beside an author).
+-- Members verified by any of these papers (used to show "on Tesseract" beside an author).
 create or replace function public.members_for_pmids(p bigint[]) returns jsonb
 language sql stable security definer set search_path = public as $$
   select case when not public.is_member() then '[]'::jsonb else coalesce((

@@ -1,8 +1,8 @@
-/* Eagle - optional AI help (tag suggestions, summaries) through free AI services, with the owner's own keys. */
+/* Tesseract - optional AI help (tag suggestions, summaries) through free AI services, with the owner's own keys. */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
-  var U = OWL.util, S = OWL.store;
+  var TESS = root.TESS = root.TESS || {};
+  var U = TESS.util, S = TESS.store;
 
   var bridge = null, seq = 0, waiting = {};
   var API = 'https://generativelanguage.googleapis.com/v1beta/';
@@ -458,7 +458,7 @@
     });
   }
 
-  OWL.tagger = { CLAUDE_MODELS: CLAUDE_MODELS, claudeText: claudeText, summarize: summarize, generate: generate, PROVIDERS: PROVIDERS, provider: provider, chain: chain, listModels: listModels, choose: choose,
+  TESS.tagger = { CLAUDE_MODELS: CLAUDE_MODELS, claudeText: claudeText, summarize: summarize, generate: generate, PROVIDERS: PROVIDERS, provider: provider, chain: chain, listModels: listModels, choose: choose,
     init: init, onHttpEvent: onHttpEvent, settings: settings, configured: configured, save: save, suggest: suggest,
     buildPrompt: buildPrompt, parseTags: parseTags, extractText: extractText, explain: explain, DEFAULT_MODEL: DEFAULT_MODEL,
     picked: picked, setPicked: setPicked, reviser: reviser, setReviser: setReviser, revisePrompt: revisePrompt,

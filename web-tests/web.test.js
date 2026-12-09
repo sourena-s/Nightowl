@@ -50,7 +50,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   eq(await page.evaluate(() => JSON.parse(window.Android.cloudState()).configured), true, 'the network is set up');
 
   // a paper, kept across a reload
-  await page.evaluate(() => OWL.store.insert({ type: 'article', title: 'Owls hunting by ear', authors: ['Strix, Barbara'], year: 2025, journal: 'Brain', doi: '10.1/owl', tags: ['owls'], abstract: 'Barn owls hunt in darkness.' }));
+  await page.evaluate(() => TESS.store.insert({ type: 'article', title: 'Owls hunting by ear', authors: ['Strix, Barbara'], year: 2025, journal: 'Brain', doi: '10.1/owl', tags: ['owls'], abstract: 'Barn owls hunt in darkness.' }));
   await page.evaluate(() => window.Android.__save());
   await page.reload();
   await page.waitForSelector('.view-folders', { timeout: 20000 });
@@ -73,17 +73,17 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await page.locator('.sheet .action', { hasText: 'Import, back up and more' }).click(); await page.waitForTimeout(400);
   const tools = await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .tool-label, .view:not(.is-hidden) .action-label')).map((n) => n.textContent));
   ok(tools.indexOf('Downloads') < 0 && tools.indexOf('Back up the library') >= 0, 'no PDF folder; a plain backup: ' + tools.join(' | '));
-  await page.evaluate(() => window.__owlBack()); await page.waitForTimeout(200);
-  await page.evaluate(() => { const T = OWL.tagger; }); // the AI screen
+  await page.evaluate(() => window.__tessBack()); await page.waitForTimeout(200);
+  await page.evaluate(() => { const T = TESS.tagger; }); // the AI screen
   ok(await page.evaluate(() => JSON.parse(window.Android.localAiStatus()).supported === false), 'no AI on the phone');
 
   // following: checked when the page opens (offline here: it ends without new papers, and without errors)
-  await page.evaluate(() => OWL.store.addFollow({ kind: 'journal', label: 'Brain', oa: 'filter=primary_location.source.id:S1', keywords: [] }));
+  await page.evaluate(() => TESS.store.addFollow({ kind: 'journal', label: 'Brain', oa: 'filter=primary_location.source.id:S1', keywords: [] }));
   await page.evaluate(() => new Promise((res) => { window.Android.checkFeed(true); setTimeout(res, 1200); }));
-  ok(await page.evaluate(() => OWL.store.follows().length === 1), 'a journal can be followed');
+  ok(await page.evaluate(() => TESS.store.follows().length === 1), 'a journal can be followed');
 
   // keeping the library on the web: the copy on your account (no folder in a browser), gzip in the browser
-  const tools2 = await page.evaluate(() => { OWL.views.keepNow(true); return true; });
+  const tools2 = await page.evaluate(() => { TESS.views.keepNow(true); return true; });
   ok(tools2, 'keeping runs in the browser');
   ok(await page.evaluate(() => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function'), 'the browser can gzip the account copy');
   const fresh = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -92,7 +92,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await p2.goto(base);
   await p2.waitForSelector('.view-folders', { timeout: 20000 });
   await p2.waitForTimeout(300);
-  eq(await p2.$$eval('.keeper .btn', (n) => n.map((e) => e.textContent)), ['From your Eagle account'], 'an empty library on the web offers the copy on your account');
+  eq(await p2.$$eval('.keeper .btn', (n) => n.map((e) => e.textContent)), ['From your Tesseract account'], 'an empty library on the web offers the copy on your account');
   await fresh.close();
 
   eq(errors, [], 'no page errors');

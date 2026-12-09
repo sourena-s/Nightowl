@@ -15,11 +15,11 @@ function eq(a, e, label) {
 function ok(c, label) { eq(!!c, true, label); }
 const settle = (page, ms) => page.waitForTimeout(ms || 250);
 const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelectorAll(s)).map((n) => n.textContent.replace(/\s+/g, ' ').trim()), sel);
-const tagsOf = (page, title) => page.evaluate((t) => OWL.store.all({}).filter((r) => r.title === t)[0].tags, title);
+const tagsOf = (page, title) => page.evaluate((t) => TESS.store.all({}).filter((r) => r.title === t)[0].tags, title);
 
 async function seed(page) {
   await page.evaluate(() => {
-    const S = OWL.store;
+    const S = TESS.store;
     const add = (title, tags, extra) => S.insert(Object.assign({ type: 'article', title: title, authors: ['Noctua, Athene'], year: 2024, tags: tags, keywords: [], abstract: '' }, extra || {}));
     add('Microglia in the ageing brain', ['Microglia']);
     add('Microglial priming', ['microglia_']);
@@ -37,7 +37,7 @@ async function seed(page) {
   const app = await openApp({ stayHome: true });
   const page = app.page;
   await seed(page);
-  await page.evaluate(() => OWL.views && OWL.views.refresh ? OWL.views.refresh() : null);
+  await page.evaluate(() => TESS.views && TESS.views.refresh ? TESS.views.refresh() : null);
   await goSearch(page, 'library'); await settle(page);
   await page.click('.tab[data-root=folders]'); await settle(page);
 
@@ -71,7 +71,7 @@ async function seed(page) {
   await page.click('.dialog .btn-primary'); await settle(page);
   eq((await texts(page, '.org-head')).slice(-2), ['Rename \u201cglia\u201d to \u201castroglia\u201d', 'New keyword \u201cto read\u201d'], 'your changes join the list');
   eq(await page.textContent('.footer-bar .btn'), 'Apply 5 changes', 'counted');
-  eq(await page.evaluate(() => OWL.store.tagCounts().map((t) => t.tag).indexOf('astroglia')), -1, 'nothing changes before confirming');
+  eq(await page.evaluate(() => TESS.store.tagCounts().map((t) => t.tag).indexOf('astroglia')), -1, 'nothing changes before confirming');
   await page.click('.footer-bar .btn'); await settle(page);
   eq(await page.textContent('.dialog-title'), 'Apply 5 changes?', 'asks to confirm, listing the changes');
   eq((await texts(page, '.org-confirm li')).length, 5, 'every change listed');
@@ -79,7 +79,7 @@ async function seed(page) {
   await settle(page);
   eq(await page.textContent('#toasts'), 'Keywords tidied: 6 papers changed', 'applied');
   eq(await tagsOf(page, 'Astrocytes at work'), ['astroglia'], 'renamed');
-  ok(await page.evaluate(() => OWL.store.tagCounts().some((t) => t.tag === 'to read' && t.count === 0)), 'the new tag exists');
+  ok(await page.evaluate(() => TESS.store.tagCounts().some((t) => t.tag === 'to read' && t.count === 0)), 'the new tag exists');
   eq(await tagsOf(page, 'Microglial priming'), ['Microglia'], 'merged');
   eq(await tagsOf(page, 'Tau spreading'), ['tau', 'tauopathy'], 'skipped proposal left alone');
   eq(await tagsOf(page, 'Tau propagation through synapses'), ['tau'], 'untagged paper shelved');
@@ -88,12 +88,12 @@ async function seed(page) {
 
   // ---- with AI: its proposals are added under the phone's
   await page.evaluate(() => {
-    const S = OWL.store;
+    const S = TESS.store;
     S.insert({ type: 'article', title: 'Orexin neurons', authors: [], year: 2023, tags: [], keywords: [], abstract: '' });
     window.Android.__ai = { status: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ merge: [{ from: ['astroglia', 'Microglia'], into: 'astroglia' }], rename: [], shelve: [{ paper: 1, shelf: 'Sleep research' }] }) }] } }] }) };
   });
   await page.evaluate(() => { window.Android.secretSet('gemini_key', 'K'); });
-  if (await page.evaluate(() => OWL.tagger.configured())) {
+  if (await page.evaluate(() => TESS.tagger.configured())) {
     await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise keywords' }).click();
     await page.click('.org-tool.is-ai'); await settle(page);
     eq(await page.textContent('.dialog-title'), 'Organise keywords with AI?', 'the wand asks first');
@@ -126,7 +126,7 @@ async function seed(page) {
   await page.locator('.edit-tag-cloud .label-chip', { hasText: /^tau$/ }).click();
   await page.click('.footer-bar .btn');
   await settle(page);
-  const where = await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'Tau seeds')[0].tags);
+  const where = await page.evaluate(() => TESS.store.all({}).filter((r) => r.title === 'Tau seeds')[0].tags);
   ok(where.indexOf('astroglia') >= 0 && where.indexOf('tau') < 0, 'tags changed: ' + where.join(', '));
   ok(!(await page.isVisible('.pick-bar')), 'choosing ended');
   eq(app.errors, [], 'no page errors');

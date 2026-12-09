@@ -21,19 +21,21 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * The library kept in Download/Eagle, where it outlives the app: eagle-library.json (papers with keywords and notes,
+ * The library kept in Download/Tesseract, where it outlives the app: tesseract-library.json (papers with keywords and notes,
  * the authors and journals read with their keywords, settings) and the PDFs in pdf/. Android lets a reinstalled app
- * read that folder only after the person allows it once (a folder picker opening at Download/Eagle); from then on
+ * read that folder only after the person allows it once (a folder picker opening at Download/Tesseract); from then on
  * the file is written there and read back from there. Before that is allowed, the file is still written through
- * MediaStore, which needs no permission. A phone that allowed the old Download/Nightowl keeps using it (and says so)
- * until the person moves to Download/Eagle; the old nightowl-library.json is read, and renamed when next written.
+ * MediaStore, which needs no permission. A phone that allowed a folder under an earlier name of the app keeps using it
+ * (and says so) until the person moves to Download/Tesseract; a library file under an earlier name is read, and renamed
+ * when next written.
  */
 final class DataFolder {
 
-    static final String FILE = "eagle-library.json";
-    static final String OLD_FILE = "nightowl-library.json";
-    static final String LABEL = "Download/Eagle";
-    static final String OLD_LABEL = "Download/Nightowl";
+    static final String FILE = "tesseract-library.json";
+    // the names the app used before (they are still read, and renamed when next written)
+    static final String[] OLD_FILES = { "eagle-library.json", "nightowl-library.json" };
+    static final String LABEL = "Download/Tesseract";
+    static final String[] OLD_LABELS = { "Download/Eagle", "Download/Nightowl" };
     static final String PDF_DIR = "pdf";
     private static final String PREFS = "datafolder";
     private static final String KEY_TREE = "tree";
@@ -45,12 +47,12 @@ final class DataFolder {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** The folder picker opens here: Download/Eagle. */
+    /** The folder picker opens here: Download/Tesseract. */
     static Uri initialUri() {
-        return Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FEagle");
+        return Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FTesseract");
     }
 
-    /** The folder in use, as people know it: the one allowed (Download/Eagle, or Download/Nightowl from before), else Download/Eagle. */
+    /** The folder in use, as people know it: the one allowed (Download/Tesseract, or a folder from before), else Download/Tesseract. */
     static String label(Context c) {
         Uri t = tree(c);
         if (t == null) return LABEL;
@@ -69,11 +71,11 @@ final class DataFolder {
 
     /**
      * Where the folder picker for bringing back PDFs opens: the pdf folder next to the library file last restored
-     * from a file (as Android's storage names it, e.g. "primary:Download/Nightowl/pdf"), else Download/Eagle/pdf.
+     * from a file (as Android's storage names it, e.g. "primary:Download/Tesseract/pdf"), else Download/Tesseract/pdf.
      */
     static Uri pdfInitialUri(Context c) {
         String id = prefs(c).getString(KEY_PDF_HINT, "");
-        if (id.isEmpty()) id = "primary:Download/Eagle/pdf";
+        if (id.isEmpty()) id = "primary:Download/Tesseract/pdf";
         return DocumentsContract.buildDocumentUri(STORAGE, id);
     }
 
@@ -83,7 +85,7 @@ final class DataFolder {
         try {
             String id = DocumentsContract.getDocumentId(file);
             if (STORAGE.equals(file.getAuthority())) {
-                hint = id;   // "primary:Download/Nightowl/nightowl-library.json"
+                hint = id;   // "primary:Download/Tesseract/tesseract-library.json"
             } else if (id.startsWith("raw:")) {
                 // the Downloads provider can name the file by its path: /storage/emulated/0/Download/...
                 String path = id.substring(4);
@@ -101,7 +103,7 @@ final class DataFolder {
 
     /**
      * Copies PDFs from a folder the person chose (this once) into the app, for papers without one: items [{ id, name }],
-     * matched by file name (as Eagle and Nightowl name the PDFs they keep), letter case aside. Posts "pdfsback" with
+     * matched by file name (as Tesseract and Tesseract name the PDFs they keep), letter case aside. Posts "pdfsback" with
      * [{ id, file, name, size }], how many PDFs the folder held, and its name.
      */
     static void takePdfsFrom(Context c, Uri tree, JSONArray items) {
@@ -151,10 +153,16 @@ final class DataFolder {
         lib.post(ev);
     }
 
-    /** The library file in the allowed folder: eagle-library.json, else the old nightowl-library.json. */
+    /** The library file in the allowed folder: tesseract-library.json, else one under an earlier name. */
     private static Uri libraryFile(Context c, Uri dir) {
         Uri doc = child(c, dir, FILE);
-        return doc != null ? doc : child(c, dir, OLD_FILE);
+        for (int i = 0; doc == null && i < OLD_FILES.length; i++) doc = child(c, dir, OLD_FILES[i]);
+        return doc;
+    }
+
+    private static boolean oldFolder(String label) {
+        for (String l : OLD_LABELS) if (l.equalsIgnoreCase(label)) return true;
+        return false;
     }
 
     static Uri tree(Context c) {
@@ -172,7 +180,7 @@ final class DataFolder {
             Uri t = tree(c);
             o.put("granted", t != null);
             o.put("label", label(c));
-            o.put("old", t != null && OLD_LABEL.equalsIgnoreCase(label(c)));
+            o.put("old", t != null && oldFolder(label(c)));
             if (t != null) o.put("found", libraryFile(c, root(t)) != null);
         } catch (Exception ignored) {
             // an empty answer means: not allowed yet
@@ -246,7 +254,8 @@ final class DataFolder {
                 Uri doc = child(c, r, FILE);
                 if (doc == null) {
                     // the file from before the rename takes the new name, so the folder holds one library file
-                    Uri old = child(c, r, OLD_FILE);
+                    Uri old = null;
+                    for (int i = 0; old == null && i < OLD_FILES.length; i++) old = child(c, r, OLD_FILES[i]);
                     if (old != null) {
                         try { doc = DocumentsContract.renameDocument(cr, old, FILE); } catch (Exception keep) { doc = old; }
                     }
@@ -264,7 +273,7 @@ final class DataFolder {
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.MediaColumns.DISPLAY_NAME, FILE);
                     v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
-                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Eagle");
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Tesseract");
                     Uri made = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                     if (made == null) return LABEL + " could not be written to.";
                     prefs(c).edit().putString(KEY_OWN, made.toString()).apply();
@@ -280,7 +289,7 @@ final class DataFolder {
         } catch (SecurityException e) {
             String was = label(c);
             prefs(c).edit().remove(KEY_TREE).apply();
-            return "Eagle lost access to " + was + ". Allow it again.";
+            return "Tesseract lost access to " + was + ". Allow it again.";
         } catch (Exception e) {
             return label(c) + " could not be written to.";
         } finally {

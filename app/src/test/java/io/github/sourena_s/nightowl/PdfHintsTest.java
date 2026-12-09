@@ -32,7 +32,7 @@ public class PdfHintsTest {
 
     /** A file made of the given parts: Strings are written as Latin-1, byte arrays as they are. */
     private static File pdf(Object... parts) throws Exception {
-        File f = File.createTempFile("nightowl-test", ".pdf");
+        File f = File.createTempFile("tesseract-test", ".pdf");
         f.deleteOnExit();
         FileOutputStream os = new FileOutputStream(f);
         os.write(latin("%PDF-1.7\n%âãÏÓ\n"));

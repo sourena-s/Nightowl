@@ -54,26 +54,26 @@ jobs:
           java-version: 21
 
       - name: Signing key
-        # With the secret EAGLE_KEYSTORE_BASE64 (a keystore, base64) and EAGLE_KEYSTORE_PASSWORD (and optionally
-        # EAGLE_KEY_ALIAS, EAGLE_KEY_PASSWORD), the APK is signed with that private key; without them, with the old key
+        # With the secret TESSERACT_KEYSTORE_BASE64 (a keystore, base64) and TESSERACT_KEYSTORE_PASSWORD (and optionally
+        # TESSERACT_KEY_ALIAS, TESSERACT_KEY_PASSWORD), the APK is signed with that private key; without them, with the old key
         # in the repository. Switching keys means uninstalling the app once (README, "The signing key").
         env:
-          KEYSTORE_B64: ${{ secrets.EAGLE_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.EAGLE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.EAGLE_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.EAGLE_KEY_PASSWORD }}
+          KEYSTORE_B64: ${{ secrets.TESSERACT_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.TESSERACT_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TESSERACT_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.TESSERACT_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/eagle.keystore"
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tesseract.keystore"
             {
-              echo "EAGLE_KEYSTORE_FILE=$RUNNER_TEMP/eagle.keystore"
-              echo "EAGLE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
-              [ -n "$KEY_ALIAS" ] && echo "EAGLE_KEY_ALIAS=$KEY_ALIAS"
-              [ -n "$KEY_PASSWORD" ] && echo "EAGLE_KEY_PASSWORD=$KEY_PASSWORD"
+              echo "TESSERACT_KEYSTORE_FILE=$RUNNER_TEMP/tesseract.keystore"
+              echo "TESSERACT_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              [ -n "$KEY_ALIAS" ] && echo "TESSERACT_KEY_ALIAS=$KEY_ALIAS"
+              [ -n "$KEY_PASSWORD" ] && echo "TESSERACT_KEY_PASSWORD=$KEY_PASSWORD"
             } >> "$GITHUB_ENV"
             echo "Signing with the private key from the repository secrets."
           else
-            echo "::warning::Signing with the public key in the repository: anyone could sign an update. Add EAGLE_KEYSTORE_BASE64 and EAGLE_KEYSTORE_PASSWORD (README, The signing key)."
+            echo "::warning::Signing with the public key in the repository: anyone could sign an update. Add TESSERACT_KEYSTORE_BASE64 and TESSERACT_KEYSTORE_PASSWORD (README, The signing key)."
           fi
 
       - name: Unit tests and release build
@@ -83,15 +83,15 @@ jobs:
         id: apk
         run: |
           VERSION="1.0.${GITHUB_RUN_NUMBER}"
-          cp app/build/outputs/apk/release/app-release.apk "Eagle-${VERSION}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Tesseract-${VERSION}.apk"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "file=Eagle-${VERSION}.apk" >> "$GITHUB_OUTPUT"
-          ls -l "Eagle-${VERSION}.apk"
+          echo "file=Tesseract-${VERSION}.apk" >> "$GITHUB_OUTPUT"
+          ls -l "Tesseract-${VERSION}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Eagle-apk
-          path: Eagle-*.apk
+          name: Tesseract-apk
+          path: Tesseract-*.apk
 
       - name: Publish as a release
         if: github.ref == 'refs/heads/main'
@@ -100,5 +100,5 @@ jobs:
         run: |
           gh release create "v${{ steps.apk.outputs.version }}" "${{ steps.apk.outputs.file }}" \
             --target "$GITHUB_SHA" \
-            --title "Eagle ${{ steps.apk.outputs.version }}" \
+            --title "Tesseract ${{ steps.apk.outputs.version }}" \
             --notes "Download the .apk below on your Android phone and open it to install. A newer version installs over an older one and keeps your library."
