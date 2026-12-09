@@ -31,14 +31,16 @@
       req.onerror = function () { reject(req.error); };
     });
   }
+  /** { ok, value }: ok false when the browser's storage could not be read (not the same as an empty library). */
   function idbGet(key) {
     return idb().then(function (d) {
       return new Promise(function (resolve) {
-        var r = d.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(key);
-        r.onsuccess = function () { resolve(r.result || null); };
-        r.onerror = function () { resolve(null); };
+        var r;
+        try { r = d.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(key); } catch (e) { resolve({ ok: false, error: e }); return; }
+        r.onsuccess = function () { resolve({ ok: true, value: r.result || null }); };
+        r.onerror = function () { resolve({ ok: false, error: r.error }); };
       });
-    }, function () { return null; });
+    }, function (e) { return { ok: false, error: e, none: !root.indexedDB }; });
   }
   function idbPut(key, value) {
     return idb().then(function (d) {
@@ -66,7 +68,43 @@
     input.click();
   }
 
+  var nav = root.navigator || {};
+  var IOS = /iPad|iPhone|iPod/.test(nav.userAgent || '') || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+  var STANDALONE = !!(nav.standalone || (root.matchMedia && root.matchMedia('(display-mode: standalone)').matches));
+
+  /** A line across the top of the page that stays (the library cannot be saved, or another tab has it). */
+  function banner(text, actionLabel, action) {
+    var old = doc.getElementById('web-banner');
+    if (old) old.parentNode.removeChild(old);
+    if (!text) return;
+    var el = doc.createElement('div');
+    el.id = 'web-banner';
+    el.className = 'web-banner';
+    el.setAttribute('role', 'alert');
+    var span = doc.createElement('span');
+    span.textContent = text;
+    el.appendChild(span);
+    if (actionLabel) {
+      var b = doc.createElement('button');
+      b.type = 'button'; b.textContent = actionLabel;
+      b.addEventListener('click', action);
+      el.appendChild(b);
+    }
+    var close = doc.createElement('button');
+    close.type = 'button'; close.className = 'web-banner-close'; close.setAttribute('aria-label', 'Hide'); close.textContent = '\u00d7';
+    close.addEventListener('click', function () { if (el.parentNode) el.parentNode.removeChild(el); });
+    el.appendChild(close);
+    doc.body.appendChild(el);
+  }
+
   function download(name, mime, data) {
+    // an iPhone saves through its share sheet (Save to Files); a link with download often does nothing there
+    if (IOS && nav.canShare && root.File) {
+      try {
+        var file = new root.File([data], name, { type: mime });
+        if (nav.canShare({ files: [file] })) { nav.share({ files: [file], title: name }).catch(function () { /* cancelled */ }); return; }
+      } catch (e) { /* the link below */ }
+    }
     var url = URL.createObjectURL(new Blob([data], { type: mime }));
     var a = doc.createElement('a');
     a.href = url; a.download = name; a.style.display = 'none';
@@ -110,8 +148,10 @@
 
   // ---------------------------------------------------------------- the bridge
 
-  function create(SQL, saved, cloudCfg) {
+  function create(SQL, saved, cloudCfg, mode) {
     var db = saved ? new SQL.Database(new Uint8Array(saved)) : new SQL.Database();
+    // mode.readOnly: the library is not written back (it could not be read, or another tab is the one that saves)
+    var readOnly = !!(mode && mode.readOnly), saveFails = 0;
     var events = [];
     var saveTimer = null;
 
@@ -137,7 +177,16 @@
     }
     function saveNow() {
       if (saveTimer) { root.clearTimeout(saveTimer); saveTimer = null; }
-      try { return idbPut(DB_KEY, db.export().buffer); } catch (e) { return Promise.resolve(false); }
+      if (readOnly) return Promise.resolve(false);
+      var p;
+      try { p = idbPut(DB_KEY, db.export().buffer); } catch (e) { p = Promise.resolve(false); }
+      return p.then(function (done) {
+        if (done) { if (saveFails) banner(''); saveFails = 0; return true; }
+        // say so (once), and try again a little later
+        if (!saveFails++) banner('Eagle could not save your library in this browser (storage full or blocked). Back it up from Library tools; it tries again.');
+        if (saveFails < 6) saveTimer = root.setTimeout(saveNow, 5000 * saveFails);
+        return false;
+      });
     }
     doc.addEventListener('visibilitychange', function () { if (doc.hidden && saveTimer) saveNow(); });
     root.addEventListener('pagehide', function () { if (saveTimer) saveNow(); });
@@ -270,6 +319,8 @@
         (search ? '&search=' + encodeURIComponent(search) : '') + (key ? '&api_key=' + encodeURIComponent(key) : '');
       return getJson(url).then(function (j) {
         var added = 0;
+        db.run('BEGIN');
+        try {
         (j.results || []).forEach(function (o) {
           var doi = String(o.doi || '').replace(/^https?:\/\/(dx\.)?doi\.org\//, '').toLowerCase();
           var id = String(o.id || '').replace(/^.*\//, '');
@@ -282,11 +333,28 @@
           });
           var want = wanted(plan, text) && seniorOk;
           var src = (o.primary_location && o.primary_location.source) || {};
-          added += store(f.id, doi ? 'doi:' + doi : 'oa:' + id, 'openalex', JSON.stringify(o), o.publication_date || '', first || !!before, now, want, !!before,
+          added += store(f.id, doi ? 'doi:' + doi : 'oa:' + id, 'openalex', compact(o, text.slice((o.display_name || '').length).trim()), o.publication_date || '', first || !!before, now, want, !!before,
             want ? noteOf(plan, f, o.display_name, src.display_name, text) : null);
         });
+        db.run('COMMIT');
+        } catch (e) { try { db.run('ROLLBACK'); } catch (e2) { /* nothing open */ } throw e; }
         return added;
       });
+    }
+    /** The parts of an OpenAlex work the app shows (as Feed.java's compact), the abstract as plain text. */
+    function compact(o, abstractText) {
+      var src = (o.primary_location && o.primary_location.source) || null, ids = o.ids || {};
+      var w = { id: o.id, doi: o.doi, display_name: o.display_name, publication_year: o.publication_year, publication_date: o.publication_date,
+        type: o.type, biblio: o.biblio, is_retracted: o.is_retracted,
+        authorships: (o.authorships || []).filter(function (a) { return a && a.author; }).map(function (a) {
+          return { author: { id: a.author.id || '', display_name: a.author.display_name || '' }, author_position: a.author_position || '', is_corresponding: !!a.is_corresponding };
+        }) };
+      if (src) w.primary_location = { source: { id: src.id || '', display_name: src.display_name || '' } };
+      if (ids.pmid || ids.pmcid) w.ids = { pmid: ids.pmid || '', pmcid: ids.pmcid || '' };
+      if (o.best_oa_location && o.best_oa_location.pdf_url) w.best_oa_location = { pdf_url: o.best_oa_location.pdf_url };
+      if (o.open_access) w.open_access = { is_oa: !!o.open_access.is_oa };
+      if (abstractText) w.abstract = abstractText;
+      return JSON.stringify(w);
     }
     function epmc(f, plan, first, now) {
       var url = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&pageSize=25&sort=' + encodeURIComponent('P_PDATE_D desc') + '&query=' + encodeURIComponent(f.q_epmc);
@@ -362,16 +430,20 @@
     /** Browser notifications for papers of follows set to notify (only while the page is open, and when allowed). */
     function notifyPapers(list) {
       if (!list.length || !root.Notification || root.Notification.permission !== 'granted') return;
+      // through the service worker where there is one (the only way an installed iPhone app shows them), else directly
+      function show(title, opts) {
+        var sw = nav.serviceWorker;
+        if (sw && sw.controller) { sw.ready.then(function (reg) { return reg.showNotification(title, opts); }).catch(function () { /* refused */ }); return; }
+        try { new root.Notification(title, opts); } catch (e) { /* refused */ }
+      }
       var by = {};
       list.forEach(function (n) { (by[n.follow] = by[n.follow] || []).push(n); });
       Object.keys(by).forEach(function (k) {
         var l = by[k];
-        try {
-          if (l.length > 3) { new root.Notification(l.length + ' new papers: ' + k, { body: '\u201c' + l[0].title + '\u201d and more', tag: 'follow:' + k }); return; }
-          l.forEach(function (n) {
-            new root.Notification(k, { body: 'Paper published \u201c' + n.title + '\u201d' + (n.journal ? ' in ' + n.journal : '') + (n.words.length ? ', keywords ' + n.words.join(', ') : ''), tag: 'paper:' + n.title });
-          });
-        } catch (e) { /* notifications refused */ }
+        if (l.length > 3) { show(l.length + ' new papers: ' + k, { body: '\u201c' + l[0].title + '\u201d and more', tag: 'follow:' + k }); return; }
+        l.forEach(function (n) {
+          show(k, { body: 'Paper published \u201c' + n.title + '\u201d' + (n.journal ? ' in ' + n.journal : '') + (n.words.length ? ', keywords ' + n.words.join(', ') : ''), tag: 'paper:' + n.title });
+        });
       });
     }
     var feedRunning = false;
@@ -430,20 +502,21 @@
       info: function () {
         var night = true;
         try { night = !root.matchMedia('(prefers-color-scheme: light)').matches; } catch (e) { /* dark */ }
-        return ok({ version: VERSION, versionCode: 0, sdk: 0, night: night, debug: false, web: true });
+        return ok({ version: VERSION, versionCode: 0, sdk: 0, night: night, debug: false, web: true, ios: IOS, standalone: STANDALONE, readOnly: readOnly });
       },
       setChrome: function (colour) { var m = doc.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', colour); },
       toast: function () { /* the page shows its own */ },
 
       // ---- files: no PDFs are kept on the web
       pickImport: function () {
-        pickFile('.bib,.ris,.nbib,.enw,.txt,.json,.xml,text/*', function (f) {
+        // an iPhone greys out files whose type it does not know (.ris, .nbib): there every file can be picked
+        pickFile(IOS ? '' : '.bib,.ris,.nbib,.enw,.txt,.json,.xml,text/*', function (f) {
           f.text().then(function (t) { push({ type: 'text', name: f.name, text: t }); });
         });
       },
       pickPdf: function () { push({ type: 'error', message: 'PDFs are not kept in the web version. Find PDF opens the free copy online.' }); },
       pickRestore: function () {
-        pickFile('.zip,.json,application/zip,application/json', function (f) {
+        pickFile(IOS ? '' : '.zip,.json,application/zip,application/json', function (f) {
           f.arrayBuffer().then(function (buf) {
             return /\.zip$/i.test(f.name) ? jsonFromZip(buf) : new TextDecoder().decode(buf);
           }).then(function (json) { push({ type: 'restore', ok: true, json: json }); }, function (e) { push({ type: 'restore', ok: false, message: e.message }); });
@@ -485,7 +558,9 @@
       // a folder of PDFs (Import papers): which paper each is, from the DOI in its metadata or links; the files stay put
       pickPdfFolder: function () {
         var input = doc.createElement('input');
-        input.type = 'file'; input.multiple = true; input.setAttribute('webkitdirectory', ''); input.style.display = 'none';
+        // a folder where the browser can pick one; an iPhone cannot, so there the PDFs themselves are picked
+        input.type = 'file'; input.multiple = true; if (!IOS) input.setAttribute('webkitdirectory', ''); else input.accept = 'application/pdf,.pdf';
+        input.style.display = 'none';
         input.addEventListener('change', function () {
           var all = Array.prototype.slice.call(input.files || []);
           if (input.parentNode) input.parentNode.removeChild(input);
@@ -588,13 +663,39 @@
 
   // ---------------------------------------------------------------- start: load SQLite, the saved library and the network settings
 
+  /**
+   * Only one tab saves the library: the first to open holds a lock for as long as it is open. A second tab works on
+   * what was saved but does not save, so the two cannot overwrite each other. resolve(true) when this tab is the one.
+   */
+  function writerLock() {
+    if (!nav.locks || !nav.locks.request) return Promise.resolve(true);
+    return new Promise(function (resolve) {
+      nav.locks.request('eagle-library', { ifAvailable: true }, function (lock) {
+        if (!lock) { resolve(false); return null; }
+        resolve(true);
+        return new Promise(function () { /* held until the tab closes */ });
+      }).catch(function () { resolve(true); });
+    });
+  }
+
   root.__owlBridgePromise = Promise.all([
     root.initSqlJs({ locateFile: function (f) { return 'vendor/' + f; } }),
     idbGet(DB_KEY),
-    fetch('cloud.json').then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
+    fetch('cloud.json').then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
+    writerLock()
   ]).then(function (got) {
-    var cfg = got[2] || {};
-    root.Android = create(got[0], got[1], { url: String(cfg.url || '').replace(/\/+$/, ''), key: cfg.key || '' });
+    var cfg = got[2] || {}, stored = got[1], writer = got[3];
+    // storage that could not be read is never saved over: the library may still be there
+    var unread = !stored.ok && !stored.none;
+    root.Android = create(got[0], stored.ok ? stored.value : null, { url: String(cfg.url || '').replace(/\/+$/, ''), key: cfg.key || '' }, { readOnly: unread || !writer });
+    if (unread) banner('Your library could not be read from this browser\u2019s storage, so nothing is saved over it now. Reload to try again.', 'Reload', function () { root.location.reload(); });
+    else if (!writer) banner('Eagle is open in another tab: changes made here are not saved. Use that tab, or close it and reload.', 'Reload', function () { root.location.reload(); });
+    else if (stored.none) banner('This browser keeps no data for Eagle (a private window?): the library is lost when the page closes.');
+    else if (IOS && !STANDALONE && !lsGet('ios_hint')) {
+      // Safari may clear a site's data after a week unused; the Home Screen app keeps it (and has its own storage)
+      lsSet('ios_hint', '1');
+      banner('Tip: tap Share, then Add to Home Screen, and use Eagle from there: Safari may clear a website\u2019s data after a week unused. The Home Screen app has its own storage, so sign in to the Eagle network there (your copy comes along) or move the library with a backup.');
+    }
     try { if (root.navigator.storage && root.navigator.storage.persist) root.navigator.storage.persist(); } catch (e) { /* not offered */ }
     // new papers from what you follow, a moment after opening
     root.setTimeout(function () { try { root.Android.checkFeed(false); } catch (e) { /* nothing followed */ } }, 2500);

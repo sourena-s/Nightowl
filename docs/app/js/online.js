@@ -370,7 +370,7 @@
       authors: (w.authorships || []).map(function (a) { return M.normalizeName((a.author && a.author.display_name) || '', true); }),
       year: w.publication_year, date: w.publication_date, journal: src.display_name || '',
       volume: b.volume, issue: b.issue, pages: b.first_page ? b.first_page + (b.last_page && b.last_page !== b.first_page ? '-' + b.last_page : '') : '',
-      doi: w.doi, pmid: ids.pmid, pmcid: ids.pmcid, abstract: invertedAbstract(w.abstract_inverted_index), source: 'doi'
+      doi: w.doi, pmid: ids.pmid, pmcid: ids.pmcid, abstract: w.abstract || invertedAbstract(w.abstract_inverted_index), source: 'doi'
     });
     var pdf = w.best_oa_location && w.best_oa_location.pdf_url;
     ref._pdf = pdf ? [pdf] : [];

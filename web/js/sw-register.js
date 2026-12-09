@@ -1,8 +1,34 @@
-/* Keeps Eagle's pages on the phone, so it opens without a connection. */
+/* Keeps Eagle's pages on the phone, so it opens without a connection, and says when a new version is ready. */
 (function (root) {
   'use strict';
-  if (!root.navigator.serviceWorker || root.location.protocol !== 'https:') return;
+  var sw = root.navigator.serviceWorker;
+  if (!sw || root.location.protocol !== 'https:') return;
+  var hadController = !!sw.controller;
   root.addEventListener('load', function () {
-    root.navigator.serviceWorker.register('sw.js').catch(function () { /* works without it, online */ });
+    sw.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      // look for a new version when the page comes back into view, not only when it is opened
+      root.document.addEventListener('visibilitychange', function () { if (!root.document.hidden) reg.update().catch(function () { /* offline */ }); });
+    }).catch(function () { /* works without it, online */ });
+  });
+  // a new version took over: the page still runs the old one until it reloads, so offer that (after saving)
+  sw.addEventListener('controllerchange', function () {
+    if (!hadController) { hadController = true; return; }
+    var old = root.document.getElementById('update-banner');
+    if (old) return;
+    var el = root.document.createElement('div');
+    el.id = 'update-banner';
+    el.className = 'web-banner is-update';
+    el.setAttribute('role', 'status');
+    var t = root.document.createElement('span');
+    t.textContent = 'A new version of Eagle is ready.';
+    var b = root.document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Reload';
+    b.addEventListener('click', function () {
+      var save = root.Android && root.Android.__save ? root.Android.__save() : null;
+      Promise.resolve(save).then(function () { root.location.reload(); }, function () { root.location.reload(); });
+    });
+    el.appendChild(t); el.appendChild(b);
+    root.document.body.appendChild(el);
   });
 })(window);
