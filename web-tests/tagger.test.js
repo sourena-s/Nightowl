@@ -3,7 +3,7 @@
 var path = require('path');
 var JS = path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'www', 'js');
 ['util.js', 'model.js', 'parsers.js', 'exporters.js', 'store.js', 'tagger.js'].forEach(function (f) { require(path.join(JS, f)); });
-var T = global.OWL.tagger;
+var T = global.TESS.tagger;
 
 var passed = 0, failed = 0;
 function eq(actual, expected, label) {
@@ -41,8 +41,8 @@ eq([rp.indexOf('TASK') === 0, /Draft 2:/.test(rp), /\b(AI|model|assistant)s?\b/i
 
 // several services asked at once, then the reviser: a stand-in bridge answers as each service would
 var meta = { ai_pick: ',groq,mistral,', ai_reviser: 'mistral' }, sent = [];
-global.OWL.store.getMeta = function (k, d) { return meta[k] !== undefined ? meta[k] : d; };
-global.OWL.store.setMeta = function (k, v) { meta[k] = v; };
+global.TESS.store.getMeta = function (k, d) { return meta[k] !== undefined ? meta[k] : d; };
+global.TESS.store.setMeta = function (k, v) { meta[k] = v; };
 T.init({
   secretGet: function (n) { return JSON.stringify({ value: /groq|mistral|cerebras|claude/.test(n) ? 'k' : '' }); },
   aiPost: function (id, url, key, body) {

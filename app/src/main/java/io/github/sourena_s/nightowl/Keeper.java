@@ -6,7 +6,7 @@ import android.content.SharedPreferences;
 /**
  * What survives deleting and reinstalling the app through Android's own backup (see res/xml): the "account"
  * preferences, that is the last email and the network session, so signing in again is quick. The library itself is
- * kept in Download/Nightowl (DataFolder) and on the member's account.
+ * kept in Download/Tesseract (DataFolder) and on the member's account.
  */
 final class Keeper {
 

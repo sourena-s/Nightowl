@@ -1,8 +1,8 @@
-/* Eagle - importers for BibTeX, RIS, EndNote tagged (.enw), PubMed/MEDLINE (.nbib) and CSL-JSON. */
+/* Tesseract - importers for BibTeX, RIS, EndNote tagged (.enw), PubMed/MEDLINE (.nbib) and CSL-JSON. */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
-  var U = OWL.util, M = OWL.model;
+  var TESS = root.TESS = root.TESS || {};
+  var U = TESS.util, M = TESS.model;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
@@ -895,7 +895,7 @@
     return out;
   }
 
-  OWL.parsers = {
+  TESS.parsers = {
     tex: tex, parseBibtex: parseBibtex, parseRis: parseRis, parseEndnote: parseEndnote, parseMedline: parseMedline,
     parseCsl: parseCsl, cslToRef: cslToRef, detectFormat: detectFormat, parseAny: parseAny,
     findIdentifiers: findIdentifiers, FORMAT_LABEL: FORMAT_LABEL

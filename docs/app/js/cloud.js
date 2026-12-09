@@ -1,10 +1,10 @@
 /*
- * Eagle - the members' network (a Supabase project). The native side (Cloud.java) holds the session and makes the
+ * Tesseract - the members' network (a Supabase project). The native side (Cloud.java) holds the session and makes the
  * calls; this file turns them into callbacks cb(err, data), where err is { kind, message } or null.
  */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
+  var TESS = root.TESS = root.TESS || {};
   var bridge = null, seq = 0, waiting = {};
   var MAX_MESSAGE = 500;
 
@@ -26,7 +26,7 @@
 
   function errorOf(status, data) {
     var msg = data && (data.message || data.msg || data.error_description);
-    if (!status) return { kind: 'network', message: msg || 'The Eagle network could not be reached. Check the internet connection.' };
+    if (!status) return { kind: 'network', message: msg || 'The Tesseract network could not be reached. Check the internet connection.' };
     if (status === 401 || (data && data.error === 'signin')) return { kind: 'signin', message: 'Your session has ended. Sign in again.' };
     if (status === 429) return { kind: 'limit', message: msg || 'Too many attempts. Wait a minute and try again.' };
     return { kind: (data && (data.error || data.code)) || 'server', message: msg || 'The network answered with an error (' + status + ').' };
@@ -51,7 +51,7 @@
       timer: setTimeout(function () {
         if (!waiting[id]) return;
         delete waiting[id];
-        cb({ kind: 'network', message: 'The Eagle network did not answer in time.' });
+        cb({ kind: 'network', message: 'The Tesseract network did not answer in time.' });
       }, 60000)
     };
     return id;
@@ -115,7 +115,7 @@
     return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   }
 
-  OWL.cloud = {
+  TESS.cloud = {
     init: init, state: state, onEvent: onEvent, rpc: rpc, fn: fn, lookup: lookup, call: call,
     validEmail: validEmail, sendCode: sendCode, verify: verify, signInPassword: signInPassword, setPassword: setPassword, signOut: signOut,
     follow: follow, unfollow: unfollow, removeFollower: removeFollower, block: block, unblock: unblock,

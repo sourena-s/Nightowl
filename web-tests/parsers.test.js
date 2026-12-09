@@ -4,7 +4,7 @@ var fs = require('fs');
 var path = require('path');
 var JS = path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'www', 'js');
 ['util.js', 'model.js', 'parsers.js', 'exporters.js'].forEach(function (f) { require(path.join(JS, f)); });
-var OWL = global.OWL, U = OWL.util, M = OWL.model, P = OWL.parsers, X = OWL.exporters;
+var TESS = global.TESS, U = TESS.util, M = TESS.model, P = TESS.parsers, X = TESS.exporters;
 
 var passed = 0, failed = 0;
 function eq(actual, expected, label) {

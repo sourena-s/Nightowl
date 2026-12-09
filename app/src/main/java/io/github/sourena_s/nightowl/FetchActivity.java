@@ -98,7 +98,7 @@ public class FetchActivity extends Activity {
         }
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
-        web.addJavascriptInterface(new Sink(), "NightowlFetch");
+        web.addJavascriptInterface(new Sink(), "TesseractFetch");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -152,12 +152,12 @@ public class FetchActivity extends Activity {
         String js = "(function(u){fetch(u,{credentials:'include',redirect:'follow'}).then(function(r){"
                 + "if(!r.ok)throw new Error('The site answered '+r.status);return r.arrayBuffer();}).then(function(b){"
                 + "var a=new Uint8Array(b);"
-                + "if(a.length<5||a[0]!==37||a[1]!==80||a[2]!==68||a[3]!==70){NightowlFetch.notPdf();return;}"
-                + "NightowlFetch.begin(a.length);var C=393216;"
+                + "if(a.length<5||a[0]!==37||a[1]!==80||a[2]!==68||a[3]!==70){TesseractFetch.notPdf();return;}"
+                + "TesseractFetch.begin(a.length);var C=393216;"
                 + "for(var i=0;i<a.length;i+=C){var p=a.subarray(i,Math.min(i+C,a.length)),s='';"
                 + "for(var j=0;j<p.length;j+=32768){s+=String.fromCharCode.apply(null,p.subarray(j,Math.min(j+32768,p.length)));}"
-                + "if(!NightowlFetch.chunk(btoa(s)))return;}"
-                + "NightowlFetch.end();}).catch(function(e){NightowlFetch.error(String(e&&e.message||e));});})("
+                + "if(!TesseractFetch.chunk(btoa(s)))return;}"
+                + "TesseractFetch.end();}).catch(function(e){TesseractFetch.error(String(e&&e.message||e));});})("
                 + org.json.JSONObject.quote(pdfUrl) + ");";
         web.evaluateJavascript(js, null);
     }

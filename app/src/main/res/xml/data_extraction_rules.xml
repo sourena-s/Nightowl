@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12 and newer. Cloud backup carries the account (email and session) and the AI keys, not the library: a fresh
-     install starts empty, and the library comes back from your Eagle account, the save folder or a file, as you choose.
+     install starts empty, and the library comes back from your Tesseract account, the save folder or a file, as you choose.
      A direct phone-to-phone transfer carries the library and its PDFs too. -->
 <data-extraction-rules>
     <cloud-backup>

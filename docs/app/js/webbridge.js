@@ -1,11 +1,11 @@
 /*
- * Eagle on the web (an iPhone, or any browser): the same pages as the Android app, with this file standing in for the
+ * Tesseract on the web (an iPhone, or any browser): the same pages as the Android app, with this file standing in for the
  * native bridge (window.Android, see app/src/main/java/.../Bridge.java). Same method names and JSON contracts.
  *
  * - The library is SQLite (sql.js) kept in the browser's IndexedDB; secrets (AI keys) in localStorage.
  * - No PDFs are stored and no AI runs on the phone: Find PDF opens the free copy in a new tab.
  * - New papers from what you follow are checked when the page opens (the Android app does it daily in the background).
- * - The Eagle network is reached directly (Supabase answers browsers).
+ * - The Tesseract network is reached directly (Supabase answers browsers).
  */
 (function (root) {
   'use strict';
@@ -183,7 +183,7 @@
       return p.then(function (done) {
         if (done) { if (saveFails) banner(''); saveFails = 0; return true; }
         // say so (once), and try again a little later
-        if (!saveFails++) banner('Eagle could not save your library in this browser (storage full or blocked). Back it up from Library tools; it tries again.');
+        if (!saveFails++) banner('Tesseract could not save your library in this browser (storage full or blocked). Back it up from Library tools; it tries again.');
         if (saveFails < 6) saveTimer = root.setTimeout(saveNow, 5000 * saveFails);
         return false;
       });
@@ -193,7 +193,7 @@
 
     function push(ev) {
       events.push(ev);
-      if (root.__owlPoke) { try { root.__owlPoke(); } catch (e) { /* not ready */ } }
+      if (root.__tessPoke) { try { root.__tessPoke(); } catch (e) { /* not ready */ } }
     }
 
     // ---- web requests
@@ -218,7 +218,7 @@
         .catch(function (e) { push({ type: 'http', id: id, status: 0, error: 'The address could not be reached from this browser (' + (e && e.message || 'blocked') + ').' }); });
     }
 
-    // ---- the Eagle network (as Cloud.java)
+    // ---- the Tesseract network (as Cloud.java)
     var CLOUD_PATHS = ['auth/v1/otp', 'rest/v1/rpc/', 'rest/v1/follows', 'rest/v1/blocks', 'functions/v1/nightowl', 'functions/v1/endorse'];
     function cloudState() {
       return { configured: !!(cloudCfg.url && cloudCfg.key), signedIn: !!lsGet('cloud_refresh'), email: lsGet('cloud_email'), user: lsGet('cloud_user'), lastEmail: lsGet('cloud_last_email') };
@@ -236,7 +236,7 @@
       if (body !== null && body !== undefined) h['Content-Type'] = 'application/json';
       return fetch(url, { method: method, headers: h, body: body === null || body === undefined ? undefined : body })
         .then(function (r) { return r.text().then(function (t) { return { status: r.status, body: t }; }); })
-        .catch(function () { return { status: 0, body: '{"error":"network","message":"The Eagle network could not be reached."}' }; });
+        .catch(function () { return { status: 0, body: '{"error":"network","message":"The Tesseract network could not be reached."}' }; });
     }
     var refreshing = null;
     function accessToken(force) {
@@ -254,7 +254,7 @@
       return refreshing;
     }
     function cloudCall(method, path, body, auth) {
-      if (!cloudCfg.url || !cloudCfg.key) return Promise.resolve({ status: 0, body: '{"error":"setup","message":"The Eagle network is not set up in this version."}' });
+      if (!cloudCfg.url || !cloudCfg.key) return Promise.resolve({ status: 0, body: '{"error":"setup","message":"The Tesseract network is not set up in this version."}' });
       if (!path || path.indexOf('..') >= 0 || !CLOUD_PATHS.some(function (p) { return path.indexOf(p) === 0; })) return Promise.resolve({ status: 0, body: '{"error":"path","message":"Not allowed"}' });
       if (method !== 'GET' && method !== 'POST' && method !== 'DELETE') method = 'POST';
       var prefer = method === 'POST' && path.indexOf('rest/v1/') === 0 && path.indexOf('rest/v1/rpc/') !== 0 ? 'resolution=ignore-duplicates,return=minimal' : null;
@@ -325,7 +325,7 @@
           var doi = String(o.doi || '').replace(/^https?:\/\/(dx\.)?doi\.org\//, '').toLowerCase();
           var id = String(o.id || '').replace(/^.*\//, '');
           // the abstract in its own word order, so keywords of several words are found in it too
-          var text = (o.display_name || '') + ' ' + root.OWL.logic.abstractText(o.abstract_inverted_index);
+          var text = (o.display_name || '') + ' ' + root.TESS.logic.abstractText(o.abstract_inverted_index);
           // ";senior": only papers where they are the first or last author, or marked corresponding
           var seniorOk = !senior || (o.authorships || []).some(function (a) {
             var aid = String((a.author && a.author.id) || '').replace(/^.*\//, '');
@@ -397,7 +397,7 @@
      * each of which can be switched off (own_off, global_off); an author can be read in full (read_all), a journal never.
      */
     function planOf(f) {
-      var Lg = root.OWL.logic, journal = isJournal(f), author = isAuthor(f), c = concepts();
+      var Lg = root.TESS.logic, journal = isJournal(f), author = isAuthor(f), c = concepts();
       var plan = { all: false, skip: false, notify: !listed('notify_off', f), lines: [], search: '' };
       if (author && listed('read_all', f)) { plan.all = true; plan.rule = Lg.compile([], c); return plan; }
       var lines = [];
@@ -607,7 +607,7 @@
       },
       pickImage: function () { push({ type: 'error', message: 'Reading text from a photo is only in the Android app.' }); },
 
-      // ---- the Eagle network
+      // ---- the Tesseract network
       cloudState: function () { return ok(cloudState()); },
       cloudCall: function (id, method, path, body, auth) {
         cloudCall(method, path, body === '' ? null : body, auth !== false).then(function (r) { push({ type: 'cloud', id: id, status: r.status, body: r.body }); });
@@ -670,7 +670,7 @@
   function writerLock() {
     if (!nav.locks || !nav.locks.request) return Promise.resolve(true);
     return new Promise(function (resolve) {
-      nav.locks.request('eagle-library', { ifAvailable: true }, function (lock) {
+      nav.locks.request('tesseract-library', { ifAvailable: true }, function (lock) {
         if (!lock) { resolve(false); return null; }
         resolve(true);
         return new Promise(function () { /* held until the tab closes */ });
@@ -678,7 +678,7 @@
     });
   }
 
-  root.__owlBridgePromise = Promise.all([
+  root.__tessBridgePromise = Promise.all([
     root.initSqlJs({ locateFile: function (f) { return 'vendor/' + f; } }),
     idbGet(DB_KEY),
     fetch('cloud.json').then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
@@ -689,12 +689,12 @@
     var unread = !stored.ok && !stored.none;
     root.Android = create(got[0], stored.ok ? stored.value : null, { url: String(cfg.url || '').replace(/\/+$/, ''), key: cfg.key || '' }, { readOnly: unread || !writer });
     if (unread) banner('Your library could not be read from this browser\u2019s storage, so nothing is saved over it now. Reload to try again.', 'Reload', function () { root.location.reload(); });
-    else if (!writer) banner('Eagle is open in another tab: changes made here are not saved. Use that tab, or close it and reload.', 'Reload', function () { root.location.reload(); });
-    else if (stored.none) banner('This browser keeps no data for Eagle (a private window?): the library is lost when the page closes.');
+    else if (!writer) banner('Tesseract is open in another tab: changes made here are not saved. Use that tab, or close it and reload.', 'Reload', function () { root.location.reload(); });
+    else if (stored.none) banner('This browser keeps no data for Tesseract (a private window?): the library is lost when the page closes.');
     else if (IOS && !STANDALONE && !lsGet('ios_hint')) {
       // Safari may clear a site's data after a week unused; the Home Screen app keeps it (and has its own storage)
       lsSet('ios_hint', '1');
-      banner('Tip: tap Share, then Add to Home Screen, and use Eagle from there: Safari may clear a website\u2019s data after a week unused. The Home Screen app has its own storage, so sign in to the Eagle network there (your copy comes along) or move the library with a backup.');
+      banner('Tip: tap Share, then Add to Home Screen, and use Tesseract from there: Safari may clear a website\u2019s data after a week unused. The Home Screen app has its own storage, so sign in to the Tesseract network there (your copy comes along) or move the library with a backup.');
     }
     try { if (root.navigator.storage && root.navigator.storage.persist) root.navigator.storage.persist(); } catch (e) { /* not offered */ }
     // new papers from what you follow, a moment after opening

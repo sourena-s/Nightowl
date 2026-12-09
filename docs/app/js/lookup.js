@@ -1,8 +1,8 @@
-/* Eagle - online lookup of a DOI (doi.org / Crossref) or PubMed ID (NCBI E-utilities). The native side does the HTTP. */
+/* Tesseract - online lookup of a DOI (doi.org / Crossref) or PubMed ID (NCBI E-utilities). The native side does the HTTP. */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
-  var M = OWL.model, P = OWL.parsers;
+  var TESS = root.TESS = root.TESS || {};
+  var M = TESS.model, P = TESS.parsers;
 
   var bridge = null, seq = 0, waiting = {};
   var CSL = 'application/vnd.citationstyles.csl+json';
@@ -50,7 +50,7 @@
 
   /** PubMed record for a PubMed ID. cb(err, ref) */
   function lookupPmid(pmid, cb) {
-    httpGet(EUTILS + 'efetch.fcgi?db=pubmed&id=' + encodeURIComponent(pmid) + '&rettype=medline&retmode=text&tool=nightowl', 'text/plain', function (ev) {
+    httpGet(EUTILS + 'efetch.fcgi?db=pubmed&id=' + encodeURIComponent(pmid) + '&rettype=medline&retmode=text&tool=tesseract', 'text/plain', function (ev) {
       if (ev.status !== 200) { cb(failure(ev, 'PubMed ID ' + pmid)); return; }
       var ref = firstRef(ev.body || '');
       if (!ref || !ref.title) { cb({ kind: 'notfound', message: 'No record was found for PubMed ID ' + pmid + '.' }); return; }
@@ -63,7 +63,7 @@
   function enrichFromPubmed(ref, cb) {
     if (!ref.doi || ref.pmid || (ref.type !== 'article' && ref.type !== 'preprint')) { cb(ref); return; }
     var term = encodeURIComponent('"' + ref.doi + '"[AID]');
-    httpGet(EUTILS + 'esearch.fcgi?db=pubmed&retmode=json&retmax=2&tool=nightowl&term=' + term, 'application/json', function (ev) {
+    httpGet(EUTILS + 'esearch.fcgi?db=pubmed&retmode=json&retmax=2&tool=tesseract&term=' + term, 'application/json', function (ev) {
       var ids = [];
       try { ids = JSON.parse(ev.body).esearchresult.idlist || []; } catch (e) { ids = []; }
       if (ev.status !== 200 || ids.length !== 1) { cb(ref); return; }
@@ -78,7 +78,7 @@
   /** The PubMed record carrying this DOI, if there is exactly one. cb(err, ref) */
   function pubmedFor(doi, cb) {
     var term = encodeURIComponent('"' + doi + '"[AID]');
-    httpGet(EUTILS + 'esearch.fcgi?db=pubmed&retmode=json&retmax=2&tool=nightowl&term=' + term, 'application/json', function (ev) {
+    httpGet(EUTILS + 'esearch.fcgi?db=pubmed&retmode=json&retmax=2&tool=tesseract&term=' + term, 'application/json', function (ev) {
       var ids = [];
       try { ids = JSON.parse(ev.body).esearchresult.idlist || []; } catch (e) { ids = []; }
       if (ev.status !== 200 || ids.length !== 1) { cb({ kind: 'notfound' }); return; }
@@ -141,5 +141,5 @@
     next();
   }
 
-  OWL.lookup = { init: init, onHttpEvent: onHttpEvent, get: httpGet, lookupDoi: lookupDoi, lookupPmid: lookupPmid, pubmedFor: pubmedFor, resolve: resolve };
+  TESS.lookup = { init: init, onHttpEvent: onHttpEvent, get: httpGet, lookupDoi: lookupDoi, lookupPmid: lookupPmid, pubmedFor: pubmedFor, resolve: resolve };
 })(typeof window !== 'undefined' ? window : global);

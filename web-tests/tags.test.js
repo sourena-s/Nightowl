@@ -14,7 +14,7 @@ function eq(a, e, label) {
 function ok(c, label) { eq(!!c, true, label); }
 const settle = (page, ms) => page.waitForTimeout(ms || 250);
 const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelectorAll(s)).map((n) => n.textContent.replace(/\s+/g, ' ').trim()), sel);
-const counts = (page) => page.evaluate(() => OWL.store.tagCounts().map((t) => t.tag + ':' + t.count));
+const counts = (page) => page.evaluate(() => TESS.store.tagCounts().map((t) => t.tag + ':' + t.count));
 async function hold(page, box) {
   await page.mouse.move(box.x + box.width - 12, box.y + 12);
   await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
@@ -25,13 +25,13 @@ async function hold(page, box) {
   const app = await openApp({ stayHome: true });
   const page = app.page;
   await page.evaluate(() => {
-    const add = (title, tags, x) => OWL.store.insert(Object.assign({ type: 'article', title: title, authors: ['Noctua, Athene'], year: 2024, tags: tags, journal: 'Brain' }, x || {}));
+    const add = (title, tags, x) => TESS.store.insert(Object.assign({ type: 'article', title: title, authors: ['Noctua, Athene'], year: 2024, tags: tags, journal: 'Brain' }, x || {}));
     add('Alpha one', ['alpha', 'gamma'], { doi: '10.1/a', notes: 'Read again' });
     add('Alpha two', ['alpha'], { doi: '10.1/b' });
     add('Beta one', ['beta']);
     const id = add('With a PDF', ['beta'], { doi: '10.1/c' });
     window.Android.__addFile('c.pdf', 1000);
-    OWL.store.setPdf(id, 'c.pdf', 'c.pdf', 1000);
+    TESS.store.setPdf(id, 'c.pdf', 'c.pdf', 1000);
   });
   await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await settle(page, 400);
 
@@ -53,9 +53,9 @@ async function hold(page, box) {
   ok((await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'openPdf').length)) === 1, 'Open PDF opens it');
   await page.evaluate(() => window.Android.deleteFile('c.pdf'));
   await corner('With a PDF').locator('.pcard-pdf').click(); await settle(page, 400);
-  eq(await page.evaluate(() => OWL.store.all({}).filter((r) => r.title === 'With a PDF')[0].pdf), '', 'a PDF gone from the phone is forgotten');
+  eq(await page.evaluate(() => TESS.store.all({}).filter((r) => r.title === 'With a PDF')[0].pdf), '', 'a PDF gone from the phone is forgotten');
   eq(await corner('With a PDF').locator('.pcard-pdf').textContent(), 'Find PDF', 'and the paper offers Find PDF again');
-  await page.evaluate(() => { while (window.__owlBack()) { /* close */ } });
+  await page.evaluate(() => { while (window.__tessBack()) { /* close */ } });
   await settle(page);
 
   // ---- choosing: no Move, Change tags instead

@@ -1,9 +1,9 @@
-/* Eagle - post-publication notices: retractions, corrections and expressions of concern (Crossref,
+/* Tesseract - post-publication notices: retractions, corrections and expressions of concern (Crossref,
    which includes the Retraction Watch database), and journal versions of preprints. */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
-  var U = OWL.util, L = OWL.lookup, S = OWL.store;
+  var TESS = root.TESS = root.TESS || {};
+  var U = TESS.util, L = TESS.lookup, S = TESS.store;
 
   var LABELS = {
     retraction: 'Retracted', withdrawal: 'Withdrawn', removal: 'Removed', 'expression_of_concern': 'Expression of concern',
@@ -135,5 +135,5 @@
     })();
   }
 
-  OWL.notices = { check: check, checkOne: checkOne, sweep: sweep, headline: headline, label: label };
+  TESS.notices = { check: check, checkOne: checkOne, sweep: sweep, headline: headline, label: label };
 })(typeof window !== 'undefined' ? window : global);

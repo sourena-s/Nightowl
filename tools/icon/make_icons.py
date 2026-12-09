@@ -1,43 +1,82 @@
-# Makes every app and web icon from tools/icon/eagle.webp: python3 tools/icon/make_icons.py tools/icon/eagle.webp .
-import sys
-from PIL import Image, ImageDraw, ImageFilter, ImageChops
-src, out = sys.argv[1], sys.argv[2]
-im = Image.open(src).convert('RGB')
-inner = im.crop((100, 95, 1155, 1150))          # the photo inside the gold frame
+# Makes every app and web icon: a tesseract (4D cube) in thin amber lines on black.
+#   python3 tools/icon/make_icons.py .
+# The same 16 points and 32 edges are written to tools/icon/tesseract.json (the app's own mark uses them).
+import itertools, json, math, sys
+from PIL import Image, ImageDraw
 
-# adaptive foreground, 108 units: a soft blurred extension behind, the sharp photo at 72 units in the middle
-def adaptive(px):
-    u = px / 108.0
-    bg = inner.resize((px, px), Image.LANCZOS).filter(ImageFilter.GaussianBlur(px / 18))
-    sharp = int(round(76 * u))
-    ph = inner.resize((sharp, sharp), Image.LANCZOS)
-    m = Image.new('L', (sharp, sharp), 0)
-    f = max(2, int(4 * u))
-    ImageDraw.Draw(m).rectangle((f, f, sharp - 1 - f, sharp - 1 - f), fill=255)
-    m = m.filter(ImageFilter.GaussianBlur(f))
-    o = (px - sharp) // 2
-    bg.paste(ph, (o, o), m)
-    return bg
+out = sys.argv[1] if len(sys.argv) > 1 else '.'
+AMBER, NIGHT = (243, 182, 63, 255), (0, 0, 0, 255)
 
-# framed, with what is around it transparent: flood the dark border from the outside
-g = im.convert('L')
-mask = g.point(lambda v: 255 if v > 40 else 0)
-ImageDraw.floodfill(mask, (0, 0), 128)
-mask = mask.point(lambda v: 0 if v == 128 else 255)
-mask = mask.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1.2))
-framed = im.convert('RGBA'); framed.putalpha(mask)
-bbox = mask.point(lambda v: 255 if v > 8 else 0).getbbox()
-framed = framed.crop(bbox)
-w, h = framed.size; s = max(w, h)
-sq = Image.new('RGBA', (s, s), (0, 0, 0, 0)); sq.paste(framed, ((s - w) // 2, (s - h) // 2)); framed = sq
-print('frame box', bbox)
+
+def tesseract():
+    """The 16 corners of a 4D cube, turned in two planes and seen in perspective: an inner and an outer cube."""
+    pts = [list(p) for p in itertools.product((-1, 1), repeat=4)]
+    def turn(p, i, j, a):
+        q = p[:]; c, s = math.cos(a), math.sin(a)
+        q[i], q[j] = c * p[i] - s * p[j], s * p[i] + c * p[j]
+        return q
+    flat = []
+    for p in pts:
+        p = turn(p, 0, 2, math.radians(32))     # x-z
+        p = turn(p, 1, 2, math.radians(-24))    # y-z
+        k = 1 / (2.2 - p[3])                    # 4D to 3D: the inner cube about a third of the outer
+        x, y, z = p[0] * k, p[1] * k, p[2] * k
+        k3 = 1 / (3.4 - z)                      # 3D to the page
+        flat.append((x * k3, y * k3))
+    edges = [(a, b) for a in range(16) for b in range(a + 1, 16) if bin(a ^ b).count('1') == 1]
+    xs, ys = [p[0] for p in flat], [p[1] for p in flat]
+    cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+    s = max(max(xs) - min(xs), max(ys) - min(ys))
+    return [((x - cx) / s, (y - cy) / s) for x, y in flat], edges   # within -0.5..0.5
+
+
+PTS, EDGES = tesseract()
+
+
+def draw(px, size, bg, line=AMBER, width=0.016, dot=0.024):
+    """The tesseract filling `size` of a px-square image (supersampled for smooth lines)."""
+    k = 4
+    im = Image.new('RGBA', (px * k, px * k), bg)
+    d = ImageDraw.Draw(im)
+    sc = px * k * size
+    o = px * k / 2
+    P = [(o + x * sc, o + y * sc) for x, y in PTS]
+    w = max(1, int(round(px * k * width)))
+    for a, b in EDGES:
+        d.line([P[a], P[b]], fill=line, width=w)
+    r = px * k * dot / 2
+    for x, y in P:
+        d.ellipse((x - r, y - r, x + r, y + r), fill=line)
+    return im.resize((px, px), Image.LANCZOS)
+
+
+def rounded(im, radius):
+    m = Image.new('L', im.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, im.size[0] - 1, im.size[1] - 1), radius=radius, fill=255)
+    im = im.copy(); im.putalpha(m)
+    return im
+
 
 res = out + '/app/src/main/res/'
 for d, k in (('mdpi', 1), ('hdpi', 1.5), ('xhdpi', 2), ('xxhdpi', 3), ('xxxhdpi', 4)):
-    adaptive(int(108 * k)).save(res + 'mipmap-%s/ic_launcher_foreground.png' % d, optimize=True)
-    framed.resize((int(48 * k), int(48 * k)), Image.LANCZOS).save(res + 'mipmap-%s/ic_launcher.png' % d, optimize=True)
+    # adaptive foreground: 108 units, the shape inside the 66-unit safe circle
+    draw(int(108 * k), 0.56, (0, 0, 0, 0)).save(res + 'mipmap-%s/ic_launcher_foreground.png' % d, optimize=True)
+    n = int(48 * k)
+    rounded(draw(n, 0.74, NIGHT, width=0.026, dot=0.034), n // 5).save(res + 'mipmap-%s/ic_launcher.png' % d, optimize=True)
 for n in (192, 512):
-    framed.resize((n, n), Image.LANCZOS).save(out + '/web/icons/icon-%d.png' % n, optimize=True)
-# iOS fills transparency with black: the photo itself, square
-inner.resize((180, 180), Image.LANCZOS).save(out + '/web/icons/icon-180.png', optimize=True)
-adaptive(432).save(sys.argv[3]) if len(sys.argv) > 3 else None
+    rounded(draw(n, 0.72, NIGHT, width=0.02, dot=0.028), n // 5).save(out + '/web/icons/icon-%d.png' % n, optimize=True)
+# iOS rounds the corners itself and fills transparency with black: square
+draw(180, 0.7, NIGHT, width=0.022, dot=0.03).save(out + '/web/icons/icon-180.png', optimize=True)
+
+# the themed (monochrome) Android icon: the same lines as a vector, tinted by the system
+paths = ''.join('M%.2f,%.2fL%.2f,%.2f' % (54 + PTS[a][0] * 60, 54 + PTS[a][1] * 60, 54 + PTS[b][0] * 60, 54 + PTS[b][1] * 60) for a, b in EDGES)
+with open(res + 'drawable/ic_launcher_monochrome.xml', 'w') as f:
+    f.write('<?xml version="1.0" encoding="utf-8"?>\n<!-- For themed icons (Android 13+): the tesseract, tinted by the system. Made by tools/icon/make_icons.py. -->\n'
+            '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="108dp"\n    android:height="108dp"\n'
+            '    android:viewportWidth="108"\n    android:viewportHeight="108">\n'
+            '    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"\n'
+            '        android:pathData="%s" />\n</vector>\n' % paths)
+with open(out + '/tools/icon/tesseract.json', 'w') as f:
+    json.dump({'points': [[round(x, 4), round(y, 4)] for x, y in PTS], 'edges': EDGES}, f)
+if len(sys.argv) > 2:
+    draw(600, 0.72, NIGHT).save(sys.argv[2])

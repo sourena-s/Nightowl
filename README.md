@@ -1,4 +1,4 @@
-# Eagle
+# Tesseract
 
 A reference manager for Android. It takes citation exports from Google Scholar, PubMed, journal sites and other
 reference managers, keeps them in a searchable library on the phone, and stores the article PDFs alongside.
@@ -23,9 +23,9 @@ Needs Android 7.0 or newer.
 - **Online search**: after searching your library, *Search online* looks the words up in OpenAlex (which covers PubMed, Crossref, arXiv and more), with Europe PMC as a fallback. A free OpenAlex key (Library tools, Downloads) raises the daily allowance tenfold.
 - **Author search**: the *Author* chip under the search box matches author names only. Online, it lists the people with that name; add keywords to keep only those with at least one paper mentioning any of them, then open a person to see those papers.
 - **Author pages**: on a reference, each author is a link to that exact person's OpenAlex profile (identified through the paper, so namesakes are excluded), with their papers newest first and boxes to tick the ones to add.
-- **PDF download**: *Find PDF online* fetches a free, legal copy, trying the publisher's own free PDF first (Unpaywall with your email, then Crossref's publisher links), then PubMed Central, then preprint servers. Downloaded PDFs are attached and a copy goes to `Download/Eagle`, or a folder you choose once in Library tools.
-- **Kept safe**: the library (papers, keywords, notes, what you read, Concepts and settings) goes to the copy on your Eagle account a few seconds after each change and at once when the app is put away, and to `Download/Eagle` with its PDFs, where it outlives the app. Android's own Google backup keeps only the sign-in and AI keys, not the library, so a fresh install starts empty until you bring the library back. Where it is saved is its own setting (Library tools, *Where Eagle saves*): `Download/Eagle` unless you choose another folder, which gets `eagle-library.json` and a `pdf` folder; a phone that kept it in `Download/Nightowl` before the rename keeps that folder until you choose another. A folder that already holds a library file is brought in before Eagle writes there.
-- **Import**: *Import a library file* takes a backup `.zip` or any library `.json` (`eagle-library.json`, or `nightowl-library.json` from before) from any folder, the picker opening at `Download/Eagle`. *Import PDFs from a folder* takes the PDFs from any folder for papers without one, matched by file name; the picker opens at the `pdf` folder next to the library file imported last (else `Download/Eagle/pdf`), and importing a `.json` whose papers had PDFs offers it at once. Nothing is overwritten.
+- **PDF download**: *Find PDF online* fetches a free, legal copy, trying the publisher's own free PDF first (Unpaywall with your email, then Crossref's publisher links), then PubMed Central, then preprint servers. Downloaded PDFs are attached and a copy goes to `Download/Tesseract`, or a folder you choose once in Library tools.
+- **Kept safe**: the library (papers, keywords, notes, what you read, Concepts and settings) goes to the copy on your Tesseract account a few seconds after each change and at once when the app is put away, and to `Download/Tesseract` with its PDFs, where it outlives the app. Android's own Google backup keeps only the sign-in and AI keys, not the library, so a fresh install starts empty until you bring the library back. Where it is saved is its own setting (Library tools, *Where Tesseract saves*): `Download/Tesseract` unless you choose another folder, which gets `eagle-library.json` and a `pdf` folder; a phone that kept it in `Download/Nightowl` before the rename keeps that folder until you choose another. A folder that already holds a library file is brought in before Tesseract writes there.
+- **Import**: *Import a library file* takes a backup `.zip` or any library `.json` (`tesseract-library.json`, or one saved under the app's earlier names) from any folder, the picker opening at `Download/Tesseract`. *Import PDFs from a folder* takes the PDFs from any folder for papers without one, matched by file name; the picker opens at the `pdf` folder next to the library file imported last (else `Download/Tesseract/pdf`), and importing a `.json` whose papers had PDFs offers it at once. Nothing is overwritten.
 - **PDFs**: attach one to each reference. A PDF shared to the app is checked for its DOI (embedded metadata, link
   targets, first-page text) and matched to a reference you have, or looked up after you confirm the match.
   PDFs open in the PDF app you already use.
@@ -33,7 +33,7 @@ Needs Android 7.0 or newer.
   `"exact phrase"`, `-exclude`, `year:2019-2023`, `title:word`, `keyword:name` (`tag:` still works).
 - **Duplicates** are recognised by DOI, PubMed ID, or title with year and first author. Importing a paper you
   already have fills in what was missing and never creates a second copy.
-- **New papers**: follow an author or an online search, optionally only for papers mentioning any of a set of keywords. Eagle checks OpenAlex twice a day, notifies you, and lists new papers under *New*.
+- **New papers**: follow an author or an online search, optionally only for papers mentioning any of a set of keywords. Tesseract checks OpenAlex twice a day, notifies you, and lists new papers under *New*.
 - **Warnings**: retractions, corrections and expressions of concern from Crossref (which includes the Retraction Watch database) and OpenAlex; a retracted paper's title is bright red with a note. The journal version of a preprint, with one tap to switch to it.
 - **Full records**: opening a paper gathers its record from OpenAlex, Crossref, PubMed and Semantic Scholar, merged by DOI: the abstract (also for papers shared or sent to you, which travel without one), the authors' ORCIDs, notices, and the other version of a preprint; a preprint and its journal version show as one box with both PDFs and the publisher's page.
 - **Citations**: *References* and *Cited by* on each reference (OpenAlex; Europe PMC as fallback), with boxes to tick papers to add. A free OpenAlex key can be set in Library tools, Downloads.
@@ -43,16 +43,16 @@ Needs Android 7.0 or newer.
 - **Public library**: the papers shared by authors you follow on the network and the new papers of the authors, journals and searches you read, new ones on top with what brought them. Swipe right to add a paper to the Private library with one to three stars (by how far), left to mark it low priority (it moves below an orange line on the next visit).
 - **Reading logic**: keyword groups per author or journal and global ones for all authors and all journals; within a group every element must match, between groups any one. Matching is by whole words, in every British and American spelling. A *Concept* (Organise keywords) is a named set of keywords used as `@name`. Notifications per author or journal.
 - Tabs, in order: Private library, Public library, Paper search, Author search.
-- **Author search**: search published authors (OpenAlex), optionally only those with papers on given topics. An author's page shows their profile first, with **Read** and **Follow**, then their papers. **Read** is private: their new papers (all, or only as senior or corresponding author) come to the Public library, and nobody is told. On the optional network, verified researchers can also **Follow** each other: the followed author is told and can follow back, and followers get the papers that author shares (one tap, no text). Any two authors who have both switched messages on can exchange private messages of up to 500 characters (off when joining; following not needed). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or an eagle with a quill).
+- **Author search**: search published authors (OpenAlex), optionally only those with papers on given topics. An author's page shows their profile first, with **Read** and **Follow**, then their papers. **Read** is private: their new papers (all, or only as senior or corresponding author) come to the Public library, and nobody is told. On the optional network, verified researchers can also **Follow** each other: the followed author is told and can follow back, and followers get the papers that author shares (one tap, no text). Any two authors who have both switched messages on can exchange private messages of up to 500 characters (off when joining; following not needed). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or a tesseract with a quill).
 - **Keywords, notes, priorities** and sorting. Organise keywords: rename, merge, delete, British or American spelling, Concepts, and AI proposals as coloured chips (on by default; hold or double-click one to change it).
-- **Keyword suggestions** (optional): the AI proposes keywords for a reference, offering the ones you already use first; all come switched on, and you switch off the ones not to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your keyword list are sent; never notes. Keys are stored outside the database. If you switch on *Keep AI keys on my Eagle account* (Library tools), they are also kept on your Eagle account, encrypted on the server (AES-256-GCM), and come back when you sign in after a reinstall.
+- **Keyword suggestions** (optional): the AI proposes keywords for a reference, offering the ones you already use first; all come switched on, and you switch off the ones not to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your keyword list are sent; never notes. Keys are stored outside the database. If you switch on *Keep AI keys on my Tesseract account* (Library tools), they are also kept on your Tesseract account, encrypted on the server (AES-256-GCM), and come back when you sign in after a reinstall.
 - **Export** the library as BibTeX or RIS. **Back up** everything, PDFs included, to one zip file and restore it
   on another phone.
 
 The library lives on the phone. The internet is used for the lookups you ask for (doi.org, Crossref, PubMed, OpenAlex,
 Europe PMC, Semantic Scholar, Unpaywall), the twice-daily check for new papers, the AI services you set up, and, once you
-sign in to the Eagle network, a copy of the library on your account. AI keys go to your account only if you switch on
-*Keep AI keys on my Eagle account* in Library tools (they are then encrypted with the server's key).
+sign in to the Tesseract network, a copy of the library on your account. AI keys go to your account only if you switch on
+*Keep AI keys on my Tesseract account* in Library tools (they are then encrypted with the server's key).
 
 ## On an iPhone (or any browser)
 
@@ -62,16 +62,16 @@ tap *Share > Add to Home Screen*; it then opens full screen like an app and work
 - Your library (papers, tags, notes, follows) is kept in the browser on that phone. Back it up from
   *Import, back up and more*; the backup opens in the Android app too, and Android backups open here.
 - Safari may clear a website's data after a week without a visit, and the Home Screen app has storage of its own: use
-  Eagle from the Home Screen and sign in to the Eagle network so there is a copy on your account.
+  Tesseract from the Home Screen and sign in to the Tesseract network so there is a copy on your account.
 - Only one tab saves the library; a second tab says so and saves nothing. If the browser's storage cannot be read,
-  Eagle says so and does not save over it.
+  Tesseract says so and does not save over it.
 - On a computer: drop a citation file on the page or paste citation text to import it; `/` searches, `1`-`4` switch
   tabs, `n` adds a paper, Esc and the browser's Back close what is open; `#private`, `#public`, `#search`, `#network`
   open a tab directly.
 - PDFs are not kept: *PDF online* opens the free copy (or the article page) in a new tab.
 - New papers from the authors and journals you follow are checked when the page opens.
 - AI runs only through the online services (Claude, Gemini, Groq and others), not on the phone.
-- The Eagle network (sign-in, sharing, messages) works as in the app.
+- The Tesseract network (sign-in, sharing, messages) works as in the app.
 
 The pages are built from the app's own files into `docs/app` with `python3 tools/build_web.py` (the tests check that
 it is up to date); GitHub Pages serves them from the `/docs` folder.
@@ -96,17 +96,18 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-New with the Eagle version (8 December 2026):
+New with the Tesseract version (8 December 2026):
 
 - [ ] **Password sign-in**: the app now signs in with an emailed code once, then asks for a password (Supabase
       `auth/v1/token?grant_type=password`, set with `PUT auth/v1/user`). In the Supabase dashboard, Authentication,
       Providers, Email: keep email sign-in on and set the minimum password length to 8 (the app asks for 8). If
       *Secure password change* is on, changing the password later from the profile may ask for a fresh sign-in by code.
-- [x] **Deploy the `nightowl` function again** so its emails say Eagle (done 8 December, with `endorse`). The
-      function keeps the name `nightowl` (renaming it means a new function and the apps calling the new name), and
-      so do the Android package (`io.github.sourena_s.nightowl`, so updates install over the old app), the variables
-      `NIGHTOWL_SUPABASE_*`. The repository is `sourena-s/eagle` (renamed 8 December; its pages, linked from emails, are
-      `sourena-s.github.io/eagle`).
+- [x] **Names kept from before the rename to Tesseract** (9 December), so updates install over the old app and no data
+      moves: the server function `nightowl`, the Android package `io.github.sourena_s.nightowl`, the repository
+      variables `NIGHTOWL_SUPABASE_*`, the browser's storage names, and the repository `sourena-s/eagle` (its pages,
+      linked from emails, are `sourena-s.github.io/eagle`). Library files and folders from before
+      (`eagle-library.json`, `nightowl-library.json`, `Download/Eagle`, `Download/Nightowl`) are still read.
+- [ ] **Deploy the functions again** so their emails say Tesseract (sign-in codes, invites, endorsements).
 - [ ] **Database**: `20261208120000_backup_often.sql` (`save_backup` takes a copy every 5 seconds instead of once a
       minute: the app now sends the library a few seconds after each change). Applied by the *Deploy the network*
       workflow when pushed.
@@ -119,10 +120,10 @@ Status on 6 December 2026: the server is up to date with the app.
    and `20261206150000_kept_keys.sql` (API keys kept encrypted; no signed-in user can read the table) are on the server.
 2. [x] **Secret `KEYS_SECRET`** is set: 32 random bytes made on the deploying computer and never shown or stored
    anywhere else. Do not change it: kept keys would no longer open, and people would type their keys once more.
-3. [x] **Function** `nightowl` deployed with `save_keys` and `get_keys`, without the pilot code.
+3. [x] **Function** `tesseract` deployed with `save_keys` and `get_keys`, without the pilot code.
 4. [x] **Old `pilot` function**: it was never deployed, so there was nothing to delete.
-5. [ ] **Try it on a phone**: Import, back up and more shows "Copy on your Eagle account" with when it was saved;
-   uninstall, reinstall, sign in, and the AI keys come back by themselves; "From your Eagle account" on the empty
+5. [ ] **Try it on a phone**: Import, back up and more shows "Copy on your Tesseract account" with when it was saved;
+   uninstall, reinstall, sign in, and the AI keys come back by themselves; "From your Tesseract account" on the empty
    library brings the papers and what you read back.
 
 Keep an eye on the free plan's 500 MB database: a backup can be up to 8 MB per member (Supabase dashboard, Database,
@@ -133,7 +134,7 @@ Done before:
 - [x] **Deploy the new database changes**: `20261206100000_invites.sql` (invites from corresponding authors),
       `20261206110000_reading_lists.sql` (reading lists in messages) and `20261206130000_invite_colleagues.sql`
       (invites to colleagues, no paper).
-- [x] **Deploy the `nightowl` function again**: invites (`my_papers`, `invite_coauthors`), the co-author check and the
+- [x] **Deploy the `tesseract` function again**: invites (`my_papers`, `invite_coauthors`), the co-author check and the
       new request email. It keeps `verify_jwt = true` from `supabase/config.toml` (the function also checks the
       sign-in itself); `APP_PAGE` is not set, so invite emails link to the GitHub Pages app, which is online.
 - [x] **Test members renamed** from "Test member ..." to names made from their addresses, as new ones now get.
@@ -145,7 +146,7 @@ Done before:
       step; deploys are done by hand with the Supabase CLI instead.
 - [x] **Deploy the database changes**: all migrations up to `20261205120000_thread_papers.sql` are on the server
       (shared papers' publication date, notes with shares, papers sent to one person, papers in message threads).
-- [x] **Deploy the functions** `nightowl` and `endorse` (`endorse` with `--no-verify-jwt`).
+- [x] **Deploy the functions** `tesseract` and `endorse` (`endorse` with `--no-verify-jwt`).
 - [x] **No pilot accounts**: every address signs in with an emailed code. Testers who should skip the PubMed check go
       in the server setting `TEST_MEMBERS` (comma-separated).
 - [x] **Sign-in email**: custom SMTP (Brevo) and the Magic Link template with `{{ .Token }}`.
@@ -160,7 +161,7 @@ Done before:
 - [ ] **Database**: `20261209100000_hardening.sql` (members readable only through the functions, photos fetched once
       per person, member search index, the account copy saved only over the copy the device saw and the day-old copy
       kept, limits and a cache for lookups before sign-up). Applied by *Deploy the network*.
-- [ ] **Functions**: deploy `nightowl` and `endorse` again (sign-up needs a session from an emailed code; same
+- [ ] **Functions**: deploy `tesseract` and `endorse` again (sign-up needs a session from an emailed code; same
       institution for co-author requests; single-use codes; invites; lookup limits; plain error messages).
 - [ ] **Supabase dashboard, Authentication, Providers, Email: turn "Confirm email" on.** With it off, anyone can sign up
       with a password for another person's address and the account counts as confirmed. The function now refuses to
@@ -178,8 +179,8 @@ Done before:
 - [ ] **Backups encrypted on the device**: the library copy on your account is stored as sent (gzip), and kept AI keys
       are encrypted with the server's key, so the server could read both. Encrypting on the device needs a key the
       owner keeps (a passphrase or recovery code): losing it would lose the copy, so it needs a recovery design first.
-- [ ] **Signing key**: add the `EAGLE_KEYSTORE_*` secrets (see *The signing key*), uninstall and reinstall once, then
-      delete `app/nightowl.keystore` from the repository.
+- [ ] **Signing key**: add the `TESSERACT_KEYSTORE_*` secrets (see *The signing key*), uninstall and reinstall once, then
+      delete `app/tesseract.keystore` from the repository.
 - [ ] **Server speed**: the function asks the auth server who the caller is on every call; for actions that need no
       fresh check, the token's claims (already verified by the gateway) would do and save a round trip.
 - [ ] **Desktop paper cards**: swipes and long-press have mouse equivalents (the open preview's buttons, right-click),
@@ -206,11 +207,11 @@ Free allowances change; check the provider's pricing page.
 
 | From | How |
 | --- | --- |
-| Google Scholar | *Cite* → *RefMan* or *EndNote* → open the downloaded file with Eagle. *BibTeX* opens as a page of text: select all → *Share* → Eagle. |
-| PubMed | On the article page use the browser's *Share* → Eagle. Or *Cite* → download `.nbib` → open with Eagle. |
-| Journal page, bioRxiv, arXiv | Browser *Share* → Eagle. |
+| Google Scholar | *Cite* → *RefMan* or *EndNote* → open the downloaded file with Tesseract. *BibTeX* opens as a page of text: select all → *Share* → Tesseract. |
+| PubMed | On the article page use the browser's *Share* → Tesseract. Or *Cite* → download `.nbib` → open with Tesseract. |
+| Journal page, bioRxiv, arXiv | Browser *Share* → Tesseract. |
 | Zotero, EndNote, Mendeley, Scopus | Export `.bib`, `.ris` or `.enw` and open it; you choose which entries to add. |
-| A PDF | *Share* or *Open with* → Eagle. |
+| A PDF | *Share* or *Open with* → Tesseract. |
 
 ## How it is built
 
@@ -257,20 +258,20 @@ The UI tests replace the Java layer with `web-tests/mock-bridge.js`, which imple
 
 ### The signing key
 
-`app/nightowl.keystore` is in the repository with its password in `app/build.gradle`, so anyone who can read this
+`app/tesseract.keystore` is in the repository with its password in `app/build.gradle`, so anyone who can read this
 public repository could sign an APK that a phone would accept as an update. The *Build APK* workflow therefore signs
 with a private key when the repository has these Actions secrets, and warns when it falls back to the public one:
 
 | Secret | Value |
 |---|---|
-| `EAGLE_KEYSTORE_BASE64` | a keystore, base64 (`keytool -genkeypair -keystore eagle.keystore -alias eagle -keyalg RSA -keysize 4096 -validity 20000`, then `base64 -w0 eagle.keystore`) |
-| `EAGLE_KEYSTORE_PASSWORD` | its password |
-| `EAGLE_KEY_ALIAS` | optional, default `eagle` |
-| `EAGLE_KEY_PASSWORD` | optional, default the keystore password |
+| `TESSERACT_KEYSTORE_BASE64` | a keystore, base64 (`keytool -genkeypair -keystore tesseract.keystore -alias tesseract -keyalg RSA -keysize 4096 -validity 20000`, then `base64 -w0 tesseract.keystore`) |
+| `TESSERACT_KEYSTORE_PASSWORD` | its password |
+| `TESSERACT_KEY_ALIAS` | optional, default `tesseract` |
+| `TESSERACT_KEY_PASSWORD` | optional, default the keystore password |
 
 Android only installs an update signed with the same key as the installed app, so the first build with the new key
 needs the app uninstalled once: back up the library (or sign in, for the copy on your account) first. After that,
-delete `app/nightowl.keystore` from the repository.
+delete `app/tesseract.keystore` from the repository.
 
 ## Credits
 

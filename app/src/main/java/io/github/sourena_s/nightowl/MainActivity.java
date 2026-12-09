@@ -54,9 +54,9 @@ public class MainActivity extends Activity {
 
     static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15, REQ_FOLDER = 16, REQ_STORAGE = 17,
             REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_PDF_FOLDER = 24, REQ_DATA_FOLDER = 25, REQ_PDFS_BACK = 26;
-    static final String EXTRA_OPEN = "nightowl.open";
+    static final String EXTRA_OPEN = "tesseract.open";
 
-    private static final String TAG = "Eagle";
+    private static final String TAG = "Tesseract";
     private static final String PAGE = "file:///android_asset/www/index.html";
     private static final int NIGHT = 0xFF000000, DAY = 0xFFF3F4F9;
 
@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
     private final Runnable pokeOnMain = new Runnable() {
         @Override
         public void run() {
-            if (web != null && pageReady) web.evaluateJavascript("window.__owlPoke&&window.__owlPoke()", null);
+            if (web != null && pageReady) web.evaluateJavascript("window.__tessPoke&&window.__tessPoke()", null);
         }
     };
     private final Runnable poke = new Runnable() {
@@ -216,8 +216,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        // whatever changed in the last seconds goes to the account copy and Download/Nightowl before the app is put away
-        if (web != null) web.evaluateJavascript("try { OWL.views.keepNow(false, true); } catch (e) {}", null);
+        // whatever changed in the last seconds goes to the account copy and Download/Tesseract before the app is put away
+        if (web != null) web.evaluateJavascript("try { TESS.views.keepNow(false, true); } catch (e) {}", null);
         if (web != null) web.onPause();
         super.onPause();
     }
@@ -251,7 +251,7 @@ public class MainActivity extends Activity {
             return;
         }
         // The page closes its own sheets and screens first; when it has nothing left to close, the app closes.
-        web.evaluateJavascript("(function(){try{return !!(window.__owlBack&&window.__owlBack());}catch(e){return false;}})()",
+        web.evaluateJavascript("(function(){try{return !!(window.__tessBack&&window.__tessBack());}catch(e){return false;}})()",
                 new ValueCallback<String>() {
                     @Override
                     public void onReceiveValue(String handled) {
@@ -374,7 +374,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Asks the person to allow Download/Eagle once: the library file and its PDFs are kept there. */
+    /** Asks the person to allow Download/Tesseract once: the library file and its PDFs are kept there. */
     void pickDataFolder() {
         runOnUiThread(new Runnable() {
             @Override
@@ -404,8 +404,8 @@ public class MainActivity extends Activity {
                     pdfToken = token;
                     i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/pdf", "application/octet-stream" });
                 } else if (request == REQ_RESTORE) {
-                    // a backup .zip or a library .json (eagle-library.json, or nightowl-library.json from before), from any folder;
-                    // the picker opens at Download/Eagle
+                    // a backup .zip or a library .json (tesseract-library.json, or one under an earlier name from before), from any folder;
+                    // the picker opens at Download/Tesseract
                     i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/zip", "application/x-zip-compressed", "application/json",
                             "text/json", "text/plain", "application/octet-stream" });
                     if (Build.VERSION.SDK_INT >= 26) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, DataFolder.initialUri());
@@ -500,7 +500,7 @@ public class MainActivity extends Activity {
                         getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                         DataFolder.setTree(this, tree);
                     } catch (SecurityException e) {
-                        toast("Eagle could not get access to that folder.");
+                        toast("Tesseract could not get access to that folder.");
                     }
                 }
                 try {
@@ -593,7 +593,7 @@ public class MainActivity extends Activity {
                     Downloads.resetFolder(this);
                     Downloads.setFolder(this, tree);
                 } catch (SecurityException e) {
-                    toast("Eagle could not get access to that folder.");
+                    toast("Tesseract could not get access to that folder.");
                 }
                 lib.post(Library.event("folder"));
                 return;
@@ -718,7 +718,7 @@ public class MainActivity extends Activity {
 
     private Intent chooser(Intent target, String title) {
         Intent ch = Intent.createChooser(target, title);
-        // Eagle itself accepts PDFs and text; offering it as a target for its own content would be a loop.
+        // Tesseract itself accepts PDFs and text; offering it as a target for its own content would be a loop.
         ch.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[] { getComponentName() });
         return ch;
     }

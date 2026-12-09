@@ -1,12 +1,12 @@
 /*
- * Eagle - People: joining the members' network, finding and following members, and short private messages.
+ * Tesseract - People: joining the members' network, finding and following members, and short private messages.
  * No posting: members follow each other (and are told), share papers with their followers, and exchange messages
  * with anyone who has messages switched on. Membership is verified on the server (see supabase/functions).
  */
 (function (root) {
   'use strict';
-  var OWL = root.OWL;
-  var C = OWL.cloud, D = OWL.dom, S = OWL.store, O = OWL.online, U = OWL.util;
+  var TESS = root.TESS;
+  var C = TESS.cloud, D = TESS.dom, S = TESS.store, O = TESS.online, U = TESS.util;
   var h = D.h, icon = D.icon;
   var ui = null;            // navigation helpers from views.js
   var view = null;          // the People tab
@@ -44,7 +44,7 @@
       if (Object.keys(photoWant).length) photoTimer = root.setTimeout(loadPhotos, 50);
     });
   }
-  /** A person's round photo (or the eagle), from p.photo when the answer carried it, else fetched once. */
+  /** A person's round photo (or the tesseract), from p.photo when the answer carried it, else fetched once. */
   function face(p, size, height) {
     if (!p) return D.avatar('', size, height);
     if (p.photo) { if (p.id) photoCache[p.id] = p.photo; return D.avatar(p.photo, size, height); }
@@ -265,7 +265,7 @@
   var lastNet = null, lastShares = null;   // as last loaded by My network
 
   function buildSearch() {
-    finder.input = h('input.search-input', { type: 'search', placeholder: 'Search in your Eagle network', 'aria-label': 'Search in your Eagle network',
+    finder.input = h('input.search-input', { type: 'search', placeholder: 'Search in your Tesseract network', 'aria-label': 'Search in your Tesseract network',
       autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', oninput: function () { searchSoon(150); } });
     finder.clear = D.iconButton('close', 'Clear search', ui.guard(function () { setSearch(''); finder.input.focus(); }), 'search-clear');
     finder.clear.hidden = true;
@@ -382,7 +382,7 @@
         if (seq !== found.seq) return;
         landed();
         if (err || !list || !list.length) return;
-        netSec.appendChild(h('h2.section-title', 'On Eagle'));
+        netSec.appendChild(h('h2.section-title', 'On Tesseract'));
         list.forEach(function (p) {
           var mine = C.state().user === p.id;
           var fb = mine ? null : h('button.btn.btn-small.btn-outline.follow-net', { type: 'button' });
@@ -434,8 +434,8 @@
     var st = C.state();
     D.clear(view.main);
     if (!st.configured) {
-      view.main.appendChild(h('div.empty.empty-compact', D.eagleQuill(72), h('h2.empty-title', 'The network is not set up'),
-        h('p.empty-text', 'This version of Eagle is not connected to the authors\u2019 network yet. Your library works as before. The authors and journals you read are under Search, Reading.')));
+      view.main.appendChild(h('div.empty.empty-compact', D.placeholder(72), h('h2.empty-title', 'The network is not set up'),
+        h('p.empty-text', 'This version of Tesseract is not connected to the authors\u2019 network yet. Your library works as before. The authors and journals you read are under Search, Reading.')));
       return;
     }
     if (!st.signedIn) { if (member()) setMember(null); renderJoin(); return; }
@@ -498,7 +498,7 @@
     save.addEventListener('click', ui.guard(function () { var pw = f.value(); if (pw) savePassword(pw, save, function () { entry.close(); }); }));
   }
 
-  // ---------------------------------------------------------------- joining: sign up, or sign in to an Eagle account
+  // ---------------------------------------------------------------- joining: sign up, or sign in to a Tesseract account
   // Sign up: an institutional address; then a corresponding author picks their papers (found by that address), or a
   // co-author picks a paper and the corresponding author who will confirm them. Then the address is proved with an
   // emailed code, a password is chosen, and the membership is checked (or the confirmation asked for).
@@ -509,8 +509,8 @@
 
   function joinIntro() {
     return [
-      h('h2.join-title', 'Join the Eagle network'),
-      h('p.join-note.join-optional', 'Joining is optional. Without an account, Eagle still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
+      h('h2.join-title', 'Join the Tesseract network'),
+      h('p.join-note.join-optional', 'Joining is optional. Without an account, Tesseract still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
       h('p.join-text', 'If you join, you can follow other researchers who are on the network, see the papers they share, send papers privately to your network and share papers publicly. There is no public posting.')];
   }
   function joinStep(name) { join.step = name; render(); }
@@ -545,7 +545,7 @@
     body.appendChild(h('div.join', joinIntro(),
       h('p.join-text', 'Members are verified authors: corresponding authors by the email address on their PubMed papers, co-authors by their corresponding author.'),
       h('button.btn.btn-primary.btn-block.join-big', { type: 'button', onclick: ui.guard(function () { joinStep('email'); }) }, 'Sign up with institutional email'),
-      h('button.btn.btn-outline.btn-block.join-big', { type: 'button', onclick: ui.guard(function () { joinStep('signin'); }) }, 'I have an Eagle account')));
+      h('button.btn.btn-outline.btn-block.join-big', { type: 'button', onclick: ui.guard(function () { joinStep('signin'); }) }, 'I have a Tesseract account')));
   }
 
   function renderSignIn(body) {
@@ -570,7 +570,7 @@
     go.addEventListener('click', ui.guard(submit));
     onEnter(pw, submit);
     body.appendChild(h('div.join',
-      h('h2.join-title', 'Sign in to Eagle'),
+      h('h2.join-title', 'Sign in to Tesseract'),
       h('label.field', h('span.field-label', 'Email address'), email),
       h('label.field', h('span.field-label', 'Password'), pw),
       go,
@@ -608,7 +608,7 @@
       h('p.join-text', h('b', join.email)),
       h('button.choice.join-role', { type: 'button', onclick: ui.guard(function () { joinStep('author'); }) },
         h('span.choice-main', h('span.choice-title', 'I am a published corresponding author'),
-          h('span.choice-sub', 'Eagle finds the journal papers that give this address for correspondence; you choose yours.'))),
+          h('span.choice-sub', 'Tesseract finds the journal papers that give this address for correspondence; you choose yours.'))),
       h('button.choice.join-role', { type: 'button', onclick: ui.guard(function () { joinStep('coauthor'); }) },
         h('span.choice-main', h('span.choice-title', 'I am a co-author, to be verified by a colleague'),
           h('span.choice-sub', 'The corresponding author of a paper you published together confirms you.'))),
@@ -689,7 +689,7 @@
         var p = r.paper;
         results.appendChild(h('div.join-paper', h('b', p.title), h('span.choice-sub', paperLine(p))));
         if (!r.contacts.length) {
-          results.appendChild(h('p.join-note', 'This paper gives no institutional address for its corresponding author, so Eagle cannot ask them. Choose another paper of yours.'));
+          results.appendChild(h('p.join-note', 'This paper gives no institutional address for its corresponding author, so Tesseract cannot ask them. Choose another paper of yours.'));
           return;
         }
         var contact = r.contacts.length === 1 ? r.contacts[0] : null, me = null;
@@ -706,7 +706,7 @@
           }) }, 'Yes, that is right'));
           confirmBox.appendChild(h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () {
             D.clear(confirmBox);
-            confirmBox.appendChild(h('p.join-note', 'Eagle can only reach the corresponding author at the address printed on the paper. ' +
+            confirmBox.appendChild(h('p.join-note', 'Tesseract can only reach the corresponding author at the address printed on the paper. ' +
               (r.contacts.length > 1 ? 'Choose another of its contact authors above, or another paper of yours.' : 'Choose another paper you published together.')));
           }) }, 'No'));
         }
@@ -745,7 +745,7 @@
     body.appendChild(h('div.join', h('h2.join-title', 'Let ' + plan.endorser_name + ' know'),
       h('p.join-text', 'Please get in touch with ', h('b', plan.endorser_name), ' (', plan.endorser_email, '), with whom you published ',
         h('i', plan.title), ', and ask them to confirm that you are a co-author and that ', h('b', join.email), ' is your address.'),
-      h('p.join-text', 'Next, confirm your own address with a code. Eagle then emails them a link to confirm you.'),
+      h('p.join-text', 'Next, confirm your own address with a code. Tesseract then emails them a link to confirm you.'),
       h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(function () { join.purpose = 'signup'; join.sent = false; joinStep('code'); }) }, 'Confirm my address'),
       backTo('coauthor')));
   }
@@ -824,7 +824,7 @@
     render();
     D.dialog({ title: 'Welcome, ' + m.name, cancel: 'Start',
       body: 'You are verified as ' + (m.route === 'endorsed' ? 'a coauthor.' : 'a corresponding author.') +
-        ' Find colleagues by name and follow them. Your network is off until you switch it on in Profile: until then nobody can find you on Eagle.' });
+        ' Find colleagues by name and follow them. Your network is off until you switch it on in Profile: until then nobody can find you on Tesseract.' });
   }
 
   function renderVerify(st) {
@@ -847,7 +847,7 @@
     }));
   }
 
-  /** The co-author's address is proved: Eagle asks the corresponding author to confirm them. */
+  /** The co-author's address is proved: Tesseract asks the corresponding author to confirm them. */
   function renderAskCoauthor(s, plan) {
     D.clear(view.main);
     var send = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Send the request');
@@ -1455,9 +1455,9 @@
     choosePerson('Send privately', 'papers', function (p) { askSendNote(r, p); });
   }
 
-  /** Who gets something sent privately: people you have messaged, or anyone on Eagle by name. */
+  /** Who gets something sent privately: people you have messaged, or anyone on Tesseract by name. */
   function choosePerson(title, what, onPick) {
-    var input = h('input.search-input', { type: 'search', placeholder: 'Find an author on Eagle', 'aria-label': 'Find an author on Eagle' });
+    var input = h('input.search-input', { type: 'search', placeholder: 'Find an author on Tesseract', 'aria-label': 'Find an author on Tesseract' });
     var list = h('div.actions.send-list', { role: 'list' });
     var entry, seq = 0, timer = null;
     function row(p) {
@@ -1489,7 +1489,7 @@
       timer = root.setTimeout(ui.guard(function () {
         C.rpc('search_members', { q: C.fold(q) }, ui.guard(function (err, people) {
           if (mine !== seq) return;
-          show(err || !people ? [] : people, 'Nobody on Eagle with that name.');
+          show(err || !people ? [] : people, 'Nobody on Tesseract with that name.');
         }));
       }), 300);
     });
@@ -1577,7 +1577,7 @@
         }) }, h('span.pick-box', h('span.check', icon('check', 16))),
           h('span.rl-badge', { 'aria-hidden': 'true' }, icon(badge(it), 22)),
           h('span.person-text', h('span.person-name', it.label),
-            it.kind === 'member' ? h('span.person-sub', 'On Eagle' + (it.sub ? ', ' + it.sub : '')) : it.all ? h('span.person-sub', 'All their new papers')
+            it.kind === 'member' ? h('span.person-sub', 'On Tesseract' + (it.sub ? ', ' + it.sub : '')) : it.all ? h('span.person-sub', 'All their new papers')
               : groupsLine(it.keywords, it.global === false ? 'No keywords' : 'The global keywords'),
             x.have ? h('span.person-rel', x.have) : null));
         all.push(x);
@@ -1693,7 +1693,7 @@
   }
 
   function shareRef(sh) {
-    return OWL.model.normalizeRef({ type: 'article', title: sh.title, doi: sh.doi || '', pmid: sh.pmid ? String(sh.pmid) : '', journal: sh.journal || '', year: sh.year || '', date: sh.published || '' });
+    return TESS.model.normalizeRef({ type: 'article', title: sh.title, doi: sh.doi || '', pmid: sh.pmid ? String(sh.pmid) : '', journal: sh.journal || '', year: sh.year || '', date: sh.published || '' });
   }
 
   var sharedUnseen = 0;
@@ -1844,7 +1844,7 @@
           }) }, h('span.switch-knob'));
         head.appendChild(h('div.setting',
           h('span.setting-text', h('span.setting-title', 'Deactivate network'),
-            h('span.setting-sub', 'Other users cannot find your Eagle profile, follow you or send you messages. Like any other scientist, they can still find your name through your publication record and read your papers. The people who already follow you, and those you follow, stay connected, but nobody can message you. You cannot share new papers with your followers, and the papers the people you follow share publicly no longer come to you.')),
+            h('span.setting-sub', 'Other users cannot find your Tesseract profile, follow you or send you messages. Like any other scientist, they can still find your name through your publication record and read your papers. The people who already follow you, and those you follow, stay connected, but nobody can message you. You cannot share new papers with your followers, and the papers the people you follow share publicly no longer come to you.')),
           sw));
         // joined before the network switch, with messages never switched on: one tap to switch them on
         if (!off && !p.messages_on) head.appendChild(h('p.note-line.flush', 'Your messages are off. ',
@@ -2226,7 +2226,7 @@
     var m = member();
     var items = [];
     items.push({ icon: 'sparkle', label: 'AI models and services', action: ui.guard(function () { ui.openTagSetup(); }) });
-    if (st.signedIn && m) items.push({ icon: 'tome', label: 'Send your reading list', hint: 'The people and journals you read, with their keywords, to someone on Eagle', action: ui.guard(openSendReading) });
+    if (st.signedIn && m) items.push({ icon: 'tome', label: 'Send your reading list', hint: 'The people and journals you read, with their keywords, to someone on Tesseract', action: ui.guard(openSendReading) });
     if (st.signedIn && m && m.route === 'author') items.push({ icon: 'envelope', label: 'Invite researchers', hint: 'Co-authors and colleagues at your institution, up to seven', action: ui.guard(openInvite) });
     if (st.signedIn && m) items.push({ icon: 'person', label: 'Your profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
     var blocked = S.getMeta('people_blocked', '');
@@ -2305,9 +2305,9 @@
     var followBtn = h('button.btn.btn-primary', { type: 'button', disabled: true }, 'Follow');
     var note = h('p.author-note');
     var st = C.state();
-    if (!st.configured) note.textContent = 'Following is for authors on the Eagle network. Reading is private and works for everyone.';
+    if (!st.configured) note.textContent = 'Following is for authors on the Tesseract network. Reading is private and works for everyone.';
     else if (!st.signedIn || !member()) note.textContent = 'Join the network on the Authors tab to follow authors. Reading is private and works for everyone.';
-    else note.textContent = 'Looking for them on Eagle\u2026';
+    else note.textContent = 'Looking for them on Tesseract\u2026';
     var node = h('div.author-card', faceBox, h('h2.profile-name', author.name), about ? h('p.person.profile-sub', about) : null,
       h('div.profile-actions.author-actions', readBtn, followBtn), note);
     function show(p) {
@@ -2318,7 +2318,7 @@
       followBtn.className = 'btn ' + (p.i_follow ? 'btn-outline is-on' : 'btn-primary');
       followBtn.onclick = ui.guard(function () { if (p.i_follow) unfollow(p, function () { show(p); }); else follow(p, function () { show(p); }); });
       D.clear(note);
-      note.appendChild(h('span', 'On Eagle. '));
+      note.appendChild(h('span', 'On Tesseract. '));
       note.appendChild(h('button.inline-link', { type: 'button', onclick: ui.guard(function () { openMember(p); }) }, 'Open their profile'));
     }
     return {
@@ -2327,7 +2327,7 @@
         if (!member() || !C.state().signedIn) return;
         memberFor(author.name, refs, function (p) {
           if (p) show(p);
-          else note.textContent = 'Not on Eagle yet, so they cannot be followed. Reading works for everyone.';
+          else note.textContent = 'Not on Tesseract yet, so they cannot be followed. Reading works for everyone.';
         });
       }
     };
@@ -2338,7 +2338,7 @@
     memberFor(authorName, refs, function (p) {
       if (!p || !host) return;
       host.appendChild(h('button.on-network', { type: 'button', onclick: ui.guard(function () { openMember(p); }) },
-        icon('person', 18), h('span', 'On Eagle: ', h('b', p.name)), h('span.on-network-go', relation(p) || 'View')));
+        icon('person', 18), h('span', 'On Tesseract: ', h('b', p.name)), h('span.on-network-go', relation(p) || 'View')));
     });
   }
 
@@ -2347,6 +2347,6 @@
     C.rpc('my_network', {}, ui.guard(function (err, res) { cb(!err && res && Array.isArray(res.following) ? res.following.map(function (p) { return p.name; }) : []); }));
   }
 
-  OWL.people = { build: build, sendReading: function () { openSendReading(); }, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
+  TESS.people = { build: build, sendReading: function () { openSendReading(); }, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
     openMember: openMember, canShare: canShare, sharePaper: sharePaper, askShare: askShare, askSend: askSend, dropReceived: function (id, cb) { C.rpc('drop_received', { send_id: id }, ui.guard(function (err) { cb(err); })); }, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
 })(window);

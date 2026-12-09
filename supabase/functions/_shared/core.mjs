@@ -1,4 +1,4 @@
-// Server side of Eagle membership. Two entry points:
+// Server side of Tesseract membership. Two entry points:
 //   app(req, deps)     - the "nightowl" function the app calls with the member's sign-in token
 //   endorse(req, deps) - the "endorse" function the approve/decline web page calls (no sign-in); it also answers the
 //                        app's lookups before sign-up (papers by a corresponding author's email, a paper's contact authors)
@@ -278,10 +278,10 @@ async function sendAddressCode(rest, user, input, deps) {
     },
   });
   await sendMail(deps, {
-    to: address, toName: name, subject: 'Your Eagle code: ' + code,
-    text: 'Your Eagle code is ' + code + '\n\nType it in the app to confirm that ' + address + ' is yours. It works for ' + CODE_MINUTES +
+    to: address, toName: name, subject: 'Your Tesseract code: ' + code,
+    text: 'Your Tesseract code is ' + code + '\n\nType it in the app to confirm that ' + address + ' is yours. It works for ' + CODE_MINUTES +
       ' minutes.\nIf you did not ask for it, ignore this email.\n',
-    html: '<p>Your Eagle code is:</p><p style="font-size:24px;letter-spacing:4px"><b>' + code + '</b></p><p>Type it in the app to confirm that ' +
+    html: '<p>Your Tesseract code is:</p><p style="font-size:24px;letter-spacing:4px"><b>' + code + '</b></p><p>Type it in the app to confirm that ' +
       esc(address) + ' is yours. It works for ' + CODE_MINUTES + ' minutes.</p><p>If you did not ask for it, ignore this email.</p>',
   });
   return json({ sent: true, email: address });
@@ -384,7 +384,7 @@ async function sendMail(deps, m) {
     method: 'POST',
     headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
-      sender: { name: 'Eagle', email: env.MAIL_FROM }, to: [{ email: m.to, name: m.toName }],
+      sender: { name: 'Tesseract', email: env.MAIL_FROM }, to: [{ email: m.to, name: m.toName }],
       subject: m.subject, textContent: m.text, htmlContent: m.html,
     }),
   });
@@ -399,7 +399,7 @@ async function sendEndorsementMail(deps, m) {
     'on which you are the corresponding author. They have mentioned ' + m.email + ' as their correct institutional email ' +
     '(they confirmed they receive mail there with a code).\n\n' +
     'If you would like to endorse their co-author status, please simply follow this link (it works for ' + ENDORSE_DAYS * 24 + ' hours):\n' + link + '\n\n' +
-    'Their account on Eagle, a network where researchers follow each other\u2019s papers, is approved only when you do. ' +
+    'Their account on Tesseract, a network where researchers follow each other\u2019s papers, is approved only when you do. ' +
     'If you do not know this person, decline on that page or ignore this email.\n';
   const html = '<p>Dear ' + esc(m.toName) + ',</p>' +
     '<p><b>' + esc(m.name) + '</b> has requested you approve their status as a co-author of the manuscript</p>' +
@@ -408,7 +408,7 @@ async function sendEndorsementMail(deps, m) {
     '(they confirmed they receive mail there with a code).</p>' +
     '<p>If you would like to endorse their co-author status, please simply <a href="' + esc(link) + '">follow this link</a> ' +
     '(it works for ' + ENDORSE_DAYS * 24 + ' hours).</p>' +
-    '<p>Their account on Eagle, a network where researchers follow each other\u2019s papers, is approved only when you do. ' +
+    '<p>Their account on Tesseract, a network where researchers follow each other\u2019s papers, is approved only when you do. ' +
     'If you do not know this person, decline on that page or ignore this email.</p>';
   await sendMail(deps, { to: m.to, toName: m.toName, subject: m.name + ' asks you to confirm they are a co-author', text, html });
 }
@@ -512,18 +512,18 @@ async function sendInviteMail(deps, m) {
   const who = m.paper ? m.from + ', corresponding author of\n\n  ' + m.paper.title + ' (PubMed ' + m.paper.pmid + ')\n\n'
     : m.from + ', a corresponding author at your institution (' + m.domain + '), ';
   const text = 'Dear ' + m.toName + ',\n\n' + who +
-    'invites you to join Eagle, a reference manager where researchers follow each other\u2019s new papers and share them.\n\n' +
-    'To join, open Eagle and sign in with this address, ' + m.to + '. ' + m.from + ' has already confirmed you.\n\n' +
+    'invites you to join Tesseract, a reference manager where researchers follow each other\u2019s new papers and share them.\n\n' +
+    'To join, open Tesseract and sign in with this address, ' + m.to + '. ' + m.from + ' has already confirmed you.\n\n' +
     'On a phone or computer: ' + web + '\nAndroid app: ' + apk + '\n\nThe invite works for ' + INVITE_DAYS + ' days. If you were not expecting it, ignore this email.\n';
   const html = '<p>Dear ' + esc(m.toName) + ',</p>' + (m.paper
     ? '<p><b>' + esc(m.from) + '</b>, corresponding author of</p>' +
       '<p style="margin-left:1em"><i>' + esc(m.paper.title) + '</i><br><a href="https://pubmed.ncbi.nlm.nih.gov/' + m.paper.pmid + '/">PubMed ' + m.paper.pmid + '</a></p><p>'
     : '<p><b>' + esc(m.from) + '</b>, a corresponding author at your institution (' + esc(m.domain) + '), ') +
-    'invites you to join Eagle, a reference manager where researchers follow each other\u2019s new papers and share them.</p>' +
-    '<p>To join, open Eagle and sign in with this address, <b>' + esc(m.to) + '</b>. ' + esc(m.from) + ' has already confirmed you.</p>' +
-    '<p><a href="' + esc(web) + '">Open Eagle in the browser</a> or <a href="' + esc(apk) + '">get the Android app</a>.</p>' +
+    'invites you to join Tesseract, a reference manager where researchers follow each other\u2019s new papers and share them.</p>' +
+    '<p>To join, open Tesseract and sign in with this address, <b>' + esc(m.to) + '</b>. ' + esc(m.from) + ' has already confirmed you.</p>' +
+    '<p><a href="' + esc(web) + '">Open Tesseract in the browser</a> or <a href="' + esc(apk) + '">get the Android app</a>.</p>' +
     '<p>The invite works for ' + INVITE_DAYS + ' days. If you were not expecting it, ignore this email.</p>';
-  await sendMail(deps, { to: m.to, toName: m.toName, subject: m.from + ' invites you to Eagle', text, html });
+  await sendMail(deps, { to: m.to, toName: m.toName, subject: m.from + ' invites you to Tesseract', text, html });
 }
 
 // ------------------------------------------------------------------ API keys kept for their owner, encrypted

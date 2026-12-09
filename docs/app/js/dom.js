@@ -1,7 +1,7 @@
-/* Eagle - DOM building blocks: element helper, icons, sheets, dialogs, toasts. Record text only ever enters as text nodes. */
+/* Tesseract - DOM building blocks: element helper, icons, sheets, dialogs, toasts. Record text only ever enters as text nodes. */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
+  var TESS = root.TESS = root.TESS || {};
   var doc = root.document;
   var SVG = 'http://www.w3.org/2000/svg';
 
@@ -12,34 +12,25 @@
   }
 
   /** h('button.primary#save', { type: 'button', onclick: fn }, 'Save') */
-  /** The placeholder portrait: an eagle in profile, with a quill. */
-  function eagleQuill(size) {
+  // the tesseract (a 4D cube seen in perspective): 32 edges, as made by tools/icon/make_icons.py, in a 100-unit box
+  var TESSERACT = 'M0.4 -27.1L-4.6 -50M0.4 -27.1L-14 -20.6M0.4 -27.1L0.6 -6.7M0.4 -27.1L20.9 -23.3M-4.6 -50L-50 -41.1M-4.6 -50L-3.4 -2.3M-4.6 -50L50 -45.3M-14 -20.6L-50 -41.1M-14 -20.6L-12.6 2.1M-14 -20.6L8.5 -15.5M-50 -41.1L-39.5 22.5M-50 -41.1L21.4 -29.8M0.6 -6.7L-3.4 -2.3M0.6 -6.7L-12.6 2.1M0.6 -6.7L19.7 -1.5M-3.4 -2.3L-39.5 22.5M-3.4 -2.3L42.1 11.3M-12.6 2.1L-39.5 22.5M-12.6 2.1L8.2 9M-39.5 22.5L17 50M20.9 -23.3L50 -45.3M20.9 -23.3L8.5 -15.5M20.9 -23.3L19.7 -1.5M50 -45.3L21.4 -29.8M50 -45.3L42.1 11.3M8.5 -15.5L21.4 -29.8M8.5 -15.5L8.2 9M21.4 -29.8L17 50M19.7 -1.5L42.1 11.3M19.7 -1.5L8.2 9M42.1 11.3L17 50M8.2 9L17 50';
+  /** The tesseract as an SVG of `size` pixels, in the class given (its colour comes from the class). */
+  function tesseract(size, cls) {
     var svg = doc.createElementNS(SVG, 'svg');
-    svg.setAttribute('viewBox', '0 0 64 64');
+    svg.setAttribute('viewBox', '-56 -56 112 112');
     svg.setAttribute('width', size);
     svg.setAttribute('height', size);
     svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('class', 'eagle-quill');
-    [
-      ['path', { d: 'M44 56C45 41 43 27 35 19.5C29.5 14.5 22 14.6 18 19.5', 'class': 'eq-line' }],
-      ['path', { d: 'M19.5 20.5C13.5 19.5 8.8 23.5 8.2 29.5C8 33 9.2 35.8 11.2 37.5C11 34.6 12.6 32.6 15.2 32.5L21.5 32.8Z', 'class': 'eq-beak' }],
-      ['path', { d: 'M21.5 32.8C22.5 40 24 47 24.5 56', 'class': 'eq-line' }],
-      ['circle', { cx: 26, cy: 24.6, r: 3.7, 'class': 'eq-line' }],
-      ['circle', { cx: 25.5, cy: 25, r: 1.8, 'class': 'eq-fill' }],
-      ['path', { d: 'M20.6 21.8C24.5 19.8 29.5 19.6 33.2 21', 'class': 'eq-line eq-brow' }],
-      ['path', { d: 'M20.8 29.6L13.6 30.6', 'class': 'eq-thin' }],
-      ['path', { d: 'M30.5 27.5C33 28 35.5 29.3 37.8 31', 'class': 'eq-thin' }],
-      ['path', { d: 'M46.6 47.5c2.6-10.5 7.6-21.5 15-31.5-.6 9.6-4.6 20.6-11.6 30z', 'class': 'eq-vane' }],
-      ['path', { d: 'M43.6 54.5L61.2 16.4', 'class': 'eq-shaft' }]
-    ].forEach(function (shape) {
-      var el = doc.createElementNS(SVG, shape[0]);
-      for (var k in shape[1]) if (Object.prototype.hasOwnProperty.call(shape[1], k)) el.setAttribute(k, shape[1][k]);
-      svg.appendChild(el);
-    });
+    svg.setAttribute('class', cls || 'tesseract-mark');
+    var path = doc.createElementNS(SVG, 'path');
+    path.setAttribute('d', TESSERACT);
+    svg.appendChild(path);
     return svg;
   }
+  /** The placeholder portrait: the tesseract, quiet. */
+  function placeholder(size) { return tesseract(size, 'tesseract-face'); }
 
-  /** A round portrait: the photo when there is one (a data: URL made by the app), else the eagle. */
+  /** A round portrait: the photo when there is one (a data: URL made by the app), else the tesseract. */
   /** A member's photo: round at size; with height, an upright rectangle (the profile photo, at the golden ratio). */
   function avatar(photo, size, height) {
     size = size || 40;
@@ -54,7 +45,7 @@
       img.width = size; img.height = height || size;
       box.appendChild(img);
     } else {
-      box.appendChild(eagleQuill(Math.round(size * 0.92)));
+      box.appendChild(placeholder(Math.round(size * 0.7)));
     }
     return box;
   }
@@ -182,27 +173,8 @@
     return svg;
   }
 
-  /** The mark: an eagle's eye, golden under a stern brow. */
-  function eagleEye(size) {
-    var svg = doc.createElementNS(SVG, 'svg');
-    svg.setAttribute('viewBox', '0 0 48 26');
-    svg.setAttribute('width', size || 48);
-    svg.setAttribute('height', Math.round((size || 48) * 26 / 48));
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('class', 'eagle-mark');
-    [
-      ['circle', { cx: 22, cy: 15, r: 9.5, 'class': 'eagle-iris' }],
-      ['circle', { cx: 21, cy: 15.8, r: 4.8, 'class': 'eagle-pupil' }],
-      ['circle', { cx: 23.8, cy: 12.6, r: 1.6, 'class': 'eagle-shine' }],
-      ['path', { d: 'M2.5 13.2C11 8.4 27 6.8 43.5 8.6L44 4.4C29 1.4 12 2.6 2.5 9.4Z', 'class': 'eagle-ridge' }],
-      ['path', { d: 'M31.5 17.5C36 18.4 40.5 20.6 45 24', 'class': 'eagle-stripe' }]
-    ].forEach(function (shape) {
-      var el = doc.createElementNS(SVG, shape[0]);
-      for (var k in shape[1]) if (Object.prototype.hasOwnProperty.call(shape[1], k)) el.setAttribute(k, shape[1][k]);
-      svg.appendChild(el);
-    });
-    return svg;
-  }
+  /** The mark: the tesseract, in amber. */
+  function mark(size) { return tesseract(size || 48, 'tesseract-mark'); }
 
   function iconButton(name, label, onclick, extraClass) {
     return h('button.icon-btn', { type: 'button', 'aria-label': label, title: label, onclick: onclick, 'class': extraClass || '' }, icon(name));
@@ -373,9 +345,9 @@
     return entry;
   }
 
-  OWL.dom = {
+  TESS.dom = {
     hooks: hooks, overlayCount: overlayCount,
-    h: h, clear: clear, icon: icon, eagleEye: eagleEye, eagleQuill: eagleQuill, avatar: avatar, iconButton: iconButton,
+    h: h, clear: clear, icon: icon, mark: mark, placeholder: placeholder, tesseract: tesseract, avatar: avatar, iconButton: iconButton,
     sheet: sheet, actionSheet: actionSheet, dialog: dialog, photoViewer: photoViewer, busy: busy, toast: toast,
     closeTopOverlay: closeTopOverlay, hasOverlay: function () { return overlays.length > 0; }
   };

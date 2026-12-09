@@ -1,8 +1,8 @@
-/* Eagle - the reference record: cleaning, names, merging, keys, plain-text citation. */
+/* Tesseract - the reference record: cleaning, names, merging, keys, plain-text citation. */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
-  var U = OWL.util;
+  var TESS = root.TESS = root.TESS || {};
+  var U = TESS.util;
 
   var TYPES = [
     { id: 'article', label: 'Journal article' },
@@ -382,7 +382,7 @@
     return (name || 'article') + '.pdf';
   }
 
-  OWL.model = {
+  TESS.model = {
     cleanJournal: cleanJournal,
     TYPES: TYPES, TYPE_LABEL: TYPE_LABEL,
     normalizeName: normalizeName, nameParts: nameParts, shortName: shortName, authorsLine: authorsLine, cleanNames: cleanNames,

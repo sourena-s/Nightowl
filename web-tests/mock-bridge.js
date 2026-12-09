@@ -14,7 +14,7 @@
     var calls = [];      // [method, args...] for assertions
     var http = options.http || {};   // url -> { status, body }
     var secrets = {};
-    var folder = { label: 'Download/Eagle', custom: false, needsPermission: false };
+    var folder = { label: 'Download/Tesseract', custom: false, needsPermission: false };
     var local = { supported: true, have: {}, downloading: null, answer: null, models: [
       { id: 'gemma3-270m', name: 'Gemma 3 270M', size: 'about 300 MB', bytes: 304 * 1048576, ramGb: 3 },
       { id: 'gemma3-1b', name: 'Gemma 3 1B', size: 'about 550 MB', bytes: 555 * 1048576, ramGb: 4 },
@@ -42,7 +42,7 @@
 
     function push(ev) {
       events.push(ev);
-      if (root.__owlPoke) { try { root.__owlPoke(); } catch (e) { /* app not ready */ } }
+      if (root.__tessPoke) { try { root.__tessPoke(); } catch (e) { /* app not ready */ } }
     }
 
     var api = {
@@ -138,7 +138,7 @@
       },
       folderInfo: function () { return ok(folder); },
       pickFolder: function () { calls.push(['pickFolder']); folder = { label: 'Documents/Papers', custom: true }; setTimeout(function () { push({ type: 'folder' }); }, 20); },
-      resetFolder: function () { folder = { label: 'Download/Eagle', custom: false }; },
+      resetFolder: function () { folder = { label: 'Download/Tesseract', custom: false }; },
       requestStorage: function () { calls.push(['requestStorage']); },
       aiPostPdf: function (id, url, key, prompt, file) {
         calls.push(['aiPostPdf', id, url, key, prompt, file]);
@@ -207,7 +207,7 @@
       cloudConfig: function (url, key) { calls.push(['cloudConfig', url, key]); },
       // ---- language models on the phone: a fake download and a fake model
       localAiStatus: function () {
-        return ok({ supported: local.supported, ramGb: 8, freeBytes: 20e9, folder: 'Download/Eagle', canFind: !!local.canFind, token: !!(secrets.hf_token), downloading: local.downloading,
+        return ok({ supported: local.supported, ramGb: 8, freeBytes: 20e9, folder: 'Download/Tesseract', canFind: !!local.canFind, token: !!(secrets.hf_token), downloading: local.downloading,
           models: local.models.map(function (m) { return { id: m.id, name: m.name, size: m.size, bytes: m.bytes, ramGb: m.ramGb, note: 'note', page: 'https://huggingface.co/x/' + m.id, gated: m.id.indexOf('gemma') === 0, family: m.custom ? 'Yours' : m.id.indexOf('qwen') === 0 ? 'Qwen' : 'Gemma', custom: !!m.custom,
             downloaded: !!local.have[m.id], partial: 0, downloading: local.downloading === m.id }; }) });
       },
@@ -242,8 +242,8 @@
         setTimeout(function () { push({ type: 'localai', kind: 'result', id: reqId, ok: true, text: local.answer || 'ready' }); }, local.runDelay || 40);
       },
       pickPdfFolder: function () { calls.push(['pickPdfFolder']); },
-      // the library kept in Download/Eagle
-      dataFolderInfo: function () { return JSON.stringify({ granted: api.__dataGranted !== false, label: 'Download/Eagle', found: !!api.__dataFile }); },
+      // the library kept in Download/Tesseract
+      dataFolderInfo: function () { return JSON.stringify({ granted: api.__dataGranted !== false, label: 'Download/Tesseract', found: !!api.__dataFile }); },
       pickDataFolder: function () {
         calls.push(['pickDataFolder']);
         api.__dataGranted = true;
@@ -254,7 +254,7 @@
         calls.push(['loadData']);
         setTimeout(function () {
           push(api.__dataFile ? { type: 'dataload', ok: true, json: api.__dataFile, pdfs: (api.__dataPdfs || []).map(function (p) { return p.name; }) }
-            : { type: 'dataload', ok: false, message: 'There is no eagle-library.json in Download/Eagle.' });
+            : { type: 'dataload', ok: false, message: 'There is no tesseract-library.json in Download/Tesseract.' });
         }, 30);
       },
       takePdfs: function (itemsJson) {
@@ -268,7 +268,7 @@
         var held = api.__pdfFolder || [], lower = held.map(function (n) { return n.toLowerCase(); });
         var items = JSON.parse(itemsJson).filter(function (it) { return lower.indexOf(String(it.name).toLowerCase()) >= 0; })
           .map(function (it, i) { var f = 'folder' + i + '.pdf'; files[f] = { size: 2000, modified: Date.now() }; return { id: it.id, file: f, name: it.name, size: 2000 }; });
-        setTimeout(function () { push({ type: 'pdfsback', items: items, looked: held.length, folder: 'Download/Nightowl/pdf' }); }, 30);
+        setTimeout(function () { push({ type: 'pdfsback', items: items, looked: held.length, folder: 'Download/Tesseract/pdf' }); }, 30);
       },
       pickPhoto: function () {
         calls.push(['pickPhoto']);

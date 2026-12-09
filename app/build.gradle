@@ -19,15 +19,15 @@ android {
     }
 
     signingConfigs {
-        // A private key from the build's secrets (EAGLE_KEYSTORE_FILE and its passwords, set by the Build APK workflow from
+        // A private key from the build's secrets (TESSERACT_KEYSTORE_FILE and its passwords, set by the Build APK workflow from
         // the repository secrets) when there is one; otherwise the old key kept in the repository, so builds keep
         // updating phones that have the app from before. See README, "The signing key".
         shared {
-            def privateStore = System.getenv('EAGLE_KEYSTORE_FILE')
+            def privateStore = System.getenv('TESSERACT_KEYSTORE_FILE')
             storeFile file(privateStore ?: 'nightowl.keystore')
-            storePassword privateStore ? System.getenv('EAGLE_KEYSTORE_PASSWORD') : 'nightowl'
-            keyAlias privateStore ? (System.getenv('EAGLE_KEY_ALIAS') ?: 'eagle') : 'nightowl'
-            keyPassword privateStore ? (System.getenv('EAGLE_KEY_PASSWORD') ?: System.getenv('EAGLE_KEYSTORE_PASSWORD')) : 'nightowl'
+            storePassword privateStore ? System.getenv('TESSERACT_KEYSTORE_PASSWORD') : 'nightowl'
+            keyAlias privateStore ? (System.getenv('TESSERACT_KEY_ALIAS') ?: 'tesseract') : 'nightowl'
+            keyPassword privateStore ? (System.getenv('TESSERACT_KEY_PASSWORD') ?: System.getenv('TESSERACT_KEYSTORE_PASSWORD')) : 'nightowl'
         }
     }
 

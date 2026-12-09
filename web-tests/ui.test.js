@@ -104,7 +104,7 @@ async function main() {
   const texts = sel => page.evaluate(s => Array.from(document.querySelectorAll(s)).map(e => e.textContent), sel);
   const $visibleRows = () => page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .row .row-title')).map(e => e.textContent));
   const calls = name => page.evaluate(n => window.Android.__calls.filter(c => c[0] === n), name);
-  const back = () => page.evaluate(() => window.__owlBack());
+  const back = () => page.evaluate(() => window.__tessBack());
   const settle = (ms) => page.waitForTimeout(ms || 260);
   const shot = async name => { await settle(420); await page.screenshot({ path: path.join(OUT, name + '.png') }); };
   const toast = () => $text('.toast-text');
@@ -461,7 +461,7 @@ async function main() {
   eq(await $count('.view-library:not(.is-hidden)'), 1, 'paper search again');
 
   // ---------------------------------------------------------------- online search and PDF download
-  await page.evaluate(() => OWL.store.setMeta('gemini_auto', '0'));
+  await page.evaluate(() => TESS.store.setMeta('gemini_auto', '0'));
   await page.fill('.view-library .search-input', 'owls at night'); await settle(400);
   await tapText('.online-btn', 'Search online');
   await page.waitForSelector('.online-status p');
@@ -473,10 +473,10 @@ async function main() {
   await page.evaluate(() => { window.Android.__pdfUrls = ['https://europepmc.org/articles/PMC9000001?pdf=render']; });
   await tapText('.action', 'Add and download the PDF');
   eq(await $text('.dialog-title'), 'Where should PDFs go?', 'asked once where PDFs go');
-  await tapText('.dialog .btn', 'Use Download/Eagle');
+  await tapText('.dialog .btn', 'Use Download/Tesseract');
   await page.waitForFunction(() => document.querySelector('.toast-text') && /PDF attached/.test(document.querySelector('.toast-text').textContent));
   eq((await calls('downloadPdf')).pop()[2], ['https://owlpress.example/pdf/owls.night.pdf', 'https://europepmc.org/articles/PMC9000001?pdf=render'], "publisher's PDF is tried before PubMed Central");
-  eq(await toast(), 'PDF attached and saved to Download/Eagle', 'download attached and saved');
+  eq(await toast(), 'PDF attached and saved to Download/Tesseract', 'download attached and saved');
   eq([await $text('.detail .d-title'), (await $text('.pdf-open')).indexOf('Open PDF')], ['Owls at night: a reading study', 0], 'reference added with its PDF');
   await back(); await settle();
   // the arXiv preprint: second time there is no folder question
@@ -515,7 +515,7 @@ async function main() {
   await page.fill('.view-library .search-input', ''); await settle(300);
 
   // bioRxiv: its bot check blocks plain downloads, so the PDF is fetched through the in-app browser
-  const brx = await page.evaluate(() => OWL.store.importRefs([OWL.model.normalizeRef({ type: 'preprint', title: 'A bioRxiv owl preprint', doi: '10.1101/2024.06.06.000002', journal: 'bioRxiv', authors: ['Noctua, Athene'], year: 2024 })]).ids[0]);
+  const brx = await page.evaluate(() => TESS.store.importRefs([TESS.model.normalizeRef({ type: 'preprint', title: 'A bioRxiv owl preprint', doi: '10.1101/2024.06.06.000002', journal: 'bioRxiv', authors: ['Noctua, Athene'], year: 2024 })]).ids[0]);
   await page.evaluate(id => { window.Android.__pdfUrls = []; window.__openDetailForTest(id); }, brx);
   await settle();
   await tapText('.pdf-box .btn', 'Find PDF online');
@@ -561,7 +561,7 @@ async function main() {
   eq(await $text('.person'), 'University of Owls \u2013 ORCID 0000-0001-2345-6789 \u2013 Ornithology', 'which person it is');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .author-actions .btn')).map(b => b.textContent)), ['Read', 'Follow'], 'profile first, with Read and Follow');
   ok(await page.evaluate(() => { const c = document.querySelector('.view:not(.is-hidden) .author-card'), p = document.querySelector('.view:not(.is-hidden) .pick'); return c && p && (c.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'papers come after the profile');
-  ok(await page.evaluate(() => !!document.querySelector('.view:not(.is-hidden) .author-card .eagle-quill')), 'placeholder portrait');
+  ok(await page.evaluate(() => !!document.querySelector('.view:not(.is-hidden) .author-card .tesseract-quill')), 'placeholder portrait');
   ok(await page.evaluate(() => document.querySelector('.view:not(.is-hidden) .author-actions .btn-primary').disabled), 'Follow needs the network');
   ok((await calls('httpGet')).some(c => /works\/doi:10\.7777\/owls\.night\?select=authorships/.test(c[2])), 'identified through the paper, not by name');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)),
@@ -594,7 +594,7 @@ async function main() {
   eq(await page.$$eval('.sheet .kw-group', (n) => n.length), 2, 'author keywords as groups, like journals');
   await tapText('.sheet .btn-primary', 'Read');
   eq(await $text('.follow-btn'), 'Reading', 'author read');
-  eq(await page.evaluate(() => OWL.store.follows().map(f => [f.kind, f.label, f.keywords, f.senior])), [['author', 'Athene Noctua', ['owl', 'glia'], true]], 'stored with its keywords, senior/corresponding only');
+  eq(await page.evaluate(() => TESS.store.follows().map(f => [f.kind, f.label, f.keywords, f.senior])), [['author', 'Athene Noctua', ['owl', 'glia'], true]], 'stored with its keywords, senior/corresponding only');
   eq(await page.evaluate(() => window.Android.__db.exec('SELECT q_openalex FROM follows')[0].values[0][0]), 'filter=author.id:A1;senior', 'read by OpenAlex id, not by name');
   ok((await calls('scheduleFeed')).pop()[1] === true, 'daily check scheduled');
   await settle(300);
@@ -629,11 +629,11 @@ async function main() {
   ok(await page.evaluate(() => document.querySelector('.view-feed .pcard.is-open .pcard-title').textContent === 'Owl vision preprint'), 'tapping a paper opens its preview');
   await page.locator('.view-feed .pcard.is-open .pv-actions .btn', { hasText: 'Add to library' }).click(); await settle();
   ok((await toast()) !== 'Added to your Private library', 'no message when a paper is added');
-  ok(await page.evaluate(() => OWL.store.list({ q: 'Owl vision preprint' }).rows.length === 1), 'it is in the library');
+  ok(await page.evaluate(() => TESS.store.list({ q: 'Owl vision preprint' }).rows.length === 1), 'it is in the library');
   eq(await feedTitles(), ['Owls at dusk', 'Owl vision preprint'], 'added paper stays in the public library, where it was');
   await shot('23b-copied-to-private');
   ok(await page.evaluate(() => { const c = document.querySelector('.view-feed .pcard.is-copied'); return !!c && c.classList.contains('is-open') && /Copied to your Private library/.test(c.textContent); }), 'open still, with a green border saying it was copied');
-  await page.evaluate(() => OWL.views && 0); await page.click('.tab[data-root=folders]'); await settle(); await page.click('.tab[data-root=feed]'); await settle(300);
+  await page.evaluate(() => TESS.views && 0); await page.click('.tab[data-root=folders]'); await settle(); await page.click('.tab[data-root=feed]'); await settle(300);
   ok(await page.evaluate(() => { const c = Array.from(document.querySelectorAll('.view-feed .pcard')).filter(e => /Owl vision preprint/.test(e.textContent))[0]; return !!c && c.classList.contains('is-copied'); }), 'and still marked on the next visit');
   await goSearch(page, 'library'); await settle();
   eq(await page.evaluate(() => document.querySelector('.tab-badge').hidden), true, 'leaving New marks the rest as seen');
@@ -643,9 +643,9 @@ async function main() {
     window.Android.__setHttp = true;
   });
   const notices = await page.evaluate(() => new Promise(res => {
-    const ref = OWL.model.normalizeRef({ title: 'A doomed study of owls', doi: '10.7777/doomed', authors: ['Noctua, Athene'], year: 2020 });
-    const id = OWL.store.importRefs([ref]).ids[0];
-    OWL.notices.checkOne(id, () => res([id, OWL.store.get(id).notices]));
+    const ref = TESS.model.normalizeRef({ title: 'A doomed study of owls', doi: '10.7777/doomed', authors: ['Noctua, Athene'], year: 2020 });
+    const id = TESS.store.importRefs([ref]).ids[0];
+    TESS.notices.checkOne(id, () => res([id, TESS.store.get(id).notices]));
   }));
   eq(notices[1].map(n => n.label + ':' + n.doi), ['Retracted:10.7777/doomed.retraction', 'Corrected:10.7777/doomed.erratum'], 'retraction and correction found (record and notice search)');
   await page.fill('.view-library .search-input', 'doomed'); await settle(400);
@@ -656,10 +656,10 @@ async function main() {
   await back(); await settle();
   await page.fill('.view-library .search-input', ''); await settle(300);
   const pre = await page.evaluate(() => new Promise(res => {
-    const ref = OWL.model.normalizeRef({ type: 'preprint', title: 'Owl genomes, a preprint', doi: '10.1101/2024.05.05.000001', journal: 'bioRxiv', authors: ['Noctua, Athene'], year: 2024 });
-    const id = OWL.store.importRefs([ref]).ids[0];
-    OWL.store.setStar(id, true);
-    OWL.notices.checkOne(id, () => res(id));
+    const ref = TESS.model.normalizeRef({ type: 'preprint', title: 'Owl genomes, a preprint', doi: '10.1101/2024.05.05.000001', journal: 'bioRxiv', authors: ['Noctua, Athene'], year: 2024 });
+    const id = TESS.store.importRefs([ref]).ids[0];
+    TESS.store.setStar(id, true);
+    TESS.notices.checkOne(id, () => res(id));
   }));
   await page.evaluate(id => { window.__openDetailForTest(id); }, pre);
   await settle();
@@ -668,7 +668,7 @@ async function main() {
   await page.waitForFunction(() => /journal version/.test((document.querySelector('.toast-text') || {}).textContent || ''));
   eq([await $text('.detail .d-title'), await $text('.d-type')], ['Owl genomes in full', 'Journal article'], 'switched to the journal version');
   ok((await $text('.d-note-text')).indexOf('Preprint: 10.1101/2024.05.05.000001') >= 0, 'preprint DOI kept in the note');
-  ok(await page.evaluate(id => OWL.store.get(id).starred, pre), 'star kept');
+  ok(await page.evaluate(id => TESS.store.get(id).starred, pre), 'star kept');
 
   // ---------------------------------------------------------------- citations
   await tapText('.d-tools .btn', 'Cited by');
@@ -679,12 +679,12 @@ async function main() {
   await page.locator('.view:not(.is-hidden) .pick').first().click(); await settle(100);
   await page.click('.footer-bar .btn'); await settle();
   eq(await toast(), 'Added 1 reference', 'citing paper added');
-  ok(await page.evaluate(() => OWL.store.list({ q: 'newer owl paper' }).rows[0].authors[0]) === 'Strix, Barbara', 'OpenAlex author names stored family-first');
+  ok(await page.evaluate(() => TESS.store.list({ q: 'newer owl paper' }).rows[0].authors[0]) === 'Strix, Barbara', 'OpenAlex author names stored family-first');
   await back(); await settle();
   await tapText('.d-tools .btn', 'References');
   await page.waitForSelector('.online-status p');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .pick-title')).map(e => e.textContent)), ['An old owl reference'], 'reference list');
-  ok(await page.evaluate(() => /An old owl reference is cited/.test(OWL.store.list({}).rows.map(r => r.title).join()) === false), 'nothing added unasked');
+  ok(await page.evaluate(() => /An old owl reference is cited/.test(TESS.store.list({}).rows.map(r => r.title).join()) === false), 'nothing added unasked');
   await back(); await settle();
 
   // ---------------------------------------------------------------- summary on request, saved only if asked
@@ -709,8 +709,8 @@ async function main() {
     ok(asked.indexOf('- ' + k + ':') >= 0, 'the request asks for the bullet: ' + k);
     if (i) ok(asked.indexOf('- ' + all[i - 1] + ':') < asked.indexOf('- ' + k + ':'), 'in order: ' + k);
   });
-  const pdfId = await page.evaluate(() => OWL.store.list({}).rows.filter(r => /Owls at night: a reading study/.test(r.title))[0].id);
-  ok((await page.evaluate(id => OWL.store.get(id).notes || '', pdfId)).indexOf('Summary (') < 0, 'not saved until asked');
+  const pdfId = await page.evaluate(() => TESS.store.list({}).rows.filter(r => /Owls at night: a reading study/.test(r.title))[0].id);
+  ok((await page.evaluate(id => TESS.store.get(id).notes || '', pdfId)).indexOf('Summary (') < 0, 'not saved until asked');
   await shot('26-summary');
   await tapText('.sheet .btn', 'Save to note');
   ok((await $text('.d-note-text')).indexOf('Summary (Google Gemini, ') >= 0, 'saved to the note on request');
@@ -746,13 +746,13 @@ async function main() {
   await shot('10-tools-night');
   await tapText('.tool', 'Export as BibTeX');
   const saved = (await calls('saveText'))[0];
-  ok(/^eagle-library-\d{4}-\d\d-\d\d\.bib$/.test(saved[1]) && saved[2] === 'application/x-bibtex' && (saved[3].match(/^@/mg) || []).length >= 5, 'BibTeX export handed to the system file dialog');
-  ok((await toast()).indexOf('Saved eagle-library-') === 0, 'export confirmation');
+  ok(/^tesseract-library-\d{4}-\d\d-\d\d\.bib$/.test(saved[1]) && saved[2] === 'application/x-bibtex' && (saved[3].match(/^@/mg) || []).length >= 5, 'BibTeX export handed to the system file dialog');
+  ok((await toast()).indexOf('Saved tesseract-library-') === 0, 'export confirmation');
   await tapText('.tool', 'Export as RIS');
   ok(((await calls('saveText'))[1][3].match(/^TY {2}- /mg) || []).length >= 5, 'RIS export');
   await tapText('.tool', 'Back up library and PDFs');
   const backup = JSON.parse((await calls('backup'))[0][2]);
-  ok(backup.app === 'eagle' && backup.refs.length >= 5 && backup.refs.some(r => r.pdf === 'bbb.pdf' && r.starred), 'backup carries records, stars and PDF names');
+  ok(backup.app === 'tesseract' && backup.refs.length >= 5 && backup.refs.some(r => r.pdf === 'bbb.pdf' && r.starred), 'backup carries records, stars and PDF names');
   eq(await $count('.view:not(.is-hidden) .segment button'), 0, 'no appearance choice: one palette everywhere');
   eq(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'night', 'the dark palette whatever the phone says');
   await shot('11-tools-day');
@@ -777,9 +777,9 @@ async function main() {
   await page.fill('.view-library .search-input', 'only exists in the backup'); await settle(400);
   eq(await page.evaluate(() => { const r = document.querySelector('.view-library .row'); return [!!r.querySelector('.badge-pdf'), !!r.querySelector('.row-flags .icon')]; }), [true, true], 'restored record has its PDF and star');
   await back(); await settle();
-  await push(page, { type: 'restore', ok: false, message: 'That file is not an Eagle backup.' });
+  await push(page, { type: 'restore', ok: false, message: 'That file is not a Tesseract backup.' });
   await settle();
-  eq(await toast(), 'That file is not an Eagle backup.', 'bad backup is reported');
+  eq(await toast(), 'That file is not a Tesseract backup.', 'bad backup is reported');
   await push(page, { type: 'error', message: 'The file could not be read.' });
   await settle();
   eq(await toast(), 'The file could not be read.', 'native errors surface as a message');

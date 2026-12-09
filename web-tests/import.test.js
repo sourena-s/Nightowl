@@ -35,8 +35,8 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   ok(/1 link had no DOI/.test(await page.$eval('.online-status p', (e) => e.textContent)), 'a link without a DOI is reported');
   await page.locator('.pick', { hasText: 'An owl preprint' }).click();
   await page.click('.footer-bar .btn-primary'); await wait();
-  eq(await page.evaluate(() => OWL.store.all({}).map((r) => r.title)), ['Microglia in the ageing brain'], 'only the ticked paper is added');
-  await page.evaluate(() => window.__owlBack()); await wait();
+  eq(await page.evaluate(() => TESS.store.all({}).map((r) => r.title)), ['Microglia in the ageing brain'], 'only the ticked paper is added');
+  await page.evaluate(() => window.__tessBack()); await wait();
 
   // ---------------------------------------------------------------- a folder of PDFs
   await page.locator('.view:not(.is-hidden) .btn', { hasText: 'Choose a folder of PDFs' }).click();
@@ -54,11 +54,11 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   ok(/1 file skipped/.test(await page.$eval('.online-status p', (e) => e.textContent)), 'files over 100 MB are reported');
   await page.locator('.pick', { hasText: 'Night hunting' }).click();
   await page.click('.footer-bar .btn-primary'); await wait();
-  const added = await page.evaluate(() => OWL.store.all({}).filter((r) => r.pdf).map((r) => [r.title, r.pdf]));
+  const added = await page.evaluate(() => TESS.store.all({}).filter((r) => r.pdf).map((r) => [r.title, r.pdf]));
   eq(added.sort(), [['Night hunting of barn owls', 'f2.pdf'], ['Owl PDF with a DOI', 'f1.pdf']], 'added papers keep their PDF');
-  await page.evaluate(() => window.__owlBack()); await wait();
+  await page.evaluate(() => window.__tessBack()); await wait();
   eq((await calls('deleteFile')).map((c) => c[1]), ['f3.pdf'], 'the copy of a PDF not added is removed');
-  await page.evaluate(() => window.__owlBack()); await wait();
+  await page.evaluate(() => window.__tessBack()); await wait();
 
   // ---------------------------------------------------------------- search finds journals and authors
   await page.click('.tab[data-root=library]'); await wait();
@@ -75,14 +75,14 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   eq(await page.$$eval('.sheet .kw-group-row', (n) => n.map((e) => Array.from(e.querySelectorAll('.kw-chip')).map((c) => c.textContent))), [['Alzheimer\u2019s', 'DNA'], ['RNA', 'brain']], 'each group of words is its own criterion');
   await page.screenshot({ path: 'web-tests/out/import-groups.png' });
   await page.click('.sheet .btn-primary'); await wait();
-  eq(await page.evaluate(() => OWL.store.follows().filter((f) => f.kind === 'journal').map((f) => f.keywords)), [['Alzheimer\u2019s, DNA', 'RNA, brain']], 'stored as groups');
+  eq(await page.evaluate(() => TESS.store.follows().filter((f) => f.kind === 'journal').map((f) => f.keywords)), [['Alzheimer\u2019s, DNA', 'RNA, brain']], 'stored as groups');
   eq(await nrow.locator('.read-btn').textContent(), 'Reading', 'then it says Reading');
   await page.fill('.view-library .search-input', ''); await wait(300);
   // Reading: the second part of Search (no longer in the Public library menu)
   await page.click('.tab[data-root=feed]'); await wait();
   await page.click('.view-feed .ribbon-menu'); await wait(200);
   eq(await page.locator('.sheet .action', { hasText: 'Reading' }).count(), 0, 'not in the Public library menu');
-  await page.evaluate(() => window.__owlBack()); await wait();
+  await page.evaluate(() => window.__tessBack()); await wait();
   await page.click('.tab[data-root=library]'); await wait();
   eq(await page.$$eval('.view-library .search-tabs button', (n) => n.map((e) => e.textContent)), ['Search', 'Reading'], 'Search has Search and Reading');
   await page.click('.view-library .search-tabs button[data-sub=reading]'); await wait();
@@ -94,15 +94,15 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   await page.click('.reading-view .all-row'); await wait();
   await page.fill('.sheet .picker-new input', 'tau, glia'); await page.click('.sheet .tag-plus');
   await page.click('.sheet .btn-primary'); await wait();
-  eq(await page.evaluate(() => OWL.store.journalGroups()), { groups: ['tau, glia'] }, 'groups for all journals');
+  eq(await page.evaluate(() => TESS.store.journalGroups()), { groups: ['tau, glia'] }, 'groups for all journals');
   ok(/Papers with/.test(await page.$eval('.reading-view .all-row', (e) => e.textContent)), 'the All journals row shows them');
   await nn.locator('.read-all').click(); await wait();
   eq(await page.locator('.reading-row', { hasText: 'Nature Neuroscience' }).locator('.read-all').getAttribute('aria-checked'), 'true', 'Read all papers ticked');
   ok(/Every new paper/.test(await page.locator('.reading-row', { hasText: 'Nature Neuroscience' }).textContent()), 'then no keywords for that journal');
-  ok(await page.evaluate(() => OWL.store.readsAll(OWL.store.follows().filter((f) => f.label === 'Nature Neuroscience')[0].id)), 'stored');
+  ok(await page.evaluate(() => TESS.store.readsAll(TESS.store.follows().filter((f) => f.label === 'Nature Neuroscience')[0].id)), 'stored');
   await page.locator('.reading-row', { hasText: 'Nature Neuroscience' }).locator('.read-all').click(); await wait();
   // authors: the same, with All authors before the first author
-  await page.evaluate(() => { OWL.store.addFollow(OWL.online.authorFollow({ id: 'A1', name: 'Athene Noctua' }, ['owl'])); });
+  await page.evaluate(() => { TESS.store.addFollow(TESS.online.authorFollow({ id: 'A1', name: 'Athene Noctua' }, ['owl'])); });
   await page.click('.view-library .search-tabs button[data-sub=search]'); await wait();
   await page.click('.view-library .search-tabs button[data-sub=reading]'); await wait();
   eq(await page.$$eval('.reading-view .section-title', (n) => n.map((e) => e.textContent)), ['Journals', 'Authors'], 'journals, then authors');
@@ -110,14 +110,14 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   const an = page.locator('.reading-row', { hasText: 'Athene Noctua' });
   eq(await an.locator('.read-all').getAttribute('aria-checked'), 'false', 'authors: Read all papers off by default');
   await an.locator('.read-all').click(); await wait();
-  ok(await page.evaluate(() => OWL.store.readsAll(OWL.store.follows().filter((f) => f.kind === 'author')[0].id)), 'authors: Read all papers stored');
+  ok(await page.evaluate(() => TESS.store.readsAll(TESS.store.follows().filter((f) => f.kind === 'author')[0].id)), 'authors: Read all papers stored');
   await page.screenshot({ path: 'web-tests/out/import-reading.png' });
-  eq(await page.evaluate(() => window.__owlBack()), true, 'back returns to Search'); await wait();
+  eq(await page.evaluate(() => window.__tessBack()), true, 'back returns to Search'); await wait();
 
   // ---------------------------------------------------------------- the Public library: 100 at a time, older ones fetched on scrolling
   await page.evaluate(() => {
     const db = window.Android.__db;
-    const fid = OWL.store.follows().filter((f) => f.kind === 'journal')[0].id;
+    const fid = TESS.store.follows().filter((f) => f.kind === 'journal')[0].id;
     const row = (i, d) => [fid, 'doi:10.9/p' + i, 'epmc', JSON.stringify({ source: 'MED', pmid: String(5000 + i), doi: '10.9/p' + i, title: 'Paper number ' + i, pubYear: d.slice(0, 4),
       firstPublicationDate: d, authorList: { author: [{ lastName: 'Noctua', firstName: 'A' }] }, journalInfo: { journal: { title: 'Nature Neuroscience' } } }), d];
     for (let i = 0; i < 150; i++) {
@@ -144,8 +144,8 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   // a paper brought by two (a journal and an author): their names pooled, "published this" once, its tags once
   await page.evaluate(() => {
     const db = window.Android.__db;
-    const fs = OWL.store.follows();
-    OWL.store.setReadsAll(fs.filter((f) => f.kind === 'author')[0].id, false);
+    const fs = TESS.store.follows();
+    TESS.store.setReadsAll(fs.filter((f) => f.kind === 'author')[0].id, false);
     const raw = JSON.stringify({ source: 'MED', pmid: '7777', doi: '10.9/pooled', title: 'Tau and glia, pooled', pubYear: '2026', firstPublicationDate: '2026-11-29',
       authorList: { author: [{ lastName: 'Noctua', firstName: 'Athene' }] }, journalInfo: { journal: { title: 'Nature Neuroscience' } } });
     fs.forEach((f) => db.run('INSERT OR IGNORE INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, 0, 1)', [f.id, 'doi:10.9/pooled', 'epmc', raw, '2026-11-29']));
@@ -161,7 +161,7 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   await page.evaluate(() => {
     const authors = Array.from({ length: 20 }, (x, i) => 'Author' + i + ', A');
     authors[14] = 'Noctua, Athene'; authors[19] = 'Senior, Sam';
-    OWL.store.insert({ type: 'article', title: 'A big consortium paper', journal: 'Brain', year: 2025, authors });
+    TESS.store.insert({ type: 'article', title: 'A big consortium paper', journal: 'Brain', year: 2025, authors });
   });
   await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await wait(300);
   await page.locator('.view-folders .pcard', { hasText: 'A big consortium paper' }).locator('.pcard-title').click(); await wait(400);
@@ -176,9 +176,9 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   eq(await page.$eval('.view:not(.is-hidden) .bar-title', (e) => e.textContent), 'OpenAlex key', 'Add key opens the key screen');
   await page.fill('.view:not(.is-hidden) input[aria-label="OpenAlex API key"]', 'abc123');
   await page.click('.view:not(.is-hidden) .footer-bar .btn-primary'); await wait(400);
-  eq(await page.evaluate(() => OWL.store.getMeta('openalex_key', '')), 'abc123', 'key saved');
+  eq(await page.evaluate(() => TESS.store.getMeta('openalex_key', '')), 'abc123', 'key saved');
   ok(/Key works. Left today: 95%/.test(await page.$eval('.oa-status', (e) => e.textContent)), 'checked with OpenAlex');
-  await page.evaluate(() => window.__owlBack()); await wait();
+  await page.evaluate(() => window.__tessBack()); await wait();
 
   // an open paper folds the Private library's tags away; closing it brings them back
   await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await wait(300);

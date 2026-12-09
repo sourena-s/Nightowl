@@ -3,7 +3,7 @@
 var path = require('path');
 var JS = path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'www', 'js');
 ['util.js', 'organise.js'].forEach(function (f) { require(path.join(JS, f)); });
-var O = global.OWL.organise;
+var O = global.TESS.organise;
 var passed = 0, failed = 0;
 function eq(actual, expected, label) {
   var a = JSON.stringify(actual), e = JSON.stringify(expected);

@@ -1,10 +1,10 @@
-/* Eagle - a paper's full record, gathered from several sources and merged by DOI: OpenAlex, Crossref (with its
+/* Tesseract - a paper's full record, gathered from several sources and merged by DOI: OpenAlex, Crossref (with its
    notices: retractions, corrections and journal versions of preprints), PubMed and Semantic Scholar. Used when a paper
    is opened, so shared and received papers (which travel as title, journal and DOI only) show their abstract too. */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
-  var U = OWL.util, M = OWL.model, L = OWL.lookup, S = OWL.store;
+  var TESS = root.TESS = root.TESS || {};
+  var U = TESS.util, M = TESS.model, L = TESS.lookup, S = TESS.store;
 
   var OA = 'https://api.openalex.org/';
   var OA_SELECT = 'id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,ids,abstract_inverted_index,best_oa_location,is_retracted,referenced_works_count';
@@ -150,8 +150,8 @@
       });
     });
     // notices: retractions, corrections, the journal version of a preprint (bioRxiv, arXiv)
-    if (doi && OWL.notices) steps.push(function (next) {
-      OWL.notices.check({ doi: doi, journal: ref.journal, publisher: ref.publisher }, function (list) {
+    if (doi && TESS.notices) steps.push(function (next) {
+      TESS.notices.check({ doi: doi, journal: ref.journal, publisher: ref.publisher }, function (list) {
         rec.notices = list || [];
         if (rec.notices.some(function (n) { return n.type === 'retraction' || n.type === 'withdrawal' || n.type === 'removal'; })) rec.retracted = true;
         rec.notices.forEach(function (n) { if (n.type === 'published' && n.doi && !otherDoi.published) otherDoi.published = n.doi; });
@@ -241,5 +241,5 @@
     return t.slice(0, 140) + '|' + surname((r.authors || [])[0] || '');
   }
 
-  OWL.records = { full: full, known: known, orcidOf: orcidOf, mergeByDoi: mergeByDoi, isPreprint: isPreprint, versionKey: versionKey, keyOf: keyOf, jatsText: jatsText };
+  TESS.records = { full: full, known: known, orcidOf: orcidOf, mergeByDoi: mergeByDoi, isPreprint: isPreprint, versionKey: versionKey, keyOf: keyOf, jatsText: jatsText };
 })(typeof window !== 'undefined' ? window : global);

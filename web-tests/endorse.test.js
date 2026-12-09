@@ -8,7 +8,7 @@ let chromium;
 try { chromium = require('playwright').chromium; } catch (e) { chromium = require(require('child_process').execSync('npm root -g').toString().trim() + '/playwright').chromium; }
 
 const PAGE = 'file://' + path.join(__dirname, '..', 'docs', 'endorse.html');
-const REF = 'htvrvnigotovgyjgigzf';   // the page only talks to the Eagle network's own project
+const REF = 'htvrvnigotovgyjgigzf';   // the page only talks to the Tesseract network's own project
 const TOKEN = 'A'.repeat(43);
 let passed = 0, failed = 0;
 function eq(a, e, label) {

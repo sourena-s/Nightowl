@@ -56,23 +56,23 @@ const text = (page, sel) => page.evaluate((s) => { const n = document.querySelec
   await page.screenshot({ path: path.join(__dirname, 'out', 'local-ai-ready.png') });
 
   // the AI chain: phone first by default, then online services
-  eq(await page.evaluate(() => OWL.tagger.chain().map((p) => p.id)), ['local'], 'chain: the phone model');
+  eq(await page.evaluate(() => TESS.tagger.chain().map((p) => p.id)), ['local'], 'chain: the phone model');
   await page.evaluate(() => { window.Android.__local.answer = 'microglia, ageing, tau'; });
-  const res = await page.evaluate(() => new Promise((resolve) => OWL.tagger.generate({ prompt: 'Tags for: Microglia in ageing' }, (err, t, info) => resolve([err, t, info && info.name]))));
+  const res = await page.evaluate(() => new Promise((resolve) => TESS.tagger.generate({ prompt: 'Tags for: Microglia in ageing' }, (err, t, info) => resolve([err, t, info && info.name]))));
   eq(res, [null, 'microglia, ageing, tau', 'Gemma 3 1B on this phone'], 'tags come from the phone model');
   eq(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'localAiRun').pop().slice(0, 2)), ['localAiRun', 'gemma3-1b'], 'ran on the chosen model');
 
   await page.locator('.segment button', { hasText: 'Only if online fails' }).click();
   await page.fill('.ai-card:nth-of-type(1) input', '').catch(() => {});
-  eq(await page.evaluate(() => OWL.store.getMeta('local_order', '')), 'last', 'order can be switched');
+  eq(await page.evaluate(() => TESS.store.getMeta('local_order', '')), 'last', 'order can be switched');
 
   await page.locator('.local-model', { hasText: 'Gemma 3 1B' }).locator('.btn', { hasText: 'Delete' }).click();
   await settle(page, 150);
   await page.click('.dialog .btn-danger');
   await settle(page);
   eq(await text(page, '.local-card .ai-state'), 'Not set up', 'deleting the model in use turns it off');
-  ok((await text(page, '.local-card .local-note')).indexOf('Download/Nightowl') > 0, 'says where models are kept');
-  // after a reinstall: find the models in Download/Nightowl
+  ok((await text(page, '.local-card .local-note')).indexOf('Download/Tesseract') > 0, 'says where models are kept');
+  // after a reinstall: find the models in Download/Tesseract
   await page.evaluate(() => { window.Android.__local.canFind = true; window.Android.__local.inFolder = ['gemma3-270m']; });
   await page.evaluate(() => window.Android.__push({ type: 'localai', kind: 'status' }));
   await settle(page);

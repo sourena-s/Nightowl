@@ -1,5 +1,5 @@
 /*
- * Eagle - the reading logic: which new papers of a journal or an author come to the Public library.
+ * Tesseract - the reading logic: which new papers of a journal or an author come to the Public library.
  *
  * A logic is a list of groups; a paper comes through when any one group matches its title or abstract (OR). A group
  * is parts separated by commas, all of which must appear (AND). A part is a keyword, or "@name" for a Concept: a named
@@ -12,7 +12,7 @@
  */
 (function (root) {
   'use strict';
-  var OWL = root.OWL = root.OWL || {};
+  var TESS = root.TESS = root.TESS || {};
 
   /** One word in its American spelling (the same rules in Logic.java). */
   function canonWord(w) {
@@ -214,5 +214,5 @@
     return String(text || '').replace(/[A-Za-z]+/g, function (w) { return oneWord(w, to); });
   }
 
-  OWL.logic = { spellAs: spellAs, canon: canon, canonWords: canonWords, canonWord: canonWord, compile: compile, search: search, spellings: spellings, britWord: britWord, abstractText: abstractText, hasPhrase: hasPhrase };
+  TESS.logic = { spellAs: spellAs, canon: canon, canonWords: canonWords, canonWord: canonWord, compile: compile, search: search, spellings: spellings, britWord: britWord, abstractText: abstractText, hasPhrase: hasPhrase };
 })(typeof window !== 'undefined' ? window : this);

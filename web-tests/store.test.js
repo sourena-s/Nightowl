@@ -4,7 +4,7 @@ var fs = require('fs');
 var path = require('path');
 var JS = path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'www', 'js');
 ['util.js', 'model.js', 'parsers.js', 'exporters.js', 'store.js'].forEach(function (f) { require(path.join(JS, f)); });
-var OWL = global.OWL, M = OWL.model, P = OWL.parsers, S = OWL.store;
+var TESS = global.TESS, M = TESS.model, P = TESS.parsers, S = TESS.store;
 var createMockBridge = require('./mock-bridge.js').createMockBridge;
 var initSqlJs = require('sql.js');
 
@@ -91,7 +91,7 @@ initSqlJs().then(function (SQL) {
   var byYear = S.list({ sort: 'year_asc', limit: 500 }).rows.map(function (r) { return r.year; });
   var nonNull = byYear.filter(function (y) { return y !== null; });
   eq(nonNull, nonNull.slice().sort(function (a, b) { return a - b; }), 'year ascending');
-  var byTitle = S.list({ sort: 'title', limit: 500 }).rows.map(function (r) { return OWL.util.fold(r.title); });
+  var byTitle = S.list({ sort: 'title', limit: 500 }).rows.map(function (r) { return TESS.util.fold(r.title); });
   eq(byTitle, byTitle.slice().sort(), 'title ordering');
   var p1 = S.list({ sort: 'title', limit: 5, offset: 0 }), p2 = S.list({ sort: 'title', limit: 5, offset: 5 });
   eq([p1.rows.length, p2.rows.length, p1.total], [5, 5, total + 1], 'paging');
@@ -157,7 +157,7 @@ initSqlJs().then(function (SQL) {
   var r2 = S.restoreBackup(backup, {}, ['def-1.pdf']);
   eq([r2.added.length, S.stats().count], [0, count], 'restoring twice adds nothing');
   var threw = false;
-  try { S.restoreBackup('{"hello": 1}', {}, []); } catch (e) { threw = /not an Eagle backup/.test(e.message); }
+  try { S.restoreBackup('{"hello": 1}', {}, []); } catch (e) { threw = /not a Tesseract backup/.test(e.message); }
   ok(threw, 'foreign json rejected');
 
   // a failing statement rolls the whole batch back

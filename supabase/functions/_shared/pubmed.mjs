@@ -137,7 +137,7 @@ export function peerReviewed(paper) {
 }
 
 async function getText(fetch, url) {
-  const res = await fetch(url, { headers: { 'User-Agent': 'Eagle membership check (mailto:nightowl@users.noreply.github.com)' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'Tesseract membership check (mailto:tesseract@users.noreply.github.com)' } });
   if (!res.ok) throw new Error('HTTP ' + res.status + ' from ' + new URL(url).host);
   return res.text();
 }

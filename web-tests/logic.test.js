@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 global.window = global;
 require('../app/src/main/assets/www/js/logic.js');
-const Lg = global.OWL.logic;
+const Lg = global.TESS.logic;
 
 let passed = 0, failed = 0;
 function eq(a, e, label) {

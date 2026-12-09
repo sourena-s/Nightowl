@@ -2,10 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Lookups (doi.org, Crossref, NCBI, OpenAlex and others), new-paper checks, the AI services the owner sets up, and the
-         Eagle network (sign-in, and the library copy on the owner's account once they sign in). -->
+         Tesseract network (sign-in, and the library copy on the owner's account once they sign in). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Only Android 7 to 9 need this, to put downloaded PDFs in Download/Eagle. Newer versions need no permission. -->
+    <!-- Only Android 7 to 9 need this, to put downloaded PDFs in Download/Tesseract. Newer versions need no permission. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <!-- New papers from followed authors and searches: a notification, and the daily check surviving a restart. -->

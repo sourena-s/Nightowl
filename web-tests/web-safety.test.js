@@ -37,7 +37,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await page.waitForTimeout(300);
     return page;
   }
-  const count = (page) => page.evaluate(() => OWL.store.stats().count);
+  const count = (page) => page.evaluate(() => TESS.store.stats().count);
 
   const page = await open();
   ok(!(await page.$('#web-banner')), 'one tab: no warning');
@@ -62,7 +62,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   const second = await open();
   ok(await second.$('#web-banner'), 'a second tab says it does not save');
   ok(await count(second) === 1, 'it sees the saved library');
-  await second.evaluate(() => { OWL.store.insert({ type: 'article', title: 'From the second tab', year: 2024 }); });
+  await second.evaluate(() => { TESS.store.insert({ type: 'article', title: 'From the second tab', year: 2024 }); });
   await second.evaluate(() => window.Android.__save());
   await second.close();
   await page.reload();
@@ -82,7 +82,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await broken.goto(base);
   await broken.waitForSelector('.view-folders', { timeout: 20000 });
   ok(/could not be read/.test(await broken.evaluate(() => (document.getElementById('web-banner') || {}).textContent || '')), 'unreadable storage is said');
-  await broken.evaluate(() => { OWL.store.insert({ type: 'article', title: 'Not to be saved', year: 2024 }); return window.Android.__save(); });
+  await broken.evaluate(() => { TESS.store.insert({ type: 'article', title: 'Not to be saved', year: 2024 }); return window.Android.__save(); });
   await broken.close();
   const again = await open();
   ok(await count(again) === 1, 'the library survived the unreadable start');
@@ -94,7 +94,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await again.goBack();
   await again.waitForTimeout(300);
   ok(!(await again.$('.overlay')), 'Back closes the sheet');
-  ok(await again.$('.view-folders:not(.is-hidden)'), 'and stays in Eagle');
+  ok(await again.$('.view-folders:not(.is-hidden)'), 'and stays in Tesseract');
   await again.click('.view-folders .ribbon-menu');
   await again.waitForTimeout(250);
   await again.keyboard.press('Escape');
@@ -107,7 +107,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await again.waitForTimeout(300);
   ok(/#private$/.test(again.url()), 'key 1 back to the Private library');
   // opening a paper's screen and going Back
-  await again.evaluate(() => window.__openDetailForTest(OWL.store.list({}).rows[0].id));
+  await again.evaluate(() => window.__openDetailForTest(TESS.store.list({}).rows[0].id));
   await again.waitForTimeout(400);
   const views = () => again.evaluate(() => document.querySelectorAll('#views .view').length);
   const depth = await views();

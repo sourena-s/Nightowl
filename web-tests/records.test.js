@@ -2,7 +2,7 @@
 'use strict';
 global.window = global;
 ['util', 'model', 'lookup', 'records'].forEach(function (m) { require('../app/src/main/assets/www/js/' + m + '.js'); });
-const R = global.OWL.records;
+const R = global.TESS.records;
 
 let passed = 0, failed = 0;
 function eq(a, e, label) {

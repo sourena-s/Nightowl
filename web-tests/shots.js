@@ -16,7 +16,7 @@ const HTTP = {
   const wait = (ms) => page.waitForTimeout(ms || 350);
   const shot = async (n) => { await wait(400); await page.screenshot({ path: OUT + n + '.png' }); };
   await page.evaluate(() => {
-    const S = OWL.store;
+    const S = TESS.store;
     S.insert({ type: 'article', title: 'Microglial priming precedes tau spreading in human cortex', doi: '10.7777/a', journal: 'Nature Neuroscience', year: 2025, authors: ['Soheili, S', 'Noctua, A', 'Alba, T'], tags: ['microglia', 'tau'], abstract: 'We profile microglia across Braak stages.' });
     const id = S.insert({ type: 'article', title: 'Owl sight in low light', doi: '10.7777/sight', journal: 'Brain', year: 2023, authors: ['Strix, B'], tags: ['owls'] });
     S.setPdf(id, 'sight.pdf', 'sight.pdf', 2000);
@@ -29,7 +29,7 @@ const HTTP = {
   const hb = await page.locator('.view-folders .pcard', { hasText: 'Microglial' }).boundingBox();
   await page.mouse.move(hb.x + 30, hb.y + 12); await page.mouse.down(); await wait(650); await page.mouse.up(); await wait();
   await shot('02-chosen-share-publicly');
-  await page.evaluate(() => window.__owlBack()); await wait();
+  await page.evaluate(() => window.__tessBack()); await wait();
   // import
   await page.click('.view-folders .ribbon-menu'); await wait(250);
   await shot('03-menu-import-papers');
@@ -38,14 +38,14 @@ const HTTP = {
   await shot('04-import-papers');
   await page.locator('.view:not(.is-hidden) .btn', { hasText: 'Find these papers' }).click();
   await page.waitForSelector('.pick'); await shot('05-import-found');
-  await page.evaluate(() => window.__owlBack()); await wait();
+  await page.evaluate(() => window.__tessBack()); await wait();
   await page.locator('.view:not(.is-hidden) .btn', { hasText: 'Choose a folder of PDFs' }).click();
   await push(page, { type: 'folderpdfs', skipped: 1, items: [
     { file: 'f1.pdf', name: 'tau_seeding.pdf', size: 1000, doi: '10.7777/owl.pdf.one', title: '' },
     { file: 'f2.pdf', name: 'Night_hunting_of_barn_owls.pdf', size: 2000, doi: '', title: '' },
     { file: 'f3.pdf', name: 'scan0001.pdf', size: 3000, doi: '', title: '' }] });
   await page.waitForSelector('.pick'); await wait(600); await shot('06-import-folder');
-  await page.evaluate(() => window.__owlBack()); await wait(); await page.evaluate(() => window.__owlBack()); await wait();
+  await page.evaluate(() => window.__tessBack()); await wait(); await page.evaluate(() => window.__tessBack()); await wait();
   // network search
   await page.click('.tab[data-root=network]'); await wait();
   await page.fill('.view-network .search-input', 'nature'); await wait(900);
@@ -55,9 +55,9 @@ const HTTP = {
   await page.fill('.sheet .picker-new input', 'microglia');
   await shot('08-journal-keyword-groups');
   await page.click('.sheet .btn-primary'); await wait();
-  await page.evaluate(() => { const S = OWL.store; S.addFollow(OWL.online.journalFollow({ id: 'S9', name: 'Acta Neuropathologica' }, [])); S.addFollow(OWL.online.authorFollow({ id: 'A1', name: 'Athene Noctua' }, [])); });
+  await page.evaluate(() => { const S = TESS.store; S.addFollow(TESS.online.journalFollow({ id: 'S9', name: 'Acta Neuropathologica' }, [])); S.addFollow(TESS.online.authorFollow({ id: 'A1', name: 'Athene Noctua' }, [])); });
   await page.fill('.view-network .search-input', ''); await wait(300);
-  await page.evaluate(() => OWL.store.setJournalGroups(['tau, glia']));
+  await page.evaluate(() => TESS.store.setJournalGroups(['tau, glia']));
   // public library
   await page.evaluate(() => { window.Android.__feedRows = [
     { follow: 1, key: 'doi:10.7777/x1', kind: 'epmc', date: '2026-12-01', raw: JSON.stringify({ source: 'MED', pmid: '1', doi: '10.7777/x1', title: 'Microglia and DNA damage in Alzheimer\u2019s disease.', pubYear: '2026', authorList: { author: [{ lastName: 'Noctua', firstName: 'Athene' }] }, journalInfo: { journal: { title: 'Nature Neuroscience' } } }) },

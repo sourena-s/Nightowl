@@ -19,7 +19,7 @@ const text = (page, sel) => page.evaluate((s) => { const n = document.querySelec
 const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelectorAll(s)).map((n) => n.textContent.replace(/\s+/g, ' ').trim()), sel);
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, 'people-' + name + '.png') });
 const calls = (page, name) => page.evaluate((n) => window.Android.__calls.filter((c) => c[0] === 'cloudCall' && c[2].indexOf(n) >= 0), name);
-const back = (page) => page.evaluate(() => window.__owlBack());
+const back = (page) => page.evaluate(() => window.__tessBack());
 const visible = (sel) => '.view:not(.is-hidden) ' + sel;
 
 const MEMBERS = {
@@ -88,7 +88,7 @@ async function makePhoto(page) {
   ok(!(await page.$('.view-library .modes')), 'no search modes in the library any more');
   await openAuthors(page);
   eq(await text(page, '.view-network .empty-title'), 'The network is not set up', 'without a project the network part says so');
-  ok(await page.isVisible('.view-network .eagle-quill'), 'eagle with a quill shown');
+  ok(await page.isVisible('.view-network .tesseract-quill'), 'tesseract with a quill shown');
   ok(!(await page.$('.view-network .empty .btn')), 'no sample data any more');
   eq(await texts(page, '.view-network .section-title'), [], 'what you read is in the Public library menu now');
   // author search sits at the top of My network
@@ -123,7 +123,7 @@ async function makePhoto(page) {
   app = await openApp({ cloud: { code: '123456', members: JSON.parse(JSON.stringify(MEMBERS)) }, cloudScript: FN_FOUND });
   page = app.page;
   await openAuthors(page);
-  eq(await text(page, '.join-title'), 'Join the Eagle network', 'signed out: join screen');
+  eq(await text(page, '.join-title'), 'Join the Tesseract network', 'signed out: join screen');
   await page.fill('.join input[type=email]', 'Bob@ErasmusMC.nl');
   await page.click('.join .btn-primary');
   await settle(page);
@@ -146,8 +146,8 @@ async function makePhoto(page) {
   await page.fill('.view-library .search-input', 'mul');
   await page.waitForSelector('.view-library .author-results .result-row .person-row.has-avatar');
   eq(await texts(page, '.view-library .author-results .result-row .person-row.has-avatar .person-name'), ['Ann M\u00fcller'], 'network search (in Search) folds accents');
-  ok((await texts(page, '.view-library .author-results .section-title')).indexOf('On Eagle') >= 0, 'network results labelled');
-  eq(await texts(page, '.view-library .author-results .result-row .result-actions .btn'), ['Read', 'Follow'], 'a member on Eagle: Read and Follow');
+  ok((await texts(page, '.view-library .author-results .section-title')).indexOf('On Tesseract') >= 0, 'network results labelled');
+  eq(await texts(page, '.view-library .author-results .result-row .result-actions .btn'), ['Read', 'Follow'], 'a member on Tesseract: Read and Follow');
   await shot(page, 'search-member');
   await page.click('.view-library .author-results .result-row .follow-net');
   await settle(page);
@@ -167,7 +167,7 @@ async function makePhoto(page) {
   eq(await text(page, '.profile-link-value'), '0000-0002-1825-0097', 'ORCID shown');
   await page.click('.profile-link:nth-child(2)');
   eq((await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'openUrl').pop()))[1], 'https://scholar.google.com/citations?user=AbCdEf123456', 'Scholar link opens');
-  ok(await page.isVisible('.profile .eagle-quill'), 'no photo: the eagle placeholder');
+  ok(await page.isVisible('.profile .tesseract-quill'), 'no photo: the tesseract placeholder');
   eq(await texts(page, '.profile-actions .btn'), ['Follow', 'Read', 'Message'], 'follow, read and message buttons');
   await shot(page, 'profile');
 
@@ -191,7 +191,7 @@ async function makePhoto(page) {
 
   // Ann reads back: badge and the new reader
   await page.evaluate(() => { window.Android.__net.follows.push(['u-ann', 'u-me', '2026-12-03T10:05:00Z', true]); window.Android.__net.now = '2026-12-03T10:06:00Z'; });
-  await page.evaluate(() => window.OWL.people.poll());
+  await page.evaluate(() => window.TESS.people.poll());
   await settle(page);
   eq(await page.evaluate(() => { const b = document.querySelector('.tab-badge[data-for=network]'); return [b.hidden, b.textContent]; }), [false, '1'], 'badge counts the new follower');
   await back(page);
@@ -337,7 +337,7 @@ async function makePhoto(page) {
   eq(await page.evaluate(() => window.Android.__net.reports), [{ target: 'u-ann', message_id: 900, reason: 'spam' }], 'message reported with reason');
 
   // ------------------------------------------------------------------ sharing and the timeline
-  const refId = await page.evaluate(() => OWL.store.importRefs([OWL.model.normalizeRef({ type: 'article', title: 'Owls at night: a reading study', doi: '10.7777/owls.night', journal: 'Journal of Owl Studies', year: 2025, authors: ['Noctua, Athene'] })]).ids[0]);
+  const refId = await page.evaluate(() => TESS.store.importRefs([TESS.model.normalizeRef({ type: 'article', title: 'Owls at night: a reading study', doi: '10.7777/owls.night', journal: 'Journal of Owl Studies', year: 2025, authors: ['Noctua, Athene'] })]).ids[0]);
   await page.evaluate((id) => window.__openDetailForTest(id), refId);
   await settle(page);
   await page.click(visible('.bar .icon-btn[aria-label=Share]'));
@@ -356,10 +356,10 @@ async function makePhoto(page) {
   eq(await page.evaluate(() => window.Android.__net.shares.filter((x) => x.id < 900).map((x) => [x.sharer, x.doi, x.title, x.note])), [['u-me', '10.7777/owls.night', 'Owls at night: a reading study', 'The methods are worth a look']], 'shared with a short note');
   ok((await text(page, '#toasts')).indexOf('Shared with your followers') >= 0, 'confirmed');
   await page.evaluate(() => window.Android.__net.shares.push({ id: 7, sharer: 'u-ann', doi: '10.5555/shared.1', title: 'A paper Ann shared', journal: 'Brain', year: 2026, note: 'Look at figure 2', at: new Date().toISOString() }));
-  await page.evaluate(() => window.OWL.people.poll());
+  await page.evaluate(() => window.TESS.people.poll());
   await settle(page, 400);
   eq(await page.evaluate(() => { const b = document.querySelector('.tab-badge[data-for=feed]'); return [b.hidden, b.textContent]; }), [false, '1'], 'New tab counts the shared paper');
-  await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
+  await page.evaluate(() => { while (window.__tessBack()) { /* close everything */ } });
   await page.click('.tab[data-root=feed]');
   await settle(page, 400);
   eq(await text(page, '.view-feed .pcard-title'), 'A paper Ann shared', 'public library: the shared paper');
@@ -394,10 +394,10 @@ async function makePhoto(page) {
   await page.click('.sheet .action.is-danger');
   await settle(page, 300);
   eq(await page.$$eval('.view-feed .pcard', (n) => n.length), 0, 'removed from the list');
-  eq(await page.evaluate(() => JSON.parse(OWL.store.getMeta('public_hidden', '[]'))), ['s7'], 'and kept removed');
+  eq(await page.evaluate(() => JSON.parse(TESS.store.getMeta('public_hidden', '[]'))), ['s7'], 'and kept removed');
   // another paper, then add it
   await page.evaluate(() => window.Android.__net.shares.push({ id: 8, sharer: 'u-ann', doi: '10.5555/shared.2', title: 'A second paper Ann shared', journal: 'Brain', year: 2026, at: new Date().toISOString() }));
-  await page.evaluate(() => window.__owlRenderFeed && window.__owlRenderFeed());
+  await page.evaluate(() => window.__tessRenderFeed && window.__tessRenderFeed());
   await goSearch(page, 'library'); await page.click('.tab[data-root=feed]');
   await settle(page, 500);
   eq(await text(page, '.view-feed .pcard-src'), 'Ann M\u00fcller shared this', 'no note, none mentioned');
@@ -406,7 +406,7 @@ async function makePhoto(page) {
   ok(!(await page.$('.view-feed .sender-note')), 'no note, none shown');
   await page.locator('.view-feed .pcard.is-open .pv-actions .btn', { hasText: 'Add to library' }).click();
   await settle(page);
-  ok(await page.evaluate(() => OWL.store.list({ q: 'A second paper Ann shared' }).rows.length === 1), 'shared paper added to the library');
+  ok(await page.evaluate(() => TESS.store.list({ q: 'A second paper Ann shared' }).rows.length === 1), 'shared paper added to the library');
   await page.click('.view-feed .pcard');
   await settle(page, 300);
   eq(await text(page, '.view-feed .pcard.is-open .pv-actions .btn'), 'In your library', 'and marked as in your library');
@@ -433,7 +433,7 @@ async function makePhoto(page) {
   await page.click('.sheet .btn-primary');
   await settle(page, 300);
   eq(await page.evaluate(() => window.Android.__net.sends.map((x) => [x.sender, x.recipient, x.doi, x.note])), [['u-me', 'u-ann', '10.7777/owls.night', 'For your grant']], 'sent privately with a note');
-  await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
+  await page.evaluate(() => { while (window.__tessBack()) { /* close everything */ } });
   // a paper sent to me shows on its own shelf with the sender
   await page.evaluate(() => window.Android.__net.sends.push({ id: 31, sender: 'u-ann', recipient: 'u-me', doi: '10.5555/sent.1', title: 'A paper sent to me', journal: 'Brain', year: 2026, note: 'Thought of you', at: new Date().toISOString() }));
   await goSearch(page, 'library'); await page.click('.tab[data-root=feed]');
@@ -449,13 +449,13 @@ async function makePhoto(page) {
   await page.click('.sheet .action.is-danger');
   await settle(page, 400);
   eq(await page.evaluate(() => window.Android.__net.sends.filter((x) => x.recipient === 'u-me').length), 0, 'removing deletes my copy on the server');
-  await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
+  await page.evaluate(() => { while (window.__tessBack()) { /* close everything */ } });
 
   // choose several papers in the Private library and send them to Ann; they show in our message thread
   await page.evaluate(() => {
-    OWL.store.insert({ type: 'article', title: 'Owl hearing', doi: '10.7777/hear', journal: 'Brain', year: 2024, authors: ['Strix, B'], tags: ['owls'] });
-    OWL.store.insert({ type: 'article', title: 'Owl sight', doi: '10.7777/sight', journal: 'Brain', year: 2023, authors: ['Strix, B'], tags: ['owls'] });
-    OWL.store.insert({ type: 'article', title: 'No identifiers here', journal: 'Brain', year: 2023, authors: ['Strix, B'], tags: ['owls'] });
+    TESS.store.insert({ type: 'article', title: 'Owl hearing', doi: '10.7777/hear', journal: 'Brain', year: 2024, authors: ['Strix, B'], tags: ['owls'] });
+    TESS.store.insert({ type: 'article', title: 'Owl sight', doi: '10.7777/sight', journal: 'Brain', year: 2023, authors: ['Strix, B'], tags: ['owls'] });
+    TESS.store.insert({ type: 'article', title: 'No identifiers here', journal: 'Brain', year: 2023, authors: ['Strix, B'], tags: ['owls'] });
   });
   await goSearch(page, 'library'); await page.click('.tab[data-root=folders]');
   await settle(page, 400);
@@ -483,7 +483,7 @@ async function makePhoto(page) {
   ok(!(await page.isVisible('.pick-bar')), 'choosing ends');
   // Ann sends one back; it shows in the thread with Add to library
   await page.evaluate(() => window.Android.__net.sends.push({ id: 77, sender: 'u-ann', recipient: 'u-me', doi: '10.5555/back', title: 'A paper for you', journal: 'Neuron', year: 2026, note: 'Read this', at: new Date(Date.now() + 1000).toISOString() }));
-  await page.evaluate(() => OWL.people.openMember({ id: 'u-ann', name: 'Ann M\u00fcller' }));
+  await page.evaluate(() => TESS.people.openMember({ id: 'u-ann', name: 'Ann M\u00fcller' }));
   await settle(page, 600);
   await page.locator('.view:not(.is-hidden) .btn', { hasText: 'Message' }).first().click();
   await settle(page, 900);
@@ -495,10 +495,10 @@ async function makePhoto(page) {
   eq(await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'A paper for you' }).locator('.sender-note').textContent(), 'Read this', 'the note opens with the paper');
   await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'A paper for you' }).locator('.btn', { hasText: 'Add to library' }).click();
   await settle(page, 300);
-  ok(await page.evaluate(() => OWL.store.list({ q: 'A paper for you' }).rows.length === 1), 'added to the Private library from the thread');
-  eq(await page.evaluate(() => OWL.store.get(OWL.store.list({ q: 'A paper for you' }).rows[0].id).notes), 'From Ann M\u00fcller: Read this', 'their note is kept as the paper\u2019s note');
+  ok(await page.evaluate(() => TESS.store.list({ q: 'A paper for you' }).rows.length === 1), 'added to the Private library from the thread');
+  eq(await page.evaluate(() => TESS.store.get(TESS.store.list({ q: 'A paper for you' }).rows[0].id).notes), 'From Ann M\u00fcller: Read this', 'their note is kept as the paper\u2019s note');
   eq(await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'A paper for you' }).locator('.pv-actions .btn').first().textContent(), 'In your library', 'then marked as in your library');
-  await page.evaluate(() => { while (window.__owlBack()) { /* close everything */ } });
+  await page.evaluate(() => { while (window.__tessBack()) { /* close everything */ } });
 
   // unfollowing
   await goSearch(page, 'people');
@@ -600,10 +600,10 @@ async function makePhoto(page) {
   ok((await text(page, '#toasts')).indexOf('3 invites sent') >= 0, 'confirmed');
   // ------------------------------------------------------------------ reading lists: send yours, import someone else's
   await page.evaluate(() => {
-    const S = OWL.store;
-    S.addFollow(OWL.online.authorFollow({ id: 'A1', name: 'Athene Noctua' }, []));
-    S.addFollow(OWL.online.journalFollow({ id: 'S1', name: 'Nature Neuroscience' }, ['Alzheimer\u2019s, DNA', 'RNA, brain']));
-    S.addFollow(OWL.online.journalFollow({ id: 'S2', name: 'Glia' }, []));
+    const S = TESS.store;
+    S.addFollow(TESS.online.authorFollow({ id: 'A1', name: 'Athene Noctua' }, []));
+    S.addFollow(TESS.online.journalFollow({ id: 'S1', name: 'Nature Neuroscience' }, ['Alzheimer\u2019s, DNA', 'RNA, brain']));
+    S.addFollow(TESS.online.journalFollow({ id: 'S2', name: 'Glia' }, []));
     const n = window.Android.__net;
     n.members['u-bob'].messages_on = true;
     const m = JSON.parse(S.getMeta('people_member', '{}')); m.messages_on = true; S.setMeta('people_member', JSON.stringify(m));
@@ -634,7 +634,7 @@ async function makePhoto(page) {
       list: { people: [{ kind: 'author', label: 'Athene Noctua', oa: 'filter=author.id:A1', keywords: [] }, { kind: 'author', label: 'Strix Varia', oa: 'filter=author.id:A7', keywords: ['owl'] }],
         journals: [{ kind: 'journal', label: 'Glia', oa: 'filter=primary_location.source.id:S2', keywords: [] }, { kind: 'journal', label: 'Acta Neuropathologica', oa: 'filter=primary_location.source.id:S9', keywords: ['tau, glia'] }] } });
   });
-  await page.evaluate(() => OWL.people.openThread({ id: 'u-ann', name: 'Ann M\u00fcller', messages_on: true })); await settle(page, 700);
+  await page.evaluate(() => TESS.people.openThread({ id: 'u-ann', name: 'Ann M\u00fcller', messages_on: true })); await settle(page, 700);
   ok((await texts(page, '.msg-reading-head')).indexOf('Ann M\u00fcller\u2019s reading list') >= 0, 'the list shows in the thread');
   await shot(page, 'reading-thread');
   await page.locator('.msg-reading .btn', { hasText: 'See and import' }).click(); await settle(page, 400);
@@ -643,7 +643,7 @@ async function makePhoto(page) {
   ok((await text(page, '.rl-row.is-have')).indexOf('Already reading') >= 0, 'and says so');
   await shot(page, 'reading-import');
   await page.click('.footer-bar .btn-primary'); await settle(page, 400);
-  eq(await page.evaluate(() => OWL.store.follows().map((f) => [f.label, f.keywords])).then((l) => l.filter((x) => ['Strix Varia', 'Acta Neuropathologica'].indexOf(x[0]) >= 0)),
+  eq(await page.evaluate(() => TESS.store.follows().map((f) => [f.label, f.keywords])).then((l) => l.filter((x) => ['Strix Varia', 'Acta Neuropathologica'].indexOf(x[0]) >= 0)),
     [['Acta Neuropathologica', ['tau, glia']], ['Strix Varia', ['owl']]], 'imported, journals with their keyword groups');
   eq(app.errors, [], 'no page errors (invites, reading lists)');
   await app.browser.close();

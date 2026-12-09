@@ -18,7 +18,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   const app = await openApp({ stayHome: true });
   const page = app.page;
   await page.evaluate(() => {
-    const S = OWL.store;
+    const S = TESS.store;
     const add = (title, tags) => S.insert({ type: 'article', title: title, authors: ['Noctua, Athene'], year: 2024, tags: tags, keywords: [], abstract: '' });
     add('Ageing mice', ['ageing']); add('Aging flies', ['aging']);
     for (let i = 1; i <= 45; i++) add('Unrelated paper ' + i, []);
@@ -34,7 +34,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
     };
     window.Android.secretSet('gemini_key', 'K');
   });
-  ok(await page.evaluate(() => OWL.tagger.configured()), 'AI is configured');
+  ok(await page.evaluate(() => TESS.tagger.configured()), 'AI is configured');
   await goSearch(page, 'library'); await page.waitForTimeout(200);
   await page.click('.tab[data-root=folders]'); await page.waitForTimeout(200);
   await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise keywords' }).click();
