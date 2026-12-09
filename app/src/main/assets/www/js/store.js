@@ -225,9 +225,42 @@
 
   /** Deletes the record; returns the name of its PDF file ('' if none) so the caller can remove the file. */
   function remove(id) {
-    var rows = query('SELECT pdf FROM refs WHERE id = ?', [Number(id)]);
+    var rows = query('SELECT pdf, doi, pmid, title FROM refs WHERE id = ?', [Number(id)]);
     exec('DELETE FROM refs WHERE id = ?', [Number(id)]);
+    if (rows.length) bury([goneKey(rows[0])]);
     return rows.length ? (rows[0].pdf || '') : '';
+  }
+
+  // ---- papers deleted on purpose: remembered (and carried in the backup), so restoring a copy from your account or
+  // another device does not bring them back. Importing the paper again yourself forgets it.
+  var GONE_MAX = 3000;
+  function goneKey(r) {
+    var d = String(r.doi || '').toLowerCase().trim();
+    if (d) return 'doi:' + d;
+    if (r.pmid) return 'pmid:' + String(r.pmid);
+    var t = U.titleKey(r.title || '');
+    return t.length >= 12 ? 't:' + t : '';
+  }
+  function gone() {
+    try { var o = JSON.parse(getMeta('deleted_keys', '{}')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+  }
+  function setGone(o) {
+    var keys = Object.keys(o);
+    if (keys.length > GONE_MAX) {
+      keys.sort(function (a, b) { return o[a] - o[b]; });
+      keys.slice(0, keys.length - GONE_MAX).forEach(function (k) { delete o[k]; });
+    }
+    setMeta('deleted_keys', JSON.stringify(o));
+  }
+  function bury(keys) {
+    var o = gone(), now = Date.now(), any = false;
+    keys.forEach(function (k) { if (k) { o[k] = now; any = true; } });
+    if (any) setGone(o);
+  }
+  function unbury(refs) {
+    var o = gone(), any = false;
+    refs.forEach(function (r) { var k = goneKey(r); if (k && has(o, k)) { delete o[k]; any = true; } });
+    if (any) setGone(o);
   }
 
   /**
@@ -404,7 +437,7 @@
     var ids = [];
     var years = {}, anyYear = false;
     (opts.years || []).forEach(function (y) { years[Number(y)] = 1; anyYear = true; });
-    query('SELECT id, tags, year FROM refs ORDER BY added DESC, id DESC').forEach(function (row) {
+    overview().forEach(function (row) {
       var id = Number(row.id);
       if (allow && !allow[id]) return;
       if (anyYear && !years[Number(row.year)]) return;
@@ -448,7 +481,7 @@
       inAbstract = hit.inAbstract;
     }
     var out = [];
-    query('SELECT id, tags, year, date, journal, authors, starred FROM refs ORDER BY added DESC, id DESC').forEach(function (row) {
+    overview().forEach(function (row) {
       var id = Number(row.id);
       if (allow && !allow[id]) return;
       var d = /^\d{4}-\d{2}(-\d{2})?/.test(String(row.date || '')) ? String(row.date).slice(0, 10) : (row.year ? String(row.year) + '-07-01' : '');
@@ -458,6 +491,17 @@
         journal: String(row.journal || '').trim(), authors: row.authors ? String(row.authors).split('\n').filter(Boolean) : [], priority: priorityOf(row.starred) });
     });
     return { list: out, inAbstract: inAbstract };
+  }
+
+  // every paper's keywords, dates and stars, read once and kept until the library changes (the Private library draws
+  // from it on every refresh)
+  var overviewRows = null, overviewAt = -1;
+  function overview() {
+    if (!overviewRows || overviewAt !== changedAt) {
+      overviewRows = query('SELECT id, tags, year, date, journal, authors, starred FROM refs ORDER BY added DESC, id DESC');
+      overviewAt = changedAt;
+    }
+    return overviewRows;
   }
 
   /** Light rows (as labelled gives them) for these ids, in this order. */
@@ -550,7 +594,7 @@
     var gone = {};
     from.forEach(function (t) { gone[U.fold(t)] = 1; });
     to = String(to || '').replace(/\s+/g, ' ').trim();
-    var n = 0;
+    var n = 0, stmts = [];
     query("SELECT id, tags FROM refs WHERE tags <> ''").forEach(function (row) {
       var old = String(row.tags).split('\n').filter(Boolean);
       if (!old.some(function (t) { return has(gone, U.fold(t)); })) return;
@@ -564,9 +608,11 @@
       var ref = get(Number(row.id));
       if (!ref) return;
       ref.tags = out;
-      update(Number(row.id), ref);
+      stmts.push(updateStatement(Number(row.id), ref));
       n++;
     });
+    // in transactions of 500: much quicker than one write per paper
+    for (var bi = 0; bi < stmts.length; bi += 500) batch(stmts.slice(bi, bi + 500));
     var spare = spareTags().filter(function (t) { return !has(gone, U.fold(t)); });
     if (to && n === 0 && !tagCounts().some(function (t) { return U.fold(t.tag) === U.fold(to); }) && !spare.some(function (t) { return U.fold(t) === U.fold(to); })) spare.push(to);
     setSpare(spare);
@@ -848,7 +894,7 @@
   // the library's index of DOIs, PMIDs and titles, kept until the library changes (the Public library asks on every visit)
   var cachedIndex = null, cachedAt = -1;
   /** The library may have changed outside this page (an import or restore in the app itself): look again next time. */
-  function forgetIndex() { cachedIndex = null; }
+  function forgetIndex() { cachedIndex = null; overviewRows = null; }
   function checkDuplicates(refs) {
     if (!cachedIndex || cachedAt !== changedAt) { cachedIndex = loadIndex(); cachedAt = changedAt; }
     var index = cachedIndex;
@@ -860,7 +906,9 @@
    * items: [{ ref, extra }] or plain refs. Everything is written in one transaction.
    * Returns { added: [ids], merged: [ids], unchanged: [ids], ids: [id per input item] }.
    */
-  function importRefs(items) {
+  function importRefs(items, keepBuried) {
+    // a paper you bring in again is no longer one you deleted
+    if (!keepBuried) unbury(items.map(function (item) { return item && item.ref ? item.ref : item; }));
     var index = loadIndex();
     var pending = [];          // new records, in order
     var updates = {};          // existing id -> merged record
@@ -933,7 +981,7 @@
   // settings that travel with the backup (not the device's own state: what was seen, the network session, models)
   // the switches on each author or journal you read: kept in the backup through follows, so a change to them is a change too
   var FOLLOW_META = ['read_all', 'global_off', 'notify_off'];
-  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts'];
+  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts', 'deleted_keys'];
 
   /** Everything worth keeping, as one JSON text: papers (with tags and notes), what you read with its keywords, settings. */
   function fullBackup() {
@@ -957,7 +1005,19 @@
   /** Brings a full backup in: papers added or merged, what you read added, settings filled where empty here. */
   function restoreFull(jsonText, present) {
     var data = JSON.parse(jsonText);
-    var res = restoreBackup(jsonText, {}, present);
+    // papers deleted here or on the device that saved this copy stay deleted (unless added again after the deletion)
+    var buried = gone(), theirs = {};
+    try { theirs = data.meta && data.meta.deleted_keys ? JSON.parse(data.meta.deleted_keys) : {}; } catch (e) { theirs = {}; }
+    Object.keys(theirs || {}).forEach(function (k) { if (!has(buried, k) || buried[k] < theirs[k]) buried[k] = Number(theirs[k]) || 0; });
+    setGone(buried);
+    if (Array.isArray(data.refs)) {
+      data.refs = data.refs.filter(function (raw) {
+        var k = raw ? goneKey(M.normalizeRef(raw)) : '';
+        return !(k && has(buried, k) && !(Number(raw.added) > buried[k]));
+      });
+      jsonText = JSON.stringify(data);
+    }
+    var res = restoreBackup(jsonText, {}, present, true);
     var follows0 = 0;
     (Array.isArray(data.follows) ? data.follows : []).forEach(function (f) {
       if (!f || !f.label || (f.kind !== 'author' && f.kind !== 'journal' && f.kind !== 'search')) return;
@@ -972,7 +1032,7 @@
     });
     var meta = data.meta && typeof data.meta === 'object' ? data.meta : {};
     Object.keys(meta).forEach(function (k) {
-      if (BACKUP_META.indexOf(k) >= 0 && !getMeta(k, '')) setMeta(k, meta[k]);
+      if (k !== 'deleted_keys' && BACKUP_META.indexOf(k) >= 0 && !getMeta(k, '')) setMeta(k, meta[k]);
     });
     res.follows = follows0;
     return res;
@@ -990,7 +1050,7 @@
    * Merge a backup into the library. renamed maps PDF file names in the backup to the names they were stored under;
    * present lists the PDF files that actually exist after extraction.
    */
-  function restoreBackup(jsonText, renamed, present) {
+  function restoreBackup(jsonText, renamed, present, keepBuried) {
     var data = JSON.parse(jsonText);
     var list = data && Array.isArray(data.refs) ? data.refs : null;
     if (!list) throw new Error('This file is not an Eagle backup.');
@@ -1008,7 +1068,7 @@
         added: Number(raw.added) || 0, modified: Number(raw.modified) || 0
       } });
     });
-    return importRefs(items);
+    return importRefs(items, keepBuried);
   }
 
   /** PDF files on disk that no record points to. */

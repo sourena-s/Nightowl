@@ -18,3 +18,29 @@ body.is-wide #views .view.is-pinned { left: 0; right: 54%; border-right: 1px sol
 body.is-wide .tabbar { left: 46%; }
 body.is-wide .tab[data-root="feed"] { display: none; }
 body.is-wide .view-body > *, body.is-wide .lib-head > *, body.is-wide .footer-bar > * { max-width: 820px; }
+
+/* a line across the top that stays: the library cannot be saved, another tab has it, a new version is ready */
+.web-banner { position: fixed; z-index: 50; left: 0; right: 0; top: env(safe-area-inset-top); display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  background: #3a2a05; color: #fde7b0; font-size: 14.5px; line-height: 1.35; border-bottom: 1px solid #6b4e0c; }
+.web-banner span { flex: 1 1 auto; }
+.web-banner button { flex: none; border: 1px solid #f3b63f; border-radius: 999px; padding: 6px 14px; background: #f3b63f; color: #1d1604; font: 600 14px var(--sans); cursor: pointer; }
+.web-banner button.web-banner-close { border: 0; background: transparent; color: inherit; font-size: 20px; padding: 2px 8px; }
+.web-banner.is-update { top: auto; bottom: calc(70px + env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); border-radius: 12px; border: 1px solid #6b4e0c; max-width: 92vw; }
+
+/* a citation file held over the page */
+body.is-drop #app { outline: 3px dashed var(--amber); outline-offset: -8px; }
+
+/* a computer: things that react to the pointer, text that can be selected, a visible keyboard focus */
+@media (hover: hover) and (pointer: fine) {
+  button, [role=button], .chip, .label-chip, .tab, .row, .tool, .action, .folder, .crumb, .book, a { cursor: pointer; }
+  .row:hover, .tool:hover, .action:hover, .folder:hover, .person-row:hover, .conv-row:hover, .share-row:hover, .choice:hover { background: var(--surface); }
+  .pcard-head:hover { background: var(--raised); }
+  .tab:hover { color: var(--text); }
+  .btn:hover { filter: brightness(1.12); }
+  .icon-btn:hover, .ribbon-menu:hover { background: var(--raised); border-radius: 50%; }
+  .label-chip:hover, .chip:hover { filter: brightness(1.15); }
+  .crumb:hover, .link:hover { text-decoration: underline; }
+  body { -webkit-user-select: text; user-select: text; }
+  button, .tab, .tabbar, .chip, .label-chip, .pcard-head, .book, .bar, .swipe-under, .pick-bar { -webkit-user-select: none; user-select: none; }
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+}

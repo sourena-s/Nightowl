@@ -18,6 +18,44 @@
 
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
 
+  // ---- photos: lists carry only has_photo; the photos come once per person (photos RPC) and are kept while the app runs
+  var photoCache = {}, photoOrder = [], photoWant = {}, photoTimer = null;
+  function fillAvatar(box, photo, size, height) {
+    var fresh = D.avatar(photo, size, height);
+    D.clear(box);
+    while (fresh.firstChild) box.appendChild(fresh.firstChild);
+  }
+  function loadPhotos() {
+    photoTimer = null;
+    var ids = Object.keys(photoWant).slice(0, 100);
+    if (!ids.length) return;
+    var want = {};
+    ids.forEach(function (id) { want[id] = photoWant[id]; delete photoWant[id]; });
+    C.rpc('photos', { ids: ids }, function (err, map) {
+      if (err || !map) return;
+      ids.forEach(function (id) {
+        var data = map[id];
+        if (!data) return;
+        photoCache[id] = data;
+        photoOrder.push(id);
+        want[id].forEach(function (w) { fillAvatar(w.box, data, w.size, w.height); });
+      });
+      while (photoOrder.length > 300) delete photoCache[photoOrder.shift()];
+      if (Object.keys(photoWant).length) photoTimer = root.setTimeout(loadPhotos, 50);
+    });
+  }
+  /** A person's round photo (or the eagle), from p.photo when the answer carried it, else fetched once. */
+  function face(p, size, height) {
+    if (!p) return D.avatar('', size, height);
+    if (p.photo) { if (p.id) photoCache[p.id] = p.photo; return D.avatar(p.photo, size, height); }
+    var box = D.avatar(p.id ? photoCache[p.id] || '' : '', size, height);
+    if (p.id && p.has_photo && !photoCache[p.id]) {
+      (photoWant[p.id] = photoWant[p.id] || []).push({ box: box, size: size, height: height });
+      if (!photoTimer) photoTimer = root.setTimeout(loadPhotos, 30);
+    }
+    return box;
+  }
+
   function member() {
     var raw = S.getMeta('people_member', '');
     if (!raw) return null;
@@ -71,7 +109,7 @@
   function personRow(p, extra) {
     var rel = extra ? '' : relation(p);
     return h('button.person-row.has-avatar', { type: 'button', role: 'listitem', onclick: ui.guard(function () { openMember(p); }) },
-      D.avatar(p.photo, 44),
+      face(p, 44),
       h('span.person-text',
         h('span.person-name', p.name),
         p.affiliation ? h('span.person-sub', p.affiliation) : null,
@@ -100,6 +138,7 @@
       onBack: function () { if (finder.input.value) { setSearch(''); return true; } return false; } };
     if (C.state().signedIn && member()) C.schedule(true);
     pollTimer = root.setInterval(ui.guard(poll), POLL_MS);
+    root.document.addEventListener('visibilitychange', ui.guard(function () { if (!root.document.hidden) poll(); }));
     root.setTimeout(ui.guard(poll), 2500);
     return view;
   }
@@ -977,7 +1016,7 @@
       : h('span.me-line.me-orcid.is-empty', h('span.me-orcid-mark', 'iD'), 'Add your ORCID'));
     lines.push(h('span.me-line.me-facts', verifiedLine(m)));
     return h('button.me-card', { type: 'button', 'aria-label': 'Your profile', onclick: ui.guard(openOwnProfile) },
-      D.avatar(m.photo, 64),
+      face(m, 64),
       h('span.me-text', h('span.me-name', m.name || 'You'), lines),
       icon('next', 18));
   }
@@ -1157,7 +1196,7 @@
         if (!list.length) { convHost.appendChild(h('p.note-line', 'No messages.')); return; }
         list.forEach(function (c) {
           convHost.appendChild(h('button.conv-row', { type: 'button', role: 'listitem', 'class': c.unread ? 'is-unread' : '', onclick: ui.guard(function () { openThread(c); }) },
-            D.avatar(c.photo, 44),
+            face(c, 44),
             h('span.conv-text',
               h('span.conv-top', h('span.conv-name', c.name), h('span.conv-time', when(c.last_at))),
               h('span.conv-last', (c.last_mine ? 'You: ' : '') + c.last)),
@@ -1186,8 +1225,10 @@
   }
 
   /** Background check while the app is open: updates the badge. */
+  var timelineAt = 0;
   function poll() {
-    if (!view || !C.state().signedIn || !member()) return;
+    // nothing is asked while the app or page is hidden; it asks again as soon as it is shown
+    if (!view || root.document.hidden || !C.state().signedIn || !member()) return;
     var since = S.getMeta('people_seen', '');
     C.rpc('inbox', { since: since || null }, ui.guard(function (err, res) {
       if (err) { signedOutBy(err); return; }
@@ -1195,6 +1236,9 @@
       if (!since && res.now) { S.setMeta('people_seen', res.now); C.seen(res.now); res.followers = []; }
       inbox = { unread: res.unread || 0, followers: res.followers || [], now: res.now };
       ui.syncTabs();
+      // the shared papers' count: every five minutes, or at once when the inbox says something was shared
+      if (!(res.shared || res.sent) && Date.now() - timelineAt < 300000) { if (isRoot() && (inbox.followers.length)) render(); return; }
+      timelineAt = Date.now();
       C.rpc('timeline', { lim: 30 }, ui.guard(function (e2, list) {
         if (e2 || !list) return;
         var seen = S.getMeta('shares_seen', '');
@@ -1370,7 +1414,7 @@
         if (off) { D.toast(p.name + ' does not take messages, so you cannot send them ' + what + '.'); return; }
         entry.close();
         onPick(p);
-      }) }, D.avatar(p.photo, 44), h('span.person-text', h('span.person-name', p.name),
+      }) }, face(p, 44), h('span.person-text', h('span.person-name', p.name),
         p.affiliation ? h('span.person-sub', p.affiliation) : null, off ? h('span.person-rel', 'Messages off') : null));
     }
     function show(people, empty) {
@@ -1635,7 +1679,7 @@
       box.appendChild(h('h2.section-title', 'Shared by authors you follow'));
       list.forEach(function (sh, i) {
         box.appendChild(h('button.share-row', { type: 'button', 'class': sh.at > seen ? 'is-fresh' : '', onclick: ui.guard(function () { choose(refs[i], sh, have[i]); }) },
-          D.avatar(sh.by.photo, 32),
+          face(sh.by, 32),
           h('span.share-text',
             h('span.share-title', sh.title),
             h('span.share-sub', [sh.journal, sh.year].filter(function (x) { return x; }).join(', ')),
@@ -1719,10 +1763,10 @@
 
     function paint() {
       D.clear(head);
-      var face = D.avatar(p.photo, 120, Math.round(120 * PHOTO_RATIO));   // a rounded square
-      head.appendChild(mine ? h('button.profile-photo', { type: 'button', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, face, h('span.profile-photo-edit', icon('camera', 16)))
-        : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, face)
-        : h('div.profile-photo', face));
+      var pic = face(p, 120, Math.round(120 * PHOTO_RATIO));   // a rounded square
+      head.appendChild(mine ? h('button.profile-photo', { type: 'button', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16)))
+        : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
+        : h('div.profile-photo', pic));
       head.appendChild(h('h2.profile-name', p.name));
       if (p.affiliation) head.appendChild(h('p.profile-sub', p.affiliation));
       head.appendChild(h('p.profile-sub', verifiedLine(p)));
@@ -2205,18 +2249,18 @@
 
   /** Profile card for an author found online. readBtn: the Read button made by views.js. works(refs) is called with their papers. */
   function authorCard(author, readBtn, about) {
-    var face = h('div.author-face', D.avatar(null, 96));
+    var faceBox = h('div.author-face', D.avatar(null, 96));
     var followBtn = h('button.btn.btn-primary', { type: 'button', disabled: true }, 'Follow');
     var note = h('p.author-note');
     var st = C.state();
     if (!st.configured) note.textContent = 'Following is for authors on the Eagle network. Reading is private and works for everyone.';
     else if (!st.signedIn || !member()) note.textContent = 'Join the network on the Authors tab to follow authors. Reading is private and works for everyone.';
     else note.textContent = 'Looking for them on Eagle\u2026';
-    var node = h('div.author-card', face, h('h2.profile-name', author.name), about ? h('p.person.profile-sub', about) : null,
+    var node = h('div.author-card', faceBox, h('h2.profile-name', author.name), about ? h('p.person.profile-sub', about) : null,
       h('div.profile-actions.author-actions', readBtn, followBtn), note);
     function show(p) {
-      D.clear(face);
-      face.appendChild(D.avatar(p.photo, 96));
+      D.clear(faceBox);
+      faceBox.appendChild(face(p, 96));
       followBtn.disabled = false;
       followBtn.textContent = p.i_follow ? 'Following' : (p.follows_me ? 'Follow back' : 'Follow');
       followBtn.className = 'btn ' + (p.i_follow ? 'btn-outline is-on' : 'btn-primary');

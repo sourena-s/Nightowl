@@ -41,7 +41,8 @@ final class Bridge {
 
     private final MainActivity activity;
     private final Library lib;
-    private final ExecutorService network = Executors.newFixedThreadPool(2);
+    private final ExecutorService network = Executors.newFixedThreadPool(3);
+    private final ExecutorService ai = Executors.newFixedThreadPool(2);   // AI answers can take two minutes: they never hold up lookups
     private final ExecutorService io = Executors.newSingleThreadExecutor();   // the library file, one write at a time
 
     Bridge(MainActivity activity) {
@@ -51,6 +52,7 @@ final class Bridge {
 
     void shutdown() {
         network.shutdown();
+        ai.shutdown();
         io.shutdown();
     }
 
@@ -345,8 +347,8 @@ final class Bridge {
     }
 
     /**
-     * Small secrets (the Gemini API key) in app-private preferences. Unlike the database these are left
-     * out of every backup (see res/xml/*_rules.xml), so the key never leaves the phone.
+     * Small secrets (the AI keys) in app-private preferences. Android's own cloud backup carries them (see
+     * res/xml/*_rules.xml); the Eagle account keeps an encrypted copy only when the owner switches that on in Library tools.
      */
     @JavascriptInterface
     public String secretGet(String name) {
@@ -545,7 +547,7 @@ final class Bridge {
 
     private void request(final String id, final String method, final String url, final String accept,
                          final String apiKey, final String body, final boolean ai) {
-        network.execute(new Runnable() {
+        (ai ? this.ai : network).execute(new Runnable() {
             @Override
             public void run() {
                 JSONObject ev = Library.event("http");

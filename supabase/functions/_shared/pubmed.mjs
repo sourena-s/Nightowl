@@ -7,10 +7,16 @@ export const EPMC = 'https://www.ebi.ac.uk/europepmc/webservices/rest/search';
 // Publication types that do not count as a peer-reviewed journal paper.
 const EXCLUDED_TYPES = /^(preprint|retracted publication|published erratum|retraction of publication)$/i;
 
-const FREE_MAIL = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|web|qq|163|126|yeah|sina|yandex|mail|zoho|hey|fastmail|tutanota|tuta|rediffmail|naver|daum|hanmail|libero|orange|free|laposte|wanadoo|t-online|seznam|wp|o2|interia|onet|rambler|inbox|email|usa|posteo|mailbox)\.[a-z]{2,4}(\.[a-z]{2})?$/i;
+const FREE_MAIL = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|web|qq|163|126|yeah|sina|yandex|zoho|hey|fastmail|tutanota|tuta|rediffmail|naver|daum|hanmail|libero|free|laposte|wanadoo|t-online|seznam|wp|o2|interia|onet|rambler|inbox|email|posteo|mailbox)\.[a-z]{2,4}(\.[a-z]{2})?$/i;
+// names that are free mail only under these endings (mail.mil, usa.gov and orange.com are institutions)
+const FREE_EXACT = /^(mail\.(com|ru)|usa\.(com|net)|orange\.(fr|es|pl|ro))$/i;
+// government, military and academic domains are never free mail
+const INSTITUTIONAL = /\.(gov|mil|edu|int)(\.[a-z]{2})?$|\.(ac|edu|gov|mil)\.[a-z]{2}$/i;
 
 export function freeMail(domain) {
-  return FREE_MAIL.test(domain || '');
+  domain = String(domain || '');
+  if (INSTITUTIONAL.test(domain)) return false;
+  return FREE_MAIL.test(domain) || FREE_EXACT.test(domain);
 }
 
 export function emailDomain(email) {
@@ -166,7 +172,7 @@ export async function papersWithEmail(fetch, email, apiKey) {
         if (p.pmid) found.set(p.pmid, p);
       }
     } catch (e) {
-      if (pubmedFailed) throw new Error('PubMed and Europe PMC could not be reached');
+      if (pubmedFailed) { const err = new Error('PubMed and Europe PMC could not be reached'); err.shown = true; throw err; }
     }
   }
   const out = [];

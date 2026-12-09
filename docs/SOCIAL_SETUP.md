@@ -29,8 +29,9 @@ set up, the app works as before and the Authors tab says the network is not set 
 2. Note the **project reference** (the `abcd…` in `https://abcd….supabase.co`) and, under *Project Settings > API
    Keys*, the **publishable** (anon) key. The publishable key is meant to be public. Never use the secret or
    service-role key in the app.
-3. *Authentication > Sign In / Providers*: keep Email enabled and turn **off** "Confirm email". The emailed code
-   itself confirms the address.
+3. *Authentication > Sign In / Providers*: keep Email enabled and keep **"Confirm email" on**. Sign-in codes still work
+   (the code confirms the address); with it off, anyone could sign up with a password for someone else's address and
+   the account would count as confirmed. The server function also refuses to make a password-only session a member.
 
 Free projects pause after a week without activity. Once real people rely on the network, upgrade to Pro ($25/month).
 

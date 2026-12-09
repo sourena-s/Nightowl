@@ -51,8 +51,11 @@
 <script>
 (function () {
   var q = new URLSearchParams(location.search);
-  var project = q.get('p') || '', token = q.get('t') || '';
-  var api = 'https://' + project + '.supabase.co/functions/v1/endorse';
+  // the Eagle network's own project: a link naming another project is refused, so a forged link cannot send the
+  // answer (or show a request) from somewhere else under this page's name. Forks change this line.
+  var PROJECT = 'htvrvnigotovgyjgigzf';
+  var project = q.get('p') || PROJECT, token = q.get('t') || '';
+  var api = 'https://' + PROJECT + '.supabase.co/functions/v1/endorse';
   function $(id) { return document.getElementById(id); }
   function show(id) { ['loading', 'ask', 'done'].forEach(function (x) { $(x).hidden = x !== id; }); }
   function finish(title, text) { $('doneTitle').textContent = title; $('doneText').textContent = text || ''; show('done'); }
@@ -64,7 +67,7 @@
   }
   function problem(r) { finish('Something went wrong', (r && r.message) || 'The request could not be loaded. Please try again later.'); }
 
-  if (!/^[a-z0-9]{20}$/.test(project) || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) return finish('This link is not valid', 'Open the link exactly as it appears in the email.');
+  if (project !== PROJECT || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) return finish('This link is not valid', 'Open the link exactly as it appears in the email.');
 
   fetch(api + '?t=' + encodeURIComponent(token)).then(function (res) { return res.json(); }).then(function (r) {
     if (r.error) return problem(r);

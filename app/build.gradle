@@ -19,13 +19,15 @@ android {
     }
 
     signingConfigs {
-        // One fixed key, kept in the repository, so that every build can update the one already installed.
-        // It is not a secret: see README, "The signing key".
+        // A private key from the build's secrets (EAGLE_KEYSTORE_FILE and its passwords, set by the Build APK workflow from
+        // the repository secrets) when there is one; otherwise the old key kept in the repository, so builds keep
+        // updating phones that have the app from before. See README, "The signing key".
         shared {
-            storeFile file('nightowl.keystore')
-            storePassword 'nightowl'
-            keyAlias 'nightowl'
-            keyPassword 'nightowl'
+            def privateStore = System.getenv('EAGLE_KEYSTORE_FILE')
+            storeFile file(privateStore ?: 'nightowl.keystore')
+            storePassword privateStore ? System.getenv('EAGLE_KEYSTORE_PASSWORD') : 'nightowl'
+            keyAlias privateStore ? (System.getenv('EAGLE_KEY_ALIAS') ?: 'eagle') : 'nightowl'
+            keyPassword privateStore ? (System.getenv('EAGLE_KEY_PASSWORD') ?: System.getenv('EAGLE_KEYSTORE_PASSWORD')) : 'nightowl'
         }
     }
 

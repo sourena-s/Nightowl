@@ -214,30 +214,71 @@
 
   function layer() { return doc.getElementById('overlays'); }
 
+  // the browser's Back button closes sheets and dialogs too: views.js listens (hooks.opened / hooks.closed)
+  var hooks = { opened: null, closed: null };
+  var FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
   function openOverlay(el, onClose) {
+    var before = doc.activeElement;
     var entry = {
       el: el,
-      close: function () {
+      close: function (fromHistory) {
         var i = overlays.indexOf(entry);
         if (i < 0) return;
         overlays.splice(i, 1);
         if (el.parentNode) el.parentNode.removeChild(el);
         if (onClose) onClose();
+        // keyboard focus goes back where it was before the sheet opened
+        if (before && before.focus && doc.body.contains(before)) { try { before.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
+        if (hooks.closed) hooks.closed(entry, fromHistory === true);
       }
     };
     overlays.push(entry);
     dismissToast();
     layer().appendChild(el);
-    // next frame: let the entry transition run
-    root.requestAnimationFrame(function () { el.classList.add('is-open'); });
+    // next frame: let the entry transition run, and move keyboard focus into the sheet (unless something there took it)
+    root.requestAnimationFrame(function () {
+      el.classList.add('is-open');
+      if (!el.contains(doc.activeElement)) {
+        var first = el.querySelector('input:not([type=hidden]):not([disabled]), textarea') || el.querySelector(FOCUSABLE);
+        var box = el.firstChild;
+        if (first && first.tagName !== 'BUTTON') { try { first.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
+        else if (box && box.focus) { if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1'); try { box.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
+      }
+    });
+    if (hooks.opened) hooks.opened(entry);
     return entry;
   }
 
+  // Esc closes the top sheet; Tab stays inside it (a keyboard, on a computer)
+  doc.addEventListener('keydown', function (e) {
+    var top = overlays[overlays.length - 1];
+    if (!top) return;
+    if (e.key !== 'Tab') return;
+    var items = Array.prototype.filter.call(top.el.querySelectorAll(FOCUSABLE), function (n) { return n.offsetParent !== null; });
+    if (!items.length) return;
+    var first = items[0], last = items[items.length - 1];
+    if (!top.el.contains(doc.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
+  }, true);
+  doc.addEventListener('keydown', function (e) {
+    var top = overlays[overlays.length - 1];
+    if (!top || e.key !== 'Escape' || top.locked || e.defaultPrevented) return;
+    // in a text field Esc first leaves the field (an edit there may cancel itself on Esc)
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && t.value) { t.blur(); return; }
+    e.preventDefault();
+    top.close();
+  });
+
+  function overlayCount() { return overlays.length; }
+
   /** Close the top-most sheet or dialog. Returns true if there was one (used by the Android back button). */
-  function closeTopOverlay() {
+  function closeTopOverlay(fromHistory) {
     for (var i = overlays.length - 1; i >= 0; i--) {
       if (overlays[i].locked) return true;
-      overlays[i].close();
+      overlays[i].close(fromHistory);
       return true;
     }
     return false;
@@ -333,6 +374,7 @@
   }
 
   OWL.dom = {
+    hooks: hooks, overlayCount: overlayCount,
     h: h, clear: clear, icon: icon, eagleEye: eagleEye, eagleQuill: eagleQuill, avatar: avatar, iconButton: iconButton,
     sheet: sheet, actionSheet: actionSheet, dialog: dialog, photoViewer: photoViewer, busy: busy, toast: toast,
     closeTopOverlay: closeTopOverlay, hasOverlay: function () { return overlays.length > 0; }

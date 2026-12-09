@@ -3,7 +3,7 @@
  * a new version replaces the old copies. Everything else (lookups, the network, AI services) goes to the internet.
  */
 'use strict';
-var VERSION = "3817710c96d4";
+var VERSION = "a195643a6c68";
 var FILES = [
   "./",
   "app.css",
@@ -48,7 +48,10 @@ var FILES = [
 var CACHE = 'nightowl-' + VERSION;
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+  // straight from the server (cache: 'reload'), never an older copy the browser kept: a new version is all new
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (e) {
@@ -65,5 +68,14 @@ self.addEventListener('fetch', function (e) {
     return c.match(e.request, { ignoreSearch: true }).then(function (hit) {
       return hit || fetch(e.request).then(function (r) { return r; }, function () { return c.match('./index.html'); });
     });
+  }));
+});
+
+// a tap on a new-papers notification brings Eagle forward (or opens it) on the Public library
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) if ('focus' in list[i]) return list[i].focus();
+    return self.clients.openWindow('./#public');
   }));
 });

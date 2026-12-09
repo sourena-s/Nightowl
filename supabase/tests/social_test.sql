@@ -49,7 +49,7 @@ reset role;
 -- unverified user sees nothing and can do nothing
 set role authenticated;
 select public.t_as('dddddddd-0000-0000-0000-000000000004');
-select public.t_eq((select count(*) from public.members), 0::bigint, 'unverified sees no members');
+select public.t_err('select count(*) from public.members', 'permission denied', 'unverified cannot read the members table');
 select public.t_eq(public.me(), null::jsonb, 'unverified me() is null');
 select public.t_eq(public.search_members('ann'), '[]'::jsonb, 'unverified search is empty');
 select public.t_err($$insert into public.follows values ('dddddddd-0000-0000-0000-000000000004','aaaaaaaa-0000-0000-0000-000000000001')$$, 'violates|row-level', 'unverified cannot follow');
@@ -63,8 +63,9 @@ select public.t_err('select * from public.endorsements', 'permission denied', 'm
 select public.t_err('select * from auth.users', 'permission denied', 'members cannot read emails');
 select public.t_err($$select public.person_row(m) from public.members m$$, 'permission denied', 'internal helpers are not callable');
 select public.t_err($$select public.blocked_between('bbbbbbbb-0000-0000-0000-000000000002','cccccccc-0000-0000-0000-000000000003')$$, 'permission denied', 'members cannot probe blocks between others');
-select public.t_eq((select count(*) from public.members), 3::bigint, 'member sees members');
-select public.t_eq((select count(email_domain) from public.members), 3::bigint, 'members see verified domains (not addresses)');
+select public.t_err('select id, photo from public.members', 'permission denied', 'members read each other only through the functions');
+select public.t_eq(jsonb_array_length(public.search_members('annan')), 1, 'member finds the others');
+select public.t_eq(public.member('bbbbbbbb-0000-0000-0000-000000000002') ->> 'domain', 'uni.nl', 'members see verified domains (not addresses)');
 select public.t_eq(public.me() ->> 'name', 'Ann Müller', 'me() returns own profile');
 select public.t_eq(public.me() ->> 'domain', 'uni.nl', 'profile shows the verified domain');
 select public.t_eq((public.me() ->> 'messages_on')::boolean, false, 'messages start switched off');
@@ -75,6 +76,7 @@ select public.t_err($$select public.set_profile('{"scholar": "https://evil/"}')$
 select public.t_err($$select public.set_profile('{"photo": "data:image/png;base64,AAAA"}')$$, 'photo could not', 'only app-made JPEG photos');
 select public.t_err($$select public.set_profile(jsonb_build_object('photo', 'data:image/jpeg;base64,' || repeat('A', 60000)))$$, 'photo could not', 'photo size limited');
 select public.t_eq(public.set_profile('{"photo": "data:image/jpeg;base64,/9j/AA=="}') ->> 'photo', 'data:image/jpeg;base64,/9j/AA==', 'photo stored');
+select public.t_eq((public.me() ->> 'has_photo')::boolean, true, 'lists say there is a photo');
 select public.t_eq(public.set_profile('{"orcid": ""}') ->> 'orcid', null, 'empty clears a field');
 select public.t_eq(public.me() ->> 'scholar', 'AbC_12-xyZ09', 'other fields untouched');
 select public.t_err($$update public.members set messages_on = true$$, 'permission denied', 'profile only changes through set_profile');
@@ -227,6 +229,14 @@ select public.t_eq(public.backup_info() ->> 'papers', '12', 'backup info without
 select public.t_eq(public.my_backup() ->> 'data', 'H4sIAAAA', 'the backup comes back');
 select public.t_err($$select public.save_backup('again')$$, 'less than 5 seconds', 'not more than once every 5 seconds');
 select public.t_err($$select public.save_backup('x', 'zip')$$, 'Unknown encoding', 'known encodings only');
+-- another device saved meanwhile: a save based on an older copy is refused
+reset role;
+update public.backups set updated = now() - interval '1 minute' where id = 'cccccccc-0000-0000-0000-000000000003';
+set role authenticated;
+select public.t_err($$select public.save_backup('stale', 'json', 1, now() - interval '1 hour')$$, 'conflict', 'a save over a copy this device did not see is refused');
+select public.t_eq(public.save_backup('newer', 'json', 13, (public.backup_info() ->> 'at')::timestamptz) ->> 'saved', 'true', 'a save over the copy it saw goes through');
+select public.t_eq(public.my_backup() ->> 'data', 'newer', 'the new copy is kept');
+select public.t_eq(public.my_backup(true) ->> 'data', 'H4sIAAAA', 'and the one before it, for undoing a bad save');
 select public.t_err($$select * from public.backups$$, 'permission denied', 'nobody reads the table directly');
 select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
 select public.t_eq(public.my_backup(), null::jsonb, 'nobody else sees it');
@@ -257,7 +267,7 @@ delete from public.follows where follower = 'aaaaaaaa-0000-0000-0000-00000000000
 select public.t_eq(jsonb_array_length(public.search_members('annan')), 0, 'not found by name once not connected');
 select public.t_eq(jsonb_array_length(public.members_for_pmids('{333}')), 0, 'not found by paper');
 select public.t_eq(public.member('cccccccc-0000-0000-0000-000000000003'), null::jsonb, 'profile not opened directly');
-select public.t_eq((select count(*) from public.members where id = 'cccccccc-0000-0000-0000-000000000003'), 0::bigint, 'not read from the table either');
+select public.t_eq(public.photos('{cccccccc-0000-0000-0000-000000000003}'), '{}'::jsonb, 'nor their photo');
 select public.t_err($$insert into public.follows (follower, followee) values ('aaaaaaaa-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000003')$$, 'row-level', 'no new followers');
 select public.t_as('cccccccc-0000-0000-0000-000000000003');
 select public.t_eq((public.set_profile('{"network_off": false}') ->> 'messages_on')::boolean, true, 'network on switches messages on');

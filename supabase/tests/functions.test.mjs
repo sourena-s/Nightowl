@@ -1,7 +1,7 @@
 // Tests the membership server logic with fake PubMed, Europe PMC, Supabase and Brevo services.
 // Run: node supabase/tests/functions.test.mjs
 import assert from 'node:assert/strict';
-import { app, endorse, sha256, endorseLink, ENDORSE_DAYS } from '../functions/_shared/core.mjs';
+import { app, endorse, sha256, endorseLink, ENDORSE_DAYS, signInMethods } from '../functions/_shared/core.mjs';
 import {
   parsePubmedXml, emailsIn, cleanAffiliation, sameInstitution, freeMail, identityFrom, maskEmail, fold, paperContacts,
 } from '../functions/_shared/pubmed.mjs';
@@ -48,7 +48,7 @@ const pubmedXml = (ids) => '<?xml version="1.0"?><PubmedArticleSet>' + ids.map((
 // ------------------------------------------------------------------ fake services
 
 function services(opts = {}) {
-  const tables = { members: [], endorsements: [], address_codes: [], invites: [], kept_keys: [] };
+  const tables = { members: [], endorsements: [], address_codes: [], invites: [], kept_keys: [], lookup_hits: [], lookup_cache: [] };
   const users = { 'tok-ann': { id: 'u-ann', email: 'A.Muller@erasmusmc.nl', email_confirmed_at: 'x' },
     'tok-bob': { id: 'u-bob', email: 'bob@erasmusmc.nl', email_confirmed_at: 'x' },
     'tok-gm': { id: 'u-gm', email: 'sam@gmail.com', email_confirmed_at: 'x' },
@@ -62,10 +62,10 @@ function services(opts = {}) {
     const out = [];
     for (const [k, v] of q) {
       if (['select', 'order', 'limit', 'on_conflict'].includes(k)) continue;
-      const m = /^(eq|gt)\.(.*)$/.exec(v);
+      const m = /^(eq|gt|lt)\.(.*)$/.exec(v);
       out.push([k, m[1], m[2]]);
     }
-    return (row) => out.every(([k, op, v]) => (op === 'eq' ? String(row[k]) === v : String(row[k]) > v));
+    return (row) => out.every(([k, op, v]) => (op === 'eq' ? String(row[k]) === v : op === 'gt' ? String(row[k]) > v : String(row[k]) < v));
   }
 
   async function fetch(url, init = {}) {
@@ -137,7 +137,14 @@ function services(opts = {}) {
       }
       if (method === 'PATCH') {
         const patch = JSON.parse(init.body);
-        table.filter(match).forEach((r) => Object.assign(r, patch));
+        const hit = table.filter(match);
+        hit.forEach((r) => Object.assign(r, patch));
+        if (/return=representation/.test(init.headers.Prefer || '')) return res(200, hit);
+        return new Response(null, { status: 204 });
+      }
+      if (method === 'DELETE') {
+        const keep = table.filter((r) => !match(r));
+        table.length = 0; keep.forEach((r) => table.push(r));
         return new Response(null, { status: 204 });
       }
     }
@@ -437,7 +444,7 @@ await test('a corresponding author invites co-authors at their own domain; signi
   assert.equal((await call(s, 'tok-ann', { ...INV, invites: [{ name: 'Bob de Vries', local: 'bob@evil.com' }] })).body.error, 'local', 'the domain cannot be changed');
   assert.equal((await call(s, 'tok-ann', { ...INV, pmid: 444 })).body.error, 'not_corresponding');
   const r = await call(s, 'tok-ann', INV);
-  assert.deepEqual(r.body, { sent: 1, emails: ['b.devries@erasmusmc.nl'], invites_left: 6 });
+  assert.deepEqual(r.body, { sent: 1, emails: ['b.devries@erasmusmc.nl'], invites_left: 6, failed: 0 });
   const mail = s.mails[s.mails.length - 1];
   assert.deepEqual(mail.to, [{ email: 'b.devries@erasmusmc.nl', name: 'Bob de Vries' }]);
   assert.equal(mail.subject, 'Ann Müller invites you to Eagle');
@@ -464,7 +471,7 @@ await test('corresponding authors also invite colleagues who are not co-authors;
   assert.equal((await call(s, 'tok-ann', { action: 'my_papers' })).body.invites_left, 7);
   const col = (n) => ({ name: 'Colleague ' + n, local: 'col' + n, colleague: true });
   const r = await call(s, 'tok-ann', { action: 'invite_coauthors', invites: [col(1), col(2)] });
-  assert.deepEqual(r.body, { sent: 2, emails: ['col1@erasmusmc.nl', 'col2@erasmusmc.nl'], invites_left: 5 }, 'no paper needed for colleagues');
+  assert.deepEqual(r.body, { sent: 2, emails: ['col1@erasmusmc.nl', 'col2@erasmusmc.nl'], invites_left: 5, failed: 0 }, 'no paper needed for colleagues');
   const mail = s.mails[s.mails.length - 1];
   assert.match(mail.textContent, /Ann Müller, a corresponding author at your institution \(erasmusmc\.nl\)/);
   assert.equal(s.tables.invites[1].pmid, null);
@@ -527,6 +534,70 @@ await test('a corresponding author chooses their papers; a co-author asks with t
 await test('endorse link uses the project reference', () => {
   assert.equal(endorseLink({ SUPABASE_URL: 'https://qwertyuiopasdfghjklz.supabase.co', ENDORSE_PAGE: 'https://example.org/e.html' }, 'TOK'),
     'https://example.org/e.html?p=qwertyuiopasdfghjklz&t=TOK');
+});
+
+
+const jwt = (amr) => 'h.' + btoa(JSON.stringify({ sub: 'x', amr })).replace(/=+$/, '') + '.sig';
+
+await test('a session made only with a password cannot create a membership', async () => {
+  const s = services();
+  s.deps.fetch = ((f) => async (url, init) => {
+    if (String(url).endsWith('/auth/v1/user')) return new Response(JSON.stringify({ id: 'u-ann', email: 'a.muller@erasmusmc.nl', email_confirmed_at: 'x' }), { status: 200 });
+    return f(url, init);
+  })(s.deps.fetch);
+  assert.deepEqual(signInMethods(new Request('https://x', { headers: { Authorization: 'Bearer ' + jwt([{ method: 'password' }]) } })), ['password']);
+  const r = await call(s, jwt([{ method: 'password', timestamp: 1 }]), { action: 'check_author' });
+  assert.equal(r.status, 403);
+  assert.equal(r.body.error, 'code_signin');
+  assert.equal(s.tables.members.length, 0);
+  const ok = await call(s, jwt([{ method: 'otp', timestamp: 1 }]), { action: 'check_author' });
+  assert.equal(ok.body.found, true, 'an emailed code proves the address');
+  assert.equal((await call(s, jwt([{ method: 'password' }]), { action: 'status' })).body.member.name, 'Ann Müller', 'members sign in with a password afterwards');
+});
+
+await test('a co-author request needs an address at the corresponding author\u2019s institution', async () => {
+  const s = services();
+  s.deps.fetch = ((f) => async (url, init) => {
+    if (String(url).endsWith('/auth/v1/user')) return new Response(JSON.stringify({ id: 'u-x', email: 'bob@other-uni.nl', email_confirmed_at: 'x' }), { status: 200 });
+    return f(url, init);
+  })(s.deps.fetch);
+  const r = await call(s, 'tok-x', { action: 'request_coauthor', pmid: 111, endorser_email: 'a.muller@erasmusmc.nl', name: 'Bob de Vries' });
+  assert.equal(r.body.error, 'institution');
+  assert.equal(s.mails.length, 0);
+});
+
+await test('free mail: institutions are not free mail', () => {
+  assert.equal(freeMail('gmail.com'), true);
+  assert.equal(freeMail('mail.com'), true);
+  assert.equal(freeMail('orange.fr'), true);
+  assert.equal(freeMail('usa.gov'), false);
+  assert.equal(freeMail('mail.mil'), false);
+  assert.equal(freeMail('orange.com'), false);
+  assert.equal(freeMail('web.ac.uk'), false);
+  assert.equal(freeMail('erasmusmc.nl'), false);
+});
+
+await test('lookups before sign-up are limited per connection and kept for a day', async () => {
+  const s = services();
+  const ask = () => endorse(new Request('https://x/functions/v1/endorse', { method: 'POST', headers: { 'x-forwarded-for': '1.2.3.4' },
+    body: JSON.stringify({ action: 'paper_contacts', query: '111' }) }), s.deps).then(async (r) => ({ status: r.status, body: await r.json() }));
+  assert.equal((await ask()).body.paper.pmid, 111);
+  const before = s.calls.filter((c) => /ncbi/.test(c)).length;
+  assert.equal((await ask()).body.paper.pmid, 111);
+  assert.equal(s.calls.filter((c) => /ncbi/.test(c)).length, before, 'the second answer comes from the cache');
+  for (let i = 2; i < 40; i++) await ask();
+  const over = await ask();
+  assert.equal(over.status, 429);
+});
+
+await test('an endorsement is answered once', async () => {
+  const s = services();
+  const token = await requested(s);
+  const a = await page(s, { method: 'POST', body: JSON.stringify({ t: token, decision: 'decline' }) });
+  assert.equal(a.body.status, 'declined');
+  const b = await page(s, { method: 'POST', body: JSON.stringify({ t: token, decision: 'approve' }) });
+  assert.equal(b.status, 409);
+  assert.equal(s.tables.members.length, 0);
 });
 
 console.log('functions: ' + passed + ' tests passed');

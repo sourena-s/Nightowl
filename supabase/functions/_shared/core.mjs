@@ -7,6 +7,7 @@
 
 import {
   papersWithEmail, identityFrom, findPaper, emailDomain, freeMail, fold, peerReviewed, cleanAffiliation, paperContacts, endorsersByName, nameMatches,
+  sameInstitution,
 } from './pubmed.mjs';
 
 export const ENDORSE_DAYS = 2;   // 48 hours for the corresponding author to answer
@@ -27,6 +28,41 @@ function json(body, status = 200) {
 
 function fail(code, message, status = 400) {
   return json({ error: code, message }, status);
+}
+
+/** An unexpected failure: the details go to the function's log, the caller gets a plain message. */
+function serverError(e) {
+  if (!(e && e.shown)) console.error(e);
+  return fail('server', e && e.shown ? e.message : 'The server could not finish this; try again in a moment.', 502);
+}
+
+/** An error whose message is meant for the person (email not sent, PubMed down), not database details. */
+function shown(message) {
+  const e = new Error(message);
+  e.shown = true;
+  return e;
+}
+
+/**
+ * How the session was made, from the access token's "amr" claim (the gateway and the auth server have checked the token).
+ * Membership is proved by an emailed code: a session made only with a password could belong to someone who signed up
+ * with another person's address, so it may not create a membership. Tokens that cannot be read count as unknown.
+ */
+export function signInMethods(req) {
+  const auth = req.headers.get('Authorization') || '';
+  const parts = auth.replace(/^Bearer\s+/, '').split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const claims = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(parts[1].length / 4) * 4, '=')));
+    if (!Array.isArray(claims.amr)) return null;
+    return claims.amr.map((a) => String((a && a.method) || a));
+  } catch (e) {
+    return null;
+  }
+}
+function provedByCode(req) {
+  const m = signInMethods(req);
+  return !m || m.some((x) => x === 'otp' || x === 'magiclink' || x === 'email/signup' || x === 'recovery' || x === 'invite');
 }
 
 function db(deps) {
@@ -94,6 +130,10 @@ export async function app(req, deps) {
   const user = await currentUser(req, deps);
   if (!user) return fail('signin', 'Sign in again', 401);
   const rest = db(deps);
+  const joining = ['check_author', 'send_address_code', 'request_endorsement', 'request_coauthor'];
+  if (input && joining.includes(input.action) && !provedByCode(req)) {
+    return fail('code_signin', 'To join, sign in once with a code emailed to your address', 403);
+  }
   try {
     switch (input && input.action) {
       case 'status': return json(await status(rest, user));
@@ -110,7 +150,7 @@ export async function app(req, deps) {
       default: return fail('action', 'Unknown action');
     }
   } catch (e) {
-    return fail('server', String(e && e.message || e), 502);
+    return serverError(e);
   }
 }
 
@@ -256,14 +296,23 @@ async function requestEndorsement(rest, user, input, deps) {
   if (!c || c.code_hash === 'used') return fail('no_code', 'Ask for a code first');
   if (now.getTime() - new Date(c.created).getTime() > CODE_MINUTES * 60000) return fail('code_expired', 'This code has expired; ask for a new one');
   if (c.attempts >= 5) return fail('code_attempts', 'Too many wrong codes; ask for a new one');
-  if ((await sha256(user.id + ':' + String(input.code || '').trim())) !== c.code_hash) {
-    await rest('address_codes?id=eq.' + user.id, { method: 'PATCH', body: { attempts: c.attempts + 1 }, prefer: 'return=minimal' });
-    return fail('code', 'That code is not right');
-  }
+  // the attempt is counted before the code is compared, and only if nobody counted it meanwhile, so guesses sent at
+  // the same moment cannot get past the limit
+  const counted = await rest('address_codes?id=eq.' + user.id + '&attempts=eq.' + c.attempts,
+    { method: 'PATCH', body: { attempts: c.attempts + 1 }, prefer: 'return=representation' });
+  if (!counted || !counted.length) return fail('code_busy', 'Another try is under way; wait a moment and try again', 409);
+  if ((await sha256(user.id + ':' + String(input.code || '').trim())) !== c.code_hash) return fail('code', 'That code is not right');
+  // the code works once: taken now, so two requests with it cannot both go out
+  const taken = await rest('address_codes?id=eq.' + user.id + '&code_hash=eq.' + c.code_hash,
+    { method: 'PATCH', body: { code_hash: 'used', attempts: 0 }, prefer: 'return=representation' });
+  if (!taken || !taken.length) return fail('no_code', 'Ask for a code first');
 
   const sent = await openEndorsement(rest, user, deps, c);
-  if (sent instanceof Response) return sent;
-  await rest('address_codes?id=eq.' + user.id, { method: 'PATCH', body: { code_hash: 'used' }, prefer: 'return=minimal' });
+  if (sent instanceof Response) {
+    // refused (too many requests today): the code stays usable
+    await rest('address_codes?id=eq.' + user.id, { method: 'PATCH', body: { code_hash: c.code_hash, attempts: c.attempts + 1 }, prefer: 'return=minimal' });
+    return sent;
+  }
   return json(sent);
 }
 
@@ -282,6 +331,9 @@ async function requestCoauthor(rest, user, input, deps) {
   const contact = p && peerReviewed(p) && paperContacts(p).find((c) => c.email === endorserEmail);
   if (!contact) return fail('endorser', 'That corresponding author was not found on this paper');
   if (endorserEmail === user.email) return fail('self', 'You are this paper\u2019s corresponding author; sign up as one');
+  if (!sameInstitution(emailDomain(user.email), emailDomain(endorserEmail))) {
+    return fail('institution', 'Your address must be at the corresponding author\u2019s institution (' + emailDomain(endorserEmail) + ')');
+  }
   if (!p.authors.some((a) => !a.collective && a !== contact.author && nameMatches(name, a.name))) {
     return fail('not_author', 'Your name is not among this paper\u2019s authors');
   }
@@ -327,7 +379,7 @@ function esc(s) {
 
 async function sendMail(deps, m) {
   const env = deps.env;
-  if (!env.BREVO_API_KEY || !env.MAIL_FROM) throw new Error('Email sending is not set up on the server (BREVO_API_KEY, MAIL_FROM)');
+  if (!env.BREVO_API_KEY || !env.MAIL_FROM) throw shown('Email sending is not set up on the server (BREVO_API_KEY, MAIL_FROM)');
   const res = await deps.fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -336,7 +388,7 @@ async function sendMail(deps, m) {
       subject: m.subject, textContent: m.text, htmlContent: m.html,
     }),
   });
-  if (!res.ok) throw new Error('The email could not be sent (' + res.status + ')');
+  if (!res.ok) throw shown('The email could not be sent (' + res.status + ')');
 }
 
 async function sendEndorsementMail(deps, m) {
@@ -419,15 +471,31 @@ async function inviteCoauthors(rest, user, input, deps) {
     if (email === user.email) return fail('self', 'That is your own address');
     out.push({ name: shown, email, coauthor: !it.colleague });
   }
+  // an address someone else invited (and who has not joined yet) keeps that invite
   for (const x of out) {
+    const old = (await rest('invites?select=inviter_id,used,created&email=eq.' + encodeURIComponent(x.email)))[0];
+    const open = old && !old.used && nowOf(deps).getTime() - new Date(old.created).getTime() <= INVITE_DAYS * 86400000;
+    if (open && old.inviter_id !== user.id) return fail('invited', x.email + ' has been invited already');
+    if (old && old.used) return fail('joined', x.email + ' has joined already');
+  }
+  // each invite is recorded once its email has gone, so a failed email costs no invite
+  const sentTo = [];
+  for (const x of out) {
+    try {
+      await sendInviteMail(deps, { to: x.email, toName: x.name, from: me.name, domain, paper: x.coauthor ? paperSummary(p) : null });
+    } catch (e) {
+      console.error(e);
+      if (!sentTo.length) return fail('mail', 'The invite email could not be sent; try again later', 502);
+      break;
+    }
     await rest('invites?on_conflict=email', {
       method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
       body: { email: x.email, name: x.name, inviter_id: user.id, inviter_name: me.name, pmid: x.coauthor ? p.pmid : null,
         title: x.coauthor ? p.title : null, created: nowOf(deps).toISOString(), used: null },
     });
-    await sendInviteMail(deps, { to: x.email, toName: x.name, from: me.name, domain, paper: x.coauthor ? paperSummary(p) : null });
+    sentTo.push(x.email);
   }
-  return json({ sent: out.length, emails: out.map((x) => x.email), invites_left: left - out.length });
+  return json({ sent: sentTo.length, emails: sentTo, invites_left: left - sentTo.length, failed: out.length - sentTo.length });
 }
 
 async function openInvite(rest, user, deps) {
@@ -512,7 +580,7 @@ async function deleteAccount(user, deps) {
     method: 'DELETE',
     headers: { apikey: deps.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + deps.env.SUPABASE_SERVICE_ROLE_KEY },
   });
-  if (!res.ok) throw new Error('Could not delete the account (' + res.status + ')');
+  if (!res.ok) throw shown('Could not delete the account (' + res.status + ')');
   return json({ deleted: true });
 }
 
@@ -533,7 +601,7 @@ export async function endorse(req, deps) {
     } catch (e) {
       return fail('input', 'Send a JSON body');
     }
-    if (body && typeof body.action === 'string') return lookup(body, deps);
+    if (body && typeof body.action === 'string') return lookup(body, deps, req);
   } else {
     return fail('method', 'Use GET or POST', 405);
   }
@@ -555,6 +623,11 @@ export async function endorse(req, deps) {
     if (req.method === 'GET') return json(view());
     if (decision !== 'approve' && decision !== 'decline') return fail('decision', 'Choose approve or decline');
     if (state !== 'pending') return fail('closed', state === 'expired' ? 'This request has expired' : 'This request was already answered', 409);
+    // the answer is recorded first, and only while the request is still open: a second click changes nothing
+    const answer = decision === 'approve' ? 'approved' : 'declined';
+    const won = await rest('endorsements?status=eq.pending&id=eq.' + e.id, { method: 'PATCH', body: { status: answer, decided: now.toISOString() }, prefer: 'return=representation' });
+    if (!won || !won.length) return fail('closed', 'This request was already answered', 409);
+    state = answer;
     if (decision === 'approve') {
       const existing = await rest('members?select=id,route&id=eq.' + e.user_id);
       if (!existing.length) {
@@ -564,11 +637,9 @@ export async function endorse(req, deps) {
         });
       }
     }
-    state = decision === 'approve' ? 'approved' : 'declined';
-    await rest('endorsements?status=eq.pending&id=eq.' + e.id, { method: 'PATCH', body: { status: state, decided: now.toISOString() }, prefer: 'return=minimal' });
     return json(view());
   } catch (err) {
-    return fail('server', String(err && err.message || err), 502);
+    return serverError(err);
   }
 }
 
@@ -577,30 +648,73 @@ export async function endorse(req, deps) {
  * with that address as a contact author's. paper_contacts { query: PMID, DOI or PubMed link }: a paper, its authors
  * and its contact authors.
  */
-async function lookup(input, deps) {
+const LOOKUPS_PER_HOUR = 40;
+const CACHE_HOURS = 24;
+
+/** The caller's address as the platform passes it on (the first hop of x-forwarded-for). */
+function callerOf(req) {
+  const f = (req && req.headers.get('x-forwarded-for')) || '';
+  return f.split(',')[0].trim() || (req && req.headers.get('cf-connecting-ip')) || 'unknown';
+}
+
+/** At most LOOKUPS_PER_HOUR lookups an hour from one address: a Response when over, else null. */
+async function overLimit(rest, deps, who) {
+  const now = nowOf(deps);
+  const hourAgo = new Date(now.getTime() - 3600000).toISOString();
+  const hits = await rest('lookup_hits?select=at&ip=eq.' + encodeURIComponent(who) + '&at=gt.' + encodeURIComponent(hourAgo));
+  if (hits && hits.length >= LOOKUPS_PER_HOUR) return fail('limit', 'Too many lookups from this connection; try again in an hour', 429);
+  await rest('lookup_hits', { method: 'POST', prefer: 'return=minimal', body: { ip: who, at: now.toISOString() } });
+  // now and then, forget hits older than a day
+  if (Math.random() < 0.02) await rest('lookup_hits?at=lt.' + encodeURIComponent(new Date(now.getTime() - 86400000).toISOString()), { method: 'DELETE', prefer: 'return=minimal' });
+  return null;
+}
+
+/** A lookup answer kept for CACHE_HOURS, so the same question does not go to PubMed again. */
+async function cached(rest, deps, key, make) {
+  const now = nowOf(deps);
   try {
+    const row = (await rest('lookup_cache?select=data,at&key=eq.' + encodeURIComponent(key)))[0];
+    if (row && now.getTime() - new Date(row.at).getTime() < CACHE_HOURS * 3600000) return row.data;
+  } catch (e) { /* no cache: ask PubMed */ }
+  const data = await make();
+  try {
+    await rest('lookup_cache?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { key, data, at: now.toISOString() } });
+  } catch (e) { /* kept next time */ }
+  return data;
+}
+
+async function lookup(input, deps, req) {
+  const rest = db(deps);
+  try {
+    const refused = await overLimit(rest, deps, callerOf(req));
+    if (refused) return refused;
     if (input.action === 'author_papers') {
       const email = String(input.email || '').trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail('email', 'Type your email address');
-      const matches = (await papersWithEmail(deps.fetch, email, deps.env.NCBI_API_KEY))
-        .filter((m) => paperContacts(m.paper).some((c) => c.email === email)).slice(0, 25);
-      return json({ email, free_mail: freeMail(emailDomain(email)),
-        papers: matches.map((m) => ({ ...paperSummary(m.paper), name: m.author.name })) });
+      const papers = await cached(rest, deps, 'author_papers:' + email, async () => (await papersWithEmail(deps.fetch, email, deps.env.NCBI_API_KEY))
+        .filter((m) => paperContacts(m.paper).some((c) => c.email === email)).slice(0, 25)
+        .map((m) => ({ ...paperSummary(m.paper), name: m.author.name })));
+      return json({ email, free_mail: freeMail(emailDomain(email)), papers });
     }
     if (input.action === 'paper_contacts') {
       let q = String(input.query || '').trim();
       const pm = /pubmed\.ncbi\.nlm\.nih\.gov\/(\d{1,9})/i.exec(q) || /^pmid:?\s*(\d{1,9})$/i.exec(q);
       if (pm) q = pm[1];
       if (!/^\d{1,9}$/.test(q) && !/^(https?:\/\/(dx\.)?doi\.org\/|doi:\s*)?10\.\d{4,9}\//i.test(q)) return fail('query', 'Paste the paper\u2019s PubMed link, PMID or DOI');
-      const p = await findPaper(deps.fetch, q, deps.env.NCBI_API_KEY);
-      if (!p) return fail('not_found', 'No PubMed paper with that PMID or DOI');
-      if (!peerReviewed(p)) return fail('not_journal', 'This record is not a peer-reviewed journal paper');
-      return json({ paper: paperSummary(p), authors: p.authors.filter((a) => !a.collective).map((a) => a.name),
-        contacts: paperContacts(p).map((c) => ({ name: c.author.name, email: c.email })) });
+      const answer = await cached(rest, deps, 'paper_contacts:' + q.toLowerCase(), async () => {
+        const p = await findPaper(deps.fetch, q, deps.env.NCBI_API_KEY);
+        if (!p) return { error: 'not_found' };
+        if (!peerReviewed(p)) return { error: 'not_journal' };
+        return { paper: paperSummary(p), authors: p.authors.filter((a) => !a.collective).map((a) => a.name),
+          contacts: paperContacts(p).map((c) => ({ name: c.author.name, email: c.email })) };
+      });
+      if (answer.error === 'not_found') return fail('not_found', 'No PubMed paper with that PMID or DOI');
+      if (answer.error === 'not_journal') return fail('not_journal', 'This record is not a peer-reviewed journal paper');
+      return json(answer);
     }
     return fail('action', 'Unknown action');
   } catch (err) {
-    return fail('server', String(err && err.message || err), 502);
+    return serverError(err);
   }
 }
 
