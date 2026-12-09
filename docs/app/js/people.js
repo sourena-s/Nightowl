@@ -228,9 +228,13 @@
       var bellText = op.notify ? h('button.logic-bell-text', { type: 'button', tabindex: '-1', 'aria-hidden': 'true',
         onclick: ui.guard(function (e) { e.stopPropagation(); change('notify', true); }) }, 'Notify me') : null;
       // the name, then the bell right after it (and "Notify me" while on)
+      // one line of text: the bell follows the name's last word, however the name wraps
+      // the last word of the name and the bell never part, so the bell is always right after the name
+      var full = nameOf(f), cut = full.search(/\S+$/), lead = cut > 0 ? full.slice(0, cut) : '', tail = full.slice(cut > 0 ? cut : 0);
       row.appendChild(h('div.logic-head',
-        h('button.person-row.logic-name', { type: 'button', onclick: ui.guard(open) },
-          h('span.person-text', h('span.person-name', nameOf(f)), f.fresh ? h('span.person-rel', plural(f.fresh, 'new paper')) : null)), bell, bellText));
+        lead ? h('button.logic-name', { type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: ui.guard(open) }, lead) : null,
+        h('span.logic-name-end', h('button.logic-name', { type: 'button', 'aria-label': full, onclick: ui.guard(open) }, tail), bell, bellText),
+        f.fresh ? h('span.person-rel.logic-fresh', plural(f.fresh, 'new paper')) : null));
       // authors: all papers, then (on a row of its own) a switch between any author position and first or senior only
       if (!journal) {
         var senior = !!f.senior;

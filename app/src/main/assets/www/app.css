@@ -1732,3 +1732,16 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 .logic-head { padding-left: 20px; }
 .logic-ticks.is-one { grid-template-columns: minmax(0, 1fr); }
 .logic-head > .logic-name { width: auto; }
+/* the name as text, the bell (and "Notify me") flowing right after its last word */
+.logic-head { display: block; padding: 10px 16px 4px 20px; line-height: 1.4; }
+.logic-head > .logic-name { display: inline; width: auto; padding: 0; margin: 0 8px 0 0; background: none; border: 0; color: var(--text);
+  font-family: var(--serif); font-size: 18px; font-weight: 600; text-align: left; cursor: pointer; }
+.logic-head > .logic-bell { display: inline-flex; vertical-align: -3px; height: auto; margin: 0; }
+.logic-head > .logic-bell-text { display: inline; height: auto; margin: 0; padding-left: 6px; vertical-align: 0; }
+.logic-head > .logic-fresh { display: block; }
+.logic-head > .logic-name { margin-right: 0; white-space: pre-wrap; }
+.logic-name-end { white-space: nowrap; }
+.logic-name-end > .logic-name { display: inline; padding: 0; margin: 0 8px 0 0; background: none; border: 0; color: var(--text);
+  font-family: var(--serif); font-size: 18px; font-weight: 600; cursor: pointer; }
+.logic-name-end > .logic-bell { display: inline-flex; vertical-align: -3px; height: auto; margin: 0; }
+.logic-name-end > .logic-bell-text { display: inline; height: auto; margin: 0; padding-left: 6px; }
