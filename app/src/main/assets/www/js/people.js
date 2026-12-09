@@ -55,7 +55,7 @@
       h('h2.join-title', 'Terms of Use and Privacy Notice'),
       h('p.join-text', 'To use the Tesseract network, accept the Terms of Use and the Privacy Notice (version ' + TERMS_VERSION + '). ' +
         'In short: Tesseract is free and provided as is, without warranty; you keep the rights to your content and share only what you may; ' +
-        'the app is \u00a9 Sourena Soheili; your data is used only to run the network, never sold. Your library on this device works without an account.'),
+        'the app is \u00a9 Sourena Soheili-Nezhad; your data is used only to run the network, never sold. Your library on this device works without an account.'),
       tick.node, go,
       h('div.join-again', h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(signOut) }, 'Not now: sign out'))));
   }
