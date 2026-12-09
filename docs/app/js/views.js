@@ -4994,7 +4994,10 @@
       // the shelves, by the page shown (Concepts, Keywords, Journals or Authors), then Uncategorized; a sideways swipe here changes the page
       var order = {};
       inside.forEach(function (p, i) { order[p.id] = i; });
-      function byAdded(ids) { return ids.slice().sort(function (a, b) { return order[a] - order[b]; }); }
+      // in each box: by publication date, newest first (unknown dates last), so the rows shown folded are the most recent
+      var dateOf = {};
+      inside.forEach(function (p) { dateOf[p.id] = String(p.date || ''); });
+      function byAdded(ids) { return ids.slice().sort(function (a, b) { return dateOf[b].localeCompare(dateOf[a]) || order[a] - order[b]; }); }
       var skip = {};
       path.forEach(function (k) { skip[k] = 1; });
       var prefix = PAGES[libPage][0];
@@ -5015,7 +5018,7 @@
         pk.ids.forEach(function (id) { covered[id] = 1; });
         body.appendChild(shelfBox(pk.name, pk.key, byAdded(pk.ids.filter(function (id) { return order[id] !== undefined; })), false));
       });
-      var loose = inside.filter(function (p) { return !covered[p.id]; }).map(function (p) { return p.id; });
+      var loose = byAdded(inside.filter(function (p) { return !covered[p.id]; }).map(function (p) { return p.id; }));
       if (loose.length) body.appendChild(shelfBox('Uncategorized', prefix + '\u0000none', loose, false, true));
     }
 
