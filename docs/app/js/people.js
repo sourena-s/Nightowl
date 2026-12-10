@@ -1541,10 +1541,11 @@
   }
 
   /** Share with your followers: the paper goes to their Public library, with a short note if you write one. */
-  function sharePaper(r, note) {
+  function sharePaper(r, note, onShared) {
     if (!r.doi && !r.pmid) { D.toast('Only papers with a DOI or PubMed ID can be shared'); return; }
     C.rpc('share_paper', { paper: paperOf(r, note) }, ui.guard(function (err, res) {
       if (err) { fail(err); return; }
+      if (onShared) onShared(r);
       D.toast(res && res.again ? (note ? 'Note updated on your shared paper' : 'You have already shared this paper') : 'Shared with your followers');
     }));
   }
@@ -1575,15 +1576,16 @@
 
   /**
    * Share publicly: add a note? Then the same note editor as a paper's own note. Followers who add the paper keep the note.
-   * With a note given (the paper's own, from its panel), it goes with it, without asking.
+   * With a note given (the paper's own, from its panel), it goes with it, without asking. onShared(paper) for each
+   * paper shared (or shared before).
    */
-  function askShare(rs, given) {
+  function askShare(rs, given, onShared) {
     var p = shareable(rs, 'shared');
     if (!p) return;
     var one = p.list.length === 1;
     function share(note) {
-      if (one) { sharePaper(p.list[0], note); return; }
-      each(p.list, function (r, cb) { C.rpc('share_paper', { paper: paperOf(r, note) }, cb); }, function (done, again) {
+      if (one) { sharePaper(p.list[0], note, onShared); return; }
+      each(p.list, function (r, cb) { C.rpc('share_paper', { paper: paperOf(r, note) }, function (err, res) { if (!err && onShared) onShared(r); cb(err, res); }); }, function (done, again) {
         if (done || again) D.toast(done ? many(done, '1 paper') + ' shared with your followers' : 'You have already shared these papers');
       });
     }
