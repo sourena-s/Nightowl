@@ -25,7 +25,8 @@ body.is-wide .view-body > *, body.is-wide .lib-head > *, body.is-wide .footer-ba
 .web-banner span { flex: 1 1 auto; }
 .web-banner button { flex: none; border: 1px solid #f3b63f; border-radius: 999px; padding: 6px 14px; background: #f3b63f; color: #1d1604; font: 600 14px var(--sans); cursor: pointer; }
 .web-banner button.web-banner-close { border: 0; background: transparent; color: inherit; font-size: 20px; padding: 2px 8px; }
-.web-banner.is-update { top: auto; bottom: calc(70px + env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); border-radius: 12px; border: 1px solid #6b4e0c; max-width: 92vw; }
+.web-banner.is-update, .web-banner.is-tip { top: auto; bottom: calc(70px + env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); border-radius: 12px; border: 1px solid #6b4e0c; max-width: 92vw; }
+.web-banner.is-tip { left: 12px; right: 12px; transform: none; max-width: none; }
 
 /* a citation file held over the page */
 body.is-drop #app { outline: 3px dashed var(--amber); outline-offset: -8px; }
@@ -44,3 +45,17 @@ body.is-drop #app { outline: 3px dashed var(--amber); outline-offset: -8px; }
   button, .tab, .tabbar, .chip, .label-chip, .pcard-head, .book, .bar, .swipe-under, .pick-bar { -webkit-user-select: none; user-select: none; }
   :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 }
+
+/* ---- an iPhone (set by webbridge.js; never an iPad, a tablet or a computer) */
+/* text fields at 16px: Safari zooms the whole page into a field with smaller text, and stays zoomed */
+html.is-iphone input:not([type=checkbox]):not([type=radio]):not([type=range]), html.is-iphone textarea, html.is-iphone select { font-size: 16px !important; }
+/* the page itself does not bounce or pull away from the notch; lists inside still scroll */
+html.is-iphone, html.is-iphone body { overscroll-behavior: none; }
+/* sheets that rise from the bottom keep their last line above the home bar */
+html.is-iphone .sheet { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+/* turned sideways: the notch and the rounded corners on the left and right */
+html.is-iphone #views, html.is-iphone .tabbar { left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
+/* holding a button, tab or chip does not open the iPhone's copy and look-up bubble */
+html.is-iphone button, html.is-iphone .tab, html.is-iphone .chip, html.is-iphone .label-chip, html.is-iphone .ltag, html.is-iphone .switch { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* from the Home Screen the clock and battery are white over the page: in the day theme they get a dark strip */
+html.is-iphone.is-standalone[data-theme="day"] body::before { content: ''; position: fixed; z-index: 60; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: #000; pointer-events: none; }

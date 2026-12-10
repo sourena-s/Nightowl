@@ -136,15 +136,20 @@
   var nav = root.navigator || {};
   var IOS = /iPad|iPhone|iPod/.test(nav.userAgent || '') || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
   var STANDALONE = !!(nav.standalone || (root.matchMedia && root.matchMedia('(display-mode: standalone)').matches));
+  // an iPhone (not an iPad, which gets the tablet layout) gets the phone fixes in web.css; is-standalone: opened from
+  // the Home Screen
+  var IPHONE = /iPhone|iPod/.test(nav.userAgent || '');
+  if (IPHONE) doc.documentElement.classList.add('is-iphone');
+  if (STANDALONE) doc.documentElement.classList.add('is-standalone');
 
   /** A line across the top of the page that stays (the library cannot be saved, or another tab has it). */
-  function banner(text, actionLabel, action) {
+  function banner(text, actionLabel, action, tip) {
     var old = doc.getElementById('web-banner');
     if (old) old.parentNode.removeChild(old);
     if (!text) return;
     var el = doc.createElement('div');
     el.id = 'web-banner';
-    el.className = 'web-banner';
+    el.className = 'web-banner' + (tip ? ' is-tip' : '');
     el.setAttribute('role', 'alert');
     var span = doc.createElement('span');
     span.textContent = text;
@@ -762,7 +767,8 @@
     else if (IOS && !STANDALONE && !lsGet('ios_hint')) {
       // Safari may clear a site's data after a week unused; the Home Screen app keeps it (and has its own storage)
       lsSet('ios_hint', '1');
-      banner('Tip: tap Share, then Add to Home Screen, and use Tesseract from there: Safari may clear a website\u2019s data after a week unused. The Home Screen app has its own storage, so sign in to the Tesseract network there (your copy comes along) or move the library with a backup.');
+      // a short tip above the tabs, not over the top of the page
+      banner('Tip: tap Share, then Add to Home Screen. Safari may clear a website\u2019s data after a week unused; the Home Screen app keeps it. Sign in there to bring your library along.', null, null, true);
     }
     try { if (root.navigator.storage && root.navigator.storage.persist) root.navigator.storage.persist(); } catch (e) { /* not offered */ }
     // new papers from what you follow, a moment after opening
