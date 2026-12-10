@@ -134,9 +134,12 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await wait(1500);
   const fv = '.view-feed';
   await swipe('Microglia drive', 160, fv);
-  ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 1, 'Public library: swiped right, the panel');
   let mine = await ref('10.1234/w1');
-  ok(mine && mine.priority === 2, 'saved at once, with the stars the swipe reached (two)');
+  ok(mine && mine.priority === 2, 'Public library, swiped right: saved, with the stars the swipe reached (two)');
+  ok(await card('Microglia drive', fv).evaluate((c) => c.classList.contains('is-copied')) && await card('Microglia drive', fv).locator('.pcard-panel').count() === 0, 'green, no panel yet');
+  await swipe('Microglia drive', 160, fv);
+  ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 1 && (await ref('10.1234/w1')).priority === 2, 'swiped right again: the panel (the stars as they were)');
+  ok(!/priority/i.test(await card('Microglia drive', fv).locator('.pcard-panel').textContent()), 'no priority words by the stars');
   ok(await card('Microglia drive', fv).locator('.panel-star.is-on').count() === 2, 'the panel shows them, to change');
   await card('Microglia drive', fv).locator('.panel-star').nth(2).click(); await wait(300);
   ok((await ref('10.1234/w1')).priority === 3, 'three stars tapped: changed');
@@ -174,7 +177,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await page.click('.pick-bar .icon-btn'); await wait(300);
   // the open paper: no pen, no quill; its note shows by itself; a swipe on the abstract works
   await card('Owl sight').locator('.pcard-title').click(); await wait(500);
-  ok(!(await card('Owl sight').locator('.pcard-edit').isVisible()) && !(await card('Owl sight').locator('.pcard-quill').count()), 'open paper: no pen, no quill');
+  ok(!(await card('Owl sight').locator('.pcard-edit').isVisible()) && !(await card('Owl sight').locator('.pcard-quill, .pcard-note-add').count()), 'open paper: no pen, no quill, no Write a note');
   ok(/Compare with the barn owl/.test(await card('Owl sight').locator('.pv-note-area').textContent()), 'its note shows under the title box');
   const ab = await card('Owl sight').locator('.pv-abstract, .pcard-preview p').last().boundingBox();
   await page.mouse.move(ab.x + 20, ab.y + 5); await page.mouse.down();
@@ -189,6 +192,19 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(await page.$('.view-folders.is-picking'), 'held again: choosing');
   await card('Sleep and clearance').locator('.pcard-edit').click({ timeout: 3000 }); await wait(500);
   ok(/Edit reference/.test(await page.textContent('.view:not(.is-hidden)')), 'the pen opens the form');
+
+  // ---- Public library, swiped left: also out of your Private library, without a question
+  await page.locator('.view:not(.is-hidden) .bar .icon-btn').first().click(); await wait(500);
+  await page.evaluate(() => {
+    const oa = JSON.stringify({ id: 'https://openalex.org/W2', doi: 'https://doi.org/10.1234/w2', display_name: 'Astrocytes clear tau at night', publication_year: 2026, publication_date: '2026-12-09', type: 'article', authorships: [{ author: { id: 'A1', display_name: 'Athene Noctua' }, author_position: 'first' }], primary_location: { source: { display_name: 'eLife' } } });
+    window.Android.__feedRows = [{ follow: 1, key: 'doi:10.1234/w2', kind: 'openalex', date: '2026-12-09', raw: oa }];
+    window.Android.checkFeed(true);
+  });
+  await page.click('.tab[data-root=feed]'); await wait(1500);
+  await swipe('Astrocytes clear', 160, fv);
+  ok(await ref('10.1234/w2'), 'saved by a swipe');
+  await swipe('Astrocytes clear', -160, fv);
+  ok(!(await page.$('.overlay-dialog')) && !(await ref('10.1234/w2')), 'swiped left: out of the Private library, nothing asked');
 
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();

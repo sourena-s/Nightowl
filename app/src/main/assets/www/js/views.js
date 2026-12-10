@@ -3168,7 +3168,7 @@
       under.classList.toggle('to-left', !right);
       var stars = under.querySelector('.swipe-stars'), word = under.querySelector('.swipe-word');
       D.clear(stars);
-      var byStars = ctx.starsBySwipe && !low && !card.querySelector('.pcard-panel');
+      var byStars = ctx.starsBySwipe && !low && !card.querySelector('.pcard-panel') && !card.classList.contains('is-copied');
       if (right && (ctx.panel || low || doomed) && !byStars) {
         var armed = dx >= step();
         st.level = armed ? 1 : 0;
@@ -3230,7 +3230,8 @@
       }
       // Public library: saved at once with the stars it reached, then its panel (to change them, or write the note)
       if (s0.dx > 0 && s0.level > 0 && card.classList.contains('is-open')) card.classList.remove('is-open');   // the abstract closes
-      if (s0.dx > 0 && ctx.starsBySwipe && !card.querySelector('.pcard-panel') && s0.level > 0) { ctx.add(x, s0.level, card); togglePanel(card, x, ctx); return; }
+      // Public library: the first swipe saves it (green, in your Private library), the next opens its panel
+      if (s0.dx > 0 && ctx.starsBySwipe && !card.querySelector('.pcard-panel') && !card.classList.contains('is-copied') && s0.level > 0) { ctx.add(x, s0.level, card); return; }
       if (s0.dx > 0 && ctx.panel && s0.level > 0) { togglePanel(card, x, ctx); return; }
       if (s0.dx > 0 && !ctx.panel && s0.level > 0) ctx.add(x, s0.level, card);
     }
@@ -3318,16 +3319,14 @@
     }
     function stars() { var id = mineId(); var m = id === null ? null : S.get(id); return m ? Number(m.priority) || 0 : 0; }
     var starRow = h('div.panel-stars', { role: 'group', 'aria-label': 'Stars' });
-    var starHint = h('span.panel-star-hint');
     function drawStars() {
-      var n = stars(), inLib = mineId() !== null;
+      var n = stars();
       D.clear(starRow);
       [1, 2, 3].forEach(function (i) {
         starRow.appendChild(h('button.panel-star', { type: 'button', 'class': i <= n ? 'is-on' : '', 'aria-pressed': i <= n ? 'true' : 'false', 'aria-label': PRIORITY[i],
           onclick: guard(function () { setStars(i === n ? i - 1 : i); }) }, i <= n ? '\u2605' : '\u2606'));
       });
-      starHint.textContent = pub && !inLib ? 'Tap a star to save it to your Private library' : PRIORITY[n];
-      starRow.appendChild(starHint);
+
     }
     function setStars(n) {
       if (pub) ctx.add(x, n, card);   // saved (or its stars changed) in your Private library
@@ -3405,8 +3404,7 @@
       });
     }) }, icon('pencil', 15));
     var panel = quiet(h('div.pcard-panel',
-      h('div.panel-top', starRow),
-      h('div.panel-note-bar', noteX),
+      h('div.panel-top', starRow, noteX),
       note,
       h('div.panel-buttons',
         h('button.btn.btn-outline.panel-send', { type: 'button', onclick: guard(function () {
@@ -4346,20 +4344,14 @@
     function offerRemoval(x, id, card) {
       var r = S.get(id);
       if (!r || heldUntil(r)) return;   // shared publicly this week: it stays
-      D.dialog({
-        title: 'Also remove it from your Private library?', danger: true, confirm: 'Remove it', cancel: 'Keep it there',
-        body: '\u201c' + (r.title || 'Untitled') + '\u201d is already in your Private library. Do you want to remove it from there too' + (r.pdf ? ', with its PDF?' : '?'),
-        onConfirm: guard(function () {
-          var file = S.remove(id);
-          if (file) bridge.deleteFile(file);
-          x.have = null; x.copied = false;
-          delete copiedNow[keyOf(x)];
-          if (card) { card.classList.remove('is-copied'); var c = card.querySelector('.pcard-copied'); if (c) c.parentNode.removeChild(c); }
-          refreshLibrary(false);
-          syncTabs();
-          D.toast('Removed from your Private library');
-        })
-      });
+      // removed from there too, without asking
+      var file = S.remove(id);
+      if (file) bridge.deleteFile(file);
+      x.have = null; x.copied = false;
+      delete copiedNow[keyOf(x)];
+      if (card) { card.classList.remove('is-copied'); var c = card.querySelector('.pcard-copied'); if (c) c.parentNode.removeChild(c); }
+      refreshLibrary(false);
+      syncTabs();
     }
     var boxCtx = { scroller: body, onChange: function () { render(); }, remove: function (x) { removeItem(x); },
       swipe: true, saveWords: true, isLow: isLow, setLow: setLow, panel: true, starsBySwipe: true,
@@ -5086,11 +5078,10 @@
         // while choosing (the paper held): a pen, to edit it
         h('span.pick-tools',
           quiet(h('button.pcard-edit', { type: 'button', 'aria-label': 'Edit this paper', title: 'Edit', onclick: guard(function () { endPick(); openEdit(r.id); }) }, icon('pencil', 16)))),
-        // the PDF (and Write a note on the open paper): on the journal and year's row when it fits there (placeCorner),
+        // the PDF: on the journal and year's row when it fits there (placeCorner),
         // else at the end of the keywords' row, else on the next row. A saved note shows by itself when the paper opens.
         h('span.pcard-corner', { 'class': r.pdf || pdfJobs[r.id] ? '' : 'is-quiet' },
-          pdfTag(r),
-          r.hasNote ? null : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'edit'); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note')))))),
+          pdfTag(r)))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
   }
 

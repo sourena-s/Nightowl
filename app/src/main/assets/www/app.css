@@ -1919,7 +1919,7 @@ html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesserac
 .panel-star-hint { margin-left: 8px; font-size: 12.5px; color: var(--text-3); }
 .panel-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .panel-buttons .btn { flex: 1; height: 36px; padding: 0 8px; font-size: 13.5px; gap: 7px; justify-content: center; }
-.panel-note { display: block; width: 100%; box-sizing: border-box; margin-top: 10px; min-height: 64px; font: 14px/1.45 var(--sans); }
+.panel-note { display: block; width: 100%; box-sizing: border-box; margin-top: 2px; min-height: 64px; font: 14px/1.45 var(--sans); }
 .panel-note-state { display: block; min-height: 15px; margin-top: 3px; font-size: 11.5px; color: var(--text-3); text-align: right; }
 @media (prefers-reduced-motion: reduce) { .pcard.is-swipeable .pcard-panel.is-returning { transition: none; } }
 
@@ -1947,7 +1947,7 @@ html[data-theme="day"] .pcard-doomline { color: #b3261e; }
 
 /* the panel: stars and the pen on top, the note, then Send privately (bright green) and Share publicly (bright yellow) */
 .panel-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.panel-top .panel-stars { margin: 6px 0 0; }
+.panel-top .panel-stars { margin: 4px 0 0; }
 .panel-edit { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 18px; padding: 0 4px; margin-left: 2px; border: 0; background: none; color: var(--text); vertical-align: middle; cursor: pointer; }
 .panel-edit:active { opacity: .6; }
 .panel-buttons .panel-send { border: 1.5px solid #39e27a; color: #6ff0a0; }
@@ -1963,8 +1963,9 @@ html[data-theme="day"] .panel-buttons .panel-share { border-color: #d9a400; colo
 .lib-top .label-chip.is-on, .feed-filters .label-chip.is-on,
 html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-filters .label-chip.is-on { background: transparent; }
 .panel-buttons .panel-other { flex: 1 1 60%; }
-.panel-buttons .panel-done { flex: 0 0 56px; border: 1.5px solid #39e27a; color: #6ff0a0; }
-html[data-theme="day"] .panel-buttons .panel-done { border-color: #1f9d4f; color: #157a3c; }
+.panel-buttons .panel-done { flex: 0 0 56px; }
+.panel-buttons .panel-other, .panel-buttons .panel-done { border: 1.5px solid #a8a8ad; color: var(--text); }
+html[data-theme="day"] .panel-buttons .panel-other, html[data-theme="day"] .panel-buttons .panel-done { border-color: #6e6e73; }
 .pcard.has-pub-panel { border-color: #39e27a; }
 html[data-theme="day"] .pcard.has-pub-panel { border-color: #1f9d4f; }
 .concept-drop .concept-drop-n { margin-left: auto; color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; }

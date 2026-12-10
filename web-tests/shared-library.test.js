@@ -56,11 +56,16 @@ function oa(id, title, date) {
   await page.click('.tab[data-root=feed]'); await wait(500);
   await require('./harness').pullToRefresh(page); await wait(1200);
   const card = page.locator('.view-feed .pcard', { hasText: 'glymphatic' });
-  const box = await card.boundingBox();
-  await page.mouse.move(box.x + 30, box.y + 20); await page.mouse.down();
-  for (let i = 1; i <= 12; i++) { await page.mouse.move(box.x + 30 + i * 20, box.y + 20); await wait(16); }
-  await page.mouse.up(); await wait(600);
-  // swiped right: its panel; a star tapped saves it to the Private library
+  async function swipeIt() {
+    const box = await card.boundingBox();
+    await page.mouse.move(box.x + 30, box.y + 20); await page.mouse.down();
+    for (let i = 1; i <= 12; i++) { await page.mouse.move(box.x + 30 + i * 20, box.y + 20); await wait(16); }
+    await page.mouse.up(); await wait(600);
+  }
+  await swipeIt();
+  ok(await card.evaluate((x) => x.classList.contains('is-copied')) && !(await card.locator('.pcard-panel').count()), 'swiped right once: in the Private library, green, no panel');
+  await swipeIt();
+  // swiped right again: its panel; a star tapped changes its stars
   await card.locator('.panel-star').nth(1).click(); await wait(400);
   ok(await card.evaluate((x) => x.classList.contains('is-copied')), 'swiped right, a star tapped: in the Private library');
   ok(!(await card.locator('.feed-note-corner, .pcard-note-add').count()), 'no Write a note on the paper: the note is in its panel');
