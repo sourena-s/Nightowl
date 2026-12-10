@@ -584,7 +584,7 @@
     return entry;
   }
 
-  /** Centered dialog with up to two buttons. opts: { title, body (string|node), confirm, cancel, danger, onConfirm } */
+  /** Centered dialog with up to two buttons. opts: { title, body (string|node), confirm, cancel, danger, onConfirm, onClose (however it closes) } */
   function dialog(opts) {
     var entry;
     var buttons = h('div.dialog-buttons');
@@ -599,7 +599,7 @@
       typeof opts.body === 'string' ? h('p.dialog-body', opts.body) : h('div.dialog-body', opts.body),
       buttons);
     var wrap = h('div.overlay.overlay-dialog', { onclick: function (e) { if (e.target === wrap && opts.cancel !== false) entry.close(); } }, box);
-    entry = openOverlay(wrap);
+    entry = openOverlay(wrap, opts.onClose);
     return entry;
   }
 

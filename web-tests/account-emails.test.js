@@ -32,20 +32,33 @@ const NET = `window.__netFn = {
   ok(/Institutional email\s*a\.muller@erasmusmc\.nl/.test(await emails()), 'Profile: the institutional email');
 
   // ---- a personal address: a code, then it is on the account
-  // Account security: one line; the personal email and the password under it, once opened
-  ok(!(await page.$('.profile-emails .profile-add')) && /^Account security$/.test((await page.textContent('.profile-security')).trim()), 'the password and personal email under Account security, closed');
+  // Account security: only a label on the Profile; tapped, the personal email and the password in a dialog of their own
+  ok(!(await page.$('.profile-emails .profile-add')) && /^Account security$/.test((await page.textContent('.profile-security')).trim()), 'Account security: a label, nothing under it');
+  ok(!(await page.$('.profile-security svg')) && await page.getAttribute('.profile-security', 'aria-haspopup') === 'dialog', 'no arrow: it opens a dialog');
   await page.click('.profile-security'); await wait(300);
-  ok(/Set a password|Change password/.test(await page.textContent('.profile-security-body')), 'opened: the password');
-  await page.locator('.profile-emails .profile-add', { hasText: 'Personal email' }).click(); await wait(300);
-  await page.fill('.profile-emails .inline-edit input[type=email]', 'Ann.Home@gmail.com');
-  await page.locator('.profile-emails .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
-  ok(/We emailed a code to\s*ann\.home@gmail\.com/.test(await page.textContent('.profile-emails .inline-edit')), 'a code is sent to it');
-  await page.fill('.profile-emails .inline-edit input[aria-label=Code]', '000000');
-  await page.locator('.profile-emails .inline-edit button', { hasText: 'Confirm' }).click(); await wait(400);
+  const dlg = '.overlay-dialog .security-body';
+  ok(/Account security/.test(await page.textContent('.overlay-dialog .dialog-title')), 'tapped: a dialog titled Account security');
+  ok(/Set a password|Change password/.test(await page.textContent(dlg)) && /Personal email/.test(await page.textContent(dlg)), 'in it: the password and the personal email');
+  ok(!/Set a password|Change password/.test(await emails()), 'not on the Profile itself');
+  await page.locator(dlg + ' .profile-add', { hasText: 'Personal email' }).click(); await wait(300);
+  await page.fill(dlg + ' .inline-edit input[type=email]', 'Ann.Home@gmail.com');
+  await page.locator(dlg + ' .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
+  ok(/We emailed a code to\s*ann\.home@gmail\.com/.test(await page.textContent(dlg + ' .inline-edit')), 'a code is sent to it, in the dialog');
+  await page.fill(dlg + ' .inline-edit input[aria-label=Code]', '000000');
+  await page.locator(dlg + ' .inline-edit button', { hasText: 'Confirm' }).click(); await wait(400);
   ok(/not right/.test(await page.textContent('#toasts').catch(() => '')), 'a wrong code: it says so');
-  await page.fill('.profile-emails .inline-edit input[aria-label=Code]', '123456');
-  await page.locator('.profile-emails .inline-edit button', { hasText: 'Confirm' }).click(); await wait(700);
-  ok(/Personal email\s*ann\.home@gmail\.com/.test(await emails()), 'the personal email shows on the Profile');
+  await page.fill(dlg + ' .inline-edit input[aria-label=Code]', '123456');
+  await page.locator(dlg + ' .inline-edit button', { hasText: 'Confirm' }).click(); await wait(700);
+  ok(/Personal email\s*ann\.home@gmail\.com/.test(await page.textContent(dlg)), 'the personal email shows in Account security');
+  // a password begun and the dialog closed: the change is dropped, and opening it again shows the plain rows
+  await page.locator(dlg + ' .profile-add', { hasText: /Set a password|Change password/ }).click(); await wait(300);
+  ok(await page.$(dlg + ' .inline-edit input[type=password]'), 'the password is typed in the dialog');
+  await page.locator('.overlay-dialog .dialog-buttons button', { hasText: 'Close' }).click(); await wait(400);
+  ok(!(await page.$('.overlay-dialog')) && !(await page.$('.view-network .inline-edit')), 'Close: the dialog and the unsaved change are gone');
+  await page.click('.profile-security'); await wait(300);
+  ok(!(await page.$(dlg + ' .inline-edit')) && /Personal email\s*ann\.home@gmail\.com/.test(await page.textContent(dlg)), 'opened again: the rows, the personal email kept');
+  await page.keyboard.press('Escape'); await wait(300);
+  ok(!(await page.$('.overlay-dialog')), 'Esc closes it too');
 
   // ---- a new institutional address that is a corresponding author's on their papers: changed at once
   await page.locator('.profile-emails .profile-field', { hasText: 'Institutional email' }).locator('.edit-tag').click(); await wait(300);

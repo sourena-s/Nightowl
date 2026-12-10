@@ -2119,7 +2119,7 @@
     }
 
     /**
-     * The network switch, small, under your name: on, the network is active and the tesseract (in the app icon's
+     * The network switch, small, under your name, after its label: on, the network is active and the tesseract (in the app icon's
      * colours) turns once; off (as after sign-up), an empty box, and others cannot find this profile, follow it or
      * message you; connections stay. Sharing your library is in the Private library's menu.
      */
@@ -2140,7 +2140,7 @@
           saveSwitch(on ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', on, p, paint, function () {
             p.network_off = was.network_off; p.library_share = was.library_share;
           });
-        }) }, box, h('span.net-label', on ? 'Tesseract network is active' : 'Tesseract network is deactivated'));
+        }) }, h('span.net-label', on ? 'Tesseract network is active' : 'Tesseract network is deactivated'), box);
     }
 
     /**
@@ -2148,59 +2148,69 @@
      * to sign in with too. Kept a moment, so a repaint does not ask the server again.
      */
     var emailInfo = null, emailAt = 0;
-    var netSpin = null, netTurning = false;
-    var secOpen = false;   // Account security opened   // your tesseract above your name, and whether it is turning
+    var netSpin = null, netTurning = false;   // your tesseract above your name, and whether it is turning
+    var secBody = null;   // Account security's dialog, while it is open: its body
+    // a line each: its name, the address, and a small Edit
+    function fieldRow(label, value, onclick) {
+      return h('div.profile-field', h('span.profile-field-label', label), value ? h('span.profile-field-value', value) : null, editTag(onclick, 'Change ' + label.toLowerCase()));
+    }
     function emailsBox() {
       var box = h('div.profile-emails');
-      // a line each: its name, the address, and a small Edit
-      function row(label, value, onclick) {
-        return h('div.profile-field', h('span.profile-field-label', label), value ? h('span.profile-field-value', value) : null, editTag(onclick, 'Change ' + label.toLowerCase()));
+      // Account security: only a label; tapped, its options (personal email, password) open in a dialog of their own
+      function securityLabel() {
+        box.appendChild(h('button.profile-security', { type: 'button', 'aria-haspopup': 'dialog', onclick: ui.guard(openSecurity) }, 'Account security'));
       }
-      function password() {
-        return S.getMeta('has_password', '') ? addRow('Change password', editPassword, 'edit') : addRow('Set a password', editPassword);
-      }
-      // Account security: one line; tapped, your personal email and the password open under it (kept open while you
-      // type in one of them)
-      function security(e) {
-        var open = secOpen || editing === 'password' || editing === 'email-personal';
-        box.appendChild(h('button.profile-security', { type: 'button', 'aria-expanded': open ? 'true' : 'false', onclick: ui.guard(function () { secOpen = !open; if (!secOpen) endEdit(); else paint(); }) },
-          h('span', 'Account security'), icon('down', 16)));
-        if (!open) return;
-        var inner = h('div.profile-security-body');
-        box.appendChild(inner);
-        if (e) {
-          if (e.personal) inner.appendChild(row('Personal email', e.personal, function () {
-            D.actionSheet(e.personal, [
-              { icon: 'edit', label: 'Use another personal email', action: ui.guard(function () { emailSheet('personal'); }) },
-              { icon: 'trash', label: 'Remove it', hint: 'You then sign in with your institutional email only', danger: true, action: ui.guard(function () {
-                C.fn('remove_personal_email', null, ui.guard(function (err) { if (err) { D.toast(err.message); return; } D.toast('Personal email removed'); reloadEmails(); }));
-              }) }]);
-          }));
-          else inner.appendChild(slot('email-personal', addRow('Personal email', function () { emailSheet('personal'); })));
-          if (e.personal && editing === 'email-personal') inner.appendChild(editPad);
-        }
-        inner.appendChild(slot('password', password()));
-      }
-      security(null);
+      securityLabel();
       function draw(e) {
         D.clear(box);
-        box.appendChild(slot('email-institution', row('Institutional email', e.institutional, function () { emailSheet('institution'); })));
+        box.appendChild(slot('email-institution', fieldRow('Institutional email', e.institutional, function () { emailSheet('institution'); })));
         if (e.change_request) box.appendChild(h('p.note-line.flush.profile-email-note', 'Waiting for ' + e.change_request.endorser + ' to confirm ' + e.change_request.email + ' as your new address.'));
         else if (e.institution_pending && e.institution_pending.proved) {
           box.appendChild(h('p.note-line.flush.profile-email-note', 'New institutional email ' + e.institution_pending.email + ': ask a corresponding author to confirm you. ',
             h('button.inline-link', { type: 'button', onclick: ui.guard(function () { emailSheet('institution', e.institution_pending.email); }) }, 'Continue')));
         }
-        security(e);
+        securityLabel();
       }
       if (emailInfo) draw(emailInfo);
+      drawSecurity(emailInfo);   // the dialog, when open, follows the profile (a change begun, saved or cancelled)
       if (!emailInfo || Date.now() - emailAt > 20000) {
         C.fn('emails', null, ui.guard(function (err, e) {
           if (err || !e || !e.institutional) return;   // a server without addresses yet: nothing shown
           emailInfo = e; emailAt = Date.now();
           draw(e);
+          drawSecurity(e);
         }));
       }
       return box;
+    }
+    /**
+     * Account security, in a dialog of its own: your personal email (to sign in with too) and your password, each
+     * changed in place there. Closed, a change begun in it and not saved is dropped.
+     */
+    function openSecurity() {
+      if (secBody) return;
+      secBody = h('div.security-body');
+      D.dialog({ title: 'Account security', cancel: 'Close', body: secBody, onClose: function () {
+        secBody = null;
+        if (editing === 'password' || editing === 'email-personal') endEdit();
+      } });
+      drawSecurity(emailInfo);
+    }
+    function drawSecurity(e) {
+      if (!secBody) return;
+      D.clear(secBody);
+      if (e) {
+        if (e.personal) secBody.appendChild(fieldRow('Personal email', e.personal, function () {
+          D.actionSheet(e.personal, [
+            { icon: 'edit', label: 'Use another personal email', action: ui.guard(function () { emailSheet('personal'); }) },
+            { icon: 'trash', label: 'Remove it', hint: 'You then sign in with your institutional email only', danger: true, action: ui.guard(function () {
+              C.fn('remove_personal_email', null, ui.guard(function (err) { if (err) { D.toast(err.message); return; } D.toast('Personal email removed'); reloadEmails(); }));
+            }) }]);
+        }));
+        else secBody.appendChild(slot('email-personal', addRow('Personal email', function () { emailSheet('personal'); })));
+        if (e.personal && editing === 'email-personal' && editPad) secBody.appendChild(editPad);
+      }
+      secBody.appendChild(slot('password', S.getMeta('has_password', '') ? addRow('Change password', editPassword, 'edit') : addRow('Set a password', editPassword)));
     }
     function reloadEmails() { emailAt = 0; paint(); }
     /** Your password, typed in place. */
