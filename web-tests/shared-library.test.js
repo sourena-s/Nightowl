@@ -88,9 +88,10 @@ function oa(id, title, date) {
   await page.click('.tab[data-root=network]'); await wait(1000);
   while (await page.$('.overlay-dialog')) { await page.keyboard.press('Escape'); await wait(200); }
   ok(await page.$eval('.profile-photo.is-mine', (x) => getComputedStyle(x).boxShadow === 'none'), 'no photo: no frame around the tesseract');
-  ok(await page.$eval('.profile-photo.is-mine .tesseract-face', (x) => getComputedStyle(x.querySelector('.t-outer')).stroke === 'rgb(255, 214, 10)' && getComputedStyle(x.querySelector('.t-inner')).stroke === 'rgb(62, 232, 111)'
-    && getComputedStyle(x.querySelector('.t-links')).stroke === 'rgb(255, 255, 255)' && x.querySelector('.t-outer').getAttribute('d').split('M').length - 1 === 12 && x.querySelector('.t-links').getAttribute('d').split('M').length - 1 === 8),
-    'the outer cube bright yellow, the inner bright green, the 8 edges joining them white');
+  ok(await page.$eval('.profile-photo.is-mine .tesseract-face', (x) => { const c = (k) => getComputedStyle(x.querySelector(k)).fill, n = (k) => x.querySelector(k).getAttribute('d').split('M').length - 1;
+    return c('.t-outer') === 'rgb(255, 214, 10)' && c('.t-inner') === 'rgb(255, 214, 10)' && c('.t-back') === 'rgb(255, 255, 255)' && c('.t-links') === 'rgb(255, 255, 255)'
+      && n('.t-outer') > 9 && n('.t-back') > 3 && n('.t-inner') > 12 && n('.t-links') === 8 && getComputedStyle(x.querySelector('.t-outer')).stroke === 'none'; }),
+    'both cubes bright yellow; the outer cube\u2019s 3 edges behind the inner one and the 8 joining lines white');
   await page.evaluate(() => { const m = JSON.parse(TESS.store.getMeta('people_member', '{}')); m.photo = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ=='; TESS.store.setMeta('people_member', JSON.stringify(m)); });
   await page.screenshot({ path: '/tmp/profile-photo.png', clip: { x: 0, y: 0, width: 400, height: 420 } });
   await page.locator('.view-network .net-tabs button', { hasText: /Follow/ }).first().click().catch(() => {}); await wait(800);
@@ -98,6 +99,20 @@ function oa(id, title, date) {
   ok(av && await av.evaluate((x) => x.classList.contains('is-placeholder') && getComputedStyle(x).boxShadow === 'none'), 'members without a photo: no frame either');
   await page.screenshot({ path: '/tmp/followers.png' });
   ok(!(await page.$('.library-badge')), 'no library badge to add libraries from profiles');
+  // the profile: Share my private library, off at first, with What's this?
+  await page.locator('.view-network .net-tabs button', { hasText: 'Profile' }).click(); await wait(500);
+  const libSwitch = page.locator('.view-network .setting', { hasText: 'Share my private library' });
+  ok(await libSwitch.locator('.switch').getAttribute('aria-checked') === 'false', 'profile: Share my private library, off at first');
+  await libSwitch.locator('.setting-what').click(); await wait(300);
+  ok(/never your notes, stars or PDFs/.test(await page.textContent('.overlay-dialog')), "What's this? explains it");
+  await page.keyboard.press('Escape'); await wait(200);
+  await libSwitch.locator('.switch').click(); await wait(600);
+  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'followers', 'switched on: shared with followers');
+  await page.locator('.share-with-choice', { hasText: 'Everyone' }).click(); await wait(600);
+  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'everyone', 'or with everyone');
+  await page.screenshot({ path: '/tmp/profile-share.png' });
+  await page.locator('.view-network .setting', { hasText: 'Share my private library' }).locator('.switch').click(); await wait(600);
+  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'off', 'and off again');
   await page.click('.tab[data-root=folders]'); await wait(500);
 
   // ---- sharing your library: in the menu, off at first
@@ -127,17 +142,17 @@ function oa(id, title, date) {
   await tap(700);
   ok(await page.$('.dropdown'), 'held: the menu drops down');
   let items = await page.$$eval('.dropdown .dropdown-item .action-label', (n) => n.map((x) => x.textContent));
-  ok(items[0] === 'My library' && items[1] === 'Add libraries' && items.length === 2, 'My library first; no one else until added: ' + items);
+  ok(items[0] === 'My library' && items[1] === 'Add libraries of people you follow' && items.length === 2, 'My library first; no one else until added: ' + items);
   const ddBox = await page.$eval('.dropdown', (d) => { const r = d.getBoundingClientRect(); const b = document.querySelector('.view-folders .lib-pick').getBoundingClientRect(); return r.top >= b.bottom && Math.abs(r.right - b.right) < 2; });
   ok(ddBox, 'right under the button');
-  await page.locator('.dropdown-item', { hasText: 'Add libraries' }).click(); await wait(800);
+  await page.locator('.dropdown-item', { hasText: 'Add libraries of people you follow' }).click(); await wait(800);
   const ticks = await page.$$eval('.library-picks .check-row', (n) => n.map((x) => x.textContent + ':' + x.getAttribute('aria-checked')));
   ok(JSON.stringify(ticks) === JSON.stringify(['Owen Owner\u2019s library:false']), 'the people I follow with an open library, unticked (not Cat, closed; not Fan, who only follows me): ' + ticks);
   await page.click('.library-picks .check-row'); await wait(100);
   await page.locator('.sheet button', { hasText: 'Save' }).click(); await wait(400);
   await tap(700);
   items = await page.$$eval('.dropdown .dropdown-item .action-label', (n) => n.map((x) => x.textContent));
-  ok(items[0] === 'My library' && items[1] === 'Owen Owner\u2019s library' && items[2] === 'Add libraries', 'added: in the menu: ' + items);
+  ok(items[0] === 'My library' && items[1] === 'Owen Owner\u2019s library' && items[2] === 'Add libraries of people you follow', 'added: in the menu: ' + items);
   await page.screenshot({ path: '/tmp/libraries-menu.png' });
   const savesBefore = await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'saveData').length);
   await page.locator('.dropdown-item', { hasText: 'Owen Owner' }).click(); await wait(2500);

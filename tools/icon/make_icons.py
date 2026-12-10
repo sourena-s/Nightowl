@@ -33,20 +33,65 @@ def tesseract():
 PTS, EDGES = tesseract()
 
 
-def draw(px, size, bg, line=AMBER, width=0.028, dot=0.04):
-    """The tesseract filling `size` of a px-square image (supersampled for smooth lines)."""
+def bands(P, hw, limit=4):
+    """The edges as filled bands of width 2 * hw meeting in sharp corners, as lines drawn with mitred joins (as js/dom.js
+    tesseractBands): at each corner the edges are sorted by direction, each two neighbours meet where their outlines
+    cross (bevelled when that point is more than `limit` half-widths out), and the joint between them is filled."""
+    polys, ends = [], {}
+    for v in range(16):
+        around = []
+        for a, b in EDGES:
+            if v not in (a, b):
+                continue
+            u = b if a == v else a
+            dx, dy = P[u][0] - P[v][0], P[u][1] - P[v][1]
+            l = math.hypot(dx, dy)
+            if l > 1e-9:
+                around.append((math.atan2(dy, dx), u, (dx / l, dy / l)))
+        around.sort()
+        c, n, joint, left, right = P[v], len(around), [], {}, {}
+        for i in range(n):
+            _, _, dA = around[i]
+            _, _, dB = around[(i + 1) % n]
+            nA, nB = (-dA[1], dA[0]), (-dB[1], dB[0])
+            pA = (c[0] + nA[0] * hw, c[1] + nA[1] * hw)
+            pB = (c[0] - nB[0] * hw, c[1] - nB[1] * hw)
+            det = dA[0] * -dB[1] - dA[1] * -dB[0]
+            m = None
+            if n > 1 and abs(det) > 1e-6:
+                rx, ry = pB[0] - pA[0], pB[1] - pA[1]
+                t = (rx * -dB[1] - ry * -dB[0]) / det
+                m = (pA[0] + dA[0] * t, pA[1] + dA[1] * t)
+                if math.hypot(m[0] - c[0], m[1] - c[1]) > limit * hw:
+                    m = None
+            if m:
+                left[i], right[(i + 1) % n] = m, m
+                joint.append(m)
+            else:
+                left[i], right[(i + 1) % n] = pA, pB
+                joint += [pA, pB]
+        for k in range(n):
+            ends[(v, around[k][1])] = (left[k], right[k])
+        # the joint as triangles fanned out from the corner: no gap, however its points are placed
+        for i in range(len(joint)):
+            polys.append([c, joint[i], joint[(i + 1) % len(joint)]])
+    for a, b in EDGES:
+        if (a, b) in ends and (b, a) in ends:
+            (la, ra), (lb, rb) = ends[(a, b)], ends[(b, a)]
+            polys.append([la, rb, lb, ra])
+    return polys
+
+
+def draw(px, size, bg, line=AMBER, width=0.028):
+    """The tesseract filling `size` of a px-square image (supersampled for smooth edges), its corners sharp."""
     k = 4
     im = Image.new('RGBA', (px * k, px * k), bg)
     d = ImageDraw.Draw(im)
     sc = px * k * size
     o = px * k / 2
     P = [(o + x * sc, o + y * sc) for x, y in PTS]
-    w = max(1, int(round(px * k * width)))
-    for a, b in EDGES:
-        d.line([P[a], P[b]], fill=line, width=w)
-    r = px * k * dot / 2
-    for x, y in P:
-        d.ellipse((x - r, y - r, x + r, y + r), fill=line)
+    for poly in bands(P, px * k * width / 2):
+        d.polygon(poly, fill=line)
     return im.resize((px, px), Image.LANCZOS)
 
 
@@ -62,19 +107,19 @@ for d, k in (('mdpi', 1), ('hdpi', 1.5), ('xhdpi', 2), ('xxhdpi', 3), ('xxxhdpi'
     # adaptive foreground: 108 units, the shape inside the 66-unit safe circle
     draw(int(108 * k), 0.56, (0, 0, 0, 0)).save(res + 'mipmap-%s/ic_launcher_foreground.png' % d, optimize=True)
     n = int(48 * k)
-    rounded(draw(n, 0.74, NIGHT, width=0.04, dot=0.056), n // 5).save(res + 'mipmap-%s/ic_launcher.png' % d, optimize=True)
+    rounded(draw(n, 0.74, NIGHT, width=0.04), n // 5).save(res + 'mipmap-%s/ic_launcher.png' % d, optimize=True)
 for n in (192, 512):
-    rounded(draw(n, 0.72, NIGHT, width=0.036, dot=0.05), n // 5).save(out + '/web/icons/icon-%d.png' % n, optimize=True)
+    rounded(draw(n, 0.72, NIGHT, width=0.036), n // 5).save(out + '/web/icons/icon-%d.png' % n, optimize=True)
 # iOS rounds the corners itself and fills transparency with black: square
-draw(180, 0.7, NIGHT, width=0.04, dot=0.054).save(out + '/web/icons/icon-180.png', optimize=True)
+draw(180, 0.7, NIGHT, width=0.04).save(out + '/web/icons/icon-180.png', optimize=True)
 
 # the themed (monochrome) Android icon: the same lines as a vector, tinted by the system
-paths = ''.join('M%.2f,%.2fL%.2f,%.2f' % (54 + PTS[a][0] * 60, 54 + PTS[a][1] * 60, 54 + PTS[b][0] * 60, 54 + PTS[b][1] * 60) for a, b in EDGES)
+paths = ''.join('M' + 'L'.join('%.2f,%.2f' % q for q in poly) + 'Z' for poly in bands([(54 + x * 60, 54 + y * 60) for x, y in PTS], 1.8))
 with open(res + 'drawable/ic_launcher_monochrome.xml', 'w') as f:
     f.write('<?xml version="1.0" encoding="utf-8"?>\n<!-- For themed icons (Android 13+): the tesseract, tinted by the system. Made by tools/icon/make_icons.py. -->\n'
             '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="108dp"\n    android:height="108dp"\n'
             '    android:viewportWidth="108"\n    android:viewportHeight="108">\n'
-            '    <path android:strokeColor="#FFFFFF" android:strokeWidth="3.6" android:strokeLineCap="round" android:strokeLineJoin="round"\n'
+            '    <path android:fillColor="#FFFFFF"\n'
             '        android:pathData="%s" />\n</vector>\n' % paths)
 with open(out + '/tools/icon/tesseract.json', 'w') as f:
     json.dump({'points': [[round(x, 4), round(y, 4)] for x, y in PTS], 'edges': EDGES}, f)

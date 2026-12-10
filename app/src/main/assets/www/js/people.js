@@ -1949,6 +1949,32 @@
                 body: 'Other users cannot find your Tesseract profile, follow you or send you messages. Like any other scientist, they can still find your name through your publication record and read your papers. The people who already follow you, and those you follow, stay connected, but nobody can message you. You cannot share new papers with your followers, and the papers the people you follow share publicly no longer come to you.' });
             }) }, 'What\u2019s this?')),
           sw));
+        // sharing your Private library: off at first; on, with your followers (the start) or everyone on Tesseract
+        var share = p.library_share || 'off', sharing = share !== 'off';
+        var libSw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': sharing ? 'true' : 'false', 'aria-label': 'Share my private library', 'class': sharing ? 'is-on' : '',
+          onclick: ui.guard(function () {
+            libSw.disabled = true;
+            setShare(sharing ? 'off' : 'followers');
+          }) }, h('span.switch-knob'));
+        function setShare(value) {
+          saveProfile({ library_share: value }, function (fresh) {
+            p.library_share = fresh && fresh.library_share ? fresh.library_share : value;
+            D.toast(value === 'off' ? 'Your library is private' : value === 'everyone' ? 'Your library is shared with everyone on Tesseract' : 'Your library is shared with your followers');
+            paint();
+          });
+        }
+        head.appendChild(h('div.setting',
+          h('span.setting-text', h('span.setting-title', 'Share my private library'),
+            h('button.inline-link.setting-what', { type: 'button', onclick: ui.guard(function () {
+              D.dialog({ title: 'Share my private library', cancel: 'Close',
+                body: 'People you follow can then look through your Private library from theirs: with your followers, or with everyone on Tesseract. They see your papers, sorted under their own keywords, from the copy on your account; never your notes, stars or PDFs, and they cannot change anything. Off until you switch it on.' });
+            }) }, 'What\u2019s this?')),
+          libSw));
+        if (sharing) head.appendChild(h('div.share-with', { role: 'radiogroup', 'aria-label': 'Shared with' },
+          [['followers', 'Your followers'], ['everyone', 'Everyone on Tesseract']].map(function (c) {
+            return h('button.share-with-choice', { type: 'button', role: 'radio', 'aria-checked': share === c[0] ? 'true' : 'false', 'class': share === c[0] ? 'is-on' : '',
+              onclick: ui.guard(function () { if (share !== c[0]) setShare(c[0]); }) }, c[1]);
+          })));
         // joined before the network switch, with messages never switched on: one tap to switch them on
         if (!off && !p.messages_on) head.appendChild(h('p.note-line.flush', 'Your messages are off. ',
           h('button.inline-link', { type: 'button', onclick: ui.guard(function () {
