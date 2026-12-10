@@ -506,7 +506,6 @@
     ];
   }
 
-  /** Share or Send privately from a paper while choosing: the chosen papers, this one included. */
   /** Sharing and sending go through the (optional) network: when not a member yet, say so and offer the way there. */
   function needNetwork(publicly) {
     if (TESS.people && TESS.people.canShare()) return false;
@@ -514,15 +513,6 @@
       body: 'Sharing and sending papers go through the Tesseract network, which is optional. Join it in My network with your email address; then these work.',
       confirm: 'Open My network', cancel: 'Not now', onConfirm: guard(function () { endPick(); showRoot('network'); }) });
     return true;
-  }
-
-  function sendFromCard(id, publicly) {
-    if (needNetwork(publicly)) return;
-    var ids = pick ? Object.keys(pick.ids).map(Number) : [];
-    if (ids.indexOf(id) < 0) ids.push(id);
-    var refs = ids.map(function (x) { return S.get(x); }).filter(Boolean);
-    endPick();
-    if (publicly) TESS.people.askShare(refs); else TESS.people.askSend(refs);
   }
 
   function deletePicked() {
@@ -2220,8 +2210,16 @@
       return h('label.field', labelEl, input, opts.hint ? h('span.field-hint', opts.hint) : null);
     }
 
-    // the tags: the library's tags as chips (tap to add or remove), and a new tag typed one at a time with +
+    // the keywords: first the Concepts (a Concept tapped opens its keywords under it, each with a tick box), a line,
+    // then the keywords in no Concept as chips (tap to add or remove), and a new keyword typed one at a time with +.
+    // The paper gets only keywords: a Concept is not put on it (Concepts are for finding and filtering).
     var tagCloud = h('div.label-cloud.edit-tag-cloud');
+    var conceptCloud = h('div.label-cloud.edit-tag-cloud.edit-concepts');
+    var conceptList = S.concepts().filter(function (c) { return c && c.name && (c.words || []).length; });
+    var openConcept = null;   // the Concept whose keywords are open, by name
+    function same(a, b) { return U.fold(a) === U.fold(b); }
+    function hasTag(t) { return tagList.some(function (x) { return same(x, t); }); }
+    function inConcept(t) { return conceptList.some(function (c) { return c.words.some(function (w) { return same(w, t); }); }); }
     var tagList = (r.tags || []).slice();
     inputs.tags = { value: tagList.join('\n') };   // read by collect()
     var tagNew = inputs.tagPending = h('input.input', { type: 'text', placeholder: 'New keyword', 'aria-label': 'New keyword', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
@@ -2233,16 +2231,36 @@
       tagNew.focus();
     }
     tagNew.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); guard(addNewTag)(); } });
+    function drawConcepts() {
+      D.clear(conceptCloud);
+      conceptList.forEach(function (c) {
+        var on = c.words.filter(hasTag).length, open = openConcept !== null && same(openConcept, c.name);
+        conceptCloud.appendChild(h('button.label-chip.concept-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-expanded': open ? 'true' : 'false', style: '--c:' + labelColour(c.name),
+          onclick: function () { openConcept = open ? null : c.name; drawConcepts(); } }, c.name, on ? h('span.concept-n', String(on)) : null, icon('down', 13)));
+        if (!open) return;
+        // in place, under the chip: its keywords, each with a tick box
+        var drop = h('div.concept-drop', { style: '--c:' + labelColour(c.name) + '; flex: 0 0 100%;' });
+        c.words.slice().sort(function (a, b) { return U.fold(a) < U.fold(b) ? -1 : 1; }).forEach(function (w) {
+          var box = h('input', { type: 'checkbox', checked: hasTag(w) ? 'checked' : null });
+          box.checked = hasTag(w);
+          box.addEventListener('change', function () { setTags(box.checked ? tagList.concat([w]) : tagList.filter(function (x) { return !same(x, w); })); });
+          drop.appendChild(h('label', box, h('span', w)));
+        });
+        conceptCloud.appendChild(drop);
+      });
+    }
     function drawTagCloud() {
+      drawConcepts();
       D.clear(tagCloud);
       var all = S.tagCounts().map(function (t) { return t.tag; });
       tagList.forEach(function (t) { if (!all.some(function (x) { return U.fold(x) === U.fold(t); })) all.push(t); });
+      all = all.filter(function (t) { return !inConcept(t); });   // those in a Concept are under the Concept
       all.forEach(function (t) {
         var on = tagList.some(function (x) { return U.fold(x) === U.fold(t); });
         tagCloud.appendChild(h('button.label-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(t),
           onclick: function () { setTags(on ? tagList.filter(function (x) { return U.fold(x) !== U.fold(t); }) : tagList.concat([t])); } }, t));
       });
-      if (!all.length) tagCloud.appendChild(h('p.note-line', 'No keywords yet. Type one below and tap +.'));
+      if (!all.length) tagCloud.appendChild(h('p.note-line', conceptList.length ? 'No keywords outside your Concepts. Type one below and tap +.' : 'No keywords yet. Type one below and tap +.'));
       // the paper's own keywords (from where it came from) are not shown as such: they are offered as tags to add
       var offer = U.uniq((r.keywords || []).map(function (k) { return String(k).replace(/\s+/g, ' ').trim(); }).filter(function (k) {
         return k.length > 1 && k.length <= 40 && !all.some(function (x) { return U.fold(x) === U.fold(k); });
@@ -2261,10 +2279,12 @@
     var error = h('p.form-error', { hidden: true });
 
     var form = h('div.form',
-      h('label.field', h('span.field-label', 'Kind'), typeSelect),
       text('title', 'Title', { rows: 3, serif: true }),
-      h('div.field', h('span.field-label', 'Your keywords'), tagCloud,
+      conceptList.length ? h('div.field', h('span.field-label', 'Concepts'), conceptCloud) : null,
+      conceptList.length ? h('hr.edit-sep') : null,
+      h('div.field', h('span.field-label', conceptList.length ? 'Keywords' : 'Your keywords'), tagCloud,
         h('div.picker-new', tagNew, h('button.btn.btn-outline.tag-plus', { type: 'button', 'aria-label': 'Add this keyword', onclick: guard(addNewTag) }, icon('plus', 20)))),
+      h('label.field', h('span.field-label', 'Kind'), typeSelect),
       text('authors', 'Authors', { rows: 3, caps: 'words', hint: 'One per line, family name first: Curie, Marie' }),
       h('div.field-row', text('year', 'Year', { mode: 'numeric' }), text('volume', 'Volume'), text('issue', 'Issue')),
       text('journal', 'Journal'),
@@ -3078,6 +3098,9 @@
    * each mark is passed); in the Public library that adds it to the Private library, in the Private library it sets its
    * stars. To the left: in the Public library low priority (or that taken back), in the Private library delete (asked
    * first). A low-priority paper swiped either way is no longer low priority. ctx.leftWord names the left action.
+   * Swiped right, then the finger slid down where the stars are: sent privately to one of your network connections, with
+   * the stars chosen; slid up: shared publicly, without stars (neither saves it nor changes its stars). A small arrow
+   * moving down teaches the slide down the first few times.
    */
   function swipeable(card, x, ctx) {
     var head = card.querySelector('.pcard-head');
@@ -3085,13 +3108,18 @@
     function moving() { var f = card.classList.contains('is-open') ? card.querySelector('.pcard-fold') : null; return f ? [head, f] : [head]; }
     function slide(v) { moving().forEach(function (n) { n.style.transform = v; }); }
     var under = h('div.swipe-under', { 'aria-hidden': 'true' },
-      h('span.swipe-add', h('span.swipe-stars'), h('span.swipe-word')), h('span.swipe-low', h('span.swipe-low-word')));
+      h('span.swipe-add', h('span.swipe-col', h('span.swipe-up', '\u2191'), h('span.swipe-stars'), h('span.swipe-down', '\u2193')), h('span.swipe-word')),
+      h('span.swipe-low', h('span.swipe-low-word')));
     card.insertBefore(under, card.firstChild);
     card.classList.add('is-swipeable');
     var st = null;
     function step() { return Math.max(48, card.clientWidth * 0.16); }
     function levelOf(dx) { var t = step(); return dx >= 3 * t ? 3 : dx >= 2 * t ? 2 : dx >= t ? 1 : 0; }
-    function show(dx) {
+    var VSLIDE = 34;   // how far the finger slides down (send) or up (share) where the stars are
+    var paper = x && x.ref ? x.ref : x;   // a Public library paper carries its reference; a Private library one is it
+    var canSend = !!(TESS.people && (paper.doi || paper.pmid));
+    function teaching() { return Number(S.getMeta('send_slide_hint', '0')) < 5; }
+    function show(dx, dy) {
       var low = ctx.isLow(x);
       slide('translateX(' + dx + 'px)');
       var right = dx > 0;
@@ -3099,16 +3127,35 @@
       under.classList.toggle('to-left', !right);
       var stars = under.querySelector('.swipe-stars'), word = under.querySelector('.swipe-word');
       if (right) {
-        var n = low ? 0 : levelOf(dx);
+        // the stars stay as they were while the finger slides down or up (only the slide sideways sets them)
+        var n = low ? 0 : st.mode ? st.level : levelOf(dx);
         if (st.level !== n && n > (st.level || 0) && bridge && bridge.vibrate) { try { bridge.vibrate(12); } catch (e) { /* no vibration */ } }
         st.level = n;
+        // where the stars are (one at least), a slide down sends privately, a slide up shares publicly
+        // (a mode once taken holds until the finger comes most of the way back, so it does not flicker at the edge)
+        var held = st.mode === 'send' ? dy >= VSLIDE * 0.6 : st.mode === 'share' ? dy <= -VSLIDE * 0.6 : false;
+        var mode = !low && canSend && n > 0 ? (held ? st.mode : dy >= VSLIDE ? 'send' : dy <= -VSLIDE ? 'share' : '') : '';
+        if (mode !== (st.mode || '') && mode && bridge && bridge.vibrate) { try { bridge.vibrate(18); } catch (e) { /* no vibration */ } }
+        st.mode = mode;
+        if (n > 0 && !mode && teaching()) st.taught = true;
+        under.classList.toggle('is-send', mode === 'send');
+        under.classList.toggle('is-share', mode === 'share');
+        under.classList.toggle('can-slide', !low && canSend && n > 0);
+        under.classList.toggle('is-teaching', !low && canSend && n > 0 && !mode && teaching());
         D.clear(stars);
-        // three stars, one above the other, lit as each mark is passed
-        if (!low) for (var i = 3; i >= 1; i--) stars.appendChild(h('span.swipe-star', { 'class': i <= n ? 'is-on' : '' }, i <= n ? '\u2605' : '\u2606'));
-        word.textContent = low ? (dx >= step() ? 'Back in scope' : '') : n ? (ctx.saveWords ? 'Save with ' + ['', 'low', 'medium', 'high'][n] + ' priority' : PRIORITY[n]) : ctx.rightHint || 'Keep going to add';
+        // three stars, one above the other, lit as each mark is passed (none for a public share)
+        if (!low) for (var i = 3; i >= 1; i--) {
+          var lit = i <= n && mode !== 'share';
+          stars.appendChild(h('span.swipe-star', { 'class': lit ? 'is-on' : '' }, lit ? '\u2605' : '\u2606'));
+        }
+        word.textContent = low ? (dx >= step() ? 'Back in scope' : '') :
+          mode === 'send' ? 'Send privately' :   // with the stars lit beside it
+          mode === 'share' ? 'Share publicly' :
+          n ? (ctx.saveWords ? 'Save with ' + ['', 'low', 'medium', 'high'][n] + ' priority' : PRIORITY[n]) : ctx.rightHint || 'Keep going to add';
         under.classList.toggle('is-armed', low ? dx >= step() : n > 0);
         // the outline says, as it goes, what letting go now does: green, it is added (or no longer low priority)
-        card.classList.toggle('arm-ok', low ? dx >= step() : n > 0);
+        card.classList.toggle('arm-ok', low ? dx >= step() : n > 0 && !mode);
+        card.classList.toggle('arm-send', !!mode);
         card.classList.remove('arm-low');
       } else {
         var armed = -dx >= step();
@@ -3126,10 +3173,18 @@
       st = null;
       var moved = moving();
       moved.forEach(function (n) { n.classList.add('is-returning'); n.style.transform = ''; });
-      card.classList.remove('arm-ok', 'arm-low');
+      card.classList.remove('arm-ok', 'arm-low', 'arm-send');
       root.setTimeout(function () { moved.forEach(function (n) { n.classList.remove('is-returning'); }); card.classList.remove('is-swiping'); under.className = 'swipe-under'; }, 220);
       if (!commit || !s0.on) return;
       card.swipedAt = Date.now();
+      if (s0.taught) S.setMeta('send_slide_hint', String(Number(S.getMeta('send_slide_hint', '0')) + 1));
+      // slid down: sent privately with the stars chosen; slid up: shared publicly, without stars
+      if (s0.dx > 0 && s0.mode) {
+        if (s0.mode === 'send') S.setMeta('send_slide_hint', '9');   // learnt: no more arrow
+        if (needNetwork(s0.mode === 'share')) return;
+        if (s0.mode === 'send') TESS.people.askSend([paper], s0.level); else TESS.people.askShare([paper]);
+        return;
+      }
       var low = ctx.isLow(x);
       if (s0.dx > 0 && low && s0.dx >= step()) { ctx.setLow(x, false, card); return; }
       if (s0.dx < 0 && s0.level === -1) {
@@ -3144,7 +3199,7 @@
       if (e.button !== 0 || e.target.closest('.swipe-under')) return;
       if (!e.target.closest('.pcard-head') && !(card.classList.contains('is-open') && e.target.closest('.pcard-fold'))) return;
       if (e.target.closest('button, a, input, textarea, select') || ctx.off && ctx.off()) return;
-      st = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, dx: 0, level: 0 };
+      st = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, dx: 0, dy: 0, level: 0, mode: '' };
     });
     card.addEventListener('pointermove', function (e) {
       if (!st || e.pointerId !== st.id) return;
@@ -3163,8 +3218,12 @@
       }
       if (ctx.noLeft && dx < 0) dx = 0;
       st.dx = dx;
+      // up and down from where the stars were reached (not from where the finger came down)
+      if (st.level > 0 && st.baseY === undefined) st.baseY = e.clientY;
+      if (st.level === 0 && !st.mode) st.baseY = undefined;
+      st.dy = st.baseY === undefined ? 0 : e.clientY - st.baseY;
       if (e.cancelable) e.preventDefault();
-      show(dx);
+      show(dx, st.dy);
     });
     card.addEventListener('pointerup', guard(function (e) { if (st && e.pointerId === st.id) end(true); }));
     card.addEventListener('pointercancel', function () { end(false); });
@@ -4799,17 +4858,15 @@
           // while choosing: what can be done with this paper (and the others chosen with it)
           h('span.pick-tools',
             quiet(h('button.ltag.ltag-add.ltag-tool', { type: 'button', onclick: guard(function () { endPick(); openEdit(r.id); }) }, icon('edit', 11), 'Edit'))),
-          null),
-        // while choosing: Send privately and Share, larger, one above the other on the right
-        h('span.pick-side',
-          quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, false); }) }, icon('envelope', 18), 'Send privately')),
-          quiet(h('button.pick-big', { type: 'button', onclick: guard(function () { sendFromCard(r.id, true); }) }, icon('dish', 19), 'Share publicly'))),
-        // a row of its own under the tags, on the right: the PDF, then the note; Write a note and Find PDF only on the open paper
+        // the PDF and the note: at the end of the keywords' row when they fit there (else on the next row); on the open
+        // paper a row of their own, with a pen on its left (Edit: holding an open paper selects its text, so this is the
+        // way to the paper's form there); Write a note and Find PDF only on the open paper
         h('span.pcard-corner', { 'class': r.hasNote || r.pdf || pdfJobs[r.id] ? '' : 'is-quiet' },
+          quiet(h('button.pcard-edit.when-open', { type: 'button', 'aria-label': 'Edit this paper', title: 'Edit', onclick: guard(function () { endPick(); openEdit(r.id); }) }, icon('pencil', 16))),
           pdfTag(r),
           r.hasNote
             ? quiet(h('button.pcard-quill', { type: 'button', 'aria-label': 'Your note', title: 'Your note', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'show'); }) }, icon('quill', 18)))
-            : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'edit'); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note'))))),
+            : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'edit'); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note')))))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
   }
 

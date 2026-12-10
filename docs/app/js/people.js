@@ -1532,10 +1532,10 @@
   function paperOf(r, note) {
     return { doi: r.doi || null, pmid: r.pmid || null, title: r.title, journal: r.journal || null, year: r.year || null, published: r.date || null, note: note || null };
   }
-  /** Sent privately, a paper carries your stars for it (from your Private library, where it is there). */
-  function sentPaperOf(r, note) {
-    var o = paperOf(r, note), n = Number(r.priority) || 0;
-    if (!n) { var id = S.checkDuplicates([r])[0]; var mine = id !== null && id !== undefined ? S.get(id) : null; n = mine ? Number(mine.priority) || 0 : 0; }
+  /** Sent privately, a paper carries your stars for it (chosen while sending, else from your Private library, where it is there). */
+  function sentPaperOf(r, note, stars) {
+    var o = paperOf(r, note), n = stars !== undefined && stars !== null ? Number(stars) || 0 : Number(r.priority) || 0;
+    if (!n && (stars === undefined || stars === null)) { var id = S.checkDuplicates([r])[0]; var mine = id !== null && id !== undefined ? S.get(id) : null; n = mine ? Number(mine.priority) || 0 : 0; }
     o.stars = Math.max(0, Math.min(3, n));
     return o;
   }
@@ -1597,12 +1597,12 @@
   }
 
   /** Send a paper privately to one author who has messages switched on; they find it on their Public library's Sent to you shelf. */
-  function askSend(rs) {
+  function askSend(rs, stars) {
     var picked = shareable(rs, 'sent');
     if (!picked) return;
     var r = picked.list;
     if (!myMessagesOn()) { D.toast('Turn on your messages in your profile first. Sending follows the message rules.'); return; }
-    choosePerson('Send privately', 'papers', function (p) { askSendNote(r, p); });
+    choosePerson(stars ? 'Send privately with ' + new Array(stars + 1).join('\u2605') : 'Send privately', 'papers', function (p) { askSendNote(r, p, stars); });
   }
 
   /** Who gets something sent privately: people you have messaged, or anyone on Tesseract by name. */
@@ -1864,9 +1864,9 @@
   }
 
   /** After choosing the person: add a note? Then the same note editor as a paper's own note. */
-  function askSendNote(rs, p) {
+  function askSendNote(rs, p, stars) {
     function send(note) {
-      each(rs, function (r, cb) { C.rpc('send_paper', { to_member: p.id, paper: sentPaperOf(r, note) }, cb); }, function (done, again) {
+      each(rs, function (r, cb) { C.rpc('send_paper', { to_member: p.id, paper: sentPaperOf(r, note, stars) }, cb); }, function (done, again) {
         if (done) D.toast(rs.length === 1 ? 'Sent to ' + p.name : many(done, '1 paper') + ' sent to ' + p.name);
         else if (again) D.toast(rs.length === 1 ? 'You already sent this paper to ' + p.name : 'You already sent these papers to ' + p.name);
       });
