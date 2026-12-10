@@ -84,6 +84,9 @@ select public.t_eq(public.set_profile('{"keywords": ["Microglia", "microglia", "
 select public.t_err($$select public.set_profile('{"keywords": ["A1","A2","A3","A4","A5","A6","A7","A8","A9"]}')$$, 'at most 8', 'at most 8 keywords');
 select public.t_err($$select public.set_profile('{"affiliation": "Harvard"}')$$, 'taken from one of your papers', 'an institute cannot be typed in');
 select public.t_eq(public.set_profile('{"affiliation": ""}') ->> 'affiliation', null, 'the institute can be removed');
+select public.t_eq(public.set_profile('{"library_share": "followers"}') ->> 'library_share', 'followers', 'library shared with followers');
+select public.t_err($$select public.set_profile('{"library_share": "world"}')$$, 'no one, your followers or everyone', 'only off, followers or everyone');
+select public.t_eq(public.set_profile('{"library_share": "off"}') ->> 'library_share', 'off', 'and off again');
 select public.t_eq(public.me() ->> 'scholar', 'AbC_12-xyZ09', 'other fields untouched');
 select public.t_err($$update public.members set messages_on = true$$, 'permission denied', 'profile only changes through set_profile');
 

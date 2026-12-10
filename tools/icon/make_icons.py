@@ -17,7 +17,7 @@ def tesseract():
         return q
     flat = []
     for p in pts:
-        p = turn(p, 0, 2, math.radians(32))     # x-z
+        p = turn(p, 0, 2, math.radians(20))     # x-z: turned 12 degrees from 32, the inner cube clear of the outer front edge
         p = turn(p, 1, 2, math.radians(-24))    # y-z
         k = 1 / (2.2 - p[3])                    # 4D to 3D: the inner cube about a third of the outer
         x, y, z = p[0] * k, p[1] * k, p[2] * k
