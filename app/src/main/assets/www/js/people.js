@@ -582,8 +582,9 @@
   function joinIntro() {
     return [
       h('h2.join-title', 'Join the Tesseract network'),
-      h('p.join-note.join-optional', 'Joining is optional. Without an account, Tesseract still organises your papers and keeps you up to date on new publications from the authors and journals you follow.'),
-      h('p.join-text', 'If you join, you can follow other researchers who are on the network, see the papers they share, send papers privately to your network and share papers publicly. There is no public posting.')];
+      h('p.join-note.join-optional', 'Joining is optional. Without an account, Tesseract still organises your papers and keeps you up to date on new publications on the authors, journals and topics you follow.'),
+      h('p.join-text', 'If you join, you can follow other researchers on the network, see the papers they share, and send papers privately to your network or share them publicly. ',
+        h('strong.join-stress', 'There is no public posting.'))];
   }
   function joinStep(name) { join.step = name; render(); }
   function backTo(name, label) {
@@ -615,7 +616,7 @@
 
   function renderStart(body) {
     body.appendChild(h('div.join', joinIntro(),
-      h('p.join-text', 'Members are verified authors: corresponding authors by the email address on their PubMed papers, co-authors by their corresponding author.'),
+      h('p.join-text', 'Who can join: scholars who are the corresponding author of a published paper sign up directly, verified by the email address on it. Co-authors of published papers join once a corresponding author of one of those papers, at their institute, confirms them.'),
       h('button.btn.btn-primary.btn-block.join-big', { type: 'button', onclick: ui.guard(function () { joinStep('email'); }) }, 'Sign up with institutional email'),
       h('button.btn.btn-outline.btn-block.join-big', { type: 'button', onclick: ui.guard(function () { joinStep('signin'); }) }, 'I have a Tesseract account'),
       h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () { join.purpose = 'signup'; join.sent = false; join.invited = true; joinStep('code'); }) },

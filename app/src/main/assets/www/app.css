@@ -1776,3 +1776,4 @@ html[data-theme="day"] .pull-refresh { --pull: #d9a400; }
 .pull-refresh.is-settling { transition: height 0.25s ease; }
 .pull-cube { flex: none; color: var(--pull); }
 .pull-label:empty { display: none; }
+.join-stress { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
