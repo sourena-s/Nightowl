@@ -692,9 +692,8 @@ await test('a shared private library: only to those it is shared with, never wit
   const lib = JSON.parse(text);
   assert.equal(lib.refs.length, 1);
   assert.equal(lib.refs[0].title, 'Sleep and glia');
-  assert.equal(lib.refs[0].priority, 2);
   assert.deepEqual(lib.refs[0].tags, ['Sleep']);
-  for (const k of ['notes', 'pdf', 'pdf_name', 'pdf_size', 'id']) assert.equal(k in lib.refs[0], false, k + ' left out');
+  for (const k of ['notes', 'priority', 'pdf', 'pdf_name', 'pdf_size', 'id']) assert.equal(k in lib.refs[0], false, k + ' left out');
   assert.deepEqual(lib.follows, []);
   assert.deepEqual(Object.keys(lib.meta).sort(), ['concepts', 'label_colours']);
   assert.ok(!text.includes('My private thoughts') && !text.includes('sk-123') && !text.includes('Secret reading'), 'nothing private in it');

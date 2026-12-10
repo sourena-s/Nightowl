@@ -3234,6 +3234,7 @@
         card.classList.add('is-swiping');
         try { card.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
       }
+      if (ctx.noLeft && dx < 0) dx = 0;
       st.dx = dx;
       if (e.cancelable) e.preventDefault();
       show(dx);
@@ -4465,8 +4466,50 @@
       'setFollowKeywords', 'setFollow', 'setReadsAll', 'setFollowOption', 'setJournalGroups', 'setAuthorGroups', 'restoreFull', 'restoreBackup']
       .forEach(function (k) { ro[k] = function () { say(); return k === 'importRefs' ? { ids: [] } : undefined; }; });
     ['update', 'setNotices', 'setFeedState', 'forgetMissingPdfs'].forEach(function (k) { ro[k] = function () { return k === 'update' ? false : undefined; }; });
+    // the authors and journals you read, your keyword groups and Concepts: yours, so their papers are sorted as yours are
+    ['follows', 'readsAll', 'followOptions', 'journalGroups', 'authorGroups', 'concepts', 'feedUnseen'].forEach(function (k) { ro[k] = OWN[k]; });
     return ro;
   }
+  /** The paper in your own library that is this paper of theirs (same DOI, PMID or title and year), or null. */
+  function mineOf(theirId) {
+    var r = visit && visit.store.get(theirId);
+    if (!r) return null;
+    var have = OWN.checkDuplicates([r])[0];
+    return have === undefined ? null : have;
+  }
+  /** Their paper, into your own library (or, already there, given the stars): its record and your keywords for it. */
+  function copyToMine(theirId, level) {
+    var r = visit && visit.store.get(theirId);
+    if (!r) return null;
+    var id = mineOf(theirId);
+    if (id === null) {
+      var copy = {};
+      Object.keys(r).forEach(function (k) { if (['id', 'notes', 'pdf', 'pdfName', 'pdfSize', 'added', 'modified', 'priority', 'starred', 'hasNote'].indexOf(k) < 0) copy[k] = r[k]; });
+      id = OWN.importRefs([M.normalizeRef(copy)]).ids[0];
+    }
+    if (id !== null && id !== undefined) OWN.setPriority(id, level);
+    return id === undefined ? null : id;
+  }
+  /**
+   * Their papers, sorted by your own keywords: a paper has each of your keywords that is one of its own or that its
+   * title or abstract says (their keywords are left out); the Concepts and colours are yours too.
+   */
+  function underMyKeywords(json) {
+    var lib = JSON.parse(json);
+    var mine = OWN.tagCounts().map(function (t) { return t.tag; });
+    var Lg = TESS.logic, said = mine.map(function (k) { return { k: k, f: U.fold(k), c: Lg.canon(k) }; }).filter(function (x) { return x.c.trim(); });
+    (lib.refs || []).forEach(function (r) {
+      delete r.priority; delete r.starred; delete r.notes;   // their stars and notes stay theirs (the server leaves them out too)
+      var own = {};
+      (r.tags || []).forEach(function (t) { own[U.fold(t)] = 1; });
+      var text = Lg.canon((r.title || '') + ' . ' + (r.abstract || ''));
+      r.tags = said.filter(function (x) { return own[x.f] || text.indexOf(x.c) >= 0; }).map(function (x) { return x.k; });
+    });
+    lib.meta = lib.meta || {};
+    ['concepts', 'label_colours'].forEach(function (k) { var v = OWN.getMeta(k, ''); if (v) lib.meta[k] = v; else delete lib.meta[k]; });
+    return JSON.stringify(lib);
+  }
+
   /** Loads a shared library from the server: (err, read-only store, answer). */
   function loadShared(entry, cb) {
     TESS.cloud.fn('open_library', { member: entry.id }, guard(function (err, res) {
@@ -4477,7 +4520,7 @@
           if (err2) { cb(err2); return; }
           var store = TESS.makeStore();
           store.init(memoryBridge(new SQL.Database()));
-          store.restoreFull(text, []);
+          store.restoreFull(underMyKeywords(text), []);
           cb(null, readOnly(store, res.name || entry.name), res);
         }));
       }));
@@ -4626,7 +4669,7 @@
     var choices = [['off', 'No one', 'Only you see your library'], ['followers', 'Your followers', 'People who follow you can add it to the My library menu of their Private library'],
       ['everyone', 'Everyone on Tesseract', 'Any member may open it; those who follow you can add it to the My library menu of theirs']];
     var entry = D.sheet({ title: 'Share your library' }, h('div.sheet-pad',
-      h('p.sheet-note.flush', 'Others see your papers, keywords, Concepts and stars as in your Private library, from the copy on your account (updated a few seconds after each change). Never your notes or PDFs, and they cannot change anything.'),
+      h('p.sheet-note.flush', 'Others see your papers, sorted by their own keywords, from the copy on your account (updated a few seconds after each change). Never your notes, stars or PDFs, and they cannot change anything.'),
       h('div.actions', { role: 'radiogroup' }, choices.map(function (c) {
         return h('button.action', { type: 'button', role: 'radio', 'aria-checked': now === c[0] ? 'true' : 'false', onclick: guard(function () {
           entry.close();
@@ -5359,8 +5402,22 @@
       return box;
     }
 
+    // another member's library, open: swiped right, a paper comes to your own library (with one, two or three stars, as
+    // from the Public library); left does nothing
+    var visiting = !!(visit && S === visit.store);
+    var visitCtx = {
+      swipe: true, saveWords: true, noLeft: true, rightHint: 'Keep going to add to your library',
+      off: function () { return picking(view); },
+      isLow: function () { return false; },
+      add: function (r, level, card) {
+        var id = copyToMine(r.id, level);
+        if (id === null) return;
+        markCopied(card, level);
+        D.toast('In your Private library, ' + PRIORITY[level].toLowerCase());
+      }
+    };
     // a Private library paper: tap to open, hold to choose; swipe right for its stars, left to delete it
-    var swipeCtx = {
+    var swipeCtx = visiting ? visitCtx : {
       swipe: true, leftWord: 'Delete', rightHint: 'Keep going for stars',
       off: function () { return picking(view); },
       isLow: function () { return false; },
@@ -5401,6 +5458,8 @@
       if (pre && meta) meta.appendChild(h('button.badge-preprint.is-link', { type: 'button', 'aria-label': 'Open the preprint',
         onclick: guard(function (e) { e.stopPropagation(); bridge.openUrl(pre); }) }, 'Preprint'));
       swipeable(card, r, swipeCtx);
+      // their paper that is in your library already: green, as a Public library paper you have
+      if (visiting) { var mineId = mineOf(r.id); if (mineId !== null) markCopied(card, OWN.get(mineId).priority || 0); }
       return choosable(card, r.id, view, function () { togglePreview(card, r.id); }, shelf);
     }
 

@@ -44,7 +44,8 @@ function oa(id, title, date) {
     session: { email: 'a.muller@erasmusmc.nl', user: 'u-ann' } }, cloudScript: NET });
   const page = app.page;
   await page.evaluate(() => { const S = TESS.store, M = TESS.model;
-    S.importRefs([M.normalizeRef({ type: 'article', title: 'My own paper on memory', doi: '10.4444/m1', year: 2023, journal: 'Neuron', authors: ['Muller, A.'], tags: ['Memory'] })]); });
+    S.importRefs([M.normalizeRef({ type: 'article', title: 'My own paper on memory', doi: '10.4444/m1', year: 2023, journal: 'Neuron', authors: ['Muller, A.'], tags: ['Memory'] }),
+      M.normalizeRef({ type: 'article', title: 'My own paper on spindles', doi: '10.4444/m2', year: 2022, journal: 'Sleep', authors: ['Muller, A.'], tags: ['Spindles'] })]); });
 
   // ---- a Public library paper, swiped into the Private library: a note at once
   await page.evaluate(([a]) => {
@@ -103,7 +104,7 @@ function oa(id, title, date) {
   await page.click('.view-folders:not(.is-hidden) .ribbon-menu'); await wait(300);
   ok(/Off: only you/.test(await page.textContent('.sheet')), 'Share your library: off at first');
   await page.locator('.sheet .action', { hasText: 'Share your library' }).click(); await wait(300);
-  ok(/Never your notes or PDFs/.test(await page.textContent('.sheet')), 'never notes or PDFs');
+  ok(/Never your notes, stars or PDFs/.test(await page.textContent('.sheet')), 'never notes, stars or PDFs');
   ok(!/notes\b.*(on|off)/i.test(await page.$$eval('.sheet [role=radio]', (n) => n.map((x) => x.textContent).join(' '))), 'no choice about notes');
   await page.locator('.sheet [role=radio]', { hasText: 'Your followers' }).click(); await wait(500);
   ok(await page.evaluate(() => TESS.people.libraryShare()) === 'followers', 'shared with followers');
@@ -146,7 +147,26 @@ function oa(id, title, date) {
   await page.click('.is-visit .feed-boxes'); await wait(400);   // one by one
   const theirs = await page.$$eval('.is-visit .view-body .pcard-title', (n) => n.map((x) => x.textContent));
   ok(theirs.length === 2 && theirs.every((t) => /^Owen paper/.test(t)), 'his papers, not yours: ' + theirs);
-  ok(await page.$$eval('.is-visit .view-body .pcard .pcard-stars', (n) => n.map((x) => x.textContent).join('|')) === '\u2605\u2605\u2605', 'with his stars');
+  ok(await page.$$eval('.is-visit .view-body .pcard .pcard-stars', (n) => n.length) === 0, 'his stars are not shown (not shared)');
+  ok(!(await page.isVisible('.is-visit .star-pick:not(.lib-pick)')), 'and no star filter');
+  // sorted by my keywords: Spindles (mine, in his title), not Sleep (his keyword, not mine)
+  const theirTags = await page.$$eval('.is-visit .view-body .pcard', (n) => n.map((x) => x.querySelector('.pcard-title').textContent + ':' + Array.from(x.querySelectorAll('.pcard-tags > .ltag')).map((t) => t.textContent).join(',')));
+  ok(theirTags.indexOf('Owen paper on sleep spindles:Spindles') >= 0 && theirTags.indexOf('Owen paper on glial scars:') >= 0, 'his papers under my keywords: ' + theirTags);
+  // swiped right: in my library, with two stars, as from the Public library
+  const sp = page.locator('.is-visit .pcard', { hasText: 'glial scars' });
+  const sb = await sp.boundingBox();
+  await page.mouse.move(sb.x + 30, sb.y + 20); await page.mouse.down();
+  for (let i = 1; i <= 14; i++) { await page.mouse.move(sb.x + 30 + i * 11, sb.y + 20); await wait(16); }
+  await page.mouse.up(); await wait(500);
+  ok(await sp.evaluate((x) => x.classList.contains('is-copied')), 'swiped right: green, in my Private library');
+  const got = await page.evaluate(() => { const S = TESS.store; const r = S.list({ q: 'glial scars' }).rows[0]; return r ? S.get(r.id) : null; });
+  ok(got && got.priority >= 1 && !('notes' in got && got.notes), 'my copy, with the stars of the swipe: ' + (got && got.priority));
+  // a swipe to the left does nothing here
+  const lb = await page.locator('.is-visit .pcard', { hasText: 'sleep spindles' }).boundingBox();
+  await page.mouse.move(lb.x + 200, lb.y + 20); await page.mouse.down();
+  for (let i = 1; i <= 14; i++) { await page.mouse.move(lb.x + 200 - i * 14, lb.y + 20); await wait(16); }
+  await page.mouse.up(); await wait(400);
+  ok(!(await page.$('.overlay-dialog')) && await page.locator('.is-visit .pcard', { hasText: 'sleep spindles' }).count() === 1, 'left: nothing (no delete)');
   await page.screenshot({ path: '/tmp/visit.png' });
   await page.waitForTimeout(4000);
   ok(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'saveData').length) === savesBefore, 'no backup of your library while his is open');
@@ -156,8 +176,8 @@ function oa(id, title, date) {
   ok(!(await page.$('.view-folders.is-visit')), 'back to my library');
   await page.click('.view-folders .feed-boxes'); await wait(400);   // one by one
   const mine = await page.$$eval('.view-folders .view-body .pcard-title', (n) => n.map((x) => x.textContent));
-  ok(mine.some((t) => /My own paper/.test(t)) && !mine.some((t) => /^Owen paper/.test(t)), 'my own papers again');
-  ok(await page.evaluate(() => TESS.store.stats().count) === 2, 'and nothing of his in my library');
+  ok(mine.some((t) => /My own paper/.test(t)) && !mine.some((t) => /sleep spindles/.test(t)), 'my own papers again (with the one I swiped in)');
+  ok(await page.evaluate(() => TESS.store.stats().count) === 4 && await page.evaluate(() => TESS.store.all({}).filter((r) => /^Owen paper/.test(r.title)).map((r) => r.title).join('|')) === 'Owen paper on glial scars', 'of his, only the paper I swiped in my library');
 
   ok(!app.errors.length, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();
