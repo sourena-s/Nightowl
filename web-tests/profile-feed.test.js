@@ -96,7 +96,7 @@ function oa(id, title, date, extra) {
   ok(await page.$('.feed-load-more'), 'a Load more button');
   await page.click('.feed-load-more'); await wait(500);
   ok(await calls() === 1, 'Load more fetches older papers');
-  ok(/You’re all caught up/.test(await page.textContent('.view-feed')), 'nothing older: all caught up');
+  ok(/You\u2019re all caught up/.test(await page.textContent('.view-feed')), 'nothing older: all caught up');
   // Share with another app
   await page.click('.view-feed .pcard'); await wait(400);
   await page.click('.view-feed .pcard.is-open .pv-more'); await wait(300);
