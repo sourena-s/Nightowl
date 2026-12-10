@@ -116,6 +116,7 @@
       setMeta('journals_not_all', '1');
     }
     // one star became three levels: a paper starred before is high priority
+    if (!getMeta('keyword_capitals', '')) capitalsOnce();
     if (!getMeta('priority_levels', '')) { exec('UPDATE refs SET starred = 3 WHERE starred = 1'); setMeta('priority_levels', '1'); }
     // preprint servers without their host's name: bioRxiv, not bioRxiv (Cold Spring Harbor Laboratory)
     if (!getMeta('preprint_names', '')) {
@@ -162,7 +163,8 @@
     COLS.forEach(function (c) {
       var v = ref[c[0]];
       cols.push(c[1]);
-      if (c[2] === 'l') vals.push((v || []).join('\n'));
+      if (c[0] === 'tags') vals.push((v || []).map(U.capital).join('\n'));   // keywords start with a capital
+      else if (c[2] === 'l') vals.push((v || []).join('\n'));
       else if (c[2] === 'y') vals.push(v ? Number(v) : null);
       else vals.push(v === null || v === undefined ? '' : String(v));
     });
@@ -594,7 +596,7 @@
 
   /** A new tag with no papers yet. false when it exists already. */
   function addTag(name) {
-    name = String(name || '').replace(/\s+/g, ' ').trim();
+    name = U.capital(String(name || '').replace(/\s+/g, ' ').trim());
     var k = U.fold(name);
     if (!k || tagCounts().some(function (t) { return U.fold(t.tag) === k; })) return false;
     setSpare(spareTags().concat([name]));
@@ -608,7 +610,7 @@
   function retag(from, to) {
     var gone = {};
     from.forEach(function (t) { gone[U.fold(t)] = 1; });
-    to = String(to || '').replace(/\s+/g, ' ').trim();
+    to = U.capital(String(to || '').replace(/\s+/g, ' ').trim());
     var n = 0, stmts = [];
     query("SELECT id, tags FROM refs WHERE tags <> ''").forEach(function (row) {
       var old = String(row.tags).split('\n').filter(Boolean);
@@ -718,8 +720,33 @@
     return id;
   }
 
+  /**
+   * Once: every keyword and Concept already kept starts with a capital (papers' keywords, spare keywords, the keywords of
+   * what you read, the global ones and Concepts). Matching ignores capitals, so nothing read is started afresh.
+   */
+  function capitalsOnce() {
+    var stmts = [];
+    query("SELECT id, tags FROM refs WHERE tags <> ''").forEach(function (row) {
+      var old = String(row.tags), now = old.split('\n').map(U.capital).join('\n');
+      if (now !== old) stmts.push({ sql: 'UPDATE refs SET tags = ? WHERE id = ?', args: [now, Number(row.id)] });
+    });
+    query("SELECT id, keywords FROM follows WHERE keywords <> ''").forEach(function (row) {
+      var old = String(row.keywords), now = old.split('\n').map(U.capital).join('\n');
+      if (now !== old) stmts.push({ sql: 'UPDATE follows SET keywords = ? WHERE id = ?', args: [now, Number(row.id)] });
+    });
+    for (var i = 0; i < stmts.length; i += 500) batch(stmts.slice(i, i + 500));
+    ['journal_groups', 'author_groups'].forEach(function (k) {
+      var v = String(getMeta(k, ''));
+      if (v) setMeta(k, v.split('\n').map(U.capital).join('\n'));
+    });
+    setMeta('spare_tags', JSON.stringify(spareTags().map(U.capital)));
+    var cs = concepts();
+    if (cs.length) setMeta('concepts', JSON.stringify(cs.map(function (c) { return { name: U.capital(c.name), words: (c.words || []).map(U.capital) }; })));
+    setMeta('keyword_capitals', '1');
+  }
+
   function cleanKeywords(list) {
-    return U.uniq((list || []).map(function (k) { return U.cleanLine(k); }).filter(function (k) { return k.length > 1; }));
+    return U.uniq((list || []).map(function (k) { return U.capital(U.cleanLine(k)); }).filter(function (k) { return k.length > 1; }));
   }
 
   /** Keyword groups for every journal followed (each line: words that must all appear), and whether they apply. */
@@ -793,10 +820,10 @@
   function setConcepts(list) {
     var clean = [], seen = {};
     (list || []).forEach(function (c) {
-      var name = U.cleanLine(c && c.name).replace(/^@+/, '').replace(/,/g, ' ');
+      var name = U.capital(U.cleanLine(c && c.name).replace(/^@+/, '').replace(/,/g, ' '));
       if (!name || seen[U.fold(name)]) return;
       seen[U.fold(name)] = 1;
-      clean.push({ name: name, words: U.uniq((c.words || []).map(function (w) { return U.cleanLine(w).replace(/,/g, ' '); }).filter(Boolean)) });
+      clean.push({ name: name, words: U.uniq((c.words || []).map(function (w) { return U.capital(U.cleanLine(w).replace(/,/g, ' ')); }).filter(Boolean)) });
     });
     setMeta('concepts', JSON.stringify(clean));
     var uses = /@/.test(getMeta('journal_groups', '') + getMeta('author_groups', ''));

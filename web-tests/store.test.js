@@ -112,20 +112,20 @@ initSqlJs().then(function (SQL) {
   edited.tags = ['to read', 'methods'];
   S.update(lecunId, M.normalizeRef(edited));
   var back = S.get(lecunId);
-  eq([back.title, back.tags, back.starred, back.pdf, back.pdfSize], ['Deep learning (edited)', ['to read', 'methods'], true, 'def.pdf', 222], 'edit keeps star and pdf');
+  eq([back.title, back.tags, back.starred, back.pdf, back.pdfSize], ['Deep learning (edited)', ['To read', 'Methods'], true, 'def.pdf', 222], 'edit keeps star and pdf');
   eq(S.list({ q: 'to read' }).total, 1, 'tags searchable');
   eq(S.list({ q: 'tag:"to read"' }).total, 1, 'tag filter');
   eq(S.list({ q: 'tag:"TO READ" tag:methods' }).total, 1, 'tag filter ignores case, combines');
   eq(S.list({ q: 'tag:read' }).total, 0, 'tag filter is exact, not a substring');
   eq(S.list({ q: '-tag:methods' }).total, total, 'tag exclusion');
-  eq(S.tagCounts(), [{ tag: 'methods', count: 1 }, { tag: 'to read', count: 1 }], 'tag counts');
+  eq(S.tagCounts(), [{ tag: 'Methods', count: 1 }, { tag: 'To read', count: 1 }], 'tag counts');
   ok(back.modified >= back.added, 'modified stamp');
   // ---- editing tags: new, rename, merge, delete
   eq(S.addTag('Glia'), true, 'a new tag with no papers');
   eq(S.addTag('glia'), false, 'not twice');
-  eq(S.tagCounts().map(function (t) { return t.tag + ':' + t.count; }), ['methods:1', 'to read:1', 'Glia:0'], 'new tag listed last');
+  eq(S.tagCounts().map(function (t) { return t.tag + ':' + t.count; }), ['Methods:1', 'To read:1', 'Glia:0'], 'new tag listed last');
   eq(S.retag(['to read'], 'Reading'), 1, 'rename');
-  eq(S.get(lecunId).tags, ['Reading', 'methods'], 'renamed in place');
+  eq(S.get(lecunId).tags, ['Reading', 'Methods'], 'renamed in place');
   eq(S.retag(['methods'], 'reading'), 1, 'merge into an existing tag');
   eq(S.get(lecunId).tags, ['Reading'], 'merged, once');
   eq(S.retag(['Glia'], 'Microglia'), 0, 'renaming an empty tag');
@@ -152,7 +152,7 @@ initSqlJs().then(function (SQL) {
   eq([r1.added.length, S.stats().count], [count, count], 'restore into empty library');
   var restored = S.list({ q: 'lecun' }).rows[0];
   var full = S.get(restored.id);
-  eq([full.pdf, full.starred, full.tags, full.title], ['def-1.pdf', true, ['to read', 'methods'], 'Deep learning (edited)'], 'restore keeps pdf (renamed), star, tags');
+  eq([full.pdf, full.starred, full.tags, full.title], ['def-1.pdf', true, ['To read', 'Methods'], 'Deep learning (edited)'], 'restore keeps pdf (renamed), star, tags');
   ok(full.added === JSON.parse(backup).refs.filter(function (x) { return x.pdf; })[0].added, 'restore keeps original added date');
   var r2 = S.restoreBackup(backup, {}, ['def-1.pdf']);
   eq([r2.added.length, S.stats().count], [0, count], 'restoring twice adds nothing');
@@ -184,6 +184,18 @@ initSqlJs().then(function (SQL) {
   S.importRefs([M.normalizeRef({ type: 'article', title: 'A paper that will be deleted soon', doi: '10.9999/gone', year: 2020 })]);
   ok(S.list({ q: 'deleted soon' }).total === 1 && !/10\.9999\/gone/.test(S.getMeta('deleted_keys', '')), 'importing it yourself forgets the deletion');
   ok(copy.length > 0, 'backup made');
+
+  // keywords and Concepts start with a capital (acronyms in mixed case kept); what was kept before is changed once
+  S.addTag('sleep spindles');
+  ok(S.tagCounts().some(function (t) { return t.tag === 'Sleep spindles'; }), 'a new keyword starts with a capital');
+  var fk = S.addFollow({ kind: 'author', label: 'A. Noctua', oa: 'filter=author.id:A1', keywords: ['tau, glia', 'mRNA', '@memory'] });
+  eq(S.follows().filter(function (f) { return f.id === fk; })[0].keywords, ['Tau, Glia', 'mRNA', '@Memory'], 'the keywords of what you read too');
+  eq(S.setConcepts([{ name: 'memory', words: ['hippocampus', 'fMRI'] }])[0], { name: 'Memory', words: ['Hippocampus', 'fMRI'] }, 'and Concepts');
+  var someId = S.list({}).rows[0].id;
+  bridge2.dbExec("UPDATE refs SET tags = ? WHERE id = ?", JSON.stringify(['old keyword\nmRNA', someId]));
+  S.setMeta('keyword_capitals', '');
+  S.init(bridge2);
+  eq(S.get(someId).tags, ['Old keyword', 'mRNA'], 'keywords kept before are given their capital once');
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);

@@ -340,7 +340,7 @@ await test('the endorser gets a clear request naming the person, the evidence pa
   assert.match(mail.textContent, /Microglia in Müller cells & ageing \(PubMed 111/);
   assert.match(mail.textContent, /They have mentioned bob@erasmusmc\.nl as their correct institutional email/);
   assert.match(mail.textContent, /If you would like to endorse their co-author status, please simply follow this link/);
-  assert.match(mail.textContent, /https:\/\/sourena-s\.github\.io\/eagle\/endorse\.html\?p=abcdefghijklmnopqrst&t=/);
+  assert.match(mail.textContent, /https:\/\/sourena-s\.github\.io\/Tesseract\/endorse\.html\?p=abcdefghijklmnopqrst&t=/);
   const token = /[?&]t=([A-Za-z0-9_-]+)/.exec(mail.textContent)[1];
   const e = s.tables.endorsements[0];
   assert.equal(e.token_hash, await sha256(token), 'only the hash is stored');
@@ -653,6 +653,22 @@ await test('nobody joins without accepting the terms; accepting is recorded', as
   assert.ok(s.tables.terms_acceptances[0].accepted_at);
   assert.equal((await call(s, 'tok-ann', { action: 'status' })).body.terms.accepted, true);
   assert.equal((await call(s, 'tok-ann', { action: 'check_author' })).body.found, true);
+});
+
+await test('a member takes their institute from one of their papers', async () => {
+  const s = services();
+  s.tables.members.push({ id: 'u-ann', name: 'Ann M\u00fcller', route: 'author', affiliation: null, pmids: [111] });
+  const r = await call(s, 'tok-ann', { action: 'affiliation_from_paper', paper: '111' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.affiliation, 'Department of Neurology, Erasmus MC, Rotterdam, the Netherlands');
+  assert.equal(s.tables.members.find((m) => m.id === 'u-ann').affiliation, 'Department of Neurology, Erasmus MC, Rotterdam, the Netherlands');
+  // a paper without their name on it
+  const no = await call(s, 'tok-ann', { action: 'affiliation_from_paper', paper: '444' });
+  assert.equal(no.status, 404);
+  assert.match(no.body.message, /not among this paper/);
+  // not a member yet
+  const gm = await call(s, 'tok-gm', { action: 'affiliation_from_paper', paper: '111' });
+  assert.equal(gm.status, 403);
 });
 
 console.log('functions: ' + passed + ' tests passed');

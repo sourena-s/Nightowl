@@ -56,7 +56,7 @@ sign in to the Tesseract network, a copy of the library on your account. AI keys
 
 ## On an iPhone (or any browser)
 
-The same app runs as a web page: **https://sourena-s.github.io/eagle/app/**. On an iPhone, open it in Safari and
+The same app runs as a web page: **https://sourena-s.github.io/Tesseract/app/**. On an iPhone, open it in Safari and
 tap *Share > Add to Home Screen*; it then opens full screen like an app and works offline.
 
 - Your library (papers, tags, notes, follows) is kept in the browser on that phone. Back it up from
@@ -104,12 +104,12 @@ New with the Tesseract version (8 December 2026):
       *Secure password change* is on, changing the password later from the profile may ask for a fresh sign-in by code.
 - [x] **Names kept from before the rename to Tesseract** (9 December), so updates install over the old app and no data
       moves: the server function `nightowl`, the Android package `io.github.sourena_s.nightowl`, the repository
-      variables `NIGHTOWL_SUPABASE_*`, the browser's storage names, and the repository `sourena-s/eagle` (its pages,
-      linked from emails, are `sourena-s.github.io/eagle`). Library files and folders from before
+      variables `NIGHTOWL_SUPABASE_*`, the browser's storage names, and the repository is now `sourena-s/Tesseract` (its pages,
+      linked from emails, are `sourena-s.github.io/Tesseract`; GitHub does not redirect the old `/eagle/` pages). Library files and folders from before
       (`eagle-library.json`, `nightowl-library.json`, `Download/Eagle`, `Download/Nightowl`) are still read.
 - [ ] **Deploy the functions again** so their emails say Tesseract (sign-in codes, invites, endorsements).
 - [ ] **Terms of Use and Privacy Notice** (`docs/terms.html`, version `2026-12-09`, published at
-      `sourena-s.github.io/eagle/terms.html`): accepted with a tick before the sign-up code is sent, recorded on the
+      `sourena-s.github.io/Tesseract/terms.html`): accepted with a tick before the sign-up code is sent, recorded on the
       account (`terms_acceptances`, migration `20261209200000_terms.sql`); the server makes nobody a member without it,
       and members are asked once. To change them: edit the page, raise `TERMS_VERSION` in `supabase/functions/_shared/core.mjs`
       and `js/people.js` together, deploy. Not legal advice: have a lawyer check them.

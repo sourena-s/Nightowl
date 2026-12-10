@@ -131,7 +131,7 @@
     '- Cover the disease or condition studied (its type and, where it matters, its subtype), the methods (study design, techniques, ' +
       'analyses, models or organisms), and the main topic and findings.',
     '- Use British English spelling (tumour, ageing, haemorrhage, behaviour, organisation).',
-    '- A keyword is 1 to 3 words, lower case unless it is an acronym or a proper name, singular, without punctuation.',
+    '- A keyword is 1 to 3 words, starting with a capital letter (Microglia, Sleep deprivation; acronyms as written: MRI, mRNA), singular, without punctuation.',
     '- No duplicates and no near-synonyms of each other or of an existing keyword.',
     '- Order the keywords from most to least relevant.',
     '- Answer with a JSON array of strings and nothing else.'
@@ -189,7 +189,7 @@
       var key = U.fold(t);
       if (key.length < 2 || t.length > 40 || seen[key] || out.length >= MAX_TAGS) return;
       seen[key] = true;
-      out.push(Object.prototype.hasOwnProperty.call(canon, key) ? canon[key] : t);
+      out.push(U.capital(Object.prototype.hasOwnProperty.call(canon, key) ? canon[key] : t));
     });
     return out;
   }

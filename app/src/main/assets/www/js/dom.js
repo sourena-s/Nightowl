@@ -103,6 +103,10 @@
     link: [['path', { d: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1' }]],
     help: [['circle', { cx: 12, cy: 12, r: 8.5 }], ['path', { d: 'M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.6' }], ['circle', { cx: 12, cy: 16.6, r: 0.6, fill: 'currentColor' }]],
     shelf: [['path', { d: 'M5 4.5v15M9 4.5v15M13 5l4.5 14.5M4 19.5h16' }]],
+    // the app's icon, a tesseract in line art (from res/drawable/ic_launcher_monochrome.xml, scaled): My network
+    tesseract: [['path', { d: 'M12.1 6.9L11.1 2.5M12.1 6.9L9.3 8.1M12.1 6.9L12.1 10.7M12.1 6.9L16.0 7.6M11.1 2.5L2.5 4.2M11.1 2.5L11.4 11.6M11.1 2.5L21.5 3.4M9.3 8.1L2.5 4.2M9.3 8.1L9.6 12.4M9.3 8.1L13.6 9.1M2.5 4.2L4.5 16.3M2.5 4.2L16.1 6.3M12.1 10.7L11.4 11.6M12.1 10.7L9.6 12.4M12.1 10.7L15.7 11.7M11.4 11.6L4.5 16.3M11.4 11.6L20.0 14.1M9.6 12.4L4.5 16.3M9.6 12.4L13.5 13.7M4.5 16.3L15.2 21.5M16.0 7.6L21.5 3.4M16.0 7.6L13.6 9.1M16.0 7.6L15.7 11.7M21.5 3.4L16.1 6.3M21.5 3.4L20.0 14.1M13.6 9.1L16.1 6.3M13.6 9.1L13.5 13.7M16.1 6.3L15.2 21.5M15.7 11.7L20.0 14.1M15.7 11.7L13.5 13.7M20.0 14.1L15.2 21.5M13.5 13.7L15.2 21.5', 'stroke-width': '1.5' }]],
+    // rows in two groups, each with a line on its left: the papers in boxes, or one by one
+    groups: [['path', { d: 'M4 4.5v6M4 13.5v6' }], ['path', { d: 'M7.5 5.5h12.5M7.5 9.5h8M7.5 14.5h12.5M7.5 18.5h8' }]],
     moon: [['path', { d: 'M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z' }]],
     copy: [['path', { d: 'M9 9h10v11H9zM6 15H5V4h10v2' }]],
     folder: [['path', { d: 'M3.5 6.5h6l2 2h9v10h-17z' }]],

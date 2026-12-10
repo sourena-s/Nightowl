@@ -39,7 +39,7 @@ eq(p[0], { kind: 'merge', from: ['Microglia', 'MICROGLIA_'], into: 'Microglia', 
 eq(p[1], { kind: 'merge', from: ['tau', 'tauopathy'], into: 'tau', papers: 2, why: 'These keywords are on nearly the same papers' }, 'overlapping shelves');
 eq(p[2], { kind: 'rename', from: 'deep__learning', to: 'deep learning', papers: 1, why: 'A tidier name' }, 'untidy name');
 eq(p.filter(function (s) { return s.kind === 'shelve'; }).map(function (s) { return [s.shelf, s.ids, s.fresh]; }),
-  [['tau', [7], false], ['Microglia', [8], false], ['sleep', [9, 10, 11], true]], 'untagged papers shelved; a keyword three share becomes a new shelf; status tags never used');
+  [['tau', [7], false], ['Microglia', [8], false], ['Sleep', [9, 10, 11], true]], 'untagged papers shelved; a keyword three share becomes a new shelf; status tags never used');
 
 // applying
 eq(O.apply({ id: 2, tags: ['microglia', 'to read'] }, { kind: 'merge', from: ['Microglia', 'microglia'], into: 'Microglia' }), ['to read', 'Microglia'], 'merge');

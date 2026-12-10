@@ -285,6 +285,7 @@
       var m = net.members[id], me = netMe();
       return { id: id, name: m.name, affiliation: m.affiliation || null, route: m.route, pmids: m.pmids || [], endorsed_by: m.endorsed_by || null,
         domain: m.domain || null, orcid: m.orcid || null, scholar: m.scholar || null, photo: m.photo || null, messages_on: !!m.messages_on, network_off: !!m.network_off,
+        bio: m.bio || null, keywords: m.keywords || [],
         i_follow: follows(me, id), follows_me: follows(id, me),
         reading_shares: net.follows.some(function (x) { return x[0] === me && x[1] === id && x[3] !== false; }) };
     }
@@ -348,7 +349,7 @@
         case 'set_profile': {
           var ch = a.changes || {}, mine = net.members[me];
           if (ch.orcid && !/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(ch.orcid)) return [400, { code: 'P0001', message: 'An ORCID looks like 0000-0002-1825-0097' }];
-          ['messages_on', 'orcid', 'scholar', 'photo'].forEach(function (k) { if (k in ch) mine[k] = k === 'messages_on' ? !!ch[k] : (ch[k] || null); });
+          ['messages_on', 'orcid', 'scholar', 'photo', 'bio', 'keywords', 'affiliation'].forEach(function (k) { if (k in ch) mine[k] = k === 'messages_on' ? !!ch[k] : (ch[k] || null); });
           if ('network_off' in ch) { mine.network_off = !!ch.network_off; mine.messages_on = !mine.network_off; }   // as the server: the network switch carries messages
           net.profileChanges = (net.profileChanges || []).concat([ch]);
           return [200, personRow(me)];
