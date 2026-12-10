@@ -138,9 +138,39 @@
   var STANDALONE = !!(nav.standalone || (root.matchMedia && root.matchMedia('(display-mode: standalone)').matches));
   // an iPhone (not an iPad, which gets the tablet layout) gets the phone fixes in web.css; is-standalone: opened from
   // the Home Screen
-  var IPHONE = /iPhone|iPod/.test(nav.userAgent || '');
+  // an iPhone asking for the desktop site says Macintosh, like an iPad: its small screen tells them apart
+  var IPHONE = /iPhone|iPod/.test(nav.userAgent || '') || (IOS && Math.min(root.screen.width, root.screen.height) < 600);
   if (IPHONE) doc.documentElement.classList.add('is-iphone');
   if (STANDALONE) doc.documentElement.classList.add('is-standalone');
+  // Android: a phone (its browsers say Mobile) has the Android app; a tablet adds the web version to its Home screen.
+  // Chrome on a big tablet asks for the desktop site and says Linux instead: a touch screen without a mouse gives it away
+  var coarse = !!(root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
+  var ANDROID = /Android/.test(nav.userAgent || '') || (/Linux/.test(nav.userAgent || '') && nav.maxTouchPoints > 1 && coarse);
+  var ANDROID_PHONE = ANDROID && /Android/.test(nav.userAgent || '') && /Mobile/.test(nav.userAgent || '');
+  var APP_PAGE = 'https://github.com/sourena-s/Tesseract/releases/latest';
+
+  // Chrome's own offer to add the page is not shown: a tablet gets Tesseract's tip (with an Add button when Chrome
+  // allows it), a phone is pointed to the Android app, and a computer stays a web page
+  var addAsk = null, addTip = null;
+  root.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    addAsk = e;
+    if (addTip) addButton(addTip);
+  });
+  root.addEventListener('appinstalled', function () { addAsk = null; if (addTip && addTip.parentNode) addTip.parentNode.removeChild(addTip); });
+  function addButton(el) {
+    if (!addAsk || el.querySelector('.web-banner-add')) return;
+    var b = doc.createElement('button');
+    b.type = 'button'; b.className = 'web-banner-add'; b.textContent = 'Add';
+    b.addEventListener('click', function () {
+      var ask = addAsk;
+      addAsk = null;
+      if (!ask) return;
+      ask.prompt();
+      Promise.resolve(ask.userChoice).then(function () { if (el.parentNode) el.parentNode.removeChild(el); }, function () { /* stays */ });
+    });
+    el.insertBefore(b, el.querySelector('.web-banner-close'));
+  }
 
   /** A line across the top of the page that stays (the library cannot be saved, or another tab has it). */
   function banner(text, actionLabel, action, tip) {
@@ -165,6 +195,7 @@
     close.addEventListener('click', function () { if (el.parentNode) el.parentNode.removeChild(el); });
     el.appendChild(close);
     doc.body.appendChild(el);
+    return el;
   }
 
   function download(name, mime, data) {
@@ -764,11 +795,15 @@
     if (unread) banner('Your library could not be read from this browser\u2019s storage, so nothing is saved over it now. Reload to try again.', 'Reload', function () { root.location.reload(); });
     else if (!writer) banner('Tesseract is open in another tab: changes made here are not saved. Use that tab, or close it and reload.', 'Reload', function () { root.location.reload(); });
     else if (stored.none) banner('This browser keeps no data for Tesseract (a private window?): the library is lost when the page closes.');
-    else if (IOS && !STANDALONE && !lsGet('ios_hint')) {
+    else if ((IOS || ANDROID) && !STANDALONE && !lsGet('home_hint') && !lsGet('ios_hint')) {
+      // once, as a short tip above the tabs (not over the top of the page); a computer gets none
+      lsSet('home_hint', '1');
       // Safari may clear a site's data after a week unused; the Home Screen app keeps it (and has its own storage)
-      lsSet('ios_hint', '1');
-      // a short tip above the tabs, not over the top of the page
-      banner('Tip: tap Share, then Add to Home Screen. Safari may clear a website\u2019s data after a week unused; the Home Screen app keeps it. Sign in there to bring your library along.', null, null, true);
+      var keep = ' Safari may clear a website\u2019s data after a week unused; the Home Screen keeps it. Sign in there to bring your library along.';
+      if (IPHONE) banner('Tip: add Tesseract to your Home Screen: tap Share, then Add to Home Screen.' + keep, null, null, true);
+      else if (IOS) banner('Tip: add Tesseract to your Home Screen: tap Share at the top, then Add to Home Screen.' + keep, null, null, true);
+      else if (ANDROID_PHONE) banner('Tesseract is also an Android app: it keeps your PDFs on the phone and checks for new papers every day.', 'Get the Android app', function () { root.open(APP_PAGE, '_blank', 'noopener'); }, true);
+      else { addTip = banner('Tip: add Tesseract to your Home screen: open the browser\u2019s menu and tap Add to Home screen.', null, null, true); addButton(addTip); }
     }
     try { if (root.navigator.storage && root.navigator.storage.persist) root.navigator.storage.persist(); } catch (e) { /* not offered */ }
     // new papers from what you follow, a moment after opening

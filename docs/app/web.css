@@ -26,7 +26,8 @@ body.is-wide .view-body > *, body.is-wide .lib-head > *, body.is-wide .footer-ba
 .web-banner button { flex: none; border: 1px solid #f3b63f; border-radius: 999px; padding: 6px 14px; background: #f3b63f; color: #1d1604; font: 600 14px var(--sans); cursor: pointer; }
 .web-banner button.web-banner-close { border: 0; background: transparent; color: inherit; font-size: 20px; padding: 2px 8px; }
 .web-banner.is-update, .web-banner.is-tip { top: auto; bottom: calc(70px + env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); border-radius: 12px; border: 1px solid #6b4e0c; max-width: 92vw; }
-.web-banner.is-tip { left: 12px; right: 12px; transform: none; max-width: none; }
+.web-banner.is-tip { left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); transform: none; max-width: none; }
+@media (min-width: 1000px) { .web-banner.is-tip { left: 50%; right: auto; width: 756px; transform: translateX(-50%); } }
 
 /* a citation file held over the page */
 body.is-drop #app { outline: 3px dashed var(--amber); outline-offset: -8px; }
@@ -47,8 +48,9 @@ body.is-drop #app { outline: 3px dashed var(--amber); outline-offset: -8px; }
 }
 
 /* ---- an iPhone (set by webbridge.js; never an iPad, a tablet or a computer) */
-/* text fields at 16px: Safari zooms the whole page into a field with smaller text, and stays zoomed */
-html.is-iphone input:not([type=checkbox]):not([type=radio]):not([type=range]), html.is-iphone textarea, html.is-iphone select { font-size: 16px !important; }
+/* text fields at 16px: Safari zooms the whole page into a field with smaller text, and stays zoomed (only the fields
+   under 16px in app.css; the bigger ones, such as the code and note fields, keep their size) */
+html.is-iphone .search-input, html.is-iphone .kw-input, html.is-iphone .sort select, html.is-iphone .org-new-input { font-size: 16px !important; }
 /* the page itself does not bounce or pull away from the notch; lists inside still scroll */
 html.is-iphone, html.is-iphone body { overscroll-behavior: none; }
 /* sheets that rise from the bottom keep their last line above the home bar */

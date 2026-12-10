@@ -3,7 +3,7 @@
  * a new version replaces the old copies. Everything else (lookups, the network, AI services) goes to the internet.
  */
 'use strict';
-var VERSION = "52c5a3681233";
+var VERSION = "0e7e33580164";
 var FILES = [
   "./",
   "app.css",
@@ -19,6 +19,7 @@ var FILES = [
   "fonts/stix-two-text-latin-ext-400-normal.woff2",
   "fonts/stix-two-text-latin-ext-600-normal.woff2",
   "icons/icon-180.png",
+  "icons/icon-192-maskable.png",
   "icons/icon-192.png",
   "index.html",
   "js/cloud.js",

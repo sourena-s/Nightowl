@@ -15,6 +15,9 @@
     if (!hadController) { hadController = true; return; }
     var old = root.document.getElementById('update-banner');
     if (old) return;
+    // the Home Screen tip sits in the same place: this one matters more
+    var tip = root.document.querySelector('#web-banner.is-tip');
+    if (tip) tip.parentNode.removeChild(tip);
     var el = root.document.createElement('div');
     el.id = 'update-banner';
     el.className = 'web-banner is-update';

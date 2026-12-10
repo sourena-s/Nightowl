@@ -63,8 +63,14 @@ sign in to the Tesseract network, a copy of the library on your account. AI keys
 
 ## On an iPhone (or any browser)
 
-The same app runs as a web page: **https://sourena-s.github.io/Tesseract/app/**. On an iPhone, open it in Safari and
-tap *Share > Add to Home Screen*; it then opens full screen like an app and works offline.
+The same app runs as a web page: **https://sourena-s.github.io/Tesseract/app/**. Added to the Home Screen it opens full
+screen like an app and works offline. The page says how, once, for each kind of device:
+
+- **iPhone and iPad**: open it in Safari and tap *Share > Add to Home Screen* (on an iPad, Share is at the top). On an
+  iPhone, text fields do not zoom the page, sheets stay above the home bar and the clock stays readable.
+- **Android tablet**: Chrome's menu, *Add to Home screen* (or the tip's *Add* button).
+- **Android phone**: the page points to the Android app, which keeps PDFs and checks for new papers every day.
+- **Computer**: it stays a web page in the browser, with nothing to add.
 
 - Your library (papers, tags, notes, follows) is kept in the browser on that phone. Back it up from
   *Import, back up and more*; the backup opens in the Android app too, and Android backups open here.
