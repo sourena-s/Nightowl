@@ -41,7 +41,14 @@ Needs Android 7.0 or newer.
 - **AI** (optional, your own keys; online only): Anthropic Claude (Opus 5.5 by default, or Sonnet 5.5, Haiku 5.5, Fable 5.2 or any model your key offers; a paid key from the Claude Console), Google Gemini, Groq, OpenRouter, Mistral, Cerebras, GitHub Models (free keys) or any OpenAI-compatible service. Each time you start an AI job (keywords for a paper, Organise, a summary) a sheet asks which services and which model each; ask one, or several at once, and a reviser you choose merges their answers into the final one. Keywords made on their own when a paper is added use the last choice. Used for keyword suggestions, Organise keywords and *Summarize*, which is saved to the note only if you tap *Save to note*. The request for keywords can be edited (by default 10 per paper, at least 5 new, covering the disease and the methods, in British English). Only Gemini reads the PDF itself; the others get its first pages' text or the abstract.
 - **Private library** (the home tab): the ten keywords that together cover the most papers (Concepts count too); tap one to narrow down, step by step, with a breadcrumb and back and forward. Papers stand in large coloured shelf boxes, one per keyword (a paper can be in several), then *Uncategorized*. A slider limits them by publication date (3 months to all). Three priority levels, shown as stars.
 - **Public library**: the papers shared by authors you follow on the network and the new papers of the authors, journals and searches you read, new ones on top with what brought them. Swipe right to add a paper to the Private library with one to three stars (by how far), left to mark it low priority (it moves below an orange line on the next visit).
-- **Reading logic**: keyword groups per author or journal and global ones for all authors and all journals; within a group every element must match, between groups any one. Matching is by whole words, in every British and American spelling. A *Concept* (Organise keywords) is a named set of keywords used as `@name`. Notifications per author or journal.
+- **Shared Private libraries** (network): *Share my private library* on your profile (off when you sign up; off for
+  followers, or for everyone) lets others open your Private library, without your notes, stars or PDFs. Deactivating
+  your network switches sharing off. Hold the library button at the top right to switch to a library you added with
+  its **+** (*Add libraries of people you follow*); their papers are sorted under your own keywords and Concepts, and
+  swiping right adds one to yours.
+- **Notes on Public library papers**: after a right swipe, *Write a note*; a paper with a note keeps a yellow quill.
+- **Profile**: a short bio, keyword chips and an institute taken from one of your papers.
+- **Reading logic**: keyword groups per author or journal and global ones for all authors and all journals; within a group every element must match, between groups any one. Matching is by whole words, in every British and American spelling. A *Concept* (Organise keywords) is a named set of keywords used as `@name`. Notifications per author or journal. *Send my reading logic and keywords to a follower* (Search menu) sends it as a message, with a *Keywords and concepts* tick at the bottom for your keywords and Concepts.
 - Tabs, in order: Private library, Public library, Paper search, Author search.
 - **Author search**: search published authors (OpenAlex), optionally only those with papers on given topics. An author's page shows their profile first, with **Read** and **Follow**, then their papers. **Read** is private: their new papers (all, or only as senior or corresponding author) come to the Public library, and nobody is told. On the optional network, verified researchers can also **Follow** each other: the followed author is told and can follow back, and followers get the papers that author shares (one tap, no text). Any two authors who have both switched messages on can exchange private messages of up to 500 characters (off when joining; following not needed). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or a tesseract with a quill).
 - **Keywords, notes, priorities** and sorting. Organise keywords: rename, merge, delete, British or American spelling, Concepts, and AI proposals as coloured chips (on by default; hold or double-click one to change it).
@@ -96,6 +103,32 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
+**Not deployed yet (10 December 2026).** The *Deploy the network* workflow has never deployed: without the secrets
+`SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` and the variable `SUPABASE_PROJECT_REF` it skips every step but
+still shows success. So everything below that says "applied by *Deploy the network*" is not on the server, and the
+app's newest features fail or say *Not saved* until it is. Deploy by hand from a computer with the Supabase CLI,
+signed in (`supabase login`) and linked (`supabase link --project-ref <reference>`):
+
+```
+supabase migration list                    # which migrations the server has
+supabase db push --include-all             # the missing ones, in order
+supabase functions deploy nightowl
+supabase functions deploy endorse --no-verify-jwt
+```
+
+Or add the two secrets and the variable to the repository (*Settings > Secrets and variables > Actions*) and run
+*Actions > Deploy the network*, which then deploys on every push to `main`.
+
+Migrations added since the last deploy (6 December): `20261208120000_backup_often`, `20261208200000_network_off`,
+`20261208210000_network_off_shares`, `20261209010000_send_stars`, `20261209100000_hardening`, `20261209200000_terms`,
+`20261210100000_profile_bio`, `20261210200000_open_library` (shared Private libraries, `open_library`),
+`20261210300000_share_needs_network` (sharing off while the network is deactivated). The function `nightowl` changed
+too (terms, invites, profile bio, `open_library`).
+
+- [ ] Deploy the migrations and both functions (above).
+- [ ] On a phone: Deactivate network and *Share my private library* keep their setting after leaving the tab; a
+      follower can add your library with the **+** and open it.
+
 New with the Tesseract version (8 December 2026):
 
 - [ ] **Password sign-in**: the app now signs in with an emailed code once, then asks for a password (Supabase
@@ -129,7 +162,7 @@ Status on 6 December 2026: the server is up to date with the app.
    and `20261206150000_kept_keys.sql` (API keys kept encrypted; no signed-in user can read the table) are on the server.
 2. [x] **Secret `KEYS_SECRET`** is set: 32 random bytes made on the deploying computer and never shown or stored
    anywhere else. Do not change it: kept keys would no longer open, and people would type their keys once more.
-3. [x] **Function** `tesseract` deployed with `save_keys` and `get_keys`, without the pilot code.
+3. [x] **Function** `nightowl` deployed with `save_keys` and `get_keys`, without the pilot code.
 4. [x] **Old `pilot` function**: it was never deployed, so there was nothing to delete.
 5. [ ] **Try it on a phone**: Import, back up and more shows "Copy on your Tesseract account" with when it was saved;
    uninstall, reinstall, sign in, and the AI keys come back by themselves; "From your Tesseract account" on the empty
@@ -143,7 +176,7 @@ Done before:
 - [x] **Deploy the new database changes**: `20261206100000_invites.sql` (invites from corresponding authors),
       `20261206110000_reading_lists.sql` (reading lists in messages) and `20261206130000_invite_colleagues.sql`
       (invites to colleagues, no paper).
-- [x] **Deploy the `tesseract` function again**: invites (`my_papers`, `invite_coauthors`), the co-author check and the
+- [x] **Deploy the `nightowl` function again**: invites (`my_papers`, `invite_coauthors`), the co-author check and the
       new request email. It keeps `verify_jwt = true` from `supabase/config.toml` (the function also checks the
       sign-in itself); `APP_PAGE` is not set, so invite emails link to the GitHub Pages app, which is online.
 - [x] **Test members renamed** from "Test member ..." to names made from their addresses, as new ones now get.
@@ -155,7 +188,7 @@ Done before:
       step; deploys are done by hand with the Supabase CLI instead.
 - [x] **Deploy the database changes**: all migrations up to `20261205120000_thread_papers.sql` are on the server
       (shared papers' publication date, notes with shares, papers sent to one person, papers in message threads).
-- [x] **Deploy the functions** `tesseract` and `endorse` (`endorse` with `--no-verify-jwt`).
+- [x] **Deploy the functions** `nightowl` and `endorse` (`endorse` with `--no-verify-jwt`).
 - [x] **No pilot accounts**: every address signs in with an emailed code. Testers who should skip the PubMed check go
       in the server setting `TEST_MEMBERS` (comma-separated).
 - [x] **Sign-in email**: custom SMTP (Brevo) and the Magic Link template with `{{ .Token }}`.
@@ -170,7 +203,7 @@ Done before:
 - [ ] **Database**: `20261209100000_hardening.sql` (members readable only through the functions, photos fetched once
       per person, member search index, the account copy saved only over the copy the device saw and the day-old copy
       kept, limits and a cache for lookups before sign-up). Applied by *Deploy the network*.
-- [ ] **Functions**: deploy `tesseract` and `endorse` again (sign-up needs a session from an emailed code; same
+- [ ] **Functions**: deploy `nightowl` and `endorse` again (sign-up needs a session from an emailed code; same
       institution for co-author requests; single-use codes; invites; lookup limits; plain error messages).
 - [ ] **Supabase dashboard, Authentication, Providers, Email: turn "Confirm email" on.** With it off, anyone can sign up
       with a password for another person's address and the account counts as confirmed. The function now refuses to
@@ -258,6 +291,8 @@ npm run test:ui     # the screens in a phone-sized Chromium; needs Playwright (n
 ./gradlew test      # PDF scanner and text decoding
 supabase/tests/run.sh                    # the network's database rules (needs a local Postgres)
 node supabase/tests/functions.test.mjs   # the network's server functions
+node web-tests/shared-library.test.js    # switches, shared libraries, reading logic (Playwright)
+node web-tests/profile-feed.test.js      # profile and Public library (Playwright)
 node web-tests/people.test.js            # the People screens (Playwright)
 node web-tests/endorse.test.js           # the coauthor approval page (Playwright)
 ```
