@@ -78,6 +78,26 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   ok(dois.indexOf('10.9999/cited.1') < 0, 'not the DOI it cites');
   ok(!/No DOI/.test(await page.textContent('body')), 'no No DOI window');
 
+  // the Private library's chips work as the Public library's: all on at first, a tap hides that chip's papers, and
+  // a page's name switches all of its chips off, then all on again
+  await page.evaluate(() => { const M = TESS.model; TESS.store.importRefs([
+    M.normalizeRef({ type: 'article', title: 'A paper on memory only', doi: '10.4444/m1', year: 2023, journal: 'Neuron', authors: ['Muller, A.'], tags: ['Memory'] }),
+    M.normalizeRef({ type: 'article', title: 'A paper on spindles only', doi: '10.4444/m2', year: 2022, journal: 'Sleep', authors: ['Muller, A.'], tags: ['Spindles'] })]); });
+  // the shared paper's page is open: back to the libraries
+  for (let i = 0; i < 3 && !(await page.isVisible('.tab[data-root=folders]')); i++) { await page.locator('button[aria-label=Back]:visible').first().click().catch(() => {}); await wait(400); }
+  await page.click('.tab[data-root=folders]'); await wait(600);
+  if (await page.$('.view-folders .feed-boxes[data-icon=groups]')) { await page.click('.view-folders .feed-boxes'); await wait(500); }   // one by one
+  const kwChip = (n) => page.locator('.view-folders .kw-page2 .label-chip', { hasText: n });
+  const shown = async () => (await page.textContent('.view-folders .view-body')) || '';
+  ok(await kwChip('Memory').evaluate((c) => c.classList.contains('is-on')) && await kwChip('Spindles').evaluate((c) => c.classList.contains('is-on')), 'Private library: every chip on at first');
+  await kwChip('Memory').evaluate((c) => c.click()); await wait(400);
+  ok(!/memory only/.test(await shown()) && /spindles only/.test(await shown()), 'a chip tapped: its papers hidden, the rest stay');
+  ok(!(await kwChip('Memory').evaluate((c) => c.classList.contains('is-on'))), 'and the chip is off');
+  await page.locator('.view-folders .kw-page2 .kw-head').evaluate((b) => b.click()); await wait(400);
+  ok(!/memory only|spindles only/.test(await shown()), 'Keywords tapped: all its chips off');
+  await page.locator('.view-folders .kw-page2 .kw-head').evaluate((b) => b.click()); await wait(400);
+  ok(/memory only/.test(await shown()) && /spindles only/.test(await shown()), 'tapped again: all on');
+
   ok(!app.errors.length, 'no errors: ' + app.errors.join(' | '));
   await app.browser.close();
   console.log('account-sync: ' + passed + ' passed, ' + failed + ' failed');

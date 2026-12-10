@@ -2064,6 +2064,7 @@
           h('button.inline-link', { type: 'button', onclick: ui.guard(function () {
             saveProfile({ messages_on: true }, function (fresh) { p.messages_on = fresh ? !!fresh.messages_on : true; D.toast('Messages are on'); paint(); });
           }) }, 'Switch them on')));
+        head.appendChild(emailsBox());
         var edits = [];
         edits.push({ icon: 'edit', label: S.getMeta('has_password', '') ? 'Change password' : 'Set a password', hint: 'Sign in with email and password instead of a code', action: ui.guard(openPasswordSheet) });
         if (p.orcid) edits.push({ icon: 'edit', label: 'Change ORCID', action: ui.guard(function () { editField('ORCID', 'Leave empty to remove it.', p.orcid, cleanOrcid, 'orcid', '0000-0002-1825-0097'); }) });
@@ -2112,6 +2113,125 @@
             netTurnAt = 0; p.network_off = was.network_off; p.library_share = was.library_share;
           });
         }) }, box, h('span.net-label', on ? 'Tesseract network is active' : 'Tesseract network is deactivated'));
+    }
+
+    /**
+     * Your addresses: the institutional one (the account's; it can change, proven as when joining) and a personal one
+     * to sign in with too. Kept a moment, so a repaint does not ask the server again.
+     */
+    var emailInfo = null, emailAt = 0;
+    function emailsBox() {
+      var box = h('div.profile-links.profile-emails');
+      function row(label, value, onclick, empty) {
+        return h('button.profile-link' + (empty ? '.is-empty' : ''), { type: 'button', onclick: ui.guard(onclick) },
+          h('span.profile-link-label', label), value ? h('span.profile-link-value', value) : null, icon(empty ? 'plus' : 'edit', 18));
+      }
+      function draw(e) {
+        D.clear(box);
+        box.appendChild(row('Institutional email', e.institutional, function () { emailSheet('institution'); }));
+        if (e.change_request) box.appendChild(h('p.note-line.flush.profile-email-note', 'Waiting for ' + e.change_request.endorser + ' to confirm ' + e.change_request.email + ' as your new address.'));
+        else if (e.institution_pending && e.institution_pending.proved) {
+          box.appendChild(row('New institutional email', e.institution_pending.email + ': ask a corresponding author to confirm you', function () { emailSheet('institution', e.institution_pending.email); }));
+        }
+        if (e.personal) box.appendChild(row('Personal email', e.personal, function () {
+          D.actionSheet(e.personal, [
+            { icon: 'edit', label: 'Use another personal email', action: ui.guard(function () { emailSheet('personal'); }) },
+            { icon: 'trash', label: 'Remove it', hint: 'You then sign in with your institutional email only', danger: true, action: ui.guard(function () {
+              C.fn('remove_personal_email', null, ui.guard(function (err) { if (err) { D.toast(err.message); return; } D.toast('Personal email removed'); reloadEmails(); }));
+            }) }]);
+        }));
+        else box.appendChild(row('Add a personal email to sign in with', '', function () { emailSheet('personal'); }, true));
+      }
+      if (emailInfo) draw(emailInfo);
+      if (!emailInfo || Date.now() - emailAt > 20000) {
+        C.fn('emails', null, ui.guard(function (err, e) {
+          if (err || !e || !e.institutional) return;   // a server without addresses yet: nothing shown
+          emailInfo = e; emailAt = Date.now();
+          draw(e);
+        }));
+      }
+      return box;
+    }
+    function reloadEmails() { emailAt = 0; paint(); }
+
+    /**
+     * A personal address to add, or a new institutional address: a code to the address, then (institutional) either
+     * your papers give it for correspondence, or a corresponding author there confirms you. Never with an invite.
+     */
+    function emailSheet(purpose, proven) {
+      var inst = purpose === 'institution';
+      var pad = h('div.sheet-pad');
+      var entry = D.sheet({ title: inst ? 'Change your institutional email' : 'Add a personal email' }, pad);
+      var sentTo = proven || '';
+      function stepAddress() {
+        D.clear(pad);
+        var input = h('input.input', { type: 'email', autocomplete: 'email', autocapitalize: 'none', spellcheck: 'false',
+          placeholder: inst ? 'name@institution.org' : 'name@gmail.com', 'aria-label': inst ? 'New institutional email' : 'Personal email' });
+        var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Send a code');
+        function submit() {
+          var addr = input.value.trim().toLowerCase();
+          if (!C.validEmail(addr)) { D.toast('Type an email address'); input.focus(); return; }
+          go.disabled = true;
+          C.fn('send_email_code', { purpose: purpose, email: addr }, ui.guard(function (err) {
+            go.disabled = false;
+            if (err) { D.toast(err.message); return; }
+            sentTo = addr; stepCode();
+          }));
+        }
+        go.addEventListener('click', ui.guard(submit));
+        onEnter(input, submit);
+        pad.appendChild(h('p.sheet-note.flush', inst
+          ? 'As when you joined: a code goes to the new address. Then either your papers give it for correspondence, or the corresponding author of a paper you published together, at the same institution, confirms you.'
+          : 'You then sign in with it or your institutional email, and the same password. A code goes to it first.'));
+        pad.appendChild(h('label.field', h('span.field-label', inst ? 'New institutional email' : 'Personal email'), input));
+        pad.appendChild(go);
+        root.setTimeout(function () { input.focus(); }, 60);
+      }
+      function stepCode() {
+        D.clear(pad);
+        var box = h('input.input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456', 'aria-label': 'Code' });
+        var go = h('button.btn.btn-primary.btn-block', { type: 'button' }, 'Confirm');
+        function submit() {
+          var c = box.value.replace(/\s+/g, '');
+          if (!/^\d{6}$/.test(c)) { D.toast('Enter the code from the email'); box.focus(); return; }
+          go.disabled = true;
+          C.fn('confirm_email_code', { purpose: purpose, code: c }, ui.guard(function (err, r) {
+            go.disabled = false;
+            if (err) { D.toast(err.message); return; }
+            if (!inst) { entry.close(); D.toast('Personal email added'); reloadEmails(); return; }
+            if (r && r.changed) {
+              entry.close();
+              D.dialog({ title: 'Your address is changed', cancel: 'Close', body: 'Your institutional email is now ' + r.email + ': your papers give it for correspondence. Sign in with it from now on.' });
+              reloadEmails();
+              return;
+            }
+            stepCoauthor();
+          }));
+        }
+        go.addEventListener('click', ui.guard(submit));
+        onEnter(box, submit);
+        pad.appendChild(h('p.sheet-note.flush', 'We emailed a code to ', h('b', sentTo), '. It can take a minute; check the spam folder too.'));
+        pad.appendChild(h('label.field', h('span.field-label', 'Code'), box));
+        pad.appendChild(go);
+        pad.appendChild(h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(stepAddress) }, 'Use another address'));
+        root.setTimeout(function () { box.focus(); }, 60);
+      }
+      function stepCoauthor() {
+        D.clear(pad);
+        reloadEmails();
+        pad.appendChild(h('p.sheet-note.flush', h('b', sentTo), ' is confirmed as yours, but no paper of yours gives it for correspondence. ' +
+          'Choose a paper you published with a corresponding author at the same institution: they confirm you, and your address changes then.'));
+        pad.appendChild(coauthorPicker(function (plan) {
+          C.fn('request_address_coauthor', { pmid: plan.pmid, endorser_email: plan.endorser_email, name: plan.name }, ui.guard(function (err) {
+            if (err) { D.toast(err.message); return; }
+            entry.close();
+            D.dialog({ title: 'Request sent', cancel: 'Close', body: 'We emailed ' + plan.endorser_name + ' (' + plan.endorser_email + ') a link to confirm you. ' +
+              'Your address changes to ' + sentTo + ' when they do; until then you sign in as before.' });
+            reloadEmails();
+          }));
+        }));
+      }
+      if (inst && proven) stepCoauthor(); else stepAddress();
     }
 
     /** A short bio, 300 characters at most, shown under your name. */

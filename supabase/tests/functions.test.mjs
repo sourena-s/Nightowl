@@ -49,6 +49,7 @@ const pubmedXml = (ids) => '<?xml version="1.0"?><PubmedArticleSet>' + ids.map((
 
 function services(opts = {}) {
   const tables = { members: [], blocks: [], follows: [], backups: [], endorsements: [], address_codes: [], invites: [], kept_keys: [], lookup_hits: [], lookup_cache: [],
+    member_emails: [], email_codes: [],
     // the people in these tests have accepted the terms (one test takes it back)
     terms_acceptances: ['u-ann', 'u-bd', 'u-bob', 'u-dev', 'u-gm', 'u-late', 'u-new', 'u-p1', 'u-x'].map((id) => ({ user_id: id, version: TERMS_VERSION })) };
   const users = { 'tok-ann': { id: 'u-ann', email: 'A.Muller@erasmusmc.nl', email_confirmed_at: 'x' },
@@ -58,6 +59,9 @@ function services(opts = {}) {
   const mails = [];
   const calls = [];
   const deleted = [];
+  const changed = [];
+  const loggedOut = [];
+  const passwords = { 'u-ann': 'secret-pw' };
   const pilots = [];
 
   function filters(q) {
@@ -111,8 +115,26 @@ function services(opts = {}) {
       return res(200, {});
     }
     if (u.pathname.startsWith('/auth/v1/admin/users/')) {
-      deleted.push(u.pathname.split('/').pop());
+      assert.equal(init.headers.Authorization, 'Bearer service-key');
+      const id = u.pathname.split('/').pop();
+      const acct = Object.values(users).find((x) => x.id === id);
+      if (method === 'GET') return acct ? res(200, acct) : res(404, {});
+      if (method === 'PUT') { const b = JSON.parse(init.body); if (acct) acct.email = b.email; changed.push([id, b.email, b.email_confirm]); return res(200, acct || {}); }
+      deleted.push(id);
       return res(200, {});
+    }
+    if (u.pathname === '/auth/v1/token') {
+      const b = JSON.parse(init.body);
+      const acct = Object.values(users).find((x) => x.email.toLowerCase() === b.email);
+      if (!acct || passwords[acct.id] !== b.password) return res(400, { error: 'invalid_grant' });
+      return res(200, { access_token: 'session-' + acct.id, refresh_token: 'r' });
+    }
+    if (u.pathname === '/auth/v1/logout') { loggedOut.push(init.headers.Authorization); return new Response(null, { status: 204 }); }
+    if (u.pathname === '/rest/v1/rpc/address_owner') {
+      const e = JSON.parse(init.body).e.toLowerCase();
+      const acct = Object.values(users).find((x) => x.email.toLowerCase() === e);
+      const alias = tables.member_emails.find((x) => x.email === e);
+      return res(200, JSON.stringify(acct ? acct.id : alias ? alias.id : null));
     }
     if (u.host === 'api.brevo.com') {
       if (opts.mailDown) return res(500, {});
@@ -155,7 +177,7 @@ function services(opts = {}) {
   let clock = new Date('2026-12-03T10:00:00Z');
   const env = { SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'service-key', SUPABASE_ANON_KEY: 'anon',
     BREVO_API_KEY: 'brevo', MAIL_FROM: 'tesseract@example.org' };
-  return { deps: { fetch, env, now: () => clock }, tables, mails, calls, deleted, setClock: (d) => { clock = d; } };
+  return { deps: { fetch, env, now: () => clock }, tables, mails, calls, deleted, changed, loggedOut, users, setClock: (d) => { clock = d; } };
 }
 
 const call = (s, token, body) => app(new Request('https://x/functions/v1/tesseract', {
@@ -711,6 +733,92 @@ await test('a shared private library: only to those it is shared with, never wit
   assert.equal((await call(s, 'tok-ann', { action: 'open_library', member: OWNER })).status, 403);
   // not a member
   assert.equal((await call(s, 'tok-gm', { action: 'open_library', member: OWNER })).status, 403);
+});
+
+const codeIn = (mail) => /code is (\d{6})/.exec(mail.textContent)[1];
+const annMember = (s) => s.tables.members.push({ id: 'u-ann', name: 'Ann M\u00fcller', route: 'author', pmids: [111], email_domain: 'erasmusmc.nl' });
+
+await test('a personal address: proven with a code, then a way to sign in with the same password', async () => {
+  const s = services();
+  // members only
+  assert.equal((await call(s, 'tok-gm', { action: 'send_email_code', purpose: 'personal', email: 'x@gmail.com' })).status, 403);
+  annMember(s);
+  assert.equal((await call(s, 'tok-ann', { action: 'send_email_code', purpose: 'personal', email: 'bob@erasmusmc.nl' })).body.error, 'taken');
+  assert.equal((await call(s, 'tok-ann', { action: 'send_email_code', purpose: 'personal', email: 'a.muller@erasmusmc.nl' })).body.error, 'same');
+  const sent = await call(s, 'tok-ann', { action: 'send_email_code', purpose: 'personal', email: 'Ann.Private@Gmail.com' });
+  assert.equal(sent.status, 200);
+  assert.equal(s.mails.at(-1).to[0].email, 'ann.private@gmail.com');
+  assert.equal((await call(s, 'tok-ann', { action: 'confirm_email_code', purpose: 'personal', code: '000000' })).body.error, 'code');
+  const ok = await call(s, 'tok-ann', { action: 'confirm_email_code', purpose: 'personal', code: codeIn(s.mails.at(-1)) });
+  assert.deepEqual(ok.body, { personal: 'ann.private@gmail.com' });
+  assert.equal((await call(s, 'tok-ann', { action: 'emails' })).body.personal, 'ann.private@gmail.com');
+  // signing in with it: which account, only with the right password; the session made to check is ended
+  const lookupCall = (b) => page(s, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '9.9.9.9' }, body: JSON.stringify(b) });
+  assert.deepEqual((await lookupCall({ action: 'sign_in_address', email: 'ann.private@gmail.com', password: 'wrong' })).body, { email: null });
+  assert.deepEqual((await lookupCall({ action: 'sign_in_address', email: 'nobody@gmail.com', password: 'secret-pw' })).body, { email: null });
+  assert.deepEqual((await lookupCall({ action: 'sign_in_address', email: 'ann.private@gmail.com', password: 'secret-pw' })).body, { email: 'a.muller@erasmusmc.nl' });
+  assert.deepEqual(s.loggedOut, ['Bearer session-u-ann']);
+  // another member cannot take it; removing it ends it
+  s.tables.members.push({ id: 'u-bob', name: 'Bob de Vries', route: 'author', pmids: [111] });
+  assert.equal((await call(s, 'tok-bob', { action: 'send_email_code', purpose: 'personal', email: 'ann.private@gmail.com' })).body.error, 'taken');
+  await call(s, 'tok-ann', { action: 'remove_personal_email' });
+  assert.equal((await call(s, 'tok-ann', { action: 'emails' })).body.personal, null);
+});
+
+await test('a new institutional address: a code, then the papers that give it for correspondence', async () => {
+  const s = services();
+  s.tables.members.push({ id: 'u-bob', name: 'Ann Muller', route: 'endorsed', pmids: [], email_domain: 'erasmusmc.nl' });
+  // not a personal address; not someone else's
+  assert.equal((await call(s, 'tok-bob', { action: 'send_email_code', purpose: 'institution', email: 'ann@gmail.com' })).body.error, 'free_mail');
+  // Bob's account is Ann's here (same name): her corresponding address moves the account to it at once
+  await call(s, 'tok-bob', { action: 'send_email_code', purpose: 'institution', email: 'a.muller@erasmusmc.nl' });
+  assert.equal((await call(s, 'tok-bob', { action: 'send_email_code', purpose: 'institution', email: 'a.muller@erasmusmc.nl' })).body.error, 'taken');
+  delete s.users['tok-ann'];
+  await call(s, 'tok-bob', { action: 'send_email_code', purpose: 'institution', email: 'a.muller@erasmusmc.nl' });
+  const r = await call(s, 'tok-bob', { action: 'confirm_email_code', purpose: 'institution', code: codeIn(s.mails.at(-1)) });
+  assert.equal(r.body.changed, true);
+  assert.deepEqual(s.changed, [['u-bob', 'a.muller@erasmusmc.nl', true]]);
+  const m = s.tables.members.find((x) => x.id === 'u-bob');
+  assert.equal(m.route, 'author');
+  assert.deepEqual(m.pmids.sort(), [111, 222]);
+});
+
+await test('a new institutional address by someone else\u2019s papers is refused', async () => {
+  const s = services();
+  delete s.users['tok-ann'];
+  s.tables.members.push({ id: 'u-bob', name: 'Bob de Vries', route: 'author', pmids: [111], email_domain: 'erasmusmc.nl' });
+  await call(s, 'tok-bob', { action: 'send_email_code', purpose: 'institution', email: 'a.muller@erasmusmc.nl' });
+  const r = await call(s, 'tok-bob', { action: 'confirm_email_code', purpose: 'institution', code: codeIn(s.mails.at(-1)) });
+  assert.equal(r.body.error, 'not_you');
+  assert.deepEqual(s.changed, []);
+});
+
+await test('a new institutional address confirmed by a corresponding author there; never by an invite', async () => {
+  const s = services();
+  s.tables.members.push({ id: 'u-gm', name: 'Bob de Vries', route: 'endorsed', pmids: [], email_domain: 'gmail.com' });
+  // without a proven address, no request
+  assert.equal((await call(s, 'tok-gm', { action: 'request_address_coauthor', pmid: 111, endorser_email: 'a.muller@erasmusmc.nl' })).body.error, 'no_code');
+  await call(s, 'tok-gm', { action: 'send_email_code', purpose: 'institution', email: 'b.devries@erasmusmc.nl' });
+  const proved = await call(s, 'tok-gm', { action: 'confirm_email_code', purpose: 'institution', code: codeIn(s.mails.at(-1)) });
+  assert.equal(proved.body.changed, false);
+  assert.equal(proved.body.proved, true);
+  assert.deepEqual(s.changed, []);
+  assert.equal((await call(s, 'tok-gm', { action: 'emails' })).body.institution_pending.proved, true);
+  // another institution's corresponding author cannot confirm it
+  const req = await call(s, 'tok-gm', { action: 'request_address_coauthor', pmid: 111, endorser_email: 'a.muller@erasmusmc.nl', name: 'Bob de Vries' });
+  assert.equal(req.status, 200);
+  const e = s.tables.endorsements.at(-1);
+  assert.equal(e.new_email, 'b.devries@erasmusmc.nl');
+  assert.equal((await call(s, 'tok-gm', { action: 'emails' })).body.change_request.email, 'b.devries@erasmusmc.nl');
+  // approved on the page: the account's address becomes it (no new membership)
+  const token = /[?&]t=([^&\s"<]+)/.exec(s.mails.at(-1).textContent)[1];
+  const ans = await page(s, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: decodeURIComponent(token), decision: 'approve' }) });
+  assert.equal(ans.body.status, 'approved');
+  assert.deepEqual(s.changed, [['u-gm', 'b.devries@erasmusmc.nl', true]]);
+  const m = s.tables.members.filter((x) => x.id === 'u-gm');
+  assert.equal(m.length, 1);
+  assert.equal(m[0].email_domain, 'erasmusmc.nl');
+  assert.deepEqual(m[0].pmids, [111]);
 });
 
 console.log('functions: ' + passed + ' tests passed');

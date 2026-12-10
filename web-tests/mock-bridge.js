@@ -201,6 +201,13 @@
         if (good) net.session = { email: email, user: (net.users && net.users[email]) || 'u-me' };
         setTimeout(function () { push({ type: 'cloud', id: id, status: good ? 200 : 403, body: good ? api.cloudState() : JSON.stringify({ msg: 'Token has expired or is invalid' }) }); }, 20);
       },
+      // net.passwords: { address: password } for the accounts' own addresses (net.users maps an address to its account)
+      cloudPasswordSignIn: function (id, email, password) {
+        calls.push(['cloudPasswordSignIn', email]);
+        var good = net && net.passwords && net.passwords[email] === password;
+        if (good) net.session = { email: email, user: (net.users && net.users[email]) || 'u-me' };
+        setTimeout(function () { push({ type: 'cloud', id: id, status: good ? 200 : 400, body: good ? api.cloudState() : JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid login credentials' }) }); }, 20);
+      },
       cloudSignOut: function (id) { calls.push(['cloudSignOut']); if (net) net.session = null; setTimeout(function () { push({ type: 'cloud', id: id, status: 200, body: '{}' }); }, 20); },
       cloudSchedule: function (on) { calls.push(['cloudSchedule', on]); },
       cloudSeen: function (t) { calls.push(['cloudSeen', t]); },
@@ -296,6 +303,10 @@
       var me = netMe();
       if (path === 'auth/v1/otp') { net.codeSentTo = body.email; return [200, {}]; }
       if (path === 'functions/v1/endorse') {   // the lookups before sign-up: no sign-in
+        if (body.action === 'sign_in_address') {
+          var main = (net.aliases || {})[String(body.email || '').toLowerCase()];
+          return [200, { email: main && net.passwords && net.passwords[main] === body.password ? main : null }];
+        }
         var lf = (root.__netFn && root.__netFn[body.action]) || (net.fn && net.fn[body.action]);
         var lr = typeof lf === 'function' ? lf(body, net) : lf;
         return lr || [400, { error: 'action' }];
@@ -304,6 +315,38 @@
       if (path === 'functions/v1/tesseract') {
         if (body.action === 'save_keys') { net.keys = body.keys; return [200, { saved: Object.keys(body.keys).length }]; }
         if (body.action === 'get_keys') return [200, { keys: net.keys || {} }];
+        // a member's addresses (supabase/functions/_shared/core.mjs): codes are 123456 here; a new institutional address
+        // is a corresponding author's when net.corresponding lists it
+        net.emails = net.emails || {};
+        var em = net.emails[me] = net.emails[me] || { personal: null, pending: {}, request: null };
+        if (!root.__netFn || !root.__netFn[body.action]) {
+          if (body.action === 'emails') return isMember(me) ? [200, { institutional: net.session.email, personal: em.personal, personal_pending: em.pending.personal ? em.pending.personal.email : null,
+            institution_pending: em.pending.institution ? { email: em.pending.institution.email, proved: !!em.pending.institution.proved } : null,
+            change_request: em.request }] : [403, { error: 'member', message: 'Join the network first' }];
+          if (body.action === 'send_email_code') {
+            var addr = String(body.email || '').toLowerCase();
+            if (addr === net.session.email) return [400, { error: 'same', message: 'This is already your institutional address' }];
+            if (body.purpose === 'institution' && /@(gmail|hotmail|outlook|yahoo)\./.test(addr)) return [400, { error: 'free_mail', message: 'Use your institutional address, not a personal one' }];
+            em.pending[body.purpose] = { email: addr };
+            return [200, { sent: true, email: addr }];
+          }
+          if (body.action === 'confirm_email_code') {
+            var pend = em.pending[body.purpose];
+            if (!pend) return [400, { error: 'no_code', message: 'Ask for a code first' }];
+            if (body.code !== '123456') return [400, { error: 'code', message: 'That code is not right' }];
+            if (body.purpose === 'personal') { em.personal = pend.email; delete em.pending.personal; net.users = net.users || {}; net.aliases = net.aliases || {}; net.aliases[pend.email] = net.session.email; return [200, { personal: pend.email }]; }
+            if ((net.corresponding || []).indexOf(pend.email) >= 0) { net.session.email = pend.email; delete em.pending.institution; return [200, { changed: true, email: pend.email, papers: [] }]; }
+            pend.proved = true;
+            return [200, { changed: false, proved: true, email: pend.email }];
+          }
+          if (body.action === 'request_address_coauthor') {
+            var pr = em.pending.institution;
+            if (!pr || !pr.proved) return [400, { error: 'no_code', message: 'Confirm your new address with a code first' }];
+            em.request = { email: pr.email, endorser: 'Bob Boss', endorser_email: body.endorser_email };
+            return [200, { sent: true, endorser: 'Bob Boss' }];
+          }
+          if (body.action === 'remove_personal_email') { if (net.aliases) delete net.aliases[em.personal]; em.personal = null; return [200, { personal: null }]; }
+        }
         var f = (root.__netFn && root.__netFn[body.action]) || (net.fn && net.fn[body.action]);
         var r = typeof f === 'function' ? f(body, net) : f;
         return r || [400, { error: 'action' }];

@@ -90,7 +90,16 @@
   /** After the first sign-in by code: email and password. */
   function signInPassword(email, password, cb) {
     if (!bridge.cloudPasswordSignIn) { cb({ kind: 'old', message: 'Update the app to sign in with a password.' }); return; }
-    bridge.cloudPasswordSignIn(expect(cb), String(email).trim().toLowerCase(), String(password));
+    email = String(email).trim().toLowerCase();
+    bridge.cloudPasswordSignIn(expect(function (err, res) {
+      if (!err || err.kind === 'network' || err.kind === 'limit') { cb(err, res); return; }
+      // not an account's own address: perhaps a member's personal one. The server says which account it belongs to only
+      // when the password is right; then the sign-in is with that account's address
+      lookup('sign_in_address', { email: email, password: String(password) }, function (e2, r2) {
+        if (e2 || !r2 || !r2.email || r2.email === email) { cb(err, res); return; }
+        bridge.cloudPasswordSignIn(expect(cb), r2.email, String(password));
+      });
+    }), email, String(password));
   }
   function setPassword(password, cb) {
     if (!bridge.cloudSetPassword) { cb({ kind: 'old', message: 'Update the app to set a password.' }); return; }

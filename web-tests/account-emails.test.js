@@ -1,0 +1,92 @@
+/*
+ * A member's addresses, on their Profile: a personal address added with a code, then signing in with it and the same
+ * password; the institutional address changed, as when joining: by a corresponding author's address on their papers,
+ * or confirmed by a corresponding author at the new institution (never by an invite).
+ * Run: node web-tests/account-emails.test.js   (Playwright; CHROME=/path/to/chrome to use an installed browser)
+ */
+'use strict';
+const { chromium } = require('playwright');
+if (process.env.CHROME) { const launch = chromium.launch.bind(chromium); chromium.launch = (o) => launch(Object.assign({ executablePath: process.env.CHROME }, o || {})); }
+const { openApp } = require('./harness');
+
+let passed = 0, failed = 0;
+function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' + label); } }
+const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
+
+const NET = `window.__netFn = {
+  status: function (b, net) { var m = net.members[net.session.user];
+    return [200, { email: net.session.email, member: m ? { name: m.name, route: m.route, pmids: m.pmids } : null, terms: { version: '2026-12-09', accepted: true } }]; },
+  paper_contacts: function () { return [200, { paper: { pmid: 111, title: 'Microglia and sleep', journal: 'Glia', year: 2024 },
+    authors: ['Ann Muller', 'Bob Boss'], contacts: [{ name: 'Bob Boss', email: 'b.boss@umcg.nl' }] }]; }
+};`;
+
+(async () => {
+  const app = await openApp({ stayHome: true, cloud: { code: '123456',
+    members: { 'u-ann': { name: 'Ann Muller', route: 'author', pmids: [111], domain: 'erasmusmc.nl', messages_on: true } },
+    users: { 'a.muller@erasmusmc.nl': 'u-ann' }, passwords: { 'a.muller@erasmusmc.nl': 'pw-secret-1' }, corresponding: ['ann.muller@radboudumc.nl'],
+    follows: [], session: { email: 'a.muller@erasmusmc.nl', user: 'u-ann' } }, cloudScript: NET });
+  const page = app.page;
+  await page.click('.tab[data-root=network]'); await wait(1500);
+  while (await page.$('.overlay-dialog')) { await page.keyboard.press('Escape'); await wait(200); }
+  const emails = () => page.textContent('.view-network .profile-emails');
+  ok(/Institutional email\s*a\.muller@erasmusmc\.nl/.test(await emails()), 'Profile: the institutional email');
+
+  // ---- a personal address: a code, then it is on the account
+  await page.locator('.profile-emails .profile-link', { hasText: 'Add a personal email' }).click(); await wait(300);
+  await page.fill('.sheet input[type=email]', 'Ann.Home@gmail.com');
+  await page.locator('.sheet button', { hasText: 'Send a code' }).click(); await wait(400);
+  ok(/We emailed a code to\s*ann\.home@gmail\.com/.test(await page.textContent('.sheet')), 'a code is sent to it');
+  await page.fill('.sheet input[aria-label=Code]', '000000');
+  await page.locator('.sheet button', { hasText: 'Confirm' }).click(); await wait(400);
+  ok(/not right/.test(await page.textContent('#toasts').catch(() => '')), 'a wrong code: it says so');
+  await page.fill('.sheet input[aria-label=Code]', '123456');
+  await page.locator('.sheet button', { hasText: 'Confirm' }).click(); await wait(700);
+  ok(/Personal email\s*ann\.home@gmail\.com/.test(await emails()), 'the personal email shows on the Profile');
+
+  // ---- a new institutional address that is a corresponding author's on their papers: changed at once
+  await page.locator('.profile-emails .profile-link', { hasText: 'Institutional email' }).click(); await wait(300);
+  await page.fill('.sheet input[type=email]', 'ann@gmail.com');
+  await page.locator('.sheet button', { hasText: 'Send a code' }).click(); await wait(400);
+  ok(/institutional address, not a personal one/.test(await page.textContent('#toasts').catch(() => '')), 'a personal address is refused as institutional');
+  await page.fill('.sheet input[type=email]', 'ann.muller@radboudumc.nl');
+  await page.locator('.sheet button', { hasText: 'Send a code' }).click(); await wait(400);
+  await page.fill('.sheet input[aria-label=Code]', '123456');
+  await page.locator('.sheet button', { hasText: 'Confirm' }).click(); await wait(700);
+  ok(/now ann\.muller@radboudumc\.nl/.test(await page.textContent('.overlay-dialog').catch(() => '')), 'by her papers: the address is changed at once');
+  await page.keyboard.press('Escape'); await wait(300);
+  ok(/Institutional email\s*ann\.muller@radboudumc\.nl/.test(await emails()), 'and the Profile shows it');
+
+  // ---- a new institutional address on no paper of hers: a corresponding author there confirms her (no invite)
+  await page.locator('.profile-emails .profile-link', { hasText: 'Institutional email' }).click(); await wait(300);
+  await page.fill('.sheet input[type=email]', 'a.muller@umcg.nl');
+  await page.locator('.sheet button', { hasText: 'Send a code' }).click(); await wait(400);
+  await page.fill('.sheet input[aria-label=Code]', '123456');
+  await page.locator('.sheet button', { hasText: 'Confirm' }).click(); await wait(700);
+  const sheet = await page.textContent('.sheet');
+  ok(/confirmed as yours, but no paper of yours/.test(sheet), 'no paper of hers gives it: a corresponding author is asked');
+  ok(!/invite/i.test(sheet), 'no invite offered');
+  await page.fill('.sheet input[aria-label="Your paper: PubMed link, PMID or DOI"]', '111');
+  await page.locator('.sheet button', { hasText: 'Find the paper' }).click(); await wait(500);
+  await page.locator('.sheet .choice', { hasText: 'Ann Muller' }).click(); await wait(200);
+  await page.locator('.sheet button', { hasText: 'Yes, that is right' }).click(); await wait(700);
+  ok(/emailed Bob Boss/.test(await page.textContent('.overlay-dialog').catch(() => '')), 'the corresponding author is emailed');
+  await page.keyboard.press('Escape'); await wait(400);
+  ok(/Waiting for Bob Boss to confirm a\.muller@umcg\.nl/.test(await emails()), 'the Profile says it waits for them');
+  ok(/Institutional email\s*ann\.muller@radboudumc\.nl/.test(await emails()), 'the address stays until they confirm');
+
+  // ---- signing in with the personal address and the account's password
+  await page.evaluate(() => {
+    const net = window.Android.__net; net.passwords = { 'ann.muller@radboudumc.nl': 'pw-secret-1' }; net.users['ann.muller@radboudumc.nl'] = 'u-ann';
+    net.aliases = { 'ann.home@gmail.com': 'ann.muller@radboudumc.nl' }; net.session = null;
+    TESS.store.setMeta('people_member', '');
+  });
+  const signIn = (addr, pw) => page.evaluate(([a, p]) => new Promise((res) => TESS.cloud.signInPassword(a, p, (err) => res(err ? err.kind || 'error' : 'ok'))), [addr, pw]);
+  ok(await signIn('ann.home@gmail.com', 'wrong') !== 'ok', 'personal address, wrong password: not signed in');
+  ok(await signIn('ann.home@gmail.com', 'pw-secret-1') === 'ok', 'personal address and the password: signed in');
+  ok(await page.evaluate(() => window.Android.__net.session && window.Android.__net.session.user) === 'u-ann', 'to her own account');
+
+  ok(!app.errors.length, 'no errors: ' + app.errors.join(' | '));
+  await app.browser.close();
+  console.log('account-emails: ' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

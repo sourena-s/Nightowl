@@ -5105,7 +5105,9 @@
   function buildFolders() {
     var BOX = 8;            // papers shown in a shelf box before "Show all"
     var PAGE = 60;          // papers per page in a flat list (search results)
-    var path = [];          // keywords chosen in the filters (folded), each narrowing the last
+    // the chips switched off (folded keys): every chip starts on, as in the Public library; a paper stays while, on
+    // each page, any of its chips is still on
+    var path = [];
     var hist = [[]], hi = 0;  // the choices made, for the phone's back button
     // kept as days (the slider's order changed): 0 is all
     var span = spanAt(Number(S.getMeta('library_span_days', '0')) || 0);
@@ -5164,7 +5166,7 @@
       ]);
     }, 'Private library menu', [boxBtn, clearBtn]);
     // four pages side by side, swiped between: Concepts, Keywords, Journals, then the
-    // authors you read or follow. Each page's name switches off what is chosen on it. The time strip sits under them.
+    // authors you read or follow. Each page's name switches all its chips off or on. The time strip sits under them.
     var cloudC = h('div.label-cloud', { role: 'group', 'aria-label': 'Concepts' });
     var cloudK = h('div.label-cloud', { role: 'group', 'aria-label': 'Keywords' });
     var cloudJ = h('div.label-cloud', { role: 'group', 'aria-label': 'Journals' });
@@ -5172,8 +5174,14 @@
     var PAGES = [['c:', 'Concepts', [cloudC]], ['', 'Keywords', [cloudK]], ['j:', 'Journals', [cloudJ]], ['a:', 'Authors', [cloudA]]];
     function onPage(k, prefix) { return prefix ? k.indexOf(prefix) === 0 : !/^[cja]:/.test(k); }
     var heads = PAGES.map(function (pg) {
-      return h('button.filter-head.is-toggle.kw-head', { type: 'button', 'aria-label': pg[1] + ': switch the chosen ones off',
-        onclick: guard(function () { var left = path.filter(function (k) { return !onPage(k, pg[0]); }); if (left.length !== path.length) go(left); }) },
+      // as in the Public library: the page's name switches all of its chips off while any is on, else all on
+      return h('button.filter-head.is-toggle.kw-head', { type: 'button', 'aria-label': pg[1] + ': switch all on or off',
+        onclick: guard(function () {
+          var keys = Array.prototype.map.call(pg[2][0].querySelectorAll('.label-chip'), function (c) { return c.getAttribute('data-key'); });
+          var anyOn = keys.some(function (k) { return path.indexOf(k) < 0; });
+          var rest = path.filter(function (k) { return keys.indexOf(k) < 0; });
+          go(anyOn ? rest.concat(keys) : rest);
+        }) },
         h('span.filter-title', pg[1]));
     });
     var kwPages = h('div.kw-pages', PAGES.map(function (pg, i) {
@@ -5246,7 +5254,11 @@
       render(); body.scrollTop = 0;
     }
     /** Only the papers with this keyword (a keyword tapped on a paper's page). */
-    view.showTag = function (t) { go([U.fold(t)]); };
+    view.showTag = function (t) {
+      // every other keyword switched off
+      var key = U.fold(t);
+      go(S.tagCounts().map(function (x) { return U.fold(x.tag); }).filter(function (k) { return k !== key; }));
+    };
 
     function toggleKey(key) {
       go(path.indexOf(key) >= 0 ? path.filter(function (k) { return k !== key; }) : path.concat([key]));
@@ -5358,11 +5370,11 @@
       return { list: out, names: names, concepts: cs, authors: who };
     }
 
-    /** The filters, page by page; a chosen chip is solid, the rest outlined. Concepts: the same chips, dashed. */
+    /** The filters, page by page; a chip that is on is solid, one switched off outlined. Concepts: the same chips, dashed. */
     function drawLabels(ix, inside) {
       [cloudC, cloudK, cloudJ, cloudA].forEach(D.clear);
       var names = ix.names;
-      PAGES.forEach(function (pg, i) { heads[i].classList.toggle('has-on', path.some(function (k) { return onPage(k, pg[0]); })); });
+      PAGES.forEach(function (pg, i) { heads[i].classList.toggle('has-on', path.some(function (k) { return onPage(k, pg[0]); })); });   // some switched off
       // every chip of the papers in view stays, chosen or not (as in the Public library), in a steady order:
       // how many of these papers carry it (and those chosen, even at none)
       var counts = {};
@@ -5370,18 +5382,18 @@
       path.forEach(function (k) { if (!counts[k]) counts[k] = 0; });
       function byCount(a, b) { return counts[b] - counts[a] || String(names[a]).localeCompare(String(names[b])); }
       // Concepts, in the order they were made
-      ix.concepts.forEach(function (c) { cloudC.appendChild(chip(c.name, c.key, path.indexOf(c.key) >= 0, 'concept')); });
+      ix.concepts.forEach(function (c) { cloudC.appendChild(chip(c.name, c.key, path.indexOf(c.key) < 0, 'concept')); });
       if (!ix.concepts.length) cloudC.appendChild(h('p.kw-hint', 'No Concepts yet. Hold a keyword and choose New Concept, or make them in Organise keywords.'));
       // Keywords: those these papers have, most papers first
       Object.keys(counts).filter(function (k) { return onPage(k, ''); }).sort(byCount)
-        .forEach(function (k) { cloudK.appendChild(chip(names[k] || k, k, path.indexOf(k) >= 0)); });
+        .forEach(function (k) { cloudK.appendChild(chip(names[k] || k, k, path.indexOf(k) < 0)); });
       if (!cloudK.firstChild) cloudK.appendChild(h('p.kw-hint', 'No keywords here.'));
       // Journals, then the authors you read or follow: those these papers have, most papers first
       Object.keys(counts).filter(function (k) { return k.indexOf('j:') === 0; }).sort(byCount)
-        .forEach(function (k) { cloudJ.appendChild(chip(names[k] || k.slice(2), k, path.indexOf(k) >= 0, 'plain')); });
+        .forEach(function (k) { cloudJ.appendChild(chip(names[k] || k.slice(2), k, path.indexOf(k) < 0, 'plain')); });
       if (!cloudJ.firstChild) cloudJ.appendChild(h('p.kw-hint', 'No journal on these papers.'));
       Object.keys(counts).filter(function (k) { return k.indexOf('a:') === 0; }).sort(byCount)
-        .forEach(function (k) { cloudA.appendChild(chip(names[k] || k.slice(2), k, path.indexOf(k) >= 0, 'plain')); });
+        .forEach(function (k) { cloudA.appendChild(chip(names[k] || k.slice(2), k, path.indexOf(k) < 0, 'plain')); });
       if (!cloudA.firstChild) cloudA.appendChild(h('p.kw-hint', ix.authors.length ? 'None of the authors you read or follow wrote these papers.' : 'You do not read or follow any author yet. Find them in Search.'));
       // opened where it was left (Keywords the first time)
       if (!pagedOnce && S.stats().count) {
@@ -5549,11 +5561,21 @@
       S.tagCounts().forEach(function (t) { var k = U.fold(t.tag); exist[k] = 1; if (!ix.names[k]) ix.names[k] = t.tag; });
       ix.concepts.forEach(function (c) { exist[c.key] = 1; });
       path = path.filter(function (k) { return exist[k] || /^[ja]:/.test(k); });
-      var inside = ix.list.filter(function (p) { return path.every(function (k) { return p.keys[k]; }) && (!starsOnly || p.priority === starsOnly); });
+      // a paper stays while, on each page (Concepts, keywords, journals, authors), any of its chips is still on (or it
+      // has none there)
+      var inside = ix.list.filter(function (p) {
+        if (starsOnly && p.priority !== starsOnly) return false;
+        if (!path.length) return true;
+        var ks = Object.keys(p.keys);
+        return PAGES.every(function (pg) {
+          var here = ks.filter(function (k) { return onPage(k, pg[0]); });
+          return !here.length || here.some(function (k) { return path.indexOf(k) < 0; });
+        });
+      });
       drawLabels(ix, inside);
       if (!inside.length) {
         body.appendChild(h('p.case-status.search-note', folderQuery ? 'Nothing matches \u201c' + folderQuery + '\u201d' + (path.length || SPANS[span][0] ? ' here.' : ', not even in the abstracts.')
-          : SPANS[span][0] && !path.length ? 'No paper published in the ' + SPANS[span][2] + '.' : 'No paper has all of these keywords' + (SPANS[span][0] ? ' in this time.' : '.')));
+          : SPANS[span][0] && !path.length ? 'No paper published in the ' + SPANS[span][2] + '.' : 'No paper with the chips switched on' + (SPANS[span][0] ? ' in this time.' : '.')));
         return;
       }
       if (res.inAbstract) body.appendChild(h('p.case-status.search-note', 'Found in the abstracts'));

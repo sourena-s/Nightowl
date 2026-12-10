@@ -132,6 +132,11 @@ Migrations added since the last deploy (6 December): `20261208120000_backup_ofte
 too (terms, invites, profile bio, `open_library`).
 
 - [x] Deploy the migrations and both functions (above).
+- [ ] **Second and changed addresses (10 December 2026):** push `20261210400000_member_emails` (a member's personal
+      address, codes for addresses, `endorsements.new_email`, `address_owner`) and deploy `tesseract`, `nightowl` and
+      `endorse` again (`emails`, `send_email_code`, `confirm_email_code`, `request_address_coauthor`,
+      `remove_personal_email`; `sign_in_address` on `endorse`; an approval for a new address changes the account's
+      address). Until then the Profile shows no email section and the app signs in as before.
 - [ ] On a phone: Deactivate network and *Share my private library* keep their setting after leaving the tab; a
       follower can add your library with the **+** and open it.
 

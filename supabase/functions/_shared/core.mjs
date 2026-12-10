@@ -157,6 +157,11 @@ export async function app(req, deps) {
       case 'save_keys': return await saveKeys(rest, user, input, deps);
       case 'get_keys': return await getKeys(rest, user, deps);
       case 'delete_account': return await deleteAccount(user, deps);
+      case 'emails': return await emails(rest, user);
+      case 'send_email_code': return await sendEmailCode(rest, user, input, deps);
+      case 'confirm_email_code': return await confirmEmailCode(rest, user, input, deps);
+      case 'request_address_coauthor': return await requestAddressCoauthor(rest, user, input, deps);
+      case 'remove_personal_email': return await removePersonalEmail(rest, user);
       default: return fail('action', 'Unknown action');
     }
   } catch (e) {
@@ -380,7 +385,7 @@ async function openEndorsement(rest, user, deps, c) {
   await rest('endorsements', {
     method: 'POST', prefer: 'return=minimal',
     body: {
-      user_id: user.id, user_email: c.email, pmid: c.pmid, title: c.title, claimed_name: c.claimed_name,
+      user_id: user.id, user_email: c.email, new_email: c.new_email || null, pmid: c.pmid, title: c.title, claimed_name: c.claimed_name,
       endorser_name: c.endorser_name, endorser_email: c.endorser_email, token_hash: await sha256(token), created: now.toISOString(),
     },
   });
@@ -767,6 +772,204 @@ async function deleteAccount(user, deps) {
   return json({ deleted: true });
 }
 
+// ------------------------------------------------------------------ a member's addresses
+
+/**
+ * A member has their institutional address (the account's sign-in address) and may add a personal one, proven with a
+ * code, to sign in with too. The institutional address can change: proven with a code at the new address, then as at
+ * sign-up, either it is a corresponding author's address on their PubMed papers, or a corresponding author at that
+ * institution confirms them as a co-author (never with an invite).
+ */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PROVED_DAYS = 7;   // a proven new institutional address waits this long for its check
+
+async function memberOf(rest, id) {
+  return (await rest('members?select=id,name,pmids,route,affiliation&id=eq.' + id))[0] || null;
+}
+
+async function emails(rest, user) {
+  if (!(await memberOf(rest, user.id))) return fail('member', 'Join the network first', 403);
+  const personal = (await rest('member_emails?select=email&id=eq.' + user.id))[0];
+  const codes = await rest('email_codes?select=purpose,email,code_hash&id=eq.' + user.id);
+  const open = (await rest('endorsements?select=new_email,endorser_name,endorser_email,status&status=eq.pending&user_id=eq.' + user.id)).filter((e) => e.new_email)[0];
+  const code = (purpose) => codes.find((c) => c.purpose === purpose);
+  const inst = code('institution');
+  return json({
+    institutional: user.email, personal: personal ? personal.email : null,
+    personal_pending: code('personal') ? code('personal').email : null,
+    institution_pending: inst ? { email: inst.email, proved: inst.code_hash === 'proved' } : null,
+    change_request: open ? { email: open.new_email, endorser: open.endorser_name, endorser_email: open.endorser_email } : null,
+  });
+}
+
+/** Emails a code to a personal address to add, or to a new institutional address. input: { purpose, email } */
+async function sendEmailCode(rest, user, input, deps) {
+  if (!(await memberOf(rest, user.id))) return fail('member', 'Join the network first', 403);
+  const purpose = input.purpose === 'institution' ? 'institution' : 'personal';
+  const email = String(input.email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) return fail('email', 'Type an email address');
+  if (email === user.email) return fail('same', 'This is already your institutional address');
+  if (purpose === 'institution' && freeMail(emailDomain(email))) return fail('free_mail', 'Use your institutional address, not a personal one');
+  const owner = await rest('rpc/address_owner', { method: 'POST', body: { e: email } });
+  if (owner && owner !== user.id) return fail('taken', 'This address belongs to another Tesseract account');
+  if (owner && purpose === 'personal') return fail('same', 'This is already your personal address');
+
+  const now = nowOf(deps);
+  const where = 'email_codes?id=eq.' + user.id + '&purpose=eq.' + purpose;
+  const old = (await rest(where.replace('email_codes?', 'email_codes?select=*&')))[0];
+  if (old && old.code_hash !== 'proved' && now.getTime() - new Date(old.created).getTime() < 60000) return fail('wait', 'A code was just sent; wait a minute before asking for another');
+  const sameDay = old && now.getTime() - new Date(old.first_sent).getTime() < 86400000;
+  if (sameDay && old.sends >= MAX_CODES_PER_DAY) return fail('limit', 'You can ask for ' + MAX_CODES_PER_DAY + ' codes a day; try again tomorrow');
+  const code = sixDigits();
+  await rest(where, { method: 'DELETE', prefer: 'return=minimal' });
+  await rest('email_codes', {
+    method: 'POST', prefer: 'return=minimal',
+    body: { id: user.id, purpose, email, code_hash: await sha256(user.id + ':' + purpose + ':' + code), attempts: 0,
+      sends: sameDay ? old.sends + 1 : 1, first_sent: sameDay ? old.first_sent : now.toISOString(), created: now.toISOString() },
+  });
+  await sendMail(deps, {
+    to: email, toName: email, subject: 'Your Tesseract code: ' + code,
+    text: 'Your Tesseract code is ' + code + '\n\nType it in the app to confirm that ' + email + ' is yours' +
+      (purpose === 'personal' ? ' (a personal address to sign in with)' : ' (your new institutional address)') + '. It works for ' + CODE_MINUTES +
+      ' minutes.\nIf you did not ask for it, ignore this email.\n',
+    html: '<p>Your Tesseract code is:</p><p style="font-size:24px;letter-spacing:4px"><b>' + code + '</b></p><p>Type it in the app to confirm that ' +
+      esc(email) + ' is yours' + (purpose === 'personal' ? ' (a personal address to sign in with)' : ' (your new institutional address)') +
+      '. It works for ' + CODE_MINUTES + ' minutes.</p><p>If you did not ask for it, ignore this email.</p>',
+  });
+  return json({ sent: true, email });
+}
+
+/** The code, checked: the row when right, else a Response. Each try counts before it is compared. */
+async function takeEmailCode(rest, user, purpose, code, deps) {
+  const now = nowOf(deps);
+  const where = 'email_codes?id=eq.' + user.id + '&purpose=eq.' + purpose;
+  const c = (await rest(where.replace('email_codes?', 'email_codes?select=*&')))[0];
+  if (!c || c.code_hash === 'proved') return fail('no_code', 'Ask for a code first');
+  if (now.getTime() - new Date(c.created).getTime() > CODE_MINUTES * 60000) return fail('code_expired', 'This code has expired; ask for a new one');
+  if (c.attempts >= 5) return fail('code_attempts', 'Too many wrong codes; ask for a new one');
+  const counted = await rest(where + '&attempts=eq.' + c.attempts, { method: 'PATCH', body: { attempts: c.attempts + 1 }, prefer: 'return=representation' });
+  if (!counted || !counted.length) return fail('code_busy', 'Another try is under way; wait a moment and try again', 409);
+  if ((await sha256(user.id + ':' + purpose + ':' + String(code || '').trim())) !== c.code_hash) return fail('code', 'That code is not right');
+  const taken = await rest(where + '&code_hash=eq.' + c.code_hash, { method: 'PATCH', body: { code_hash: 'proved', attempts: 0, created: now.toISOString() }, prefer: 'return=representation' });
+  if (!taken || !taken.length) return fail('no_code', 'Ask for a code first');
+  return c;
+}
+
+/**
+ * The code typed. A personal address is added at once. A new institutional address is proven; when it is a
+ * corresponding author's address on journal papers by this member, the account's address becomes it at once;
+ * otherwise a corresponding author at that institution is asked next (request_address_coauthor).
+ */
+async function confirmEmailCode(rest, user, input, deps) {
+  const m = await memberOf(rest, user.id);
+  if (!m) return fail('member', 'Join the network first', 403);
+  const purpose = input.purpose === 'institution' ? 'institution' : 'personal';
+  const c = await takeEmailCode(rest, user, purpose, input.code, deps);
+  if (c instanceof Response) return c;
+  const owner = await rest('rpc/address_owner', { method: 'POST', body: { e: c.email } });
+  if (owner && owner !== user.id) return fail('taken', 'This address belongs to another Tesseract account');
+  if (purpose === 'personal') {
+    await rest('member_emails?id=eq.' + user.id, { method: 'DELETE', prefer: 'return=minimal' });
+    await rest('member_emails', { method: 'POST', prefer: 'return=minimal', body: { id: user.id, email: c.email, verified_at: nowOf(deps).toISOString() } });
+    await rest('email_codes?id=eq.' + user.id + '&purpose=eq.personal', { method: 'DELETE', prefer: 'return=minimal' });
+    return json({ personal: c.email });
+  }
+  const matches = await papersWithEmail(deps.fetch, c.email, deps.env.NCBI_API_KEY);
+  if (matches.length) {
+    const id = identityFrom(matches);
+    // the papers' author must be this member (the same check of names as when joining)
+    if (!(nameMatches(m.name, id.name) || nameMatches(id.name, m.name))) {
+      return fail('not_you', 'The papers with this address are by ' + id.name + ', not by you');
+    }
+    await changeAddress(rest, deps, user.id, c.email, { pmids: id.pmids, affiliation: id.affiliation, route: 'author' });
+    return json({ changed: true, email: c.email, papers: matches.slice(0, 5).map((x) => paperSummary(x.paper)) });
+  }
+  return json({ changed: false, proved: true, email: c.email, domain: emailDomain(c.email) });
+}
+
+/**
+ * A proven new institutional address that is on no paper of yours as a corresponding author's: the corresponding author
+ * of a paper you published together, at the same institution, is asked to confirm you. input: { pmid, endorser_email, name }
+ */
+async function requestAddressCoauthor(rest, user, input, deps) {
+  const m = await memberOf(rest, user.id);
+  if (!m) return fail('member', 'Join the network first', 403);
+  const now = nowOf(deps);
+  const c = (await rest('email_codes?select=*&id=eq.' + user.id + '&purpose=eq.institution'))[0];
+  if (!c || c.code_hash !== 'proved' || now.getTime() - new Date(c.created).getTime() > PROVED_DAYS * 86400000) {
+    return fail('no_code', 'Confirm your new address with a code first');
+  }
+  const name = String(input.name || m.name).trim().replace(/\s+/g, ' ');
+  const endorserEmail = String(input.endorser_email || '').trim().toLowerCase();
+  const p = await findPaper(deps.fetch, String(input.pmid || ''), deps.env.NCBI_API_KEY);
+  const contact = p && peerReviewed(p) && paperContacts(p).find((x) => x.email === endorserEmail);
+  if (!contact) return fail('endorser', 'That corresponding author was not found on this paper');
+  if (endorserEmail === c.email) return fail('self', 'This is the corresponding author\u2019s own address');
+  if (!sameInstitution(emailDomain(c.email), emailDomain(endorserEmail))) {
+    return fail('institution', 'Your new address must be at the corresponding author\u2019s institution (' + emailDomain(endorserEmail) + ')');
+  }
+  if (!p.authors.some((a) => !a.collective && a !== contact.author && nameMatches(name, a.name))) {
+    return fail('not_author', 'Your name is not among this paper\u2019s authors');
+  }
+  const sent = await openEndorsement(rest, user, deps, {
+    email: c.email, new_email: c.email, pmid: p.pmid, title: p.title, claimed_name: name, endorser_name: contact.author.name, endorser_email: endorserEmail,
+  });
+  return sent instanceof Response ? sent : json(sent);
+}
+
+async function removePersonalEmail(rest, user) {
+  await rest('member_emails?id=eq.' + user.id, { method: 'DELETE', prefer: 'return=minimal' });
+  await rest('email_codes?id=eq.' + user.id + '&purpose=eq.personal', { method: 'DELETE', prefer: 'return=minimal' });
+  return json({ personal: null });
+}
+
+/** The account's sign-in address becomes the new institutional one; its papers join the member's. */
+async function changeAddress(rest, deps, id, email, fields) {
+  const res = await deps.fetch(deps.env.SUPABASE_URL.replace(/\/$/, '') + '/auth/v1/admin/users/' + id, {
+    method: 'PUT',
+    headers: { apikey: deps.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + deps.env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, email_confirm: true }),
+  });
+  if (!res.ok) throw shown('Your address could not be changed (' + res.status + ')');
+  const m = await memberOf(rest, id);
+  const pmids = Array.from(new Set([...((m && m.pmids) || []), ...(fields.pmids || [])].map(Number))).slice(0, 100);
+  const patch = { email_domain: emailDomain(email), pmids };
+  if (fields.affiliation) patch.affiliation = fields.affiliation;
+  if (fields.route === 'author') patch.route = 'author';
+  if (fields.endorsed_by && m && m.route !== 'author') patch.endorsed_by = fields.endorsed_by;
+  await rest('members?id=eq.' + id, { method: 'PATCH', prefer: 'return=minimal', body: patch });
+  await rest('email_codes?id=eq.' + id + '&purpose=eq.institution', { method: 'DELETE', prefer: 'return=minimal' });
+  await rest('member_emails?id=eq.' + id + '&email=eq.' + encodeURIComponent(email), { method: 'DELETE', prefer: 'return=minimal' });
+}
+
+/**
+ * Signing in with a personal address: which account it is, told only to someone who has its password (checked against
+ * the account's own address, and the session made for the check ended at once). input: { email, password }
+ */
+async function signInAddress(rest, input, deps) {
+  const email = String(input.email || '').trim().toLowerCase();
+  const password = String(input.password || '');
+  if (!EMAIL_RE.test(email) || !password) return fail('input', 'Type your email address and password');
+  const row = (await rest('member_emails?select=id&email=eq.' + encodeURIComponent(email)))[0];
+  if (!row) return json({ email: null });
+  const base = deps.env.SUPABASE_URL.replace(/\/$/, '');
+  const service = deps.env.SUPABASE_SERVICE_ROLE_KEY;
+  const ures = await deps.fetch(base + '/auth/v1/admin/users/' + row.id, { headers: { apikey: service, Authorization: 'Bearer ' + service } });
+  if (!ures.ok) return json({ email: null });
+  const primary = String((await ures.json()).email || '').toLowerCase();
+  if (!primary) return json({ email: null });
+  const anon = deps.env.SUPABASE_ANON_KEY || service;
+  const tok = await deps.fetch(base + '/auth/v1/token?grant_type=password', {
+    method: 'POST', headers: { apikey: anon, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: primary, password }),
+  });
+  if (!tok.ok) return json({ email: null });
+  const session = await tok.json().catch(() => ({}));
+  if (session && session.access_token) {
+    await deps.fetch(base + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: anon, Authorization: 'Bearer ' + session.access_token } }).catch(() => null);
+  }
+  return json({ email: primary });
+}
+
 // ------------------------------------------------------------------ the endorsement page's function
 
 export async function endorse(req, deps) {
@@ -811,7 +1014,11 @@ export async function endorse(req, deps) {
     const won = await rest('endorsements?status=eq.pending&id=eq.' + e.id, { method: 'PATCH', body: { status: answer, decided: now.toISOString() }, prefer: 'return=representation' });
     if (!won || !won.length) return fail('closed', 'This request was already answered', 409);
     state = answer;
-    if (decision === 'approve') {
+    if (decision === 'approve' && e.new_email) {
+      // a member's new institutional address, confirmed by a corresponding author there: the account's address becomes it
+      const owner = await rest('rpc/address_owner', { method: 'POST', body: { e: e.new_email } });
+      if (!owner || owner === e.user_id) await changeAddress(rest, deps, e.user_id, e.new_email, { pmids: [e.pmid], endorsed_by: e.endorser_name });
+    } else if (decision === 'approve') {
       const existing = await rest('members?select=id,route&id=eq.' + e.user_id);
       if (!existing.length) {
         await rest('members?on_conflict=id', {
@@ -871,6 +1078,7 @@ async function lookup(input, deps, req) {
   try {
     const refused = await overLimit(rest, deps, callerOf(req));
     if (refused) return refused;
+    if (input.action === 'sign_in_address') return await signInAddress(rest, input, deps);
     if (input.action === 'author_papers') {
       const email = String(input.email || '').trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail('email', 'Type your email address');
