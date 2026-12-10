@@ -191,11 +191,11 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   // refreshing the Public library: the icon turns until the papers are in, with no message
   await page.click('.tab[data-root=feed]'); await wait(300);
   await page.evaluate(() => { window.Android.checkFeed = function () {}; });
-  await page.click('.view-feed .feed-refresh'); await wait(150);
-  ok(await page.$eval('.view-feed .feed-refresh', (e) => e.classList.contains('is-spinning')), 'the refresh icon turns');
+  await require('./harness').pullToRefresh(page); await wait(150);
+  ok(await page.$eval('.pull-refresh', (e) => e.offsetHeight > 30), 'the tesseract turns above the papers');
   eq(await page.$$eval('.view-feed .online-status', (n) => n.length), 0, 'no message in the list');
   await page.evaluate(() => window.Android.__push({ type: 'feed', added: 0 })); await wait(300);
-  ok(!(await page.$eval('.view-feed .feed-refresh', (e) => e.classList.contains('is-spinning'))), 'and stops when the papers are in');
+  ok(await page.$eval('.pull-refresh', (e) => e.offsetHeight === 0), 'and stops when the papers are in');
 
   eq(app.errors, [], 'no page errors');
   await app.browser.close();

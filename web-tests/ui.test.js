@@ -608,7 +608,7 @@ async function main() {
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .label-group-name')).map(e => e.textContent)), [], 'no name tags on top: each paper says who brought it');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .ribbon > .icon-btn')).map(e => e.getAttribute('aria-label'))),
     ['Filter', 'Check for new papers now', 'Switch the filters off', 'Public library menu'], 'Filter, refresh and clear beside the menu');
-  await page.click('.view-feed .feed-refresh'); await settle(200);
+  await require('./harness').pullToRefresh(page); await settle(200);
   ok((await calls('checkFeed')).pop()[1] === true, 'refresh checks everything you read now');
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-src')).map(e => e.textContent)), ['Athene Noctua published thisowl', 'Athene Noctua published thisowl'], 'each paper says what brought it, and the keywords it matched');
   ok(await page.evaluate(() => Array.from(document.querySelectorAll('.view-feed .pcard-meta')).every(e => /\((today|yesterday|\d+ days ago|\d+ months? ago|this month)\)$/.test(e.textContent))), 'how long ago it was published follows the journal and year');

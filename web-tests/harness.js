@@ -52,3 +52,22 @@ async function goSearch(page, mode) {
 }
 
 module.exports = { goSearch, openApp, fixture, push, ROOT };
+
+/**
+ * Pull the Public library's papers down with a finger, as on a phone, to search for new papers (touch events through
+ * the browser's own touch input). Returns once the finger is lifted.
+ */
+async function pullToRefresh(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  await page.evaluate(() => { const b = document.querySelector('.view-feed .view-body'); b.scrollTop = 0; });
+  const box = await page.$eval('.view-feed .view-body', (b) => { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 30 }; });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x, y: box.y }] });
+  for (let i = 1; i <= 15; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x, y: box.y + i * 14 }] });
+    await new Promise((r) => setTimeout(r, 16));
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+module.exports.pullToRefresh = pullToRefresh;

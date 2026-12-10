@@ -231,6 +231,58 @@
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
 
   /** Ask every source for new papers now; reason says, in the Public library, what brought them. */
+  /**
+   * A tesseract (a 4D cube: 16 corners, 32 edges) turning in 4D, drawn in perspective in bright yellow on a canvas: the
+   * Public library's sign that it is searching. draw(angle) shows one moment; spin() turns it until stop().
+   */
+  function tesseractSpinner(size) {
+    var dpr = Math.min(3, root.devicePixelRatio || 1);
+    var canvas = h('canvas.pull-cube', { width: String(size * dpr), height: String(size * dpr), 'aria-hidden': 'true' });
+    canvas.style.width = canvas.style.height = size + 'px';
+    var ctx = canvas.getContext && canvas.getContext('2d');
+    var V = [], E = [], i, j;
+    for (i = 0; i < 16; i++) V.push([i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1, i & 8 ? 1 : -1]);
+    for (i = 0; i < 16; i++) for (j = i + 1; j < 16; j++) { var d = i ^ j; if (!(d & (d - 1))) E.push([i, j]); }
+    var frame = null, angle = 0, last = 0;
+    function draw(a) {
+      if (!ctx) return;
+      angle = a;
+      var W = size * dpr, c = W / 2, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(a * 0.6 + 0.5), sb = Math.sin(a * 0.6 + 0.5);
+      var cc = Math.cos(0.45), sc = Math.sin(0.45);
+      var P = V.map(function (v) {
+        var x = v[0] * ca - v[3] * sa, w = v[0] * sa + v[3] * ca;   // turn in the x-w plane (the 4th dimension)
+        var y = v[1] * cb - v[2] * sb, z = v[1] * sb + v[2] * cb;   // and in y-z
+        var y2 = y * cc - z * sc, z2 = y * sc + z * cc;             // seen a little from above
+        var k4 = 1 / (2.6 - w), x3 = x * k4, y3 = y2 * k4, z3 = z2 * k4;
+        var k3 = 1 / (2.4 - z3);
+        return [c + x3 * k3 * W * 0.9, c + y3 * k3 * W * 0.9, w];
+      });
+      ctx.clearRect(0, 0, W, W);
+      ctx.lineCap = 'round';
+      E.forEach(function (e) {
+        var p = P[e[0]], q = P[e[1]];
+        ctx.globalAlpha = 0.45 + 0.55 * (p[2] + q[2] + 2) / 4;   // the nearer cube brighter
+        ctx.strokeStyle = getPull();
+        ctx.lineWidth = 1.5 * dpr;
+        ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+    }
+    var colour = null;
+    function getPull() { if (!colour) colour = (root.getComputedStyle(canvas).color || '#ffd60a'); return colour; }
+    function tick(t) {
+      if (last) draw(angle + Math.min(64, t - last) / 1000 * 2.2);
+      last = t;
+      frame = root.requestAnimationFrame(tick);
+    }
+    draw(0);
+    return {
+      node: canvas, draw: draw,
+      spin: function () { colour = null; if (frame === null) { last = 0; frame = root.requestAnimationFrame(tick); } },
+      stop: function () { if (frame !== null) root.cancelAnimationFrame(frame); frame = null; colour = null; }
+    };
+  }
+
   function feedNow(reason) {
     S.setMeta('feed_reason', reason || '');
     bridge.checkFeed(true);
@@ -3423,11 +3475,27 @@
     // beside the menu: Filter (shows or hides the filters), check for new papers, and switch every filter off
     var filterOpen = false;
     var fold = foldHandle(function () { filterOpen = !filterOpen; drawLabels(lastItems); });
-    var refreshBtn = D.iconButton('refresh', 'Check for new papers now', guard(function () {
+    // pulled down at the top of the papers: a yellow circle turns in the space opened above them while every author,
+    // journal and keyword you read is searched online (as the menu's Check for new papers now)
+    function refreshAll() {
       if (refreshing) return;
       copiedNow = {};   // a refresh, like the next visit, moves the papers copied to the Private library down
-      refreshing = true; render(); feedNow('when you asked');   // the icon turns until the papers are in
-    }), 'feed-refresh');
+      refreshing = true; render(); feedNow('when you asked');
+    }
+    var PULL_AT = 64, PULL_MAX = 96, PULL_REST = 56;
+    var pullLabel = h('span.pull-label');
+    var cube = tesseractSpinner(40);
+    var pullStrip = h('div.pull-refresh', { 'aria-live': 'polite' }, cube.node, pullLabel);
+    var pullBusy = false;
+    function paintPull(px, state) {
+      pullBusy = state === 'busy';
+      pullStrip.style.height = Math.round(px) + 'px';
+      pullStrip.classList.toggle('is-ready', state === 'ready');
+      pullStrip.classList.toggle('is-settling', state !== 'drag' && state !== 'ready');
+      pullLabel.textContent = state === 'busy' ? 'Searching online for new papers\u2026' : state === 'ready' ? 'Let go to search for new papers' : px > 8 ? 'Pull to search for new papers' : '';
+      // pulling turns the tesseract with the finger; while searching it turns by itself
+      if (state === 'busy') cube.spin(); else { cube.stop(); cube.draw(px / PULL_AT * 1.6); }
+    }
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () { picked = []; within = 0; draw(lastItems, lastWaiting); body.scrollTop = 0; }), 'labels-clear');
     // beside refresh: the papers one by one, or in boxes by the filter page shown
     var boxView = S.getMeta('public_boxes', '') === '1', pageTimer = null;
@@ -3435,14 +3503,14 @@
       boxView = !boxView; S.setMeta('public_boxes', boxView ? '1' : ''); draw(lastItems, lastWaiting); body.scrollTop = 0;
     }), 'feed-boxes');
     var top = ribbon('Search the Public library', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu',
-      [boxBtn, refreshBtn, clearBtn]);
+      [boxBtn, clearBtn]);
     var cloud = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read and follow' });
     var timeRow = h('div.label-cloud.year-row', { role: 'group', 'aria-label': 'How recent' });
     // the filters slide open under the search, pushing the papers down, and slide shut again
     var feedSpan = spanSlider(SPAN_ALL, function (i) { if (SPANS[i][0] === within) return; within = SPANS[i][0]; draw(lastItems, lastWaiting); body.scrollTop = 0; });
     // the chips on top, then how recent, just above the papers
     var labelsBox = h('div.labels-top.filter-panel', h('div.labels-inner', cloud, feedSpan.node, timeRow));
-    var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, fold.node, body);
+    var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, fold.node, pullStrip, body);
     var picked = [];       // source keys switched off (every tag starts on)
     var feedPage = -1;     // the filter page shown: 0 Concepts, 1 Keywords, 2 Journals, 3 Authors (-1: not chosen yet)
     var within = 0;        // days, 0 = any time
@@ -3450,6 +3518,41 @@
     var lastItems = [], lastWaiting = false;
     var refreshing = false;
     var view = { el: el, body: body };
+    // pulling down when the papers are already at their top (touch), or scrolling up further there (wheel, trackpad)
+    (function () {
+      var y0 = null, x0 = 0, pulled = 0, pulling = false, wheel = 0, wheelTimer = null;
+      body.addEventListener('touchstart', function (e) {
+        y0 = refreshing || body.scrollTop > 0 || e.touches.length !== 1 ? null : e.touches[0].clientY;
+        x0 = y0 === null ? 0 : e.touches[0].clientX; pulled = 0; pulling = false;
+      }, { passive: true });
+      body.addEventListener('touchmove', function (e) {
+        if (y0 === null) return;
+        var dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+        if (!pulling) {
+          if (dy < 8 || Math.abs(dx) > dy || body.scrollTop > 0) { if (Math.abs(dx) > 8 || dy < -4) y0 = null; return; }
+          pulling = true;
+        }
+        if (e.cancelable) e.preventDefault();   // the page itself does not move or bounce
+        pulled = Math.min(PULL_MAX, Math.max(0, (dy - 8) * 0.55));
+        paintPull(pulled, pulled >= PULL_AT ? 'ready' : 'drag');
+      }, { passive: false });
+      function release() {
+        if (y0 === null) return;
+        y0 = null;
+        if (!pulling) return;
+        pulling = false;
+        if (pulled >= PULL_AT) refreshAll(); else paintPull(0, 'back');
+      }
+      body.addEventListener('touchend', release);
+      body.addEventListener('touchcancel', release);
+      body.addEventListener('wheel', function (e) {
+        if (refreshing || body.scrollTop > 0 || e.deltaY >= 0) { wheel = 0; return; }
+        wheel += -e.deltaY;
+        paintPull(Math.min(PULL_MAX, wheel * 0.3), wheel * 0.3 >= PULL_AT ? 'ready' : 'drag');
+        root.clearTimeout(wheelTimer);
+        wheelTimer = root.setTimeout(function () { var go = wheel * 0.3 >= PULL_AT; wheel = 0; if (go) refreshAll(); else if (!refreshing) paintPull(0, 'back'); }, 220);
+      }, { passive: true });
+    })();
     // in boxes, a sideways swipe on the papers' area goes to the next (or previous) topic page
     topicSwipe(body, function (dir) {
       if (!boxView || feedQuery) return;
@@ -3845,7 +3948,9 @@
       boxBtn.setAttribute('aria-pressed', boxView ? 'true' : 'false');
       boxBtn.setAttribute('aria-label', boxView ? 'Show the papers one by one' : 'Show the papers in boxes by ' + PAGE_TITLES[feedPage < 0 ? 0 : feedPage].toLowerCase());
       clearBtn.hidden = !(picked.length || within);
-      refreshBtn.classList[refreshing ? 'add' : 'remove']('is-spinning');
+      // searching online: the yellow circle turns above the papers until they are in
+      if (refreshing) paintPull(PULL_REST, 'busy');
+      else if (pullBusy) paintPull(0, 'back');
       D.clear(timeRow);
       labelsBox.hidden = false;
       labelsBox.classList[filterOpen ? 'add' : 'remove']('is-open');

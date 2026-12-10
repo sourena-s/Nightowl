@@ -1765,3 +1765,11 @@ button.profile-bio, button.profile-inst { cursor: pointer; }
 .kw-choose { margin: 8px 0 12px; }
 .kw-choose .chip.is-on { border-color: var(--amber); color: var(--amber); }
 .setting-what { display: inline-block; margin-top: 2px; font-size: 13px; padding: 0; }
+/* Public library: pulled down at the top, a strip opens above the papers; a tesseract turns in it, bright yellow,
+   while new papers are searched online */
+.pull-refresh { --pull: #ffd60a; display: flex; align-items: center; justify-content: center; gap: 10px; height: 0; overflow: hidden;
+  flex: none; color: var(--pull); font-size: 14px; font-weight: 600; }
+html[data-theme="day"] .pull-refresh { --pull: #d9a400; }
+.pull-refresh.is-settling { transition: height 0.25s ease; }
+.pull-cube { flex: none; color: var(--pull); }
+.pull-label:empty { display: none; }

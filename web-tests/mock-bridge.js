@@ -159,7 +159,7 @@
           });
           db.run('UPDATE follows SET checked = ? WHERE id = ?', [Date.now(), row[0]]);
         });
-        setTimeout(function () { push({ type: 'feed', added: added }); }, 30);
+        setTimeout(function () { push({ type: 'feed', added: added }); }, api.__feedDelay || 30);
       },
       feedMore: function () {
         calls.push(['feedMore']);
