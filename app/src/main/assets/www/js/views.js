@@ -247,11 +247,13 @@
     function draw(a) {
       if (!ctx) return;
       angle = a;
-      var W = size * dpr, c = W / 2, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(a * 0.6 + 0.5), sb = Math.sin(a * 0.6 + 0.5);
+      var W = size * dpr, c = W / 2, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(a + 0.5), sb = Math.sin(a + 0.5);
       var cc = Math.cos(0.45), sc = Math.sin(0.45);
+      // turned in the x-w plane (the 4th dimension) and in y-z by the same angle: a quarter turn in both brings back the
+      // same picture (a cube in a cube), so the turning repeats and a pull starts and ends on it
       var P = V.map(function (v) {
-        var x = v[0] * ca - v[3] * sa, w = v[0] * sa + v[3] * ca;   // turn in the x-w plane (the 4th dimension)
-        var y = v[1] * cb - v[2] * sb, z = v[1] * sb + v[2] * cb;   // and in y-z
+        var x = v[0] * ca - v[3] * sa, w = v[0] * sa + v[3] * ca;
+        var y = v[1] * cb - v[2] * sb, z = v[1] * sb + v[2] * cb;
         var y2 = y * cc - z * sc, z2 = y * sc + z * cc;             // seen a little from above
         var k4 = 1 / (2.6 - w), x3 = x * k4, y3 = y2 * k4, z3 = z2 * k4;
         var k3 = 1 / (2.4 - z3);
@@ -3482,7 +3484,7 @@
       copiedNow = {};   // a refresh, like the next visit, moves the papers copied to the Private library down
       refreshing = true; render(); feedNow('when you asked');
     }
-    var PULL_AT = 64, PULL_MAX = 96, PULL_REST = 56;
+    var PULL_AT = 64, PULL_MAX = 96, PULL_REST = 46;
     var pullLabel = h('span.pull-label');
     var cube = tesseractSpinner(40);
     var pullStrip = h('div.pull-refresh', { 'aria-live': 'polite' }, cube.node, pullLabel);
@@ -3492,9 +3494,10 @@
       pullStrip.style.height = Math.round(px) + 'px';
       pullStrip.classList.toggle('is-ready', state === 'ready');
       pullStrip.classList.toggle('is-settling', state !== 'drag' && state !== 'ready');
-      pullLabel.textContent = state === 'busy' ? 'Searching online for new papers\u2026' : state === 'ready' ? 'Let go to search for new papers' : px > 8 ? 'Pull to search for new papers' : '';
-      // pulling turns the tesseract with the finger; while searching it turns by itself
-      if (state === 'busy') cube.spin(); else { cube.stop(); cube.draw(px / PULL_AT * 1.6); }
+      pullLabel.textContent = state === 'busy' ? 'Searching\u2026' : px > 8 ? 'Search for new papers' : '';
+      // pulling turns the tesseract with the finger, a quarter turn over the whole pull: the same cube in a cube at its
+      // start and its end; while searching it turns on by itself
+      if (state === 'busy') cube.spin(); else { cube.stop(); cube.draw(Math.min(1, px / PULL_MAX) * Math.PI / 2); }
     }
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () { picked = []; within = 0; draw(lastItems, lastWaiting); body.scrollTop = 0; }), 'labels-clear');
     // beside refresh: the papers one by one, or in boxes by the filter page shown

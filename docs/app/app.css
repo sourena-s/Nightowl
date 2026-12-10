@@ -1767,8 +1767,11 @@ button.profile-bio, button.profile-inst { cursor: pointer; }
 .setting-what { display: inline-block; margin-top: 2px; font-size: 13px; padding: 0; }
 /* Public library: pulled down at the top, a strip opens above the papers; a tesseract turns in it, bright yellow,
    while new papers are searched online */
-.pull-refresh { --pull: #ffd60a; display: flex; align-items: center; justify-content: center; gap: 10px; height: 0; overflow: hidden;
-  flex: none; color: var(--pull); font-size: 14px; font-weight: 600; }
+.pull-refresh { --pull: #ffd60a; display: flex; align-items: flex-end; justify-content: center; gap: 10px; height: 0; overflow: hidden;
+  flex: none; color: var(--pull); font-size: 14px; font-weight: 600; padding-bottom: 0; }
+/* the tesseract sits low in the space, near the first papers (the list's own 10 px keep them apart) */
+.view-feed .pull-refresh .pull-label { line-height: 40px; }
+.view-feed .pull-refresh:not([style*="height: 0px"]) { margin-bottom: -6px; }
 html[data-theme="day"] .pull-refresh { --pull: #d9a400; }
 .pull-refresh.is-settling { transition: height 0.25s ease; }
 .pull-cube { flex: none; color: var(--pull); }
