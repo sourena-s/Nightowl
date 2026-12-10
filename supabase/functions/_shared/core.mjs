@@ -562,8 +562,8 @@ async function developerInvite(rest, user, input, deps) {
 
 // ------------------------------------------------------------------ shared private libraries
 
-// what a shared library keeps of each paper: its record, keywords and priority; never the owner's notes or PDFs
-const SHARED_REF_DROP = ['notes', 'pdf', 'pdf_name', 'pdf_size', 'checked', 'id'];
+// what a shared library keeps of each paper: its record and keywords; never the owner's notes, stars or PDFs
+const SHARED_REF_DROP = ['notes', 'priority', 'starred', 'pdf', 'pdf_name', 'pdf_size', 'pdfName', 'pdfSize', 'checked', 'id'];
 // and of the owner's settings, only what draws the library as they see it
 const SHARED_META = ['concepts', 'label_colours', 'spare_tags'];
 
@@ -580,7 +580,7 @@ async function gzipBase64(text) {
   return btoa(bin);
 }
 
-/** A copy of the shared library with only what others may see: papers (without notes or PDFs) and how they are drawn. */
+/** A copy of the shared library with only what others may see: papers (without notes, stars or PDFs) and how they are drawn. */
 export function sharedLibrary(backup) {
   const refs = (Array.isArray(backup.refs) ? backup.refs : []).map((r) => {
     const o = {};
