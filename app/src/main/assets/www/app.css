@@ -942,24 +942,12 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .pcard .when-open { display: none; }
 .pcard.is-open .when-open { display: inline-flex; }
 .is-picking .pcard .when-open { display: none; }
-/* while choosing: Send privately and Share, larger, one above the other on the right of a chosen paper */
 .pcard-head { position: relative; }
-.pick-side { display: none; }
-.is-picking .pcard.is-picked .pick-side { display: flex; flex-direction: column; gap: 6px; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
-.is-picking .pcard.is-picked .pcard-head { padding-right: 142px; min-height: 80px; box-sizing: border-box; }
-.pick-big { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; width: 128px; height: 32px; padding: 0 10px; box-sizing: border-box;
-  border: 1px solid rgba(242, 182, 64, .55); border-radius: 7px; background: rgba(242, 182, 64, .12); color: #f2c66a; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
-.pick-big .icon { flex: none; }
-.pick-big:active { background: rgba(242, 182, 64, .25); }
 .edit-tag-cloud { margin: 8px 0 16px; }
 
 /* a paper's tags have the border of the labels on top */
 .pcard-tags .ltag:not(.ltag-add), .pcard-src .ltag { box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); height: 18px; line-height: 16px; padding: 0 5px; }
 .emoji-icon { font-family: 'Noto Color Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif; font-size: 16px; line-height: 1; flex: none; }
-.pick-big { gap: 8px; }
-.pick-big { white-space: nowrap; width: 138px; gap: 7px; padding: 0 9px; }
-.pick-big .emoji-icon { font-size: 14px; }
-.is-picking .pcard.is-picked .pcard-head { padding-right: 152px; }
 
 /* Organise tags */
 .org-cloud { margin: 6px 0 10px; }
@@ -1056,7 +1044,7 @@ html[data-theme="day"] .pv-known { background: rgba(240, 180, 50, .3); color: #6
 html[data-theme="day"] .year-row, html[data-theme="day"] .label-group + .label-group { border-top-color: #cfd2de; }
 html[data-theme="day"] .org-bar-tools { background: #ffffff; border-color: #dcdee8; }
 html[data-theme="day"] .org-tool { background: #f2f3f8; }
-html[data-theme="day"] .org-tool.is-ai, html[data-theme="day"] .pick-big, html[data-theme="day"] .picker-ai { color: #8a5a00; }
+html[data-theme="day"] .org-tool.is-ai, html[data-theme="day"] .picker-ai { color: #8a5a00; }
 html[data-theme="day"] .pcard-meta .pcard-ago { color: #8a5a00; }
 
 /* Public library: only the time filters and the refresh button on top */
@@ -1849,7 +1837,7 @@ html[data-theme="day"] { --bright: #d29a00; }
 .dropdown-check { flex: none; width: 18px; color: var(--bright); }
 .dropdown-note { margin: 4px 0 2px; padding: 8px 14px 4px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--text-3); }
 /* another member's library, open: read only (no notes to write); your own Public library waits beside it */
-.is-visit .pcard-note-add, .is-visit .ltag-add, .is-visit .pick-side, .is-visit .pick-tools { display: none !important; }
+.is-visit .pcard-note-add, .is-visit .ltag-add, .is-visit .pick-tools { display: none !important; }
 body.is-visiting .view-feed.is-pinned { pointer-events: none; opacity: 0.4; }
 /* your own photo (or the tesseract when there is none): a bright yellow rounded square around it */
 .profile-photo.is-mine { border-radius: 14px; box-shadow: 0 0 0 3px var(--bright); }
@@ -1895,3 +1883,46 @@ html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesserac
 /* the topic pages: each page as high as its own chips (fitPages sets the strip's height to the page shown), so the
    papers come up under a page with few chips */
 .kw-pages { align-items: flex-start; }
+
+/* a paper swiped right, then slid where its stars are: down sends it privately (with the stars), up shares it publicly
+   (no stars); the arrows above and below the stars say so, the lower one moving down the first few times */
+.swipe-col { display: inline-flex; flex-direction: column; align-items: center; }
+.swipe-up, .swipe-down { display: none; font-size: 11px; line-height: 10px; color: #a99cff; opacity: .55; }
+.swipe-under.can-slide .swipe-stars { font-size: 15px; line-height: 15px; }
+.swipe-under.can-slide .swipe-up, .swipe-under.can-slide .swipe-down { display: block; }
+.swipe-under.is-teaching .swipe-down { opacity: 1; animation: slide-hint 0.9s ease-in-out infinite; }
+@keyframes slide-hint { 0% { transform: translateY(-2px); opacity: .3; } 60% { transform: translateY(6px); opacity: 1; } 100% { transform: translateY(9px); opacity: 0; } }
+.swipe-under.is-send, .swipe-under.is-share { background: rgba(122, 108, 255, .26); }
+.swipe-under.is-send .swipe-word, .swipe-under.is-share .swipe-word { color: #c6bdff; }
+.swipe-under.is-send .swipe-down, .swipe-under.is-share .swipe-up { opacity: 1; animation: none; }
+.swipe-under.is-send .swipe-up, .swipe-under.is-share .swipe-down { opacity: .15; }
+.swipe-under.is-send .swipe-col { transform: translateY(6px); }
+.swipe-under.is-share .swipe-col { transform: translateY(-6px); }
+.pcard.arm-send { border-color: #7a6cff; }
+@media (prefers-reduced-motion: reduce) { .swipe-under.is-teaching .swipe-down { animation: none; } }
+
+/* the open paper's pen, on the left of its PDF row: Edit */
+.pcard-corner > .pcard-edit { margin-right: auto; display: none; align-items: center; justify-content: center; width: 28px; height: 22px; padding: 0; border: 0; background: none; color: var(--text-2); cursor: pointer; }
+.pcard.is-open .pcard-corner > .pcard-edit { display: inline-flex; }
+.is-picking .pcard-corner > .pcard-edit { display: none; }
+.pcard-edit:active { color: var(--text); }
+
+/* the paper's form: Concepts, a line, then the keywords in no Concept; a Concept tapped opens its keywords under it */
+.edit-concepts { margin: 8px 0 0; }
+.concept-chip .concept-n { font-size: 11px; font-weight: 700; opacity: .85; }
+.concept-chip[aria-expanded="true"] { outline: 2px solid var(--c); outline-offset: 1px; }
+.edit-sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0 4px; }
+.concept-drop { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 4px; padding: 6px 10px; border-left: 2px solid var(--c, var(--line)); background: var(--raised); border-radius: 0 6px 6px 0; }
+.concept-drop label { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; cursor: pointer; }
+.concept-drop input { width: 18px; height: 18px; accent-color: var(--c, var(--amber)); }
+.concept-drop .note-line { margin: 4px 0; }
+
+/* a note on a paper, read or typed, in the paper's own font (as its title), not a serif */
+.pv-note-text, textarea.input.pv-note-input, textarea.input.is-serif.pv-note-input { font-family: var(--sans); font-size: 14px; line-height: 1.45; }
+
+/* the PDF and the note's quill at the end of the keywords' row when they fit there (on the next row when they do not);
+   the open paper keeps them on a row of their own, with the pen (Edit) on its left */
+.pcard-tags > .pcard-corner { margin: 0 0 0 auto; display: inline-flex; align-items: center; gap: 14px; align-self: center; }
+.pcard-tags > .pcard-corner.is-quiet { display: none; }
+.pcard.is-open .pcard-tags > .pcard-corner { flex: 0 0 100%; display: flex; justify-content: flex-end; margin: 6px 0 0; }
+.is-picking .pcard-tags > .pcard-corner { display: none; }
