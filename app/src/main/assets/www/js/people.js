@@ -2070,7 +2070,14 @@
         : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
         : h('div.profile-photo', pic));
       head.appendChild(h('h2.profile-name', p.name));
-      if (mine) head.appendChild(networkToggle());
+      if (mine) {
+        head.appendChild(networkToggle());
+        // under the switch, a small What's this?: what switching the network off means
+        head.appendChild(h('button.inline-link.setting-what.net-what', { type: 'button', onclick: ui.guard(function () {
+          D.dialog({ title: 'Tesseract network', cancel: 'Close',
+            body: 'Deactivated, other users cannot find your Tesseract profile, follow you or send you messages. Like any other scientist, they can still find your name through your publication record and read your papers. The people who already follow you, and those you follow, stay connected, but nobody can message you. You cannot share new papers with your followers, and the papers the people you follow share publicly no longer come to you.' });
+        }) }, 'What\u2019s this?'));
+      }
       if (p.affiliation) head.appendChild(mine ? h('button.profile-sub.profile-inst', { type: 'button', 'aria-label': 'Change your institute', onclick: ui.guard(pickInstitute) }, p.affiliation)
         : h('p.profile-sub', p.affiliation));
       else if (mine) head.appendChild(h('button.inline-link.profile-add', { type: 'button', onclick: ui.guard(pickInstitute) }, '+ Add your institute from one of your papers'));

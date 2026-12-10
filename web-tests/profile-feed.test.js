@@ -42,7 +42,11 @@ function oa(id, title, date, extra) {
 
   // ---- the network switch: a short label, no description and no window
   ok(/^Tesseract network is (active|deactivated)$/.test(await page.textContent('.view-network .net-toggle .net-label')), 'the network switch says whether it is active');
-  ok(!/publication record/.test(await page.textContent('.view-network .profile')) && !(await page.$('.setting-what')), "no description and no What's this?");
+  ok(!/publication record/.test(await page.textContent('.view-network .profile')), 'no description on the page');
+  ok(await page.$eval('.view-network .net-toggle + .net-what', (b) => b.textContent) === 'What\u2019s this?', "What's this? under the switch");
+  await page.click('.view-network .net-what'); await wait(300);
+  ok(/publication record/.test(await page.textContent('.overlay-dialog')), 'it opens a window explaining the network');
+  await page.keyboard.press('Escape'); await wait(300);
 
   // ---- bio
   await page.locator('button.profile-add', { hasText: 'Bio' }).click(); await wait(300);

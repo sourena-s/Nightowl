@@ -107,7 +107,7 @@ function oa(id, title, date) {
   // the profile: no library sharing switch (it is in the Private library's menu); the network switch, small, under the name
   await page.locator('.view-network .net-tabs button', { hasText: 'Profile' }).click(); await wait(500);
   ok(!(await page.$('.view-network .switch')), 'profile: no Share my private library switch');
-  ok(!(await page.$('.view-network .setting-what')), "no What's this? on the switch");
+  ok(await page.$('.view-network .net-what'), "What's this? under the switch");
   const net = () => page.locator('.view-network .net-toggle');
   const netLabel = () => page.locator('.view-network .net-toggle .net-label').textContent();
   ok(await page.$eval('.view-network .net-toggle', (x) => x.previousElementSibling && x.previousElementSibling.classList.contains('profile-name')), 'the network switch is right under the name');
