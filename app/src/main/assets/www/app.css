@@ -1939,3 +1939,12 @@ html[data-theme="day"] .pcard-doomline { color: #b3261e; }
 .panel-note-tools .pv-note-save { color: #3fae6a; }
 .panel-note-tools .pv-note-delete { color: #e05a5a; }
 .panel-note-state:empty { display: none; }
+
+/* Profile: the network switch on the right of your tesseract (or photo), a small (What's this?) under it; Account
+   security in the link colour, as the profile's other items */
+.profile-top { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+.profile-top > .profile-photo { margin-bottom: 0; }
+.net-side { display: flex; flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; }
+.net-side .net-toggle { margin: 0; }
+.net-side .net-what { margin: 0; font-size: 11px; }
+.profile-security { color: var(--link); }

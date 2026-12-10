@@ -45,7 +45,9 @@ function oa(id, title, date, extra) {
   ok(await page.$eval('.view-network .net-toggle', (b) => b.firstElementChild.classList.contains('net-label') && b.lastElementChild.classList.contains('switch-track')), 'the switch comes after its label');
   ok(await page.$eval('.view-network .net-toggle', (b) => b.querySelector('.net-label').getBoundingClientRect().right <= b.querySelector('.switch-track').getBoundingClientRect().left), 'and is drawn after it');
   ok(!/publication record/.test(await page.textContent('.view-network .profile')), 'no description on the page');
-  ok(await page.$eval('.view-network .net-toggle + .net-what', (b) => b.textContent) === 'What\u2019s this?', "What's this? under the switch");
+  ok(await page.$eval('.view-network .net-toggle + .net-what', (b) => b.textContent) === '(What\u2019s this?)', "(What's this?) under the switch");
+  ok(await page.$eval('.view-network .profile-top', (t) => { const a = t.querySelector('.profile-photo').getBoundingClientRect(), b = t.querySelector('.net-side').getBoundingClientRect(); return b.left >= a.right; }), 'the switch is on the right of the tesseract');
+  ok(await page.$eval('.view-network .profile-security', (b) => getComputedStyle(b).color) === await page.$eval('.view-network .profile-add', (b) => getComputedStyle(b).color), 'Account security in the colour of the other items');
   await page.click('.view-network .net-what'); await wait(300);
   ok(/publication record/.test(await page.textContent('.overlay-dialog')), 'it opens a window explaining the network');
   await page.keyboard.press('Escape'); await wait(300);
@@ -62,14 +64,8 @@ function oa(id, title, date, extra) {
   await page.locator('.profile .inline-edit button', { hasText: 'Cancel' }).click(); await wait(300);
   ok(!(await page.$('.profile .inline-edit')) && await page.$('.profile-bio'), 'Cancel: the bio as it was');
 
-  // ---- research keywords (typed; they start with a capital)
-  ok(await page.$eval('button.profile-add', (x) => true) && !(await page.$('.ltag-add')), 'a plus to add research keywords, no dashed box');
-  await page.locator('button.profile-add', { hasText: 'Research keywords' }).click(); await wait(300);
-  await page.fill('.sheet input.input', 'glymphatic system'); await page.keyboard.press('Enter'); await wait(100);
-  await page.fill('.sheet input.input', 'mRNA'); await page.keyboard.press('Enter'); await wait(100);
-  await page.locator('.sheet button', { hasText: 'Save' }).click(); await wait(700);
-  const kws = await page.$$eval('.profile-keywords .ltag:not(.ltag-add)', (n) => n.map((x) => x.textContent));
-  ok(JSON.stringify(kws) === JSON.stringify(['Glymphatic system', 'mRNA']), 'keywords shown, with capitals: ' + kws);
+  // ---- no research keywords on the profile
+  ok(!(await page.$('.profile-keywords')) && !/Research keywords/.test(await page.textContent('.view-network .profile')), 'no research keywords on the profile');
 
   // ---- institute from a paper
   await page.locator('button', { hasText: 'Add your institute' }).click(); await wait(300);
