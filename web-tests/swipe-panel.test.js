@@ -83,15 +83,27 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   const fv = '.view-feed';
   await swipe('Microglia drive', 160, fv);
   ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 1, 'Public library: swiped right, the panel');
-  ok(!(await ref('10.1234/w1')), 'not saved by the swipe itself');
-  await card('Microglia drive', fv).locator('.panel-note').fill('For the journal club.'); await wait(900);
   let mine = await ref('10.1234/w1');
-  ok(mine && mine.notes === 'For the journal club.', 'a note typed: saved to the Private library with it');
+  ok(mine && mine.priority === 2, 'saved at once, with the stars the swipe reached (two)');
+  ok(await card('Microglia drive', fv).locator('.panel-star.is-on').count() === 2, 'the panel shows them, to change');
   await card('Microglia drive', fv).locator('.panel-star').nth(2).click(); await wait(300);
-  ok((await ref('10.1234/w1')).priority === 3, 'three stars tapped: its stars there');
-  await card('Microglia drive', fv).locator('.panel-share').click(); await wait(600);
+  ok((await ref('10.1234/w1')).priority === 3, 'three stars tapped: changed');
+  await card('Microglia drive', fv).locator('.panel-note').fill('For the journal club.'); await wait(900);
+  ok((await ref('10.1234/w1')).notes === 'For the journal club.', 'the note is kept as it is typed');
+  // the first public share from here: said first that it is kept a week
+  await card('Microglia drive', fv).locator('.panel-share').click(); await wait(400);
+  ok(/cannot be removed from there for a week/.test(await page.textContent('.overlay-dialog')), 'first public share: the week is said first');
+  await page.locator('.overlay-dialog button', { hasText: /^Share$/ }).click(); await wait(600);
   const sh = await page.evaluate(() => window.Android.__net.shares.filter((x) => x.doi === '10.1234/w1'));
   ok(sh.length === 1 && sh[0].note === 'For the journal club.' && sh[0].stars === undefined, 'shared publicly with the note, no stars');
+  await card('Microglia drive', fv).locator('.panel-share').click(); await wait(500);
+  ok(!(await page.$('.overlay-dialog')), 'the next time, no question');
+  // held a week: swiped left in the Private library, it is not marked
+  await page.click('.tab[data-root=folders]'); await wait(700);
+  await swipe('Microglia drive', -160);
+  ok(!(await card('Microglia drive').evaluate((c) => c.classList.contains('is-doomed'))) && /stays in your library until/.test(await page.textContent('#toasts')), 'shared this week: it cannot be removed');
+  await page.click('.tab[data-root=feed]'); await wait(500);
+  ok(await ref('10.1234/w1'), 'still there after leaving');
 
   // ---- holding chooses (no Edit tool); the open paper's pen opens the form
   await page.click('.tab[data-root=folders]'); await wait(700);

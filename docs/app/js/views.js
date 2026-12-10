@@ -501,10 +501,33 @@
       }) } : null;
     if (!TESS.people) return other ? [other] : [];
     return [other,
-      { icon: 'dish', label: 'Share publicly', hint: 'In your followers\u2019 Public library, with a short note if you like', action: guard(function () { if (needNetwork(true)) return; if (before) before(); TESS.people.askShare(refs); }) },
+      { icon: 'dish', label: 'Share publicly', hint: 'In your followers\u2019 Public library, with a short note if you like', action: guard(function () { if (needNetwork(true)) return; if (before) before(); sharePublicly(refs); }) },
       { icon: 'envelope', label: 'Send privately', hint: 'To one person, in your messages with them, with a short note if you like', action: guard(function () { if (needNetwork(false)) return; if (before) before(); TESS.people.askSend(refs); }) }
     ];
   }
+
+  // ---------------------------------------------------------------- shared publicly: kept a week
+  // A paper you share publicly stays in your Private library for a week after (your followers may ask about it): it
+  // cannot be removed until then. Kept on this phone as { paper key: when shared }.
+  var SHARE_HOLD_MS = 7 * 86400000;
+  function shareKey(r) { return r && r.doi ? 'doi:' + String(r.doi).toLowerCase() : r && r.pmid ? 'pmid:' + r.pmid : ''; }
+  function publicShares() { try { var o = JSON.parse(S.getMeta('public_shares', '{}')); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+  function noteShared(r) {
+    var k = shareKey(r);
+    if (!k) return;
+    var o = publicShares(), now = Date.now();
+    Object.keys(o).forEach(function (x) { if (now - o[x] > SHARE_HOLD_MS) delete o[x]; });   // past their week: forgotten
+    o[k] = now;
+    S.setMeta('public_shares', JSON.stringify(o));
+  }
+  /** Until when a paper is held (shared publicly in the last week): a Date, or null when it can be removed. */
+  function heldUntil(r) {
+    var at = publicShares()[shareKey(r)];
+    return at && Date.now() - at < SHARE_HOLD_MS ? new Date(at + SHARE_HOLD_MS) : null;
+  }
+  function heldText(until) { return 'You shared it publicly: it stays in your library until ' + until.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + '.'; }
+  /** Share publicly, and remember it (the paper is then kept a week). */
+  function sharePublicly(refs, note) { TESS.people.askShare(refs, note, function (r) { noteShared(r); }); }
 
   /** Sharing and sending go through the (optional) network: when not a member yet, say so and offer the way there. */
   function needNetwork(publicly) {
@@ -518,6 +541,13 @@
   function deletePicked() {
     if (!pick || !pick.n) return;
     var ids = Object.keys(pick.ids).map(Number);
+    // papers shared publicly in the last week stay
+    var held = ids.filter(function (id) { return heldUntil(S.get(id)); });
+    if (held.length) {
+      ids = ids.filter(function (id) { return held.indexOf(id) < 0; });
+      D.toast(held.length === 1 && !ids.length ? heldText(heldUntil(S.get(held[0]))) : plural(held.length, 'paper') + ' you shared publicly this week ' + (held.length === 1 ? 'stays' : 'stay') + ' in your library.');
+      if (!ids.length) return;
+    }
     var pdfs = ids.filter(function (id) { var r = S.get(id); return r && r.pdf; }).length;
     var what = ids.length === 1 ? 'this reference' : 'these ' + ids.length + ' references';
     D.dialog({
@@ -2167,6 +2197,8 @@
     D.actionSheet('', [
       url ? { icon: 'open', label: 'Open the article page', hint: url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48), action: guard(function () { bridge.openUrl(url); }) } : null,
       { icon: 'trash', label: 'Delete reference', danger: true, action: guard(function () {
+        var until = heldUntil(r);
+        if (until) { D.toast(heldText(until)); return; }
         D.dialog({
           title: 'Delete this reference?', danger: true, confirm: 'Delete',
           body: r.pdf ? 'The reference and its PDF are removed from Tesseract. This cannot be undone.' : 'The reference is removed from Tesseract. This cannot be undone.',
@@ -3099,6 +3131,8 @@
    * to tap, Send privately, Share publicly, and its note, kept as it is typed); swiped right again, it closes, as it does
    * when another paper is tapped or swiped. To the left: in the Public library low priority (or that taken back), in the
    * Private library marked to be removed (faint, removed when you leave the library; swiped right, it is kept).
+   * With ctx.starsBySwipe too (the Public library): to the right one, two or three stars by how far it went; letting go
+   * saves it to your Private library with them at once, and opens its panel (to change the stars, share, write the note).
    * Without ctx.panel (another member's library): to the right one, two or three stars by how far it went, and letting
    * go adds it to your library with them.
    */
@@ -3127,7 +3161,8 @@
       under.classList.toggle('to-left', !right);
       var stars = under.querySelector('.swipe-stars'), word = under.querySelector('.swipe-word');
       D.clear(stars);
-      if (right && (ctx.panel || low || doomed)) {
+      var byStars = ctx.starsBySwipe && !low && !card.querySelector('.pcard-panel');
+      if (right && (ctx.panel || low || doomed) && !byStars) {
         var armed = dx >= step();
         st.level = armed ? 1 : 0;
         word.textContent = low || doomed ? (armed ? (doomed ? 'Keep it' : 'Back in scope') : '') :
@@ -3175,6 +3210,8 @@
         if (ctx.left) ctx.left(x, card); else ctx.setLow(x, !low, card);
         return;
       }
+      // Public library: saved at once with the stars it reached, then its panel (to change them, or write the note)
+      if (s0.dx > 0 && ctx.starsBySwipe && !card.querySelector('.pcard-panel') && s0.level > 0) { ctx.add(x, s0.level, card); togglePanel(card, x, ctx); return; }
       if (s0.dx > 0 && ctx.panel && s0.level > 0) { togglePanel(card, x, ctx); return; }
       if (s0.dx > 0 && !ctx.panel && s0.level > 0) ctx.add(x, s0.level, card);
     }
@@ -3301,7 +3338,19 @@
         }) }, icon('envelope', 16), 'Send privately'),
         h('button.btn.btn-outline.panel-share', { type: 'button', onclick: guard(function () {
           if (needNetwork(true)) return;
-          TESS.people.askShare([ref], pub ? currentNote() : undefined);
+          if (!pub) { sharePublicly([ref]); return; }
+          // from the Public library: it is (or stays) in your Private library, kept a week; said once, the first time
+          function go() {
+            if (mineId() === null) { ctx.add(x, stars(), card); drawStars(); }
+            sharePublicly([ref], currentNote());
+          }
+          if (S.getMeta('public_share_told', '') === '1') { go(); return; }
+          D.dialog({
+            title: 'Share publicly?',
+            body: 'A paper you share publicly is also kept in your Private library, and it cannot be removed from there for a week. Share it?',
+            confirm: 'Share', cancel: 'Not now',
+            onConfirm: guard(function () { S.setMeta('public_share_told', '1'); go(); })
+          });
         }) }, icon('dish', 16), 'Share publicly')),
       note, noteState));
     panel.flush = function () { if (timer) { root.clearTimeout(timer); guard(saveNote)(); } };
@@ -3328,7 +3377,7 @@
     doomed = {};
     var n = 0;
     ids.forEach(function (id) {
-      if (!S.get(id)) return;
+      if (!S.get(id) || heldUntil(S.get(id))) return;
       var file = S.remove(id);
       if (file) bridge.deleteFile(file);
       n++;
@@ -4219,7 +4268,7 @@
     }
     function offerRemoval(x, id, card) {
       var r = S.get(id);
-      if (!r) return;
+      if (!r || heldUntil(r)) return;   // shared publicly this week: it stays
       D.dialog({
         title: 'Also remove it from your Private library?', danger: true, confirm: 'Remove it', cancel: 'Keep it there',
         body: '\u201c' + (r.title || 'Untitled') + '\u201d is already in your Private library. Do you want to remove it from there too' + (r.pdf ? ', with its PDF?' : '?'),
@@ -4236,7 +4285,7 @@
       });
     }
     var boxCtx = { scroller: body, onChange: function () { render(); }, remove: function (x) { removeItem(x); },
-      swipe: true, saveWords: true, isLow: isLow, setLow: setLow, panel: true,
+      swipe: true, saveWords: true, isLow: isLow, setLow: setLow, panel: true, starsBySwipe: true,
       add: function (x, n, card) {
         var had = x.have !== undefined && x.have !== null ? x.have : S.checkDuplicates([x.ref])[0];
         addFromPublic(x, n);
@@ -5497,7 +5546,11 @@
       isLow: function () { return false; },
       isDoomed: function (r) { return !!doomed[r.id]; },
       undoom: function (r, card) { delete doomed[r.id]; markDoomed(card, false); D.toast('Kept in your library'); },
-      left: function (r, card) { doomed[r.id] = true; markDoomed(card, true); }
+      left: function (r, card) {
+        var until = heldUntil(r);
+        if (until) { D.toast(heldText(until)); return; }
+        doomed[r.id] = true; markDoomed(card, true);
+      }
     };
     /** Where this paper's preprint is: its stored link, or the preprint found when it was looked up. */
     function preprintUrl(r) {
