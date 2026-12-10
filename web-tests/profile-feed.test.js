@@ -8,7 +8,7 @@
 'use strict';
 const { chromium } = require('playwright');
 if (process.env.CHROME) { const launch = chromium.launch.bind(chromium); chromium.launch = (o) => launch(Object.assign({ executablePath: process.env.CHROME }, o || {})); }
-const { openApp } = require('./harness');
+const { openApp, pullToRefresh } = require('./harness');
 
 let passed = 0, failed = 0;
 function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' + label); } }
@@ -81,7 +81,16 @@ function oa(id, title, date, extra) {
   }, [LONG, oa('W1', LONG, '2026-12-01'), oa('W2', 'Second paper', '2026-11-20'), oa('W3', 'Third paper', '2026-11-10'),
     oa('W9', 'Author response: Tau spreads', '2026-11-11', { doi: 'https://doi.org/10.7554/eLife.83769.sa2' })]);
   await page.click('.tab[data-root=feed]'); await wait(600);
-  await page.click('.view-feed .feed-refresh'); await wait(1200);
+  ok(!(await page.$('.view-feed .feed-refresh')), 'no refresh button');
+  await page.evaluate(() => { window.Android.__feedDelay = 900; });   // a search online takes a moment
+  await pullToRefresh(page); await wait(60);
+  ok(await page.$eval('.pull-refresh', (x) => x.offsetHeight) > 30, 'pulled down at the top: a space opens above the papers');
+  ok(/Searching online for new papers/.test(await page.textContent('.pull-refresh')), 'saying it searches online');
+  ok(await page.$('.pull-refresh canvas.pull-cube'), 'with the turning tesseract');
+  await page.screenshot({ path: '/tmp/pull.png', clip: { x: 0, y: 0, width: 420, height: 320 } });
+  await wait(1500);
+  ok(await page.$eval('.pull-refresh', (x) => x.offsetHeight) === 0, 'closed again when the papers are in');
+  await page.evaluate(() => { window.Android.__feedDelay = 0; });
   const titles = await page.$$eval('.view-feed .pcard-title', (n) => n.map((x) => x.textContent));
   ok(titles.indexOf(LONG) >= 0 && titles.length === 3, 'the papers came; the author response did not: ' + titles.length);
   const t = await page.$('.view-feed .pcard-title');
@@ -113,7 +122,7 @@ function oa(id, title, date, extra) {
   await page.mouse.up(); await wait(600);
   ok(await second.evaluate((x) => x.classList.contains('is-copied')), 'swiped: copied, still in place');
   ok(!(await page.$('.moved-part')), 'no moved group during this visit');
-  await page.click('.view-feed .feed-refresh'); await wait(1200);
+  await pullToRefresh(page); await wait(1200);
   ok(/Moved to Private library/.test(await page.textContent('.moved-part') || ''), 'after a refresh: the green Moved to Private library group');
   ok(await page.$eval('.moved-part', (x) => getComputedStyle(x).borderTopColor) === 'rgb(63, 174, 106)', 'after a green line');
   ok(!(await page.$$eval('.view-feed .view-body > .pcard', (n) => n.map((x) => x.textContent))).some((t) => /Second paper/.test(t)), 'no longer among the papers above');

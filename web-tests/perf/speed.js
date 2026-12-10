@@ -7,7 +7,7 @@
 'use strict';
 const { chromium } = require('playwright');
 if (process.env.CHROME) { const launch = chromium.launch.bind(chromium); chromium.launch = (o) => launch(Object.assign({ executablePath: process.env.CHROME }, o || {})); }
-const { openApp } = require('../harness');
+const { openApp, pullToRefresh } = require('../harness');
 const fs = require('fs');
 
 const N_PAPERS = 3000, N_FEED = 900, N_READS = 40;
@@ -106,7 +106,7 @@ async function main() {
   await time('Private: tap a keyword chip', '.view-folders .kw-page2 .label-chip');
   await time('Private: open a paper', '.view-folders .shelf-box.is-open .pcard .pcard-head');
   await time('Public library (first draw)', '.tab[data-root=feed]');
-  await step('Public: check for new papers (900)', async () => { await page.click('.view-feed .feed-refresh'); await page.waitForSelector('.view-feed .pcard', { timeout: 60000 }); await page.waitForTimeout(200);
+  await step('Public: check for new papers (900)', async () => { await pullToRefresh(page); await page.waitForSelector('.view-feed .pcard', { timeout: 60000 }); await page.waitForTimeout(200);
     // later checks find nothing new (the stand-in database would otherwise insert every paper again, on this thread;
     // on the phone the check runs in Java, in the background, at most every six hours)
     await page.evaluate(() => { window.Android.__feedRows = []; }); });
