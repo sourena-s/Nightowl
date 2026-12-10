@@ -131,14 +131,17 @@
 
   function authorKey(name) {
     var p = M.nameParts(name);
-    if (p.literal) return { family: U.fold(name), initial: '', literal: true };
-    return { family: U.fold(p.family), initial: U.fold(p.given).charAt(0), literal: false };
+    if (p.literal) return { family: U.fold(name), initial: '', literal: true, full: U.fold(name) };
+    return { family: U.fold(p.family), initial: U.fold(p.given).charAt(0), literal: false, full: U.fold(name) };
   }
 
   /** Same family name and, where both have one, the same first initial. */
   function sameAuthor(key, name) {
-    var other = authorKey(name);
-    if (key.literal || other.literal) return U.fold(name) === key.family || (!key.literal && other.family === key.family && !key.initial);
+    return sameKey(key, authorKey(name));
+  }
+  /** As sameAuthor, with the other name's key already worked out (authorKey). */
+  function sameKey(key, other) {
+    if (key.literal || other.literal) return other.full === key.family || (!key.literal && other.family === key.family && !key.initial);
     return other.family === key.family && (!key.initial || !other.initial || other.initial === key.initial);
   }
 
@@ -584,5 +587,5 @@
   }
 
   TESS.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, journalFollow: journalFollow, findJournals: findJournals, researchFields: researchFields, fieldJournals: fieldJournals, feedRef: feedRef, search: search,
-    resolveAuthor: resolveAuthor, authorWorks: authorWorks, findAuthors: findAuthors, keywordQuery: keywordQuery, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
+    resolveAuthor: resolveAuthor, sameKey: sameKey, authorWorks: authorWorks, findAuthors: findAuthors, keywordQuery: keywordQuery, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
 })(typeof window !== 'undefined' ? window : global);

@@ -116,9 +116,9 @@
     var ref = S.get(id);
     if (!ref) { done(); return; }
     check(ref, function (list) {
-      var before = JSON.stringify(ref.notices || []);
-      S.setNotices(id, list);
-      if (onChange && before !== JSON.stringify(list)) onChange(id, list);
+      var before = JSON.stringify(ref.notices || []), same = before === JSON.stringify(list || []);
+      S.setNotices(id, list, same);
+      if (onChange && !same) onChange(id, list);
       done();
     });
   }

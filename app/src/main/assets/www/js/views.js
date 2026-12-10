@@ -2945,9 +2945,14 @@
   // A paper someone brought in (Public library, a message thread): a box that opens to a preview with Add to library
   // =====================================================================
 
+  // a date as milliseconds; sorting asks for each paper's date many times, so each date text is read once
+  var whenMemo = Object.create(null);
   function whenOf(at) {
+    var k = String(at === null || at === undefined ? '' : at);
+    var got = whenMemo[k];
+    if (got !== undefined) return got;
     var t = Date.parse(/^\d{4}$/.test(at || '') ? at + '-07-01' : /^\d{4}-\d{2}$/.test(at || '') ? at + '-15' : at);
-    return isNaN(t) ? 0 : t;
+    return (whenMemo[k] = isNaN(t) ? 0 : t);
   }
 
   var ROLE = { shared: 'shared this', sent: 'sent this', published: 'published this', journal: 'published this', search: 'matched this' };
@@ -3454,7 +3459,7 @@
       draw(lastItems, lastWaiting); body.scrollTop = 0;
     });
     var renderSeq = 0;
-    var PAGE = 100;
+    var PAGE = 40;            // papers drawn at first (more as you scroll): a quick first screen
     var shown = PAGE;          // papers drawn; scrolling to the end draws the next 100
     var loadingMore = false;   // older papers being fetched
     var noMore = false;        // the sources had nothing older last time
@@ -4834,21 +4839,47 @@
       });
       return out;
     }
+    // the index is the same until the library, the search, the time, the Concepts or whom you read change: kept, so a
+    // tap on a chip or the view button does not work it out again for every paper
+    var ixMemo = null, ixKey = '';
     function indexOf(list) {
-      var names = {};
-      var cs = S.concepts().map(function (c) { return { key: 'c:' + U.fold(c.name), name: c.name, words: c.words.map(U.fold) }; });
-      cs.forEach(function (c) { names[c.key] = c.name; });
+      var cs = S.concepts();
       var who = readAuthors();
+      var sig = list.length + '|' + JSON.stringify(cs) + '|' + who.map(function (a) { return a.key; }).join(',');
+      if (ixMemo && ixMemo.list === list && ixKey === sig) return ixMemo.ix;
+      var ix = buildIndex(list, cs, who);
+      ixMemo = { list: list, ix: ix }; ixKey = sig;
+      return ix;
+    }
+    function buildIndex(list, concepts, who) {
+      var names = {};
+      var cs = concepts.map(function (c) { return { key: 'c:' + U.fold(c.name), name: c.name, words: c.words.map(U.fold) }; });
+      cs.forEach(function (c) { names[c.key] = c.name; });
       who.forEach(function (a) { names[a.key] = a.name; });
+      // which of the people you read an author name is: worked out once per name (the same names recur across papers)
+      var families = {};
+      who.forEach(function (a) { families[a.id.family] = 1; });
+      var whoOf = {};
+      function readersIn(n) {
+        if (whoOf[n] !== undefined) return whoOf[n];
+        var flipped = n.indexOf(',') > 0 ? n.split(',')[1].trim() + ' ' + n.split(',')[0].trim() : n;
+        var k1 = O.authorKey(n), k2 = flipped === n ? k1 : O.authorKey(flipped), hit = [];
+        // no one you read has either family name (or the whole name, for a literal one): no need to compare each
+        if (families[k1.family] || families[k2.family] || families[k1.full] || families[k2.full]) {
+          who.forEach(function (a) { if (O.sameKey(a.id, k1) || O.sameKey(a.id, k2)) hit.push(a.key); });
+        }
+        return (whoOf[n] = hit);
+      }
+      var journalOf = {};
       var out = list.map(function (p) {
         var keys = {};
         p.tags.forEach(function (t) { var k = U.fold(t); keys[k] = 1; if (!names[k]) names[k] = t; });
         cs.forEach(function (c) { if (c.words.some(function (w) { return keys[w]; })) keys[c.key] = 1; });
-        if (p.journal) { var jk = 'j:' + U.fold(M.cleanJournal(p.journal)); keys[jk] = 1; if (!names[jk]) names[jk] = shortJournal(M.cleanJournal(p.journal)); }
-        if (who.length) (p.authors || []).forEach(function (n) {
-          var flipped = n.indexOf(',') > 0 ? n.split(',')[1].trim() + ' ' + n.split(',')[0].trim() : n;
-          who.forEach(function (a) { if (O.sameAuthor(a.id, n) || O.sameAuthor(a.id, flipped)) keys[a.key] = 1; });
-        });
+        if (p.journal) {
+          var j = journalOf[p.journal] || (journalOf[p.journal] = M.cleanJournal(p.journal));
+          var jk = 'j:' + U.fold(j); keys[jk] = 1; if (!names[jk]) names[jk] = shortJournal(j);
+        }
+        if (who.length) (p.authors || []).forEach(function (n) { readersIn(n).forEach(function (k) { keys[k] = 1; }); });
         return { id: p.id, keys: keys, date: p.date, priority: p.priority || 0 };
       });
       return { list: out, names: names, concepts: cs, authors: who };
@@ -5708,7 +5739,9 @@
 
   function handleEvents(events) {
     // the library may have changed in the app itself (an import, a restore, a PDF): look again then, not on every answer
-    var CHANGES = { text: 1, pdf: 1, restore: 1, dataload: 1, download: 1, pdfsback: 1, folderpdfs: 1, feed: 1, feedmore: 1 };
+    // what the phone changed in the library itself: what is kept for the screens is worked out again. (The check for new
+    // papers, feed and feedmore, only reads the library: Feed.java writes the feed and follows tables, not refs.)
+    var CHANGES = { text: 1, pdf: 1, restore: 1, dataload: 1, download: 1, pdfsback: 1, folderpdfs: 1 };
     if (S.forgetIndex && events.some(function (ev) { return CHANGES[ev.type]; })) S.forgetIndex();
     var texts = [];
     events.forEach(function (ev) {
@@ -5804,6 +5837,11 @@
     if (S.follows().length) { bridge.scheduleFeed(true); bridge.checkFeed(false); }
     // keep the library: a few seconds after each change, and at once when the app or the page is put away
     root.setInterval(guard(function () { keepNow(false); }), 2000);
+    // a backup reads and writes the whole library (most of a second on a phone with thousands of papers): it waits
+    // until the screen has not been touched for a few seconds (see userBusy)
+    ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(function (ev) {
+      doc.addEventListener(ev, function () { lastInput = Date.now(); }, { capture: true, passive: true });
+    });
     root.addEventListener('pagehide', guard(function () { keepNow(false, true); }));
     root.setTimeout(guard(function () { if (accountReady()) { keysOnStart(); } keepNow(true); }), 8000);   // a first copy, then on changes
     doc.addEventListener('visibilitychange', guard(function () {
@@ -5878,7 +5916,7 @@
 
   /** The PDFs to keep in pdf/: each paper's PDF under its readable name. */
   function keptPdfs() {
-    return S.all({}).filter(function (r) { return r.pdf; }).map(function (r) { return { file: r.pdf, name: M.pdfDisplayName(r) }; });
+    return S.withPdfs().map(function (r) { return { file: r.pdf, name: M.pdfDisplayName(r) }; });
   }
 
   /** gzip and base64 where the phone can (CompressionStream), else the JSON as it is. cb({ data, encoding }) */
@@ -5906,7 +5944,21 @@
   /** Writes what changed, to the file in Download/Tesseract and to the copy on your account: a few seconds after a
    *  change (QUIET, or LONGEST while changes keep coming), at once with flush (the app is put away), and with force
    *  even when nothing changed. A change made while an upload is on its way is sent with the next one. */
+  var lastInput = 0, busySince = 0, IDLE = 3000, BUSY_LONGEST = 300000;
+  /** In use: touched in the last 3 seconds (for at most 5 minutes in a row: then a backup is made anyway). */
+  function userBusy(now) {
+    if (now - lastInput >= IDLE) { busySince = 0; return false; }
+    if (!busySince) busySince = now;
+    if (now - busySince >= BUSY_LONGEST) { busySince = now; return false; }
+    return true;
+  }
   function keepNow(force, flush) {
+    // asked for while the screen is in use: kept for the next quiet moment (the 2-second tick tries again), never lost;
+    // the app being put away (flush) does not wait
+    if (force) keep.wantForce = true;
+    if (!flush && userBusy(Date.now())) return;
+    force = force || !!keep.wantForce;
+    keep.wantForce = false;
     var changed = S.lastChange(), now = Date.now(), some = null, text = null, sum = null;
     function hasSome() { if (some === null) some = S.stats().count + S.follows().length > 0; return some; }
     // the whole library as text: made once per call, however many copies are written
