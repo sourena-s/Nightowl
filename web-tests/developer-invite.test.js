@@ -72,6 +72,12 @@ const DEV = `window.__netFn = {
   ok(await page.$eval('.join-stress', (x) => x.textContent === 'There is no public posting.' && getComputedStyle(x).fontWeight >= 700 && /underline/.test(getComputedStyle(x).textDecorationLine)), 'no public posting: bold and underlined');
   ok(/corresponding author of a published paper sign up directly/.test(intro) && /corresponding author of one of those papers, at their institute, confirms them/.test(intro), 'who can join');
   await page.screenshot({ path: '/tmp/join-start.png' });
+  await page.fill('.view-network .join input.input', 'ann@erasmusmc.nl').catch(() => {});
+  await page.locator('button', { hasText: 'Sign up with institutional email' }).click().catch(() => {}); await wait(300);
+  const emailNext = page.locator('.view-network .join .btn-primary');
+  if (await page.$('.view-network .join input[type=email]')) { await page.fill('.view-network .join input[type=email]', 'ann@erasmusmc.nl'); await emailNext.first().click(); await wait(500); }
+  const roles = await page.textContent('.view-network .join').catch(() => '');
+  ok(/same domain as yours/.test(roles), 'the co-author choice says the corresponding author shares your email domain');
   await app.browser.close();
 
   // signing up: the code is sent only after the terms are ticked

@@ -686,7 +686,7 @@
           h('span.choice-sub', 'Tesseract finds the journal papers that give this address for correspondence; you choose yours.'))),
       h('button.choice.join-role', { type: 'button', onclick: ui.guard(function () { joinStep('coauthor'); }) },
         h('span.choice-main', h('span.choice-title', 'I am a co-author, to be verified by a colleague'),
-          h('span.choice-sub', 'The corresponding author of a paper you published together confirms you.'))),
+          h('span.choice-sub', 'The corresponding author of a paper you published together confirms you. Their institutional email must end in the same domain as yours (for example, both @erasmusmc.nl).'))),
       backTo('email', 'Change the address')));
   }
 
