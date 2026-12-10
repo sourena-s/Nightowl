@@ -2066,18 +2066,17 @@
         else if (!netTurning) netSpin.setMix(p.network_off ? 0 : 1);
         var spot = D.avatar('', 120, Math.round(120 * PHOTO_RATIO));
         D.clear(spot); spot.appendChild(netSpin.node);
-        head.appendChild(h('div.profile-photo.is-placeholder', spot));
-      } else head.appendChild(mine ? h('button.profile-photo.is-mine', { type: 'button', 'class': p.photo ? '' : 'is-placeholder', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16)))
-        : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
+        head.appendChild(h('div.profile-top', h('div.profile-photo.is-placeholder', spot), netSide()));
+      } else if (mine) head.appendChild(h('div.profile-top', h('button.profile-photo.is-mine', { type: 'button', 'class': p.photo ? '' : 'is-placeholder', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16))), netSide()));
+      else head.appendChild(p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
         : h('div.profile-photo', pic));
       head.appendChild(h('h2.profile-name', p.name));
-      if (mine) {
-        head.appendChild(networkToggle());
-        // under the switch, a small What's this?: what switching the network off means
-        head.appendChild(h('button.inline-link.setting-what.net-what', { type: 'button', onclick: ui.guard(function () {
+      // on the right of your tesseract (or photo): the network switch, and under it a small (What's this?)
+      function netSide() {
+        return h('div.net-side', networkToggle(), h('button.inline-link.setting-what.net-what', { type: 'button', onclick: ui.guard(function () {
           D.dialog({ title: 'Tesseract network', cancel: 'Close',
             body: 'Deactivated, other users cannot find your Tesseract profile, follow you or send you messages. Like any other scientist, they can still find your name through your publication record and read your papers. The people who already follow you, and those you follow, stay connected, but nobody can message you. You cannot share new papers with your followers, and the papers the people you follow share publicly no longer come to you.' });
-        }) }, 'What\u2019s this?'));
+        }) }, '(What\u2019s this?)'));
       }
       if (p.affiliation) head.appendChild(mine ? h('button.profile-sub.profile-inst', { type: 'button', 'aria-label': 'Change your institute', onclick: ui.guard(pickInstitute) }, p.affiliation)
         : h('p.profile-sub', p.affiliation));
@@ -2085,13 +2084,6 @@
       if (editing === 'bio') head.appendChild(editPad);
       else if (p.bio) head.appendChild(h('p.profile-bio', p.bio, mine ? editTag(editBio, 'Change your bio') : null));
       else if (mine) head.appendChild(addRow('Bio', editBio));
-      var kws = (p.keywords || []).filter(Boolean);
-      // your research keywords: a plus to add them, as the bio; once there, a small edit icon beside them
-      if (kws.length) {
-        var kwRow = h('div.profile-keywords', kws.map(function (k) { return h('span.ltag', { style: '--c:' + (ui.labelColour ? ui.labelColour(k) : '#8a8b93') }, U.capital(k)); }));
-        if (mine) kwRow.appendChild(editTag(editKeywords, 'Change your research keywords'));
-        head.appendChild(kwRow);
-      } else if (mine) head.appendChild(addRow('Research keywords', editKeywords));
       head.appendChild(h('p.profile-sub', verifiedLine(p)));
       // the links in a line: a small open icon and a name each; yours with Edit, or a plus to add them
       function editOrcid() { editField('ORCID', p.orcid ? 'Leave empty to remove it.' : 'Your ORCID iD or the link to your ORCID page.', p.orcid || '', cleanOrcid, 'orcid', '0000-0002-1825-0097'); }
@@ -2168,23 +2160,11 @@
         box.appendChild(h('button.profile-security', { type: 'button', 'aria-haspopup': 'dialog', onclick: ui.guard(openSecurity) }, 'Account security'));
       }
       securityLabel();
-      function draw(e) {
-        D.clear(box);
-        box.appendChild(slot('email-institution', fieldRow('Institutional email', e.institutional, function () { emailSheet('institution'); })));
-        if (e.change_request) box.appendChild(h('p.note-line.flush.profile-email-note', 'Waiting for ' + e.change_request.endorser + ' to confirm ' + e.change_request.email + ' as your new address.'));
-        else if (e.institution_pending && e.institution_pending.proved) {
-          box.appendChild(h('p.note-line.flush.profile-email-note', 'New institutional email ' + e.institution_pending.email + ': ask a corresponding author to confirm you. ',
-            h('button.inline-link', { type: 'button', onclick: ui.guard(function () { emailSheet('institution', e.institution_pending.email); }) }, 'Continue')));
-        }
-        securityLabel();
-      }
-      if (emailInfo) draw(emailInfo);
       drawSecurity(emailInfo);   // the dialog, when open, follows the profile (a change begun, saved or cancelled)
       if (!emailInfo || Date.now() - emailAt > 20000) {
         C.fn('emails', null, ui.guard(function (err, e) {
           if (err || !e || !e.institutional) return;   // a server without addresses yet: nothing shown
           emailInfo = e; emailAt = Date.now();
-          draw(e);
           drawSecurity(e);
         }));
       }
@@ -2199,7 +2179,7 @@
       secBody = h('div.security-body');
       D.dialog({ title: 'Account security', cancel: 'Close', body: secBody, onClose: function () {
         secBody = null;
-        if (editing === 'password' || editing === 'email-personal') endEdit();
+        if (editing === 'password' || editing === 'email-personal' || editing === 'email-institution') endEdit();
       } });
       drawSecurity(emailInfo);
     }
@@ -2207,6 +2187,13 @@
       if (!secBody) return;
       D.clear(secBody);
       if (e) {
+        // the institutional email (and a change of it under way), then the personal one
+        secBody.appendChild(slot('email-institution', fieldRow('Institutional email', e.institutional, function () { emailSheet('institution'); })));
+        if (e.change_request) secBody.appendChild(h('p.note-line.flush.profile-email-note', 'Waiting for ' + e.change_request.endorser + ' to confirm ' + e.change_request.email + ' as your new address.'));
+        else if (e.institution_pending && e.institution_pending.proved) {
+          secBody.appendChild(h('p.note-line.flush.profile-email-note', 'New institutional email ' + e.institution_pending.email + ': ask a corresponding author to confirm you. ',
+            h('button.inline-link', { type: 'button', onclick: ui.guard(function () { emailSheet('institution', e.institution_pending.email); }) }, 'Continue')));
+        }
         if (e.personal) secBody.appendChild(fieldRow('Personal email', e.personal, function () {
           D.actionSheet(e.personal, [
             { icon: 'edit', label: 'Use another personal email', action: ui.guard(function () { emailSheet('personal'); }) },
@@ -2320,45 +2307,6 @@
       } }));
     }
 
-    /** Up to 8 research keywords: chosen from the keywords of your Private library, or typed. */
-    function editKeywords() {
-      var MAX = 8;
-      var chosen = (p.keywords || []).map(U.capital);
-      var mineTags = S.tagCounts().slice().sort(function (a, b) { return b.count - a.count; }).map(function (t) { return U.capital(t.tag); });
-      var box = h('div.chip-wrap.kw-choose');
-      var note = h('p.sheet-note.flush');
-      var input = h('input.input', { type: 'text', placeholder: 'Another keyword', 'aria-label': 'Another keyword', enterkeyhint: 'done' });
-      function has(k) { return chosen.some(function (c) { return U.fold(c) === U.fold(k); }); }
-      function toggle(k) {
-        if (has(k)) chosen = chosen.filter(function (c) { return U.fold(c) !== U.fold(k); });
-        else if (chosen.length < MAX) chosen.push(k);
-        else D.toast('At most ' + MAX + ' keywords');
-        paint();
-      }
-      function paint() {
-        D.clear(box);
-        var all = chosen.concat(mineTags.filter(function (t) { return !has(t); }).slice(0, 40));
-        all.forEach(function (k) {
-          var on = has(k);
-          box.appendChild(h('button.chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', onclick: function () { toggle(k); } }, (on ? '\u2713 ' : '') + k));
-        });
-        note.textContent = chosen.length + ' of ' + MAX + ' chosen' + (mineTags.length ? '; from your Private library\u2019s keywords, or type one' : '; type them below');
-      }
-      input.addEventListener('keydown', function (e) {
-        if (e.key !== 'Enter') return;
-        var k = U.capital(input.value.replace(/\s+/g, ' ').trim()).slice(0, 60);
-        if (k.length > 1 && !has(k)) toggle(k);
-        input.value = '';
-      });
-      paint();
-      var entry = D.sheet({ title: 'Your research keywords' }, h('div.sheet-pad', note, box, input,
-        h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(function () {
-          var typed = U.capital(input.value.replace(/\s+/g, ' ').trim()).slice(0, 60);
-          if (typed.length > 1 && !has(typed) && chosen.length < MAX) chosen.push(typed);
-          entry.close();
-          saveProfile({ keywords: chosen }, function () { v.refresh(); });
-        }) }, 'Save')));
-    }
 
     /**
      * Your institute, from one of your papers: those you joined with, and those in your Private library with your family

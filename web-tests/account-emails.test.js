@@ -29,7 +29,11 @@ const NET = `window.__netFn = {
   await page.click('.tab[data-root=network]'); await wait(1500);
   while (await page.$('.overlay-dialog')) { await page.keyboard.press('Escape'); await wait(200); }
   const emails = () => page.textContent('.view-network .profile-emails');
-  ok(/Institutional email\s*a\.muller@erasmusmc\.nl/.test(await emails()), 'Profile: the institutional email');
+  // the addresses are in Account security's dialog: opened, read, closed
+  const sec = async () => { if (!(await page.$('.overlay-dialog .security-body'))) { await page.click('.profile-security'); await wait(300); } return page.textContent('.overlay-dialog .security-body'); };
+  ok(!/Institutional email/.test(await emails()), 'the Profile itself shows no address');
+  ok(/Institutional email\s*a\.muller@erasmusmc\.nl/.test(await sec()), 'Account security: the institutional email');
+  await page.keyboard.press('Escape'); await wait(300);
 
   // ---- a personal address: a code, then it is on the account
   // Account security: only a label on the Profile; tapped, the personal email and the password in a dialog of their own
@@ -61,35 +65,38 @@ const NET = `window.__netFn = {
   ok(!(await page.$('.overlay-dialog')), 'Esc closes it too');
 
   // ---- a new institutional address that is a corresponding author's on their papers: changed at once
-  await page.locator('.profile-emails .profile-field', { hasText: 'Institutional email' }).locator('.edit-tag').click(); await wait(300);
-  await page.fill('.profile-emails .inline-edit input[type=email]', 'ann@gmail.com');
-  await page.locator('.profile-emails .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
+  await sec();
+  await page.locator(dlg + ' .profile-field', { hasText: 'Institutional email' }).locator('.edit-tag').click(); await wait(300);
+  await page.fill(dlg + ' .inline-edit input[type=email]', 'ann@gmail.com');
+  await page.locator(dlg + ' .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
   ok(/institutional address, not a personal one/.test(await page.textContent('#toasts').catch(() => '')), 'a personal address is refused as institutional');
-  await page.fill('.profile-emails .inline-edit input[type=email]', 'ann.muller@radboudumc.nl');
-  await page.locator('.profile-emails .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
-  await page.fill('.profile-emails .inline-edit input[aria-label=Code]', '123456');
-  await page.locator('.profile-emails .inline-edit button', { hasText: 'Confirm' }).click(); await wait(700);
-  ok(/now ann\.muller@radboudumc\.nl/.test(await page.textContent('.overlay-dialog').catch(() => '')), 'by her papers: the address is changed at once');
+  await page.fill(dlg + ' .inline-edit input[type=email]', 'ann.muller@radboudumc.nl');
+  await page.locator(dlg + ' .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
+  await page.fill(dlg + ' .inline-edit input[aria-label=Code]', '123456');
+  await page.locator(dlg + ' .inline-edit button', { hasText: 'Confirm' }).click(); await wait(700);
+  ok(/now ann\.muller@radboudumc\.nl/.test(await page.textContent('.overlay-dialog:last-child').catch(() => '')), 'by her papers: the address is changed at once');
   await page.keyboard.press('Escape'); await wait(300);
-  ok(/Institutional email\s*ann\.muller@radboudumc\.nl/.test(await emails()), 'and the Profile shows it');
+  ok(/Institutional email\s*ann\.muller@radboudumc\.nl/.test(await sec()), 'and Account security shows it');
 
   // ---- a new institutional address on no paper of hers: a corresponding author there confirms her (no invite)
-  await page.locator('.profile-emails .profile-field', { hasText: 'Institutional email' }).locator('.edit-tag').click(); await wait(300);
-  await page.fill('.profile-emails .inline-edit input[type=email]', 'a.muller@umcg.nl');
-  await page.locator('.profile-emails .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
-  await page.fill('.profile-emails .inline-edit input[aria-label=Code]', '123456');
-  await page.locator('.profile-emails .inline-edit button', { hasText: 'Confirm' }).click(); await wait(700);
-  const sheet = await page.textContent('.profile-emails .inline-edit');
+  await sec();
+  await page.locator(dlg + ' .profile-field', { hasText: 'Institutional email' }).locator('.edit-tag').click(); await wait(300);
+  await page.fill(dlg + ' .inline-edit input[type=email]', 'a.muller@umcg.nl');
+  await page.locator(dlg + ' .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
+  await page.fill(dlg + ' .inline-edit input[aria-label=Code]', '123456');
+  await page.locator(dlg + ' .inline-edit button', { hasText: 'Confirm' }).click(); await wait(700);
+  const sheet = await page.textContent(dlg + ' .inline-edit');
   ok(/confirmed as yours, but no paper of yours/.test(sheet), 'no paper of hers gives it: a corresponding author is asked');
   ok(!/invite/i.test(sheet), 'no invite offered');
-  await page.fill('.profile-emails .inline-edit input[aria-label="Your paper: PubMed link, PMID or DOI"]', '111');
-  await page.locator('.profile-emails .inline-edit button', { hasText: 'Find the paper' }).click(); await wait(500);
-  await page.locator('.profile-emails .inline-edit .choice', { hasText: 'Ann Muller' }).click(); await wait(200);
-  await page.locator('.profile-emails .inline-edit button', { hasText: 'Yes, that is right' }).click(); await wait(700);
-  ok(/emailed Bob Boss/.test(await page.textContent('.overlay-dialog').catch(() => '')), 'the corresponding author is emailed');
+  await page.fill(dlg + ' .inline-edit input[aria-label="Your paper: PubMed link, PMID or DOI"]', '111');
+  await page.locator(dlg + ' .inline-edit button', { hasText: 'Find the paper' }).click(); await wait(500);
+  await page.locator(dlg + ' .inline-edit .choice', { hasText: 'Ann Muller' }).click(); await wait(200);
+  await page.locator(dlg + ' .inline-edit button', { hasText: 'Yes, that is right' }).click(); await wait(700);
+  ok(/emailed Bob Boss/.test(await page.textContent('.overlay-dialog:last-child').catch(() => '')), 'the corresponding author is emailed');
   await page.keyboard.press('Escape'); await wait(400);
-  ok(/Waiting for Bob Boss to confirm a\.muller@umcg\.nl/.test(await emails()), 'the Profile says it waits for them');
-  ok(/Institutional email\s*ann\.muller@radboudumc\.nl/.test(await emails()), 'the address stays until they confirm');
+  ok(/Waiting for Bob Boss to confirm a\.muller@umcg\.nl/.test(await sec()), 'Account security says it waits for them');
+  ok(/Institutional email\s*ann\.muller@radboudumc\.nl/.test(await sec()), 'the address stays until they confirm');
+  while (await page.$('.overlay-dialog')) { await page.keyboard.press('Escape'); await wait(200); }
 
   // ---- signing in with the personal address and the account's password
   await page.evaluate(() => {

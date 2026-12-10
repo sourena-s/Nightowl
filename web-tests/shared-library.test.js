@@ -116,7 +116,7 @@ function oa(id, title, date) {
   ok(await page.$('.view-network .net-what'), "What's this? under the switch");
   const net = () => page.locator('.view-network .net-toggle');
   const netLabel = () => page.locator('.view-network .net-toggle .net-label').textContent();
-  ok(await page.$eval('.view-network .net-toggle', (x) => x.previousElementSibling && x.previousElementSibling.classList.contains('profile-name')), 'the network switch is right under the name');
+  ok(await page.$eval('.view-network .net-toggle', (x) => !!x.closest('.profile-top .net-side')), 'the network switch is beside the photo');
   ok(await net().getAttribute('aria-checked') === 'true' && await netLabel() === 'Tesseract network is active', 'network on: Tesseract network is active');
   ok(await page.$('.view-network .net-toggle .switch-track'), 'on: a small switch');
   await page.evaluate(() => new Promise((res) => TESS.people.setLibraryShare('everyone', res))); await wait(300);
