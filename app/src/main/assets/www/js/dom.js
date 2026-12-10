@@ -146,23 +146,37 @@
     });
     defs.appendChild(grad);
     svg.insertBefore(defs, svg.firstChild);
-    Array.prototype.forEach.call(svg.querySelectorAll('path'), function (path) { path.setAttribute('fill', 'url(#' + id + ')'); });
+    // shaded as the placeholder is: the two cubes full, the outer cube's back edges and the joining edges a shade darker
+    Array.prototype.forEach.call(svg.querySelectorAll('path'), function (path) {
+      path.setAttribute('fill', 'url(#' + id + ')');
+      if (/t-(links|back)/.test(path.getAttribute('class'))) path.setAttribute('fill-opacity', String(PART_DIM));
+    });
     return svg;
   }
+  var PART_DIM = 0.62;   // the joining edges and the back edges, against the cubes
   /**
    * A tesseract (a 4D cube: 16 corners, 32 edges) turning in 4D, drawn in perspective in bright yellow on a canvas: the
    * Public library's sign that it is searching. draw(angle) shows one moment; spin() turns it until stop().
    */
+  /**
+   * opts: glow (the app icon's colours), parts (shaded by part as the placeholder: cubes full, joining and back edges
+   * darker; else by depth), rest (at rest exactly as tesseract(size): the same place, size and line width, the turning
+   * free to reach past its box; else sized so no moment of the turning crosses it), half (the line half-width).
+   */
   function tesseractSpinner(size, opts) {
     opts = opts || {};
     var dpr = Math.min(3, root.devicePixelRatio || 1);
-    var canvas = h('canvas' + (opts.cls || '.pull-cube'), { width: String(size * dpr), height: String(size * dpr), 'aria-hidden': 'true' });
-    canvas.style.width = canvas.style.height = size + 'px';
+    var pad = opts.rest ? Math.ceil(size * 0.3) : 0, box = size + 2 * pad;   // at rest: room around for the turning
+    var canvas = h('canvas' + (opts.cls || '.pull-cube'), { width: String(box * dpr), height: String(box * dpr), 'aria-hidden': 'true' });
+    canvas.style.width = canvas.style.height = box + 'px';
+    if (pad) canvas.style.margin = -pad + 'px';
     var ctx = canvas.getContext && canvas.getContext('2d');
     // the 16 corners, numbered as the app's tesseract numbers them (x, y, z, w as bits, w the lowest)
     var V = [], i;
     for (i = 0; i < 16; i++) V.push([i & 8 ? 1 : -1, i & 4 ? 1 : -1, i & 2 ? 1 : -1, i & 1 ? 1 : -1]);
     var frame = null, angle = 0, last = 0;
+    // with parts: how coloured, 0 grey (as the placeholder) to 1 the app icon's colours
+    var mix = opts.mix === undefined ? 1 : opts.mix;
     // seen as the photo placeholder and the app icon are (tools/icon/make_icons.py): turned 20 degrees in x-z and -24 in
     // y-z, then in perspective. Turning by a in x-w and y-z first: a quarter turn brings back the same picture, so a
     // pull starts and ends on that view and the turning passes through it every quarter turn
@@ -186,13 +200,44 @@
     var reach = 0;
     for (var t = 0; t <= 48; t++) project(t / 48 * Math.PI / 2).forEach(function (p) { reach = Math.max(reach, Math.abs(p[0] - mx), Math.abs(p[1] - my)); });
     var span = 2 * reach;
+    // at rest as the SVG tesseract: the view at rest 100 of 112 units wide, its lines 3.2 units
+    var restSpan = Math.max(Math.max.apply(null, xs) - Math.min.apply(null, xs), Math.max.apply(null, ys) - Math.min.apply(null, ys));
+    var hwPx = opts.rest ? size * 1.6 / 112 : (opts.half || 0.8);
     function draw(a) {
       if (!ctx) return;
       angle = a;
       // room at each edge for a sharp corner, which reaches up to 4 half-widths (0.8 each) past its point
-      var W = size * dpr, c = W / 2, f = (W - 2 * (4 * (opts.half || 0.8) + 1) * dpr) / span;
+      var W = box * dpr, c = W / 2;
+      var f = opts.rest ? size * dpr * (100 / 112) / restSpan : (W - 2 * (4 * hwPx + 1) * dpr) / span;
       var P = project(a).map(function (p) { return [c + (p[0] - mx) * f, c + (p[1] - my) * f, p[2]]; });
       ctx.clearRect(0, 0, W, W);
+      if (opts.parts) {
+        // as the placeholder: the two cubes full, the joining and back edges darker; grey fading into the colours
+        var bp = tesseractBands(P.map(function (p) { return [p[0], p[1]]; }), hwPx * dpr);
+        var full = bp.inner.concat(bp.outer), dim = bp.links.concat(bp.back);
+        var fillSet = function (list) {
+          ctx.beginPath();
+          list.forEach(function (bd) { ctx.moveTo(bd[0][0], bd[0][1]); for (var n = 1; n < bd.length; n++) ctx.lineTo(bd[n][0], bd[n][1]); ctx.closePath(); });
+          ctx.fill('nonzero');
+        };
+        if (mix < 1) {
+          var day = doc.documentElement.getAttribute('data-theme') === 'day';
+          ctx.globalAlpha = 1 - mix;
+          ctx.fillStyle = day ? '#a9aab1' : '#5f6067'; fillSet(dim);
+          ctx.fillStyle = day ? '#7d7e86' : '#8a8b93'; fillSet(full);
+        }
+        if (mix > 0) {
+          var bx0 = W, by0 = W, bx1 = 0, by1 = 0;
+          P.forEach(function (q) { bx0 = Math.min(bx0, q[0]); by0 = Math.min(by0, q[1]); bx1 = Math.max(bx1, q[0]); by1 = Math.max(by1, q[1]); });
+          var gp = ctx.createLinearGradient(bx0, by0, bx1, by1);
+          gp.addColorStop(0, '#30d0ff'); gp.addColorStop(1, '#a050ff');
+          ctx.fillStyle = gp;
+          ctx.globalAlpha = mix * PART_DIM; fillSet(dim);
+          ctx.globalAlpha = mix; fillSet(full);
+        }
+        ctx.globalAlpha = 1;
+        return;
+      }
       if (opts.glow) {
         // the app icon's colours: cyan at the drawing's top left to violet at its bottom right
         var x0 = W, y0 = W, x1 = 0, y1 = 0;
@@ -202,14 +247,15 @@
         ctx.fillStyle = g;
       } else ctx.fillStyle = getPull();
       // the edges as bands meeting in sharp corners (as the app's icons), the nearer cube brighter
-      var bands = tesseractBands(P.map(function (p) { return [p[0], p[1]]; }), (opts.half || 0.8) * dpr);
+      var bands = tesseractBands(P.map(function (p) { return [p[0], p[1]]; }), hwPx * dpr);
       // the nearer cube brighter: shapes of the same shade are filled together, so where they overlap (an edge's end in
       // its corner's joint) the shade stays even
       var levels = {};
       function shade(w) { return Math.round((0.45 + 0.55 * (w + 1) / 2) * 12) / 12; }
       ['links', 'back', 'inner', 'outer'].forEach(function (part) {
         bands[part].forEach(function (bd) {
-          var lv = bd.ends ? shade((P[bd.ends[0]][2] + P[bd.ends[1]][2]) / 2) : shade(P[bd.corner][2]);
+          var lv = opts.parts ? (part === 'links' || part === 'back' ? PART_DIM : 1)
+            : bd.ends ? shade((P[bd.ends[0]][2] + P[bd.ends[1]][2]) / 2) : shade(P[bd.corner][2]);
           (levels[lv] = levels[lv] || []).push(bd);
         });
       });
@@ -232,12 +278,14 @@
     // one turn and back to rest: from the view at rest through `quarters` quarter turns in 4D (each ends on the same
     // view), slowing at the end; done() after
     var once = null;
-    function turnOnce(quarters, ms, done) {
+    // toMix (with parts): the colour moves there along the turn (grey to the colours, or back)
+    function turnOnce(quarters, ms, done, toMix) {
       if (once !== null) root.cancelAnimationFrame(once);
-      var t0 = 0, total = (quarters || 2) * Math.PI / 2;
+      var t0 = 0, total = (quarters || 2) * Math.PI / 2, m0 = mix, m1 = toMix === undefined ? mix : toMix;
       function step(t) {
         if (!t0) t0 = t;
         var k = Math.min(1, (t - t0) / (ms || 1100)), e = 1 - Math.pow(1 - k, 3);
+        mix = m0 + (m1 - m0) * Math.min(1, k * 1.4);
         draw(e * total);
         if (k < 1) once = root.requestAnimationFrame(step); else { once = null; draw(0); if (done) done(); }
       }
@@ -245,6 +293,8 @@
     }
     return {
       node: canvas, draw: draw, turnOnce: turnOnce,
+      setMix: function (m) { mix = m; if (once === null) draw(angle); },
+      mix: function () { return mix; },
       spin: function () { colour = null; if (frame === null) { last = 0; frame = root.requestAnimationFrame(tick); } },
       stop: function () { if (frame !== null) root.cancelAnimationFrame(frame); frame = null; colour = null; }
     };
@@ -255,7 +305,7 @@
 
   /** A round portrait: the photo when there is one (a data: URL made by the app), else the tesseract. */
   /** A member's photo: round at size; with height, an upright rectangle (the profile photo, at the golden ratio). */
-  function avatar(photo, size, height) {
+  function avatar(photo, size, height, glow) {
     size = size || 40;
     var box = doc.createElement('span');
     box.className = height ? 'avatar is-rect' : 'avatar';
@@ -269,7 +319,7 @@
       box.appendChild(img);
     } else {
       box.classList.add('is-placeholder');   // no photo: the tesseract alone, without a frame
-      box.appendChild(placeholder(Math.round(size * 0.7)));
+      box.appendChild(glow ? tesseractGlow(Math.round(size * 0.7), 'tesseract-face-glow') : placeholder(Math.round(size * 0.7)));
     }
     return box;
   }

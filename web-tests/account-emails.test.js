@@ -33,42 +33,42 @@ const NET = `window.__netFn = {
 
   // ---- a personal address: a code, then it is on the account
   await page.locator('.profile-emails .profile-add', { hasText: 'Personal email' }).click(); await wait(300);
-  await page.fill('.sheet input[type=email]', 'Ann.Home@gmail.com');
-  await page.locator('.sheet button', { hasText: 'Send a code' }).click(); await wait(400);
-  ok(/We emailed a code to\s*ann\.home@gmail\.com/.test(await page.textContent('.sheet')), 'a code is sent to it');
-  await page.fill('.sheet input[aria-label=Code]', '000000');
-  await page.locator('.sheet button', { hasText: 'Confirm' }).click(); await wait(400);
+  await page.fill('.profile-emails .inline-edit input[type=email]', 'Ann.Home@gmail.com');
+  await page.locator('.profile-emails .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
+  ok(/We emailed a code to\s*ann\.home@gmail\.com/.test(await page.textContent('.profile-emails .inline-edit')), 'a code is sent to it');
+  await page.fill('.profile-emails .inline-edit input[aria-label=Code]', '000000');
+  await page.locator('.profile-emails .inline-edit button', { hasText: 'Confirm' }).click(); await wait(400);
   ok(/not right/.test(await page.textContent('#toasts').catch(() => '')), 'a wrong code: it says so');
-  await page.fill('.sheet input[aria-label=Code]', '123456');
-  await page.locator('.sheet button', { hasText: 'Confirm' }).click(); await wait(700);
+  await page.fill('.profile-emails .inline-edit input[aria-label=Code]', '123456');
+  await page.locator('.profile-emails .inline-edit button', { hasText: 'Confirm' }).click(); await wait(700);
   ok(/Personal email\s*ann\.home@gmail\.com/.test(await emails()), 'the personal email shows on the Profile');
 
   // ---- a new institutional address that is a corresponding author's on their papers: changed at once
   await page.locator('.profile-emails .profile-field', { hasText: 'Institutional email' }).locator('.edit-tag').click(); await wait(300);
-  await page.fill('.sheet input[type=email]', 'ann@gmail.com');
-  await page.locator('.sheet button', { hasText: 'Send a code' }).click(); await wait(400);
+  await page.fill('.profile-emails .inline-edit input[type=email]', 'ann@gmail.com');
+  await page.locator('.profile-emails .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
   ok(/institutional address, not a personal one/.test(await page.textContent('#toasts').catch(() => '')), 'a personal address is refused as institutional');
-  await page.fill('.sheet input[type=email]', 'ann.muller@radboudumc.nl');
-  await page.locator('.sheet button', { hasText: 'Send a code' }).click(); await wait(400);
-  await page.fill('.sheet input[aria-label=Code]', '123456');
-  await page.locator('.sheet button', { hasText: 'Confirm' }).click(); await wait(700);
+  await page.fill('.profile-emails .inline-edit input[type=email]', 'ann.muller@radboudumc.nl');
+  await page.locator('.profile-emails .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
+  await page.fill('.profile-emails .inline-edit input[aria-label=Code]', '123456');
+  await page.locator('.profile-emails .inline-edit button', { hasText: 'Confirm' }).click(); await wait(700);
   ok(/now ann\.muller@radboudumc\.nl/.test(await page.textContent('.overlay-dialog').catch(() => '')), 'by her papers: the address is changed at once');
   await page.keyboard.press('Escape'); await wait(300);
   ok(/Institutional email\s*ann\.muller@radboudumc\.nl/.test(await emails()), 'and the Profile shows it');
 
   // ---- a new institutional address on no paper of hers: a corresponding author there confirms her (no invite)
   await page.locator('.profile-emails .profile-field', { hasText: 'Institutional email' }).locator('.edit-tag').click(); await wait(300);
-  await page.fill('.sheet input[type=email]', 'a.muller@umcg.nl');
-  await page.locator('.sheet button', { hasText: 'Send a code' }).click(); await wait(400);
-  await page.fill('.sheet input[aria-label=Code]', '123456');
-  await page.locator('.sheet button', { hasText: 'Confirm' }).click(); await wait(700);
-  const sheet = await page.textContent('.sheet');
+  await page.fill('.profile-emails .inline-edit input[type=email]', 'a.muller@umcg.nl');
+  await page.locator('.profile-emails .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);
+  await page.fill('.profile-emails .inline-edit input[aria-label=Code]', '123456');
+  await page.locator('.profile-emails .inline-edit button', { hasText: 'Confirm' }).click(); await wait(700);
+  const sheet = await page.textContent('.profile-emails .inline-edit');
   ok(/confirmed as yours, but no paper of yours/.test(sheet), 'no paper of hers gives it: a corresponding author is asked');
   ok(!/invite/i.test(sheet), 'no invite offered');
-  await page.fill('.sheet input[aria-label="Your paper: PubMed link, PMID or DOI"]', '111');
-  await page.locator('.sheet button', { hasText: 'Find the paper' }).click(); await wait(500);
-  await page.locator('.sheet .choice', { hasText: 'Ann Muller' }).click(); await wait(200);
-  await page.locator('.sheet button', { hasText: 'Yes, that is right' }).click(); await wait(700);
+  await page.fill('.profile-emails .inline-edit input[aria-label="Your paper: PubMed link, PMID or DOI"]', '111');
+  await page.locator('.profile-emails .inline-edit button', { hasText: 'Find the paper' }).click(); await wait(500);
+  await page.locator('.profile-emails .inline-edit .choice', { hasText: 'Ann Muller' }).click(); await wait(200);
+  await page.locator('.profile-emails .inline-edit button', { hasText: 'Yes, that is right' }).click(); await wait(700);
   ok(/emailed Bob Boss/.test(await page.textContent('.overlay-dialog').catch(() => '')), 'the corresponding author is emailed');
   await page.keyboard.press('Escape'); await wait(400);
   ok(/Waiting for Bob Boss to confirm a\.muller@umcg\.nl/.test(await emails()), 'the Profile says it waits for them');

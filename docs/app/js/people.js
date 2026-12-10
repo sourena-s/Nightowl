@@ -104,7 +104,9 @@
     });
   }
   /** A person's round photo (or the tesseract), from p.photo when the answer carried it, else fetched once. */
+  var PHOTOS = false;   // profile photos are off in the app for now: the tesseract for everyone
   function face(p, size, height) {
+    if (!PHOTOS) return D.avatar('', size, height, !!(p && p.id && !p.network_off));   // a member on the network: in colour
     if (!p) return D.avatar('', size, height);
     if (p.photo) { if (p.id) photoCache[p.id] = p.photo; return D.avatar(p.photo, size, height); }
     if (p.id && (p.photo === null || p.photo === '' || p.has_photo === false)) delete photoCache[p.id];   // removed: the tesseract again
@@ -612,15 +614,6 @@
   }
 
   /** Set or change the password from the profile. */
-  function openPasswordSheet() {
-    var f = passwordFields();
-    var save = h('button.btn.btn-primary', { type: 'button' }, 'Save');
-    var entry = D.sheet({ title: S.getMeta('has_password', '') ? 'Change password' : 'Set a password' }, h('div.sheet-pad',
-      h('p.sheet-note.flush', 'You then sign in with your email address and this password.'), f.nodes,
-      h('div.sheet-buttons', h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'), save)));
-    save.addEventListener('click', ui.guard(function () { var pw = f.value(); if (pw) savePassword(pw, save, function () { entry.close(); }); }));
-  }
-
   // ---------------------------------------------------------------- joining: sign up, or sign in to a Tesseract account
   // Sign up: an institutional address; then a corresponding author picks their papers (found by that address), or a
   // co-author picks a paper and the corresponding author who will confirm them. Then the address is proved with an
@@ -2019,7 +2012,29 @@
     }
     /** The small Edit beside something of yours. */
     function editTag(onclick, aria) {
-      return h('button.edit-tag', { type: 'button', 'aria-label': aria || 'Edit', onclick: ui.guard(onclick) }, 'Edit');
+      return h('button.edit-tag', { type: 'button', 'aria-label': aria || 'Edit', onclick: ui.guard(onclick) }, icon('edit', 14));
+    }
+    // typing in place: the field being changed and its box, kept across repaints
+    var editing = null, editPad = null;
+    function startEdit(key, pad) { editing = key; editPad = pad; paint(); }
+    function endEdit() { editing = null; editPad = null; paint(); }
+    function slot(key, node) { return editing === key && editPad ? editPad : node; }
+    /** A box to type in, where the field was: Cancel and Save under it. opts: value, placeholder, label, type, multiline, max, note, onSave(text, saveButton). */
+    function textEditor(opts) {
+      var input = opts.multiline
+        ? h('textarea.input.inline-input', { rows: 3, maxlength: opts.max ? String(opts.max) : null, placeholder: opts.placeholder || '', 'aria-label': opts.label })
+        : h('input.input.inline-input', { type: opts.type || 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: opts.placeholder || '', 'aria-label': opts.label });
+      input.value = opts.value || '';
+      var left = opts.max ? h('span.note-line.flush.bio-left') : null;
+      function count() { if (left) left.textContent = (opts.max - input.value.length) + ' characters left'; }
+      input.addEventListener('input', count); count();
+      var save = h('button.btn.btn-primary.btn-inline', { type: 'button' }, 'Save');
+      function submit() { opts.onSave(input.value.trim(), save); }
+      save.addEventListener('click', ui.guard(submit));
+      if (!opts.multiline) onEnter(input, submit);
+      root.setTimeout(function () { input.focus(); }, 50);
+      return h('div.inline-edit', opts.note ? h('p.note-line.flush', opts.note) : null, input,
+        h('div.inline-edit-buttons', left, h('button.btn.btn-quiet.btn-inline', { type: 'button', onclick: ui.guard(endEdit) }, 'Cancel'), save));
     }
     /** A plus and a short name: add it. */
     function addRow(label, onclick) {
@@ -2027,22 +2042,27 @@
     }
 
     function editField(title, hint, current, clean, key, example) {
-      var input = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: example, 'aria-label': title });
-      input.value = current || '';
-      D.dialog({ title: title, body: [h('p', hint), input], confirm: 'Save', onConfirm: ui.guard(function () {
-        var raw = input.value.trim(), val = raw ? clean(raw) : '';
+      startEdit(key, textEditor({ label: title, note: hint, value: current, placeholder: example, onSave: function (raw) {
+        var val = raw ? clean(raw) : '';
         if (raw && !val) { D.toast(key === 'orcid' ? 'An ORCID looks like 0000-0002-1825-0097' : 'Paste the link to your Google Scholar profile'); return; }
         var ch = {};
         ch[key] = val;
-        saveProfile(ch, function () { v.refresh(); });
-      }) });
-      root.setTimeout(function () { input.focus(); }, 50);
+        saveProfile(ch, function () { p[key] = val || null; endEdit(); v.refresh(); });
+      } }));
     }
 
     function paint() {
       D.clear(head);
       var pic = face(p, 120, Math.round(120 * PHOTO_RATIO));   // a rounded square
-      head.appendChild(mine ? h('button.profile-photo.is-mine', { type: 'button', 'class': p.photo ? '' : 'is-placeholder', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16)))
+      if (mine && !PHOTOS) {
+        // your tesseract, where a photo would be: grey while the network is off, in the app icon's colours while on;
+        // switching turns it once in 4D as the colour comes or goes
+        if (!netSpin) netSpin = D.tesseractSpinner(84, { parts: true, rest: true, cls: '.net-cube', mix: p.network_off ? 0 : 1 });
+        else if (!netTurning) netSpin.setMix(p.network_off ? 0 : 1);
+        var spot = D.avatar('', 120, Math.round(120 * PHOTO_RATIO));
+        D.clear(spot); spot.appendChild(netSpin.node);
+        head.appendChild(h('div.profile-photo.is-placeholder', spot));
+      } else head.appendChild(mine ? h('button.profile-photo.is-mine', { type: 'button', 'class': p.photo ? '' : 'is-placeholder', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16)))
         : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
         : h('div.profile-photo', pic));
       head.appendChild(h('h2.profile-name', p.name));
@@ -2050,7 +2070,8 @@
       if (p.affiliation) head.appendChild(mine ? h('button.profile-sub.profile-inst', { type: 'button', 'aria-label': 'Change your institute', onclick: ui.guard(pickInstitute) }, p.affiliation)
         : h('p.profile-sub', p.affiliation));
       else if (mine) head.appendChild(h('button.inline-link.profile-add', { type: 'button', onclick: ui.guard(pickInstitute) }, '+ Add your institute from one of your papers'));
-      if (p.bio) head.appendChild(h('p.profile-bio', p.bio, mine ? editTag(editBio, 'Change your bio') : null));
+      if (editing === 'bio') head.appendChild(editPad);
+      else if (p.bio) head.appendChild(h('p.profile-bio', p.bio, mine ? editTag(editBio, 'Change your bio') : null));
       else if (mine) head.appendChild(addRow('Bio', editBio));
       var kws = (p.keywords || []).filter(Boolean);
       if (kws.length || mine) {
@@ -2068,6 +2089,7 @@
       if (p.scholar) links.appendChild(link('Google Scholar', 'https://scholar.google.com/citations?user=' + encodeURIComponent(p.scholar), mine ? editScholar : null));
       else if (mine) links.appendChild(addRow('Google Scholar', editScholar));
       if (links.firstChild) head.appendChild(links);
+      if (editing === 'orcid' || editing === 'scholar') head.appendChild(editPad);
 
       if (mine) {
         var off = !!p.network_off;
@@ -2101,13 +2123,7 @@
      */
     function networkToggle() {
       var on = !p.network_off;
-      var box = h('span.net-box');
-      // the same tesseract as the Public library's refresh, turning in 4D, in the app icon's colours; one for this
-      // profile, kept across repaints so a turn is never cut short
-      if (on) {
-        if (!netSpin) netSpin = D.tesseractSpinner(36, { glow: true, cls: '.net-cube', half: 0.5 });
-        box.appendChild(netSpin.node);
-      }
+      var box = h('span.switch-track', h('span.switch-knob'));
       return h('button.net-toggle', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'class': on ? 'is-on' : '',
         onclick: ui.guard(function () {
           // flipped at once; deactivating also stops sharing the library (the server does the same)
@@ -2115,8 +2131,10 @@
           p.network_off = on;
           if (on) p.library_share = 'off';
           paint();
+          // the tesseract above turns once, its colour coming (on) or going (off)
           var still = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-          if (!on && netSpin && !still) netSpin.turnOnce(2, 1100);   // switched on: one turn
+          if (netSpin && !still) { netTurning = true; netSpin.turnOnce(2, 1300, function () { netTurning = false; }, on ? 0 : 1); }
+          else if (netSpin) netSpin.setMix(on ? 0 : 1);
           saveSwitch(on ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', on, p, paint, function () {
             p.network_off = was.network_off; p.library_share = was.library_share;
           });
@@ -2128,7 +2146,7 @@
      * to sign in with too. Kept a moment, so a repaint does not ask the server again.
      */
     var emailInfo = null, emailAt = 0;
-    var netSpin = null;   // the network switch's tesseract
+    var netSpin = null, netTurning = false;   // your tesseract above your name, and whether it is turning
     function emailsBox() {
       var box = h('div.profile-emails');
       // a line each: its name, the address, and a small Edit
@@ -2136,12 +2154,12 @@
         return h('div.profile-field', h('span.profile-field-label', label), value ? h('span.profile-field-value', value) : null, editTag(onclick, 'Change ' + label.toLowerCase()));
       }
       function password() {
-        return S.getMeta('has_password', '') ? row('Password', '\u2022\u2022\u2022\u2022\u2022\u2022', openPasswordSheet) : addRow('Password', openPasswordSheet);
+        return S.getMeta('has_password', '') ? row('Password', '\u2022\u2022\u2022\u2022\u2022\u2022', editPassword) : addRow('Password', editPassword);
       }
-      box.appendChild(password());
+      box.appendChild(slot('password', password()));
       function draw(e) {
         D.clear(box);
-        box.appendChild(row('Institutional email', e.institutional, function () { emailSheet('institution'); }));
+        box.appendChild(slot('email-institution', row('Institutional email', e.institutional, function () { emailSheet('institution'); })));
         if (e.change_request) box.appendChild(h('p.note-line.flush.profile-email-note', 'Waiting for ' + e.change_request.endorser + ' to confirm ' + e.change_request.email + ' as your new address.'));
         else if (e.institution_pending && e.institution_pending.proved) {
           box.appendChild(h('p.note-line.flush.profile-email-note', 'New institutional email ' + e.institution_pending.email + ': ask a corresponding author to confirm you. ',
@@ -2154,8 +2172,9 @@
               C.fn('remove_personal_email', null, ui.guard(function (err) { if (err) { D.toast(err.message); return; } D.toast('Personal email removed'); reloadEmails(); }));
             }) }]);
         }));
-        else box.appendChild(addRow('Personal email', function () { emailSheet('personal'); }));
-        box.appendChild(password());
+        else box.appendChild(slot('email-personal', addRow('Personal email', function () { emailSheet('personal'); })));
+        if (e.personal && editing === 'email-personal') box.appendChild(editPad);
+        box.appendChild(slot('password', password()));
       }
       if (emailInfo) draw(emailInfo);
       if (!emailInfo || Date.now() - emailAt > 20000) {
@@ -2168,6 +2187,14 @@
       return box;
     }
     function reloadEmails() { emailAt = 0; paint(); }
+    /** Your password, typed in place. */
+    function editPassword() {
+      var f = passwordFields();
+      var save = h('button.btn.btn-primary.btn-inline', { type: 'button' }, 'Save');
+      save.addEventListener('click', ui.guard(function () { var pw = f.value(); if (pw) savePassword(pw, save, endEdit); }));
+      startEdit('password', h('div.inline-edit', h('p.note-line.flush', 'You then sign in with your email address and this password.'), f.nodes,
+        h('div.inline-edit-buttons', h('button.btn.btn-quiet.btn-inline', { type: 'button', onclick: ui.guard(endEdit) }, 'Cancel'), save)));
+    }
 
     /**
      * A personal address to add, or a new institutional address: a code to the address, then (institutional) either
@@ -2175,8 +2202,10 @@
      */
     function emailSheet(purpose, proven) {
       var inst = purpose === 'institution';
-      var pad = h('div.sheet-pad');
-      var entry = D.sheet({ title: inst ? 'Change your institutional email' : 'Add a personal email' }, pad);
+      // in place of the address, with Cancel under it
+      var pad = h('div');
+      var entry = { close: endEdit };
+      startEdit('email-' + purpose, h('div.inline-edit', pad, h('div.inline-edit-buttons', h('button.btn.btn-quiet.btn-inline', { type: 'button', onclick: ui.guard(endEdit) }, 'Cancel'))));
       var sentTo = proven || '';
       function stepAddress() {
         D.clear(pad);
@@ -2252,15 +2281,10 @@
     /** A short bio, 300 characters at most, shown under your name. */
     function editBio() {
       var MAX = 300;
-      var area = h('textarea.input.bio-input', { rows: 4, maxlength: String(MAX), 'aria-label': 'Your bio', placeholder: 'What you work on, in a sentence or two' });
-      area.value = p.bio || '';
-      var left = h('p.note-line.flush.bio-left');
-      function count() { left.textContent = (MAX - area.value.length) + ' characters left'; }
-      area.addEventListener('input', count); count();
-      D.dialog({ title: 'Your bio', body: [area, left], confirm: 'Save', onConfirm: ui.guard(function () {
-        saveProfile({ bio: area.value.replace(/\s+/g, ' ').trim().slice(0, MAX) }, function () { v.refresh(); });
-      }) });
-      root.setTimeout(function () { area.focus(); }, 50);
+      startEdit('bio', textEditor({ label: 'Your bio', multiline: true, max: MAX, value: p.bio, placeholder: 'What you work on, in a sentence or two', onSave: function (text) {
+        var bio = text.replace(/\s+/g, ' ').trim().slice(0, MAX);
+        saveProfile({ bio: bio }, function () { p.bio = bio || null; endEdit(); v.refresh(); });
+      } }));
     }
 
     /** Up to 8 research keywords: chosen from the keywords of your Private library, or typed. */

@@ -46,9 +46,15 @@ function oa(id, title, date, extra) {
 
   // ---- bio
   await page.locator('button.profile-add', { hasText: 'Bio' }).click(); await wait(300);
-  await page.fill('.bio-input', 'Microglia and sleep, in mice and people.');
-  await page.locator('.overlay-dialog button', { hasText: 'Save' }).click(); await wait(700);
+  ok(!(await page.$('.overlay-dialog')) && await page.$('.profile .inline-edit textarea'), 'the bio is typed in place, no window');
+  await page.fill('.profile .inline-edit textarea', 'Microglia and sleep, in mice and people.');
+  await page.locator('.profile .inline-edit button', { hasText: 'Save' }).click(); await wait(700);
   ok(/Microglia and sleep, in mice and people\./.test(await page.textContent('.profile-bio')), 'the bio is under the name');
+  ok(await page.$eval('.profile-bio .edit-tag', (b) => !!b.querySelector('svg') && !b.textContent.trim()), 'beside it a small edit icon');
+  await page.click('.profile-bio .edit-tag'); await wait(300);
+  ok(await page.$eval('.profile .inline-edit textarea', (x) => x.value) === 'Microglia and sleep, in mice and people.', 'edit: the bio in a box in place');
+  await page.locator('.profile .inline-edit button', { hasText: 'Cancel' }).click(); await wait(300);
+  ok(!(await page.$('.profile .inline-edit')) && await page.$('.profile-bio'), 'Cancel: the bio as it was');
 
   // ---- research keywords (typed; they start with a capital)
   await page.locator('button', { hasText: 'Your research keywords' }).click(); await wait(300);
@@ -135,18 +141,18 @@ function oa(id, title, date, extra) {
     const pages = document.querySelector('.view-feed .feed-pages');
     if (!pages) { res('no filters'); return; }
     // the first page after Concepts with chips to switch (Keywords, Journals or Authors)
-    const at = Array.prototype.findIndex.call(pages.children, (pg, i) => i > 0 && pg.querySelector('.filter-head.is-toggle'));
+    const at = Array.prototype.findIndex.call(pages.children, (pg, i) => i > 0 && pg.querySelector('.label-chip'));
     if (at < 0) { res('no page with chips after Concepts'); return; }
     pages.scrollLeft = pages.children[at].offsetLeft;
     setTimeout(() => {
-      pages.children[at].querySelector('.filter-head.is-toggle').click();
+      pages.children[at].querySelector('.label-chip').click();
       const now = document.querySelector('.view-feed .feed-pages');
       const want = now.children[at].offsetLeft - now.children[0].offsetLeft;
       res(now === pages ? 'not drawn again' : Math.abs(now.scrollLeft - want) <= 2 ? 'kept' : 'at ' + now.scrollLeft + ', page ' + at + ' is at ' + want);
-      now.children[at].querySelector('.filter-head.is-toggle').click();   // back on
+      now.children[at].querySelector('.filter-head .filter-box').click();   // off again
     }, 300);
   }));
-  ok(jump === 'kept', 'tapping a page name after Concepts: the page stays, no jump (' + jump + ')');
+  ok(jump === 'kept', 'tapping a chip after Concepts: the page stays, no jump (' + jump + ')');
 
   // ---- chips start off, every paper shown; a tap shows only that chip's papers; the other pages follow when swiped
   // to: the Concept Sleep (only in the long title) on, the author on Authors has one paper shown of three: on, dashed
@@ -156,43 +162,37 @@ function oa(id, title, date, extra) {
   await wait(300);
   const fchip = (pg, n) => page.locator('.view-feed .feed-pages > :nth-child(' + pg + ') .label-chip', { hasText: n }).first();
   const fOn = (pg, n) => fchip(pg, n).evaluate((c) => c.classList.contains('is-on'));
-  const fPart = (pg, n) => fchip(pg, n).evaluate((c) => c.classList.contains('is-part') && getComputedStyle(c).borderTopStyle === 'dashed');
   const fPage = async (pg) => { await page.evaluate((i) => { const p = document.querySelector('.view-feed .feed-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = p.children[i].offsetLeft - p.children[0].offsetLeft; p.dispatchEvent(new Event('scroll')); }, pg - 1); await wait(700); };
-  const fHead = async (pg) => { await page.locator('.view-feed .feed-pages > :nth-child(' + pg + ') .filter-head.is-toggle').evaluate((b) => b.click()); await wait(400); };
-  const fAct = (pg) => page.$eval('.view-feed .feed-pages > :nth-child(' + pg + ') .filter-head', (b) => { const a = b.querySelector('.head-act'); return a ? a.textContent : ''; });
+  const fSq = (pg) => page.$eval('.view-feed .feed-pages > :nth-child(' + pg + ') .filter-head .filter-box', (b) => b.hidden ? 'hidden' : b.classList.contains('is-on') ? 'cross' : 'empty');
+  const fHead = async (pg) => { await page.locator('.view-feed .feed-pages > :nth-child(' + pg + ') .filter-head .filter-box').evaluate((b) => b.click()); await wait(400); };
+  const dashed = () => page.$$eval('.view-feed .label-chip', (n) => n.filter((c) => getComputedStyle(c).borderTopStyle === 'dashed').length);
   const cards = () => page.$$eval('.view-feed .view-body > .pcard', (n) => n.length);
   const every = await cards();
   await fPage(1);
-  ok(!(await fOn(1, 'Sleep')), 'Public library: the Concept Sleep off at first');
+  ok(!(await fOn(1, 'Sleep')) && await fSq(1) === 'hidden', 'Public library: the Concept Sleep off at first, no square');
   ok(!(await page.isVisible('.view-feed .labels-clear')), 'no X beside the search');
   await fchip(1, 'Sleep').evaluate((c) => c.click()); await wait(400);
   ok(await fOn(1, 'Sleep') && await cards() === 1 && /microglia/.test(await page.textContent('.view-feed .view-body')), 'Sleep tapped: on, only its paper');
-  ok(await fAct(1) === 'Clear', 'the page name says Clear');
+  ok(await fSq(1) === 'cross', 'a cross in the square of Concepts');
   await fPage(4);
-  ok(await fPart(4, 'Muller'), 'swiped to Authors: Ann Muller (one paper of hers in view, not all) on, dashed');
+  ok(!(await fOn(4, 'Muller')) && await dashed() === 0 && await fSq(4) === 'hidden', 'swiped to Authors: Ann Muller off, nothing dashed');
   ok(await cards() === 1, 'the papers as they were');
   await fchip(4, 'Muller').evaluate((c) => c.click()); await wait(400);
-  ok(await fOn(4, 'Muller') && !(await fPart(4, 'Muller')), 'tapped: on, solid');
-  ok(await cards() === every, 'the Concept filter dropped: every paper of hers');
+  ok(await fOn(4, 'Muller') && await cards() === every, 'tapped: on, the Concept filter dropped: every paper of hers');
   await fPage(1);
-  ok(await fOn(1, 'Sleep'), 'swiped to Concepts: Sleep (its paper in view) on');
-  await fHead(1);
-  ok(!(await fOn(1, 'Sleep')) && await cards() === every, 'Concepts name tapped: the chips off, every paper');
-  ok(await fAct(1) === 'Restore', 'then it says Restore');
-  await fHead(1);
+  ok(!(await fOn(1, 'Sleep')) && await fSq(1) === 'hidden', 'swiped to Concepts: Sleep off');
   await fPage(4);
-  ok(await fOn(4, 'Muller'), 'Restore: Ann Muller on again');
+  await fHead(4);
+  ok(!(await fOn(4, 'Muller')) && await cards() === every && await fSq(4) === 'empty', 'the square tapped: off, every paper, the square empty');
+  await fHead(4);
+  ok(await fOn(4, 'Muller') && await fSq(4) === 'cross', 'tapped again: Ann Muller on again, the cross back');
+  // the timeline narrows what the chips chose, the chips as they are
+  const tick = async (t) => { await page.locator('.view-feed .lib-span-tick', { hasText: t }).first().evaluate((b) => b.click()); await wait(500); };
+  await tick('1 week');
+  ok(await fOn(4, 'Muller') && await dashed() === 0, 'last week: Ann Muller still on, solid');
+  await tick('All');
   await fHead(4);
   ok(await cards() === every && !(await fOn(4, 'Muller')), 'cleared: every paper');
-  // the timeline alone lights the chips too, against all their papers: the last month holds all of hers, the last
-  // week none
-  const tick = async (t) => { await page.locator('.view-feed .lib-span-tick', { hasText: t }).first().evaluate((b) => b.click()); await wait(500); };
-  await tick('1 mo');
-  ok(await fOn(4, 'Muller') && !(await fPart(4, 'Muller')), 'last month: Ann Muller (every paper of hers in it) on');
-  await tick('1 week');
-  ok(!(await fOn(4, 'Muller')), 'last week: none of hers, off');
-  await tick('All');
-  ok(!(await fOn(4, 'Muller')) && await cards() === every, 'All: off again, every paper');
 
   // ---- the boxes button: a new icon, also in the Private library
   ok(await page.$('.view-feed .feed-boxes'), 'the boxes button in the Public library');
