@@ -65,9 +65,8 @@ function oa(id, title, date) {
   ok(await card.evaluate((x) => x.classList.contains('is-copied')), 'swiped right, a star tapped: in the Private library');
   ok(!(await card.locator('.feed-note-corner, .pcard-note-add').count()), 'no Write a note on the paper: the note is in its panel');
   await card.locator('.panel-note').fill('Read before the lab meeting'); await wait(900);
-  { const b = await card.locator('.pcard-head').boundingBox(); await page.mouse.move(b.x + 30, b.y + 20); await page.mouse.down();
-    for (let i = 1; i <= 12; i++) { await page.mouse.move(b.x + 30 + i * 20, b.y + 20); await wait(16); } await page.mouse.up(); await wait(500); }
-  ok(await card.locator('.pcard-panel').count() === 0, 'swiped right again: the panel closes');
+  await card.locator('.panel-done').click(); await wait(400);
+  ok(await card.locator('.pcard-panel').count() === 0, 'the tick: the panel closes');
   // no quill: the saved note shows in the open paper, under its title box
   ok(!(await card.locator('.pcard-quill').count()) && !(await card.locator('.feed-note-corner').count()), 'saved: no quill, no Write a note');
   await card.locator('.pcard-title').click(); await wait(400);
@@ -163,17 +162,17 @@ function oa(id, title, date) {
   await tap(700);
   ok(await page.$('.dropdown'), 'held: the menu drops down');
   let items = await page.$$eval('.dropdown .dropdown-item .action-label', (n) => n.map((x) => x.textContent));
-  ok(items[0] === 'My library' && items[1] === 'Add libraries of people you follow' && items.length === 2, 'My library first; no one else until added: ' + items);
+  ok(items[0] === 'My library' && items[1] === 'View libraries of people you follow' && items.length === 2, 'My library first; no one else until added: ' + items);
   const ddBox = await page.$eval('.dropdown', (d) => { const r = d.getBoundingClientRect(); const b = document.querySelector('.view-folders .lib-pick').getBoundingClientRect(); return r.top >= b.bottom && Math.abs(r.right - b.right) < 2; });
   ok(ddBox, 'right under the button');
-  await page.locator('.dropdown-item', { hasText: 'Add libraries of people you follow' }).click(); await wait(800);
+  await page.locator('.dropdown-item', { hasText: 'View libraries of people you follow' }).click(); await wait(800);
   const ticks = await page.$$eval('.library-picks .check-row', (n) => n.map((x) => x.textContent + ':' + x.getAttribute('aria-checked')));
   ok(JSON.stringify(ticks) === JSON.stringify(['Owen Owner\u2019s library:false']), 'the people I follow with an open library, unticked (not Cat, closed; not Fan, who only follows me): ' + ticks);
   await page.click('.library-picks .check-row'); await wait(100);
   await page.locator('.sheet button', { hasText: 'Save' }).click(); await wait(400);
   await tap(700);
   items = await page.$$eval('.dropdown .dropdown-item .action-label', (n) => n.map((x) => x.textContent));
-  ok(items[0] === 'My library' && items[1] === 'Owen Owner\u2019s library' && items[2] === 'Add libraries of people you follow', 'added: in the menu: ' + items);
+  ok(items[0] === 'My library' && items[1] === 'Owen Owner\u2019s library' && items[2] === 'View libraries of people you follow', 'added: in the menu: ' + items);
   await page.screenshot({ path: '/tmp/libraries-menu.png' });
   const savesBefore = await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'saveData').length);
   await page.locator('.dropdown-item', { hasText: 'Owen Owner' }).click(); await wait(2500);
