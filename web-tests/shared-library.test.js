@@ -60,9 +60,15 @@ function oa(id, title, date) {
   await page.mouse.move(box.x + 30, box.y + 20); await page.mouse.down();
   for (let i = 1; i <= 12; i++) { await page.mouse.move(box.x + 30 + i * 20, box.y + 20); await wait(16); }
   await page.mouse.up(); await wait(600);
-  ok(await card.evaluate((x) => x.classList.contains('is-copied')), 'swiped right: in the Private library');
+  // swiped right: its panel; a star tapped saves it to the Private library
+  await card.locator('.panel-star').nth(1).click(); await wait(400);
+  ok(await card.evaluate((x) => x.classList.contains('is-copied')), 'swiped right, a star tapped: in the Private library');
   ok(await card.locator('.feed-note-corner .pcard-note-add').isVisible(), 'Write a note on the green paper');
   ok(/Write a note/.test(await card.locator('.feed-note-corner').textContent()), 'with the same words as in the Private library');
+  // the corner's own Write a note (the panel, swiped right again, closes first)
+  { const b = await card.locator('.pcard-head').boundingBox(); await page.mouse.move(b.x + 30, b.y + 20); await page.mouse.down();
+    for (let i = 1; i <= 12; i++) { await page.mouse.move(b.x + 30 + i * 20, b.y + 20); await wait(16); } await page.mouse.up(); await wait(500); }
+  ok(await card.locator('.pcard-panel').count() === 0, 'swiped right again: the panel closes');
   await card.locator('.feed-note-corner .pcard-note-add').click(); await wait(300);
   ok(!/My note/.test(await page.textContent('.sheet')), 'no "My note" label');
   await page.fill('.sheet textarea', 'Read before the lab meeting');

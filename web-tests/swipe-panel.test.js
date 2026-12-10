@@ -1,0 +1,111 @@
+/*
+ * Swiping papers. Right (both libraries): a panel under the title with three stars to tap, Send privately, Share
+ * publicly and the note, kept as it is typed; swiped right again (or another paper tapped or swiped) it closes. Left
+ * (Private library): faint, a line saying it will be removed, removed when you leave the library; swiped right, kept.
+ * Holding chooses papers to delete together (no Edit, no drag). The open paper's pen opens the form.
+ * Run: node web-tests/swipe-panel.test.js   (Playwright; CHROME=/path/to/chrome to use an installed browser)
+ */
+'use strict';
+const { chromium } = require('playwright');
+if (process.env.CHROME) { const launch = chromium.launch.bind(chromium); chromium.launch = (o) => launch(Object.assign({ executablePath: process.env.CHROME }, o || {})); }
+const { openApp } = require('./harness');
+
+let passed = 0, failed = 0;
+function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' + label); } }
+const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
+const ME = `window.__netFn = { status: function (b, net) { return [200, { email: net.session.email, member: net.members[net.session.user], terms: { version: '2026-12-09', accepted: true } }]; } };`;
+
+(async () => {
+  const app = await openApp({ stayHome: true, cloudScript: ME, cloud: { code: '123456', session: { email: 'a.muller@erasmusmc.nl', user: 'u-ann' },
+    members: { 'u-ann': { name: 'Ann Muller', route: 'author', pmids: [111], domain: 'erasmusmc.nl', messages_on: true } } } });
+  const page = app.page;
+  await page.evaluate(() => {
+    const S = TESS.store;
+    S.insert({ type: 'article', title: 'Owl sight in low light', doi: '10.7777/owl', journal: 'Brain', year: 2024, authors: ['Noctua, A'], tags: ['Vision'], abstract: 'About owls.' });
+    S.insert({ type: 'article', title: 'Tau seeds in cortex', doi: '10.7777/tau', journal: 'Neuron', year: 2023, authors: ['Strix, B'], tags: ['Tau'] });
+    S.insert({ type: 'article', title: 'Sleep and clearance', doi: '10.7777/sleep', journal: 'Science', year: 2022, authors: ['Alba, T'], tags: ['Sleep'] });
+    S.addFollow(TESS.online.authorFollow({ id: 'A1', name: 'Athene Noctua' }, []));
+  });
+  await page.click('.tab[data-root=network]'); await wait(1500);
+  while (await page.$('.overlay-dialog')) { await page.keyboard.press('Escape'); await wait(200); }
+  await page.click('.tab[data-root=library]'); await wait(300); await page.click('.tab[data-root=folders]'); await wait(800);
+  await page.click('.view-folders .feed-boxes'); await wait(600);
+  const view = '.view-folders';
+  const card = (t, v) => page.locator((v || view) + ' .pcard', { hasText: t }).first();
+  const ref = (doi) => page.evaluate((d) => TESS.store.all({}).find((r) => r.doi === d) || null, doi);
+  async function swipe(t, dx, v) {
+    const b = await card(t, v).locator('.pcard-head').boundingBox();
+    const x = b.x + (dx > 0 ? 20 : b.width - 20), y = b.y + 20;
+    await page.mouse.move(x, y); await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(x + dx * i / 10, y);
+    await page.mouse.up(); await wait(450);
+  }
+
+  // ---- right: the panel, the abstract stays closed
+  await swipe('Owl sight', 160);
+  ok(await card('Owl sight').locator('.pcard-panel').count() === 1, 'swiped right: the panel opens');
+  ok(!(await card('Owl sight').evaluate((c) => c.classList.contains('is-open'))), 'the abstract stays closed');
+  ok(/Send privately/.test(await card('Owl sight').textContent()) && /Share publicly/.test(await card('Owl sight').textContent()), 'with Send privately and Share publicly');
+  await card('Owl sight').locator('.panel-star').nth(1).click(); await wait(200);
+  ok((await ref('10.7777/owl')).priority === 2, 'two stars tapped: the paper has two stars');
+  await card('Owl sight').locator('.panel-note').fill('Compare with the barn owl.'); await wait(900);
+  ok((await ref('10.7777/owl')).notes === 'Compare with the barn owl.', 'the note is kept as it is typed');
+  await card('Owl sight').locator('.panel-share').click(); await wait(400);
+  ok(/followers/.test(await page.textContent('.overlay-dialog')), 'Share publicly from the Private library asks about a note');
+  while (await page.$('.overlay')) { await page.keyboard.press('Escape'); await wait(200); }
+
+  // ---- another paper tapped: the panel closes; swiped right again: closes
+  await card('Tau seeds').locator('.pcard-title').click(); await wait(400);
+  ok(await page.locator(view + ' .pcard-panel').count() === 0, 'another paper tapped: the panel closes');
+  await swipe('Sleep and clearance', 160);
+  ok(await card('Sleep and clearance').locator('.pcard-panel').count() === 1, 'opened on another paper');
+  await swipe('Sleep and clearance', 160);
+  ok(await card('Sleep and clearance').locator('.pcard-panel').count() === 0, 'swiped right again: closed');
+
+  // ---- left: marked, faint, kept by swiping right; removed when leaving
+  await swipe('Tau seeds', -160);
+  ok(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed')) && /Swipe right to keep it/.test(await card('Tau seeds').textContent()), 'swiped left: faint, with the line');
+  ok(!(await page.$('.overlay-dialog')) && await ref('10.7777/tau'), 'no question asked, still in the library for now');
+  await swipe('Tau seeds', 160);
+  ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed'))) && await card('Tau seeds').locator('.pcard-panel').count() === 0, 'swiped right: kept (no panel)');
+  await swipe('Tau seeds', -160);
+  await page.click('.tab[data-root=feed]'); await wait(800);
+  ok(!(await ref('10.7777/tau')), 'left the library: removed');
+  ok(await ref('10.7777/owl') && await ref('10.7777/sleep'), 'the others stay');
+
+  // ---- Public library: stars save it; a note typed saves it with the note; Share takes the note along
+  await page.evaluate(() => {
+    const oa = JSON.stringify({ id: 'https://openalex.org/W1', doi: 'https://doi.org/10.1234/w1', display_name: 'Microglia drive tau spreading', publication_year: 2026, publication_date: '2026-12-08', type: 'article', authorships: [{ author: { id: 'A1', display_name: 'Athene Noctua' }, author_position: 'first' }], primary_location: { source: { display_name: 'eLife' } } });
+    window.Android.__feedRows = [{ follow: 1, key: 'doi:10.1234/w1', kind: 'openalex', date: '2026-12-08', raw: oa }];
+    window.Android.checkFeed(true);
+  });
+  await wait(1500);
+  const fv = '.view-feed';
+  await swipe('Microglia drive', 160, fv);
+  ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 1, 'Public library: swiped right, the panel');
+  ok(!(await ref('10.1234/w1')), 'not saved by the swipe itself');
+  await card('Microglia drive', fv).locator('.panel-note').fill('For the journal club.'); await wait(900);
+  let mine = await ref('10.1234/w1');
+  ok(mine && mine.notes === 'For the journal club.', 'a note typed: saved to the Private library with it');
+  await card('Microglia drive', fv).locator('.panel-star').nth(2).click(); await wait(300);
+  ok((await ref('10.1234/w1')).priority === 3, 'three stars tapped: its stars there');
+  await card('Microglia drive', fv).locator('.panel-share').click(); await wait(600);
+  const sh = await page.evaluate(() => window.Android.__net.shares.filter((x) => x.doi === '10.1234/w1'));
+  ok(sh.length === 1 && sh[0].note === 'For the journal club.' && sh[0].stars === undefined, 'shared publicly with the note, no stars');
+
+  // ---- holding chooses (no Edit tool); the open paper's pen opens the form
+  await page.click('.tab[data-root=folders]'); await wait(700);
+  const hb = await card('Sleep and clearance').locator('.pcard-head').boundingBox();
+  await page.mouse.move(hb.x + 30, hb.y + 15); await page.mouse.down(); await wait(700); await page.mouse.up(); await wait(400);
+  ok(await page.$('.view-folders.is-picking') && !(await page.$('.ltag-tool')), 'held: chosen to delete, no Edit there');
+  ok(/Delete/.test(await page.textContent('.pick-bar')), 'the bar deletes the chosen papers');
+  await page.click('.pick-bar .icon-btn'); await wait(300);
+  await card('Owl sight').locator('.pcard-title').click(); await wait(500);
+  await card('Owl sight').locator('.pcard-edit').click(); await wait(500);
+  ok(/Edit reference/.test(await page.textContent('.view:not(.is-hidden)')), 'the pen opens the form');
+
+  ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  await app.browser.close();
+  console.log('swipe-panel: ' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

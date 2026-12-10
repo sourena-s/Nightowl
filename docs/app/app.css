@@ -1884,23 +1884,6 @@ html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesserac
    papers come up under a page with few chips */
 .kw-pages { align-items: flex-start; }
 
-/* a paper swiped right, then slid where its stars are: down sends it privately (with the stars), up shares it publicly
-   (no stars); the arrows above and below the stars say so, the lower one moving down the first few times */
-.swipe-col { display: inline-flex; flex-direction: column; align-items: center; }
-.swipe-up, .swipe-down { display: none; font-size: 11px; line-height: 10px; color: #a99cff; opacity: .55; }
-.swipe-under.can-slide .swipe-stars { font-size: 15px; line-height: 15px; }
-.swipe-under.can-slide .swipe-up, .swipe-under.can-slide .swipe-down { display: block; }
-.swipe-under.is-teaching .swipe-down { opacity: 1; animation: slide-hint 0.9s ease-in-out infinite; }
-@keyframes slide-hint { 0% { transform: translateY(-2px); opacity: .3; } 60% { transform: translateY(6px); opacity: 1; } 100% { transform: translateY(9px); opacity: 0; } }
-.swipe-under.is-send, .swipe-under.is-share { background: rgba(122, 108, 255, .26); }
-.swipe-under.is-send .swipe-word, .swipe-under.is-share .swipe-word { color: #c6bdff; }
-.swipe-under.is-send .swipe-down, .swipe-under.is-share .swipe-up { opacity: 1; animation: none; }
-.swipe-under.is-send .swipe-up, .swipe-under.is-share .swipe-down { opacity: .15; }
-.swipe-under.is-send .swipe-col { transform: translateY(6px); }
-.swipe-under.is-share .swipe-col { transform: translateY(-6px); }
-.pcard.arm-send { border-color: #7a6cff; }
-@media (prefers-reduced-motion: reduce) { .swipe-under.is-teaching .swipe-down { animation: none; } }
-
 /* the open paper's pen, on the left of its PDF row: Edit */
 .pcard-corner > .pcard-edit { margin-right: auto; display: none; align-items: center; justify-content: center; width: 28px; height: 22px; padding: 0; border: 0; background: none; color: var(--text-2); cursor: pointer; }
 .pcard.is-open .pcard-corner > .pcard-edit { display: inline-flex; }
@@ -1926,3 +1909,25 @@ html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesserac
 .pcard-tags > .pcard-corner.is-quiet { display: none; }
 .pcard.is-open .pcard-tags > .pcard-corner { flex: 0 0 100%; display: flex; justify-content: flex-end; margin: 6px 0 0; }
 .is-picking .pcard-tags > .pcard-corner { display: none; }
+
+/* a paper's panel (swiped right): its stars to tap, Send privately and Share publicly, its note kept as typed; the
+   paper grows down to hold it (the abstract stays closed) */
+.pcard.has-panel { border-color: var(--amber); }
+.pcard-panel { position: relative; z-index: 1; padding: 2px 11px 10px; border-top: 1px solid var(--line); background: inherit; }
+.pcard.is-swipeable .pcard-panel.is-returning { transition: transform .2s ease; }
+.panel-stars { display: flex; align-items: center; gap: 4px; margin: 6px 0 8px; }
+.panel-star { background: none; border: 0; padding: 2px 3px; font: inherit; font-size: 26px; line-height: 28px; color: var(--amber); cursor: pointer; }
+.panel-star:not(.is-on) { opacity: .4; }
+.panel-star:active { transform: scale(1.15); }
+.panel-star-hint { margin-left: 8px; font-size: 12.5px; color: var(--text-3); }
+.panel-buttons { display: flex; gap: 8px; }
+.panel-buttons .btn { flex: 1; height: 36px; padding: 0 8px; font-size: 13.5px; gap: 7px; justify-content: center; }
+.panel-note { display: block; width: 100%; box-sizing: border-box; margin-top: 10px; min-height: 64px; font: 14px/1.45 var(--sans); }
+.panel-note-state { display: block; min-height: 15px; margin-top: 3px; font-size: 11.5px; color: var(--text-3); text-align: right; }
+@media (prefers-reduced-motion: reduce) { .pcard.is-swipeable .pcard-panel.is-returning { transition: none; } }
+
+/* a Private library paper swiped left: faint, removed when you leave the library */
+.pcard.is-doomed { border-color: rgba(220, 60, 60, .55); }
+.pcard.is-doomed .pcard-title, .pcard.is-doomed .pcard-meta, .pcard.is-doomed .pcard-tags, .pcard.is-doomed .pcard-stars { opacity: .42; }
+.pcard-doomline { display: block; flex: 0 0 100%; margin-top: 5px; font-size: 12.5px; color: #ff8a8a; }
+html[data-theme="day"] .pcard-doomline { color: #b3261e; }

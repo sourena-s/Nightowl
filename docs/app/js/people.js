@@ -1573,8 +1573,11 @@
     })();
   }
 
-  /** Share publicly: add a note? Then the same note editor as a paper's own note. Followers who add the paper keep the note. */
-  function askShare(rs) {
+  /**
+   * Share publicly: add a note? Then the same note editor as a paper's own note. Followers who add the paper keep the note.
+   * With a note given (the paper's own, from its panel), it goes with it, without asking.
+   */
+  function askShare(rs, given) {
     var p = shareable(rs, 'shared');
     if (!p) return;
     var one = p.list.length === 1;
@@ -1584,6 +1587,7 @@
         if (done || again) D.toast(done ? many(done, '1 paper') + ' shared with your followers' : 'You have already shared these papers');
       });
     }
+    if (given) { share(given.slice(0, NOTE_MAX)); return; }
     D.dialog({
       title: 'Add a note?',
       body: 'Your followers see ' + (one ? '\u201c' + p.list[0].title + '\u201d' : 'these ' + p.list.length + ' papers') + ' in their Public library. A note goes with ' + (one ? 'it' : 'them') +
@@ -1597,12 +1601,12 @@
   }
 
   /** Send a paper privately to one author who has messages switched on; they find it on their Public library's Sent to you shelf. */
-  function askSend(rs, stars) {
+  function askSend(rs, stars, given) {
     var picked = shareable(rs, 'sent');
     if (!picked) return;
     var r = picked.list;
     if (!myMessagesOn()) { D.toast('Turn on your messages in your profile first. Sending follows the message rules.'); return; }
-    choosePerson(stars ? 'Send privately with ' + new Array(stars + 1).join('\u2605') : 'Send privately', 'papers', function (p) { askSendNote(r, p, stars); });
+    choosePerson(stars ? 'Send privately with ' + new Array(stars + 1).join('\u2605') : 'Send privately', 'papers', function (p) { askSendNote(r, p, stars, given); });
   }
 
   /** Who gets something sent privately: people you have messaged, or anyone on Tesseract by name. */
@@ -1864,13 +1868,14 @@
   }
 
   /** After choosing the person: add a note? Then the same note editor as a paper's own note. */
-  function askSendNote(rs, p, stars) {
+  function askSendNote(rs, p, stars, given) {
     function send(note) {
       each(rs, function (r, cb) { C.rpc('send_paper', { to_member: p.id, paper: sentPaperOf(r, note, stars) }, cb); }, function (done, again) {
         if (done) D.toast(rs.length === 1 ? 'Sent to ' + p.name : many(done, '1 paper') + ' sent to ' + p.name);
         else if (again) D.toast(rs.length === 1 ? 'You already sent this paper to ' + p.name : 'You already sent these papers to ' + p.name);
       });
     }
+    if (given) { send(given.slice(0, NOTE_MAX)); return; }   // the paper's note goes with it
     D.dialog({
       title: 'Add a note?',
       body: 'Only ' + p.name + ' sees ' + (rs.length === 1 ? '\u201c' + rs[0].title + '\u201d' : 'these ' + rs.length + ' papers') + ', in your messages with them. A note goes with ' + (rs.length === 1 ? 'it' : 'them') + ', and is kept as their note if they add ' + (rs.length === 1 ? 'it' : 'them') + ' to their library.',
