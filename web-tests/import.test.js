@@ -25,8 +25,8 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
 
   // ---------------------------------------------------------------- pasted links
   await page.click('.view-folders .ribbon-menu'); await wait(200);
-  await page.locator('.sheet .action', { hasText: 'Import papers' }).click(); await wait();
-  eq(await page.$eval('.view:not(.is-hidden) .bar-title', (e) => e.textContent), 'Import papers', 'Import papers opens');
+  await page.locator('.sheet .action', { hasText: /^Import/ }).first().click(); await wait();
+  eq(await page.$eval('.view:not(.is-hidden) .bar-title', (e) => e.textContent), 'Import', 'Import opens');
   await page.fill('.import-area', 'See https://www.nature.com/articles/s41593-025-0001-x and\nhttps://www.biorxiv.org/content/10.1101/2025.01.02.123456v2.full, also https://example.com/blog/post');
   await page.locator('.view:not(.is-hidden) .btn', { hasText: 'Find these papers' }).click();
   await page.waitForSelector('.pick', { timeout: 5000 }); await wait();

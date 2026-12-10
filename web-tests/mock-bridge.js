@@ -179,6 +179,10 @@
       takePhoto: function () { calls.push(['takePhoto']); },
       pickImage: function () { calls.push(['pickImage']); },
       pdfText: function (file) { calls.push(['pdfText', file]); return ok({ text: api.__pdfText || '' }); },
+      saveProfile: function (name, json) {
+        calls.push(['saveProfile', name, json]);
+        push({ type: 'saved', what: 'profile', ok: true, name: name });
+      },
       backup: function (name, json) {
         calls.push(['backup', name, json]);
         push({ type: 'saved', what: 'backup', ok: true, name: name, pdfs: Object.keys(files).length });

@@ -247,6 +247,34 @@
     return Promise.reject(new Error('No library in that file.'));
   }
 
+  /** A .zip with one file, name, its text packed with the browser's own deflate (stored as it is without one). */
+  var CRC_TABLE = null;
+  function crc32(b) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC_TABLE[n] = c >>> 0; }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < b.length; i++) crc = CRC_TABLE[(crc ^ b[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipOne(name, text) {
+    var raw = new TextEncoder().encode(text), nameB = new TextEncoder().encode(name), crc = crc32(raw);
+    var packed = root.CompressionStream
+      ? new Response(new Blob([raw]).stream().pipeThrough(new root.CompressionStream('deflate-raw'))).arrayBuffer().then(function (b) { return { method: 8, data: new Uint8Array(b) }; })
+      : Promise.resolve({ method: 0, data: raw });
+    return packed.then(function (p) {
+      var local = new DataView(new ArrayBuffer(30)), central = new DataView(new ArrayBuffer(46)), end = new DataView(new ArrayBuffer(22));
+      local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(8, p.method, true);
+      local.setUint32(14, crc, true); local.setUint32(18, p.data.length, true); local.setUint32(22, raw.length, true); local.setUint16(26, nameB.length, true);
+      central.setUint32(0, 0x02014b50, true); central.setUint16(4, 20, true); central.setUint16(6, 20, true); central.setUint16(10, p.method, true);
+      central.setUint32(16, crc, true); central.setUint32(20, p.data.length, true); central.setUint32(24, raw.length, true); central.setUint16(28, nameB.length, true);
+      var cdAt = 30 + nameB.length + p.data.length, cdSize = 46 + nameB.length;
+      end.setUint32(0, 0x06054b50, true); end.setUint16(8, 1, true); end.setUint16(10, 1, true); end.setUint32(12, cdSize, true); end.setUint32(16, cdAt, true);
+      return new Blob([local.buffer, nameB, p.data, central.buffer, nameB, end.buffer], { type: 'application/zip' });
+    });
+  }
+
   // ---------------------------------------------------------------- the bridge
 
   function create(SQL, saved, cloudCfg, mode) {
@@ -639,6 +667,12 @@
       backup: function (name, json) {
         download(String(name).replace(/\.zip$/, '.json'), 'application/json', json);
         push({ type: 'saved', ok: true, what: 'backup', pdfs: 0 });
+      },
+      saveProfile: function (name, json) {
+        zipOne('library.json', json).then(function (blob) {
+          download(name, 'application/zip', blob);
+          push({ type: 'saved', ok: true, what: 'profile', name: name });
+        }, function () { push({ type: 'saved', ok: false, what: 'profile', message: 'The profile could not be saved.' }); });
       },
       openUrl: function (url) { root.open(url, '_blank', 'noopener'); },
 

@@ -1287,8 +1287,11 @@
       h('h2.form-section', 'From a folder'),
       h('p.form-lead', WEB ? 'Tesseract reads which paper each PDF in the folder is (up to 100 MB each) and lists them to tick. The PDFs themselves stay where they are.'
         : 'Tesseract reads which paper each PDF in the folder is (up to 100 MB each, subfolders too), looks them up, and lists them to tick. Ticked papers keep their PDF.'),
-      folder, status);
-    var v = frame('Import papers', null, form);
+      folder, status,
+      h('h2.form-section', 'A Tesseract profile'),
+      h('p.form-lead', 'A profile you exported: what you read and its logic, Concepts, keywords, notes and papers. It adds what is missing here; nothing is overwritten.'),
+      h('button.btn.btn-outline.btn-block.import-profile', { type: 'button', onclick: guard(function () { bridge.pickRestore(); }) }, icon('shelf', 18), 'Import Tesseract profile'));
+    var v = frame('Import', null, form);
     v.status = status;
     importScreen = v;
     v.onClose = function () { if (importScreen === v) importScreen = null; };
@@ -2373,6 +2376,8 @@
     if (!refs.length) { D.toast('Your library is empty.'); return; }
     var day = U.isoDay(Date.now());
     if (kind === 'bib') bridge.saveText('tesseract-library-' + day + '.bib', 'application/x-bibtex', X.libraryToBibtex(refs));
+    else if (kind === 'enw') bridge.saveText('tesseract-library-' + day + '.enw', 'application/x-endnote-refer', X.libraryToEndnote(refs));
+    else if (kind === 'csl') bridge.saveText('tesseract-library-' + day + '.json', 'application/vnd.citationstyles.csl+json', X.libraryToCsl(refs));
     else bridge.saveText('tesseract-library-' + day + '.ris', 'application/x-research-info-systems', X.libraryToRis(refs));
   }
 
@@ -2391,8 +2396,16 @@
       body.appendChild(h('div.summary',
         h('p.summary-big', plural(st.count, 'reference')),
         h('p.summary-sub', st.withPdf ? plural(st.withPdf, 'PDF') + ' attached, ' + U.formatBytes(st.pdfBytes) + ' on this phone' : 'No PDFs attached yet')));
-      body.appendChild(tool('export', 'Export as BibTeX', 'All references in one .bib file', function () { exportLibrary('bib'); }));
-      body.appendChild(tool('export', 'Export as RIS', 'For Zotero, EndNote, Mendeley and others', function () { exportLibrary('ris'); }));
+      // the records for other reference managers; the whole profile (logic, Concepts, keywords) for Tesseract itself
+      body.appendChild(h('h2.form-section', 'Export'));
+      body.appendChild(tool('export', 'For Zotero', 'CSL-JSON (.json): in Zotero, File, Import', function () { exportLibrary('csl'); }));
+      body.appendChild(tool('export', 'For EndNote', 'EndNote tagged (.enw): in EndNote, File, Import', function () { exportLibrary('enw'); }));
+      body.appendChild(tool('export', 'As RIS', 'For Mendeley, Papers, Paperpile and most others (.ris)', function () { exportLibrary('ris'); }));
+      body.appendChild(tool('export', 'As BibTeX', 'For LaTeX, Overleaf and JabRef (.bib)', function () { exportLibrary('bib'); }));
+      body.appendChild(tool('shelf', 'Export Tesseract profile', 'What you read and its logic, Concepts, keywords, notes and every paper, without PDFs, in one small .zip. Open it with Import Tesseract profile.', function () {
+        if (!bridge.saveProfile) { D.toast('Update the app to export a profile'); return; }
+        bridge.saveProfile('tesseract-profile-' + U.isoDay(Date.now()) + '.zip', S.profileExport());
+      }));
       body.appendChild(tool('shelf', WEB ? 'Back up the library' : 'Back up library and PDFs', WEB ? 'One file you can keep anywhere, or open in the Android app' : 'One .zip file you can keep anywhere', function () {
         bridge.backup('tesseract-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup());
       }));
@@ -5152,7 +5165,7 @@
         return;
       }
       D.actionSheet('Private library', [
-        { icon: 'import', label: 'Import papers', hint: 'Paste links or DOIs, or read a folder of PDFs', action: guard(openImportPapers) },
+        { icon: 'import', label: 'Import', hint: 'Paste links or DOIs, read a folder of PDFs, or a Tesseract profile', action: guard(openImportPapers) },
         { icon: 'shelf', label: 'Organise keywords', hint: 'Rename, merge, delete and add keywords, and Concepts, yourself or with AI; you confirm at the end', action: guard(openOrganise) },
         { icon: 'sparkle', label: 'AI models and services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up yet', action: guard(openTagSetup) },
         { icon: 'share', label: 'Share your library', hint: libraryShareHint(), action: guard(openLibraryShare) },
@@ -6325,6 +6338,7 @@
         else if (ev.type === 'saved') {
           if (!ev.ok) D.toast(ev.message || 'The file could not be saved.');
           else if (ev.what === 'backup') D.toast('Backup saved' + (ev.pdfs ? ' with ' + plural(ev.pdfs, 'PDF') : ''));
+          else if (ev.what === 'profile') D.toast('Tesseract profile saved');
           else D.toast('Saved ' + (ev.name || 'the file'));
         } else if (ev.type === 'restore') restore(ev);
         else if (ev.type === 'config') applyTheme();

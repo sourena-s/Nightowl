@@ -32,22 +32,23 @@ final class Backup {
 
     private Backup() { }
 
-    static void write(Context context, Uri target, File libraryJson, String shownName) {
+    /** withPdfs false: a Tesseract profile, library.json alone (the logic, Concepts, keywords and records), packed tight. */
+    static void write(Context context, Uri target, File libraryJson, String shownName, boolean withPdfs) {
         Library lib = Library.get(context);
         JSONObject ev = Library.event("saved");
         OutputStream os = null;
         try {
-            ev.put("what", "backup");
+            ev.put("what", withPdfs ? "backup" : "profile");
             ev.put("name", shownName);
             os = context.getContentResolver().openOutputStream(target);
             if (os == null) throw new IOException("no stream");
             ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(os, 1 << 16));
-            zip.setLevel(Deflater.BEST_SPEED);
+            zip.setLevel(withPdfs ? Deflater.BEST_SPEED : Deflater.BEST_COMPRESSION);
             zip.putNextEntry(new ZipEntry("library.json"));
             pour(libraryJson, zip);
             zip.closeEntry();
             int pdfs = 0;
-            File[] files = lib.pdfDir().listFiles();
+            File[] files = withPdfs ? lib.pdfDir().listFiles() : null;
             if (files != null) {
                 for (File f : files) {
                     if (!f.isFile() || lib.pdfFile(f.getName()) == null || f.getName().endsWith(".part")) continue;

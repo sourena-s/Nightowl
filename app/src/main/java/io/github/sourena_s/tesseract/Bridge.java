@@ -314,6 +314,12 @@ final class Bridge {
         activity.saveAs(MainActivity.REQ_SAVE_BACKUP, suggestedName, "application/zip", libraryJson);
     }
 
+    /** A Tesseract profile: one .zip with library.json, no PDFs. */
+    @JavascriptInterface
+    public void saveProfile(String suggestedName, String profileJson) {
+        activity.saveAs(MainActivity.REQ_SAVE_PROFILE, suggestedName, "application/zip", profileJson);
+    }
+
     @JavascriptInterface
     public void openUrl(String url) {
         activity.openUrl(url);

@@ -53,7 +53,8 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
 
     static final int REQ_IMPORT = 11, REQ_PDF = 12, REQ_RESTORE = 13, REQ_SAVE_TEXT = 14, REQ_SAVE_BACKUP = 15, REQ_FOLDER = 16, REQ_STORAGE = 17,
-            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_PDF_FOLDER = 24, REQ_DATA_FOLDER = 25, REQ_PDFS_BACK = 26;
+            REQ_CAMERA = 18, REQ_IMAGE = 19, REQ_NOTIFY = 20, REQ_PHOTO = 21, REQ_PDF_FOLDER = 24, REQ_DATA_FOLDER = 25, REQ_PDFS_BACK = 26,
+            REQ_SAVE_PROFILE = 27;
     static final String EXTRA_OPEN = "tesseract.open";
 
     private static final String TAG = "Tesseract";
@@ -453,13 +454,13 @@ public class MainActivity extends Activity {
     }
 
     private File parkedFile(int request) {
-        return new File(getCacheDir(), request == REQ_SAVE_BACKUP ? "pending-backup.json" : "pending-export.txt");
+        return new File(getCacheDir(), request == REQ_SAVE_BACKUP ? "pending-backup.json" : request == REQ_SAVE_PROFILE ? "pending-profile.json" : "pending-export.txt");
     }
 
     private void postSaved(int request, boolean ok, String name) {
         try {
             JSONObject ev = Library.event("saved");
-            ev.put("what", request == REQ_SAVE_BACKUP ? "backup" : "text");
+            ev.put("what", request == REQ_SAVE_BACKUP ? "backup" : request == REQ_SAVE_PROFILE ? "profile" : "text");
             ev.put("ok", ok);
             ev.put("name", name == null ? "" : name);
             if (!ok) ev.put("message", "The file could not be saved.");
@@ -599,7 +600,8 @@ public class MainActivity extends Activity {
                 return;
             }
             case REQ_SAVE_TEXT:
-            case REQ_SAVE_BACKUP: {
+            case REQ_SAVE_BACKUP:
+            case REQ_SAVE_PROFILE: {
                 final File parked = parkedFile(request);
                 if (!ok || data.getData() == null) {
                     parked.delete();
@@ -610,8 +612,9 @@ public class MainActivity extends Activity {
                 io.execute(new Runnable() {
                     @Override
                     public void run() {
-                        if (request == REQ_SAVE_BACKUP) {
-                            Backup.write(app, target, parked, name);
+                        if (request == REQ_SAVE_BACKUP || request == REQ_SAVE_PROFILE) {
+                            // a profile: the same zip, without the PDFs
+                            Backup.write(app, target, parked, name, request == REQ_SAVE_BACKUP);
                             return;
                         }
                         boolean written = false;

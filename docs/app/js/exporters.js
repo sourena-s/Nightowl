@@ -1,4 +1,4 @@
-/* Tesseract - writers for BibTeX and RIS. */
+/* Tesseract - writers for BibTeX, RIS, EndNote (.enw) and CSL-JSON. */
 (function (root) {
   'use strict';
   var TESS = root.TESS = root.TESS || {};
@@ -128,5 +128,88 @@
     return refs.map(toRis).join('\n');
   }
 
-  TESS.exporters = { toBibtex: toBibtex, toRis: toRis, libraryToBibtex: libraryToBibtex, libraryToRis: libraryToRis };
+  // ---------------------------------------------------------------- EndNote (tagged .enw)
+
+  var ENW_TYPE = { article: 'Journal Article', preprint: 'Manuscript', book: 'Book', chapter: 'Book Section', conference: 'Conference Paper',
+    thesis: 'Thesis', report: 'Report', web: 'Web Page', dataset: 'Dataset', software: 'Computer Program', patent: 'Patent', misc: 'Generic' };
+
+  function toEndnote(r) {
+    var out = [];
+    function add(tag, value) {
+      if (value === null || value === undefined || value === '') return;
+      out.push('%' + tag + ' ' + String(value).replace(/\s+/g, ' ').trim());
+    }
+    add('0', ENW_TYPE[r.type] || 'Generic');
+    add('T', r.title);
+    (r.authors || []).forEach(function (a) { add('A', a); });
+    (r.editors || []).forEach(function (a) { add('E', a); });
+    if (r.type === 'chapter' || r.type === 'conference') add('B', r.journal); else if (r.type !== 'book') add('J', r.journal);
+    add('D', r.year || '');
+    if (/^\d{4}-\d{2}/.test(r.date || '')) add('8', r.date);
+    add('V', r.volume);
+    add('N', r.issue);
+    add('P', r.pages);
+    add('I', r.publisher);
+    add('C', r.place);
+    add('@', r.isbn || r.issn);
+    add('R', r.doi);
+    if (r.pmid) add('M', r.pmid);
+    add('U', r.url || (r.doi ? 'https://doi.org/' + r.doi : (r.pmid ? 'https://pubmed.ncbi.nlm.nih.gov/' + r.pmid + '/' : '')));
+    add('G', r.language);
+    (r.keywords || []).forEach(function (k) { add('K', k); });
+    add('X', r.abstract);
+    add('Z', r.notes);
+    add('F', r.citekey);
+    return out.join('\n') + '\n';
+  }
+
+  function libraryToEndnote(refs) {
+    return refs.map(toEndnote).join('\n');
+  }
+
+  // ---------------------------------------------------------------- CSL-JSON (Zotero, and citation tools)
+
+  var CSL_TYPE = { article: 'article-journal', preprint: 'article', book: 'book', chapter: 'chapter', conference: 'paper-conference',
+    thesis: 'thesis', report: 'report', web: 'webpage', dataset: 'dataset', software: 'software', patent: 'patent', misc: 'document' };
+
+  function cslName(name) {
+    var p = M.nameParts(name);
+    return p.literal ? { literal: name } : { family: p.family, given: p.given };
+  }
+
+  function toCsl(r, used) {
+    var it = { id: uniqueKey(r.citekey || M.makeCiteKey(r), used), type: CSL_TYPE[r.type] || 'document' };
+    function add(k, v) { if (v !== null && v !== undefined && v !== '') it[k] = v; }
+    add('title', r.title);
+    if (r.authors && r.authors.length) it.author = r.authors.map(cslName);
+    if (r.editors && r.editors.length) it.editor = r.editors.map(cslName);
+    add('container-title', r.journal);
+    add('container-title-short', r.journalAbbr);
+    var d = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/.exec(r.date || r.year || '');
+    if (d) it.issued = { 'date-parts': [[d[1], d[2], d[3]].filter(Boolean).map(Number)] };
+    add('volume', r.volume);
+    add('issue', r.issue);
+    add('page', r.pages);
+    add('publisher', r.publisher);
+    add('publisher-place', r.place);
+    add('DOI', r.doi);
+    add('PMID', r.pmid);
+    add('PMCID', r.pmcid);
+    add('ISBN', r.isbn);
+    add('ISSN', r.issn);
+    add('URL', r.url);
+    add('language', r.language);
+    if (r.keywords && r.keywords.length) add('keyword', r.keywords.join(', '));
+    add('abstract', r.abstract);
+    add('note', r.notes);
+    return it;
+  }
+
+  function libraryToCsl(refs) {
+    var used = {};
+    return JSON.stringify(refs.map(function (r) { return toCsl(r, used); }), null, 1);
+  }
+
+  TESS.exporters = { toBibtex: toBibtex, toRis: toRis, libraryToBibtex: libraryToBibtex, libraryToRis: libraryToRis,
+    toEndnote: toEndnote, libraryToEndnote: libraryToEndnote, toCsl: toCsl, libraryToCsl: libraryToCsl };
 })(typeof window !== 'undefined' ? window : global);
