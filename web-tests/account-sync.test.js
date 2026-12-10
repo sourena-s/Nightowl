@@ -119,33 +119,43 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   ok(await act(2) === '', 'and says nothing');
   ok(!(await page.isVisible('.view-folders .labels-clear')), 'no X beside the search');
 
-  // the other pages' chips follow once their page is shown: Sleep on shows every Spindles paper, so Spindles shows
-  // on; Memory (a paper in Neuron too) stays as chosen, off
+  ok(await page.$eval('.view-folders .star-pick:not(.lib-pick)', (b) => b.textContent.trim()) === 'All', 'the stars button says All');
+
+  // one page filters at a time; swiped to another, its chips show how the papers in view fall on them
   await toPage(3);
   await tap(3, 'Sleep');
-  ok(!/memory only/.test(await shown()) && /spindles only/.test(await shown()) && /by Berg/.test(await shown()), 'journal Sleep on: only its papers');
+  const only = async (re, not) => { const t = await shown(); return re.every((r) => r.test(t)) && not.every((r) => !r.test(t)); };
+  ok(await only([/spindles only/, /by Berg/], [/memory only/]), 'journal Sleep on: only its papers');
   await toPage(2);
   const part = (pg, n) => chip(pg, n).evaluate((c) => c.classList.contains('is-part') && getComputedStyle(c).borderTopStyle === 'dashed');
-  ok(await isOn(2, 'Spindles') && !(await part(2, 'Spindles')), 'swiped to Keywords: Spindles (every paper in Sleep) follows, on');
-  ok(await part(2, 'Memory') && await isOn(2, 'Memory'), 'Memory (one of its papers shown, one not): on, with a dashed border');
+  ok(await isOn(2, 'Spindles') && !(await part(2, 'Spindles')), 'swiped to Keywords: Spindles (every paper in view) on');
+  ok(await part(2, 'Memory'), 'Memory (one paper in view, one not): on, dashed');
+  ok(await only([/spindles only/, /by Berg/], [/memory only/]), 'the papers as they were');
+  // a chip tapped here: this page's view becomes the choice (dashed ones fully on), Sleep's filter goes
   await tap(2, 'Memory');
-  ok(await isOn(2, 'Memory') && !(await part(2, 'Memory')), 'tapped: Memory on, solid');
-  ok(/spindles only/.test(await shown()) && /by Berg/.test(await shown()), 'still the papers in Sleep');
-  await head(2);
+  ok(await isOn(2, 'Memory') && !(await part(2, 'Memory')) && await isOn(2, 'Spindles'), 'Memory tapped: on, solid; Spindles still on');
+  ok(await all3(), 'Sleep dropped: every paper with Spindles or Memory');
   await toPage(3);
-  await tap(3, 'Sleep');
-  ok(await all3(), 'Sleep off again: every paper');
-  await toPage(2);
-  ok(!(await isOn(2, 'Spindles')), 'swiped to Keywords: Spindles follows, off again');
-
-  // the timeline too: the last 2 years show only the 2026 paper, so on Journals, Neuron shows on and Sleep off
+  ok(await isOn(3, 'Neuron') && await isOn(3, 'Sleep') && !(await part(3, 'Sleep')), 'swiped to Journals: Neuron and Sleep on');
+  // the timeline moved here: the Journals view becomes the choice; the last 2 years: only the 2026 paper
   await page.locator('.view-folders .lib-span-tick', { hasText: '2 y' }).evaluate((b) => b.click()); await wait(500);
-  ok(/memory only/.test(await shown()) && !/spindles only|by Berg/.test(await shown()), 'last 2 years: only the 2026 paper');
-  await toPage(3);
-  const sleepOn = await page.$$eval('.view-folders .kw-page3 .label-chip', (cs) => cs.some((c) => /Sleep/.test(c.textContent) && c.classList.contains('is-on')));
-  ok(await isOn(3, 'Neuron') && !sleepOn, 'swiped to Journals: Neuron (its paper in the time) on, Sleep off');
+  ok(await only([/memory only/], [/spindles only/, /by Berg/]), 'last 2 years: only the 2026 paper');
+  ok(await isOn(3, 'Neuron'), 'Neuron on');
   await page.locator('.view-folders .lib-span-tick', { hasText: 'All' }).evaluate((b) => b.click()); await wait(500);
-  ok(!(await isOn(3, 'Neuron')) && await all3(), 'All again: Neuron follows, off; every paper');
+  ok(await all3() && await isOn(3, 'Neuron') && await isOn(3, 'Sleep'), 'All again: Neuron and Sleep still the choice, every paper');
+  await head(3);
+  ok(!(await isOn(3, 'Neuron')) && !(await isOn(3, 'Sleep')) && await all3(), 'Journals tapped: all off');
+
+  // the timeline alone: chips against all their papers in the library; the last 2 years show only the 2026 paper
+  await page.locator('.view-folders .lib-span-tick', { hasText: '2 y' }).evaluate((b) => b.click()); await wait(500);
+  ok(await isOn(3, 'Neuron') && !(await isOn(3, 'Sleep')), 'last 2 years, Journals: Neuron (its paper in the time) on, Sleep off');
+  await toPage(2);
+  ok(await part(2, 'Memory') && !(await isOn(2, 'Spindles')), 'Keywords: Memory (one paper in the time, one older) dashed, Spindles off');
+  await tap(2, 'Memory');
+  ok(await isOn(2, 'Memory') && !(await part(2, 'Memory')) && await only([/memory only/], [/by Berg/, /spindles only/]), 'Memory tapped: on alone, its paper in the time');
+  await page.locator('.view-folders .lib-span-tick', { hasText: 'All' }).evaluate((b) => b.click()); await wait(500);
+  ok(await only([/memory only/, /by Berg/], [/spindles only/]), 'All again: every Memory paper');
+  await head(2);
 
   ok(!app.errors.length, 'no errors: ' + app.errors.join(' | '));
   await app.browser.close();

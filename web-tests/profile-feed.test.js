@@ -169,18 +169,30 @@ function oa(id, title, date, extra) {
   ok(await fOn(1, 'Sleep') && await cards() === 1 && /microglia/.test(await page.textContent('.view-feed .view-body')), 'Sleep tapped: on, only its paper');
   ok(await fAct(1) === 'Clear', 'the page name says Clear');
   await fPage(4);
-  ok(await fPart(4, 'Muller'), 'swiped to Authors: Ann Muller (one paper of hers shown, not all) on, dashed');
+  ok(await fPart(4, 'Muller'), 'swiped to Authors: Ann Muller (one paper of hers in view, not all) on, dashed');
+  ok(await cards() === 1, 'the papers as they were');
   await fchip(4, 'Muller').evaluate((c) => c.click()); await wait(400);
   ok(await fOn(4, 'Muller') && !(await fPart(4, 'Muller')), 'tapped: on, solid');
+  ok(await cards() === every, 'the Concept filter dropped: every paper of hers');
   await fPage(1);
+  ok(await fOn(1, 'Sleep'), 'swiped to Concepts: Sleep (its paper in view) on');
   await fHead(1);
-  ok(!(await fOn(1, 'Sleep')) && await cards() === every, 'Concepts tapped: Sleep off, every paper');
+  ok(!(await fOn(1, 'Sleep')) && await cards() === every, 'Concepts name tapped: the chips off, every paper');
   ok(await fAct(1) === 'Restore', 'then it says Restore');
   await fHead(1);
-  ok(await fOn(1, 'Sleep') && await cards() === 1, 'tapped again: Sleep back on');
-  await fHead(1);
-  await fPage(4); await fHead(4);
-  ok(await cards() === every, 'Authors cleared too: every paper again');
+  await fPage(4);
+  ok(await fOn(4, 'Muller'), 'Restore: Ann Muller on again');
+  await fHead(4);
+  ok(await cards() === every && !(await fOn(4, 'Muller')), 'cleared: every paper');
+  // the timeline alone lights the chips too, against all their papers: the last month holds all of hers, the last
+  // week none
+  const tick = async (t) => { await page.locator('.view-feed .lib-span-tick', { hasText: t }).first().evaluate((b) => b.click()); await wait(500); };
+  await tick('1 mo');
+  ok(await fOn(4, 'Muller') && !(await fPart(4, 'Muller')), 'last month: Ann Muller (every paper of hers in it) on');
+  await tick('1 week');
+  ok(!(await fOn(4, 'Muller')), 'last week: none of hers, off');
+  await tick('All');
+  ok(!(await fOn(4, 'Muller')) && await cards() === every, 'All: off again, every paper');
 
   // ---- the boxes button: a new icon, also in the Private library
   ok(await page.$('.view-feed .feed-boxes'), 'the boxes button in the Public library');

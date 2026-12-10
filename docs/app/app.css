@@ -1279,6 +1279,8 @@ html[data-theme="day"] .pcard-copied { color: #1a7f45; }
 .filter-panel .filter-head.is-toggle .head-act { margin-left: 8px; padding: 0 7px; border: 1px solid color-mix(in srgb, var(--amber) 55%, transparent);
   border-radius: 9px; color: var(--amber); font-size: 11.5px; font-weight: 500; line-height: 16px; }
 .filter-panel .filter-head.is-toggle .head-act[hidden] { display: none; }
+/* the stars button showing all papers: the word All */
+.star-pick .star-all { font-size: 12px; font-weight: 500; letter-spacing: .02em; }
 .filter-panel .filter-head.is-toggle:active .head-act { opacity: .6; }
 /* Subtabs in Search and My network: drawn as the index tabs of a card file */
 .segment.net-tabs, .segment.search-tabs { border: 0; border-radius: 0; overflow: visible; gap: 2px; align-items: flex-end; border-bottom: 1px solid var(--line); margin-left: 12px; margin-right: 12px; padding: 0 4px; }
