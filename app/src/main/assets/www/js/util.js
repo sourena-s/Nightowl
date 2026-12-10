@@ -12,9 +12,20 @@
   var FOLD_RE = /[\u00df\u00e6\u00c6\u0153\u0152\u00f8\u00d8\u0111\u0110\u00f0\u00d0\u0142\u0141\u00fe\u00de\u0131\u0127\u0126\u0167\u0166]/g;
 
   /** Lower-case, strip accents, unify dashes and quotes, collapse whitespace. Used for search and sorting. */
+  // short texts (keywords, names, journals) are folded thousands of times while drawing: each is worked out once
+  // and remembered (up to 40000, then the memory starts afresh); long texts (titles, abstracts) are not kept
+  var foldMemo = Object.create(null), foldCount = 0;
   function fold(s) {
     if (s === null || s === undefined) return '';
     s = String(s);
+    if (s.length > 160) return foldNow(s);
+    var got = foldMemo[s];
+    if (got !== undefined) return got;
+    if (foldCount >= 40000) { foldMemo = Object.create(null); foldCount = 0; }
+    foldCount++;
+    return (foldMemo[s] = foldNow(s));
+  }
+  function foldNow(s) {
     if (s.normalize) {
       try { s = s.normalize('NFKD'); } catch (e) { /* keep as is */ }
     }

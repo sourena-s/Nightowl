@@ -80,6 +80,7 @@
   ];
 
   function init(b) {
+    metaMemo = null;
     bridge = b;
     for (var i = 0; i < SCHEMA.length; i++) exec(SCHEMA[i]);
     var have = {};
@@ -473,8 +474,17 @@
    * { list: [{ id, tags, date }], inAbstract }. opts.q keeps only papers the search finds; opts.since ('2025-06-08')
    * only those published on or after it (a paper with only a year counts as published in the middle of it).
    */
+  // the last answer is kept while the library, the search and the time are the same (the Private library asks on every tap)
+  var tagIndexMemo = null;
   function tagIndex(opts) {
     opts = opts || {};
+    var memoKey = changeSeq + '|' + gen + '|' + (opts.q || '') + '|' + (opts.since || '');
+    if (tagIndexMemo && tagIndexMemo.key === memoKey) return tagIndexMemo.res;
+    var res = tagIndexNow(opts);
+    tagIndexMemo = { key: memoKey, res: res };
+    return res;
+  }
+  function tagIndexNow(opts) {
     var allow = null, inAbstract = false;
     if (opts.q && U.fold(opts.q)) {
       var hit = find(opts.q, 100000);
@@ -540,6 +550,11 @@
     return { rows: rows.map(lightRow), total: total };
   }
 
+  /** Only the records with a PDF (the backup lists their files): not the whole library. */
+  function withPdfs() {
+    return query("SELECT * FROM refs WHERE pdf <> '' ORDER BY id").map(rowToRef);
+  }
+
   /** Every record matching opts (for export), read in chunks. */
   function all(opts) {
     var w = buildWhere(opts || {});
@@ -555,7 +570,10 @@
   // counts and keyword counts: asked for on every screen, worked out once per change of the library
   var statsMemo = null, statsAt = -1, countsMemo = null, countsAt = -1, gen = 0;
   /** Changes whenever the library may have changed (here or on the native side): screens that show it compare it. */
-  function generation() { return changeSeq + ':' + gen; }
+  // what the screens compare to know whether to draw again: the papers (changeSeq, gen) and the settings they show
+  // (Concepts, colours, keyword groups: settingsSeq)
+  var settingsSeq = 0;
+  function generation() { return changeSeq + ':' + gen + ':' + settingsSeq; }
   function stats() {
     if (statsMemo && statsAt === changeSeq) return statsMemo;
     statsAt = changeSeq;
@@ -684,8 +702,15 @@
 
   // ---------------------------------------------------------------- retractions, corrections, published versions
 
-  function setNotices(id, list) {
-    exec('UPDATE refs SET notices = ?, checked = ? WHERE id = ?', [list && list.length ? JSON.stringify(list) : '', Date.now(), Number(id)]);
+  /**
+   * A paper's notices, looked at now. unchanged: the same as before, so only when it was checked is written, quietly:
+   * nothing kept for the screens is worked out again and no backup is made for it (the background check looks at 25
+   * papers every two weeks, nearly always finding nothing new).
+   */
+  function setNotices(id, list, unchanged) {
+    var args = [list && list.length ? JSON.stringify(list) : '', Date.now(), Number(id)];
+    if (unchanged) unwrap(bridge.dbExec('UPDATE refs SET notices = ?, checked = ? WHERE id = ?', JSON.stringify(args)));
+    else exec('UPDATE refs SET notices = ?, checked = ? WHERE id = ?', args);
   }
 
   /** References with a DOI or arXiv link whose notices were last looked at before `before`, oldest first. */
@@ -1008,14 +1033,29 @@
 
   // ---------------------------------------------------------------- settings
 
+  // the settings, read once into memory: the screens ask for them hundreds of times while drawing, and on the phone every
+  // database call crosses from the page to Java and back. Only this file writes them (setMeta), so the copy stays true;
+  // init reads them afresh (after a restore, or a new database).
+  var metaMemo = null;
   function getMeta(k, fallback) {
-    var rows = query('SELECT v FROM meta WHERE k = ?', [k]);
-    return rows.length ? rows[0].v : fallback;
+    if (!metaMemo) {
+      metaMemo = Object.create(null);
+      query('SELECT k, v FROM meta').forEach(function (r) { metaMemo[r.k] = r.v; });
+    }
+    var v = metaMemo[k];
+    return v === undefined || v === null ? fallback : v;
   }
 
   function setMeta(k, v) {
+    // the same value again (screens write some settings on every draw, such as the label colours): nothing to do, and
+    // nothing counts as changed (which would make every screen work out its papers again, and a backup be made)
+    if (getMeta(k, null) === String(v)) return;
     exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', [k, String(v)]);
-    if (BACKUP_META.indexOf(k) >= 0 || FOLLOW_META.indexOf(k) >= 0) { changedAt = Date.now(); changeSeq++; }
+    if (metaMemo) metaMemo[k] = String(v);
+    // a setting that is backed up: a backup is due (changedAt). The papers' caches (counted by changeSeq) are worked out
+    // again only for the keywords without papers, which the keyword counts list; colours, groups, Concepts and the
+    // like are not part of them
+    if (BACKUP_META.indexOf(k) >= 0 || FOLLOW_META.indexOf(k) >= 0) { changedAt = Date.now(); settingsSeq++; if (k === 'spare_tags') changeSeq++; }
   }
 
   // ---------------------------------------------------------------- the full backup: library, what you read, settings
@@ -1132,7 +1172,7 @@
   TESS.store = { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, joinVersions: joinVersions, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
     list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
-    setNotices: setNotices, dueForCheck: dueForCheck,
+    setNotices: setNotices, dueForCheck: dueForCheck, withPdfs: withPdfs,
     shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, generation: generation, fullBackup: fullBackup, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
     feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
     checkDuplicates: checkDuplicates, importRefs: importRefs,

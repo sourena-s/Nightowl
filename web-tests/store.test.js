@@ -197,6 +197,34 @@ initSqlJs().then(function (SQL) {
   S.init(bridge2);
   eq(S.get(someId).tags, ['Old keyword', 'mRNA'], 'keywords kept before are given their capital once');
 
+  // ---- speed: settings in memory, quiet writes, kept answers that still follow every change
+  S.setMeta('sort', 'year');
+  eq(S.getMeta('sort', ''), 'year', 'a setting written is read back (from memory)');
+  eq(JSON.parse(bridge2.dbQuery("SELECT v FROM meta WHERE k = 'sort'", '[]')).rows[0].v, 'year', 'and is in the database');
+  var at = S.lastChange(), g0 = S.generation();
+  S.setMeta('sort', 'year');
+  ok(S.lastChange() === at && S.generation() === g0, 'the same value again changes nothing');
+  bridge2.dbExec("INSERT OR REPLACE INTO meta (k, v) VALUES ('sort', 'title')", '[]');
+  S.init(bridge2);
+  eq(S.getMeta('sort', ''), 'title', 'init reads the settings afresh');
+  var g1 = S.generation(), ix1 = S.tagIndex({});
+  ok(S.tagIndex({}) === ix1, 'the keyword index is kept while nothing changes');
+  S.setNotices(someId, [], true);
+  ok(S.generation() === g1 && S.tagIndex({}) === ix1, 'a notice check that found nothing new keeps it');
+  S.setNotices(someId, [{ type: 'retraction', severe: true }]);
+  ok(S.generation() !== g1, 'a new notice counts as a change');
+  var ix2 = S.tagIndex({});
+  S.importRefs([M.normalizeRef({ type: 'article', title: 'A brand new paper about sleep spindles', doi: '10.9999/new1', year: 2026, tags: ['Spindles'] })]);
+  var ix3 = S.tagIndex({});
+  ok(ix3 !== ix2 && ix3.list.some(function (p) { return p.tags.indexOf('Spindles') >= 0; }), 'a new paper is in the index at once');
+  var g2 = S.generation();
+  S.setMeta('label_colours', '{"x":1}');
+  ok(S.generation() !== g2 && S.tagIndex({}) === ix3, 'a shown setting redraws the screens without working out the papers again');
+  var n0 = S.tagCounts().length;
+  S.addTag('Unused keyword');
+  ok(S.tagCounts().length === n0 + 1, 'a keyword without papers is counted at once');
+  ok(S.withPdfs().every(function (r) { return !!r.pdf; }) && S.withPdfs().length === S.all({}).filter(function (r) { return r.pdf; }).length, 'the papers with a PDF, without reading them all');
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 }).catch(function (e) { console.error(e); process.exit(1); });

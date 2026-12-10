@@ -38,7 +38,17 @@
   }
 
   /** The text to look in: " word word " (padded, so every word has a space before and after). */
-  function canon(s) { return ' ' + canonWords(s).join(' ') + ' '; }
+  // the same text always gives the same canonical words: a title and abstract are worked out once, not at every visit
+  // of the Public library (up to 4000 kept, then the memory starts afresh)
+  var canonMemo = Object.create(null), canonCount = 0;
+  function canon(s) {
+    s = String(s === null || s === undefined ? '' : s);
+    var got = canonMemo[s];
+    if (got !== undefined) return got;
+    if (canonCount >= 4000) { canonMemo = Object.create(null); canonCount = 0; }
+    canonCount++;
+    return (canonMemo[s] = ' ' + canonWords(s).join(' ') + ' ');
+  }
 
   var SHORT_ENDINGS = ['s', 'es', 'al', 'l', 'ic'];
 
