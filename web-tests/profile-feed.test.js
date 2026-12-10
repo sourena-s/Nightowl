@@ -125,10 +125,12 @@ function oa(id, title, date, extra) {
   // copied to the Private library: it stays this visit; after a refresh, a green group at the bottom
   await page.evaluate(() => { const card = document.querySelector('.view-feed .pcard'); card.classList.remove('is-open'); });
   const second = page.locator('.view-feed .pcard', { hasText: 'Second paper' });
-  const box = await second.boundingBox();
-  await page.mouse.move(box.x + 30, box.y + 20); await page.mouse.down();
-  for (let i = 1; i <= 12; i++) { await page.mouse.move(box.x + 30 + i * 20, box.y + 20); await wait(16); }
-  await page.mouse.up(); await wait(600);
+  for (let k = 0; k < 2; k++) {   // once: saved; twice: its panel
+    const box = await second.boundingBox();
+    await page.mouse.move(box.x + 30, box.y + 20); await page.mouse.down();
+    for (let i = 1; i <= 12; i++) { await page.mouse.move(box.x + 30 + i * 20, box.y + 20); await wait(16); }
+    await page.mouse.up(); await wait(600);
+  }
   // swiped right: its panel; a star tapped saves it to the Private library
   await second.locator('.panel-star').nth(1).click(); await wait(400);
   ok(await second.evaluate((x) => x.classList.contains('is-copied')), 'swiped, a star tapped: copied, still in place');
