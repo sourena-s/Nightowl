@@ -390,7 +390,7 @@ async function openEndorsement(rest, user, deps, c) {
 
 export function endorseLink(env, token) {
   const ref = (/^https:\/\/([a-z0-9]+)\.supabase\.co/.exec(env.SUPABASE_URL) || [])[1] || '';
-  const page = env.ENDORSE_PAGE || 'https://sourena-s.github.io/eagle/endorse.html';
+  const page = env.ENDORSE_PAGE || 'https://sourena-s.github.io/Tesseract/endorse.html';
   return page + '?p=' + encodeURIComponent(ref) + '&t=' + encodeURIComponent(token);
 }
 
@@ -620,12 +620,12 @@ async function openInvite(rest, user, deps) {
 
 /** The page that opens Tesseract ready to join with this address: its activation link. */
 export function activationLink(env, email) {
-  return (env.APP_PAGE || 'https://sourena-s.github.io/eagle/app/') + '#invite=' + encodeURIComponent(email);
+  return (env.APP_PAGE || 'https://sourena-s.github.io/Tesseract/app/') + '#invite=' + encodeURIComponent(email);
 }
 
 async function sendInviteMail(deps, m) {
   const link = activationLink(deps.env, m.to);
-  const apk = 'https://github.com/sourena-s/eagle/releases/latest';
+  const apk = 'https://github.com/sourena-s/Tesseract/releases/latest';
   const who = m.developer ? m.from + ', the developer of Tesseract, '
     : m.paper ? m.from + ', corresponding author of\n\n  ' + m.paper.title + ' (PubMed ' + m.paper.pmid + ')\n\n'
     : m.from + ', a corresponding author at your institution (' + m.domain + '), ';

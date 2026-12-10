@@ -474,8 +474,8 @@
 
   /** Share (publicly, to your followers) and Send privately (to one person, in your messages), each with a short note if you like. */
   // where people get Tesseract: the Android app (the newest release) and the web version
-  var GET_ANDROID = 'https://github.com/sourena-s/eagle/releases/latest';
-  var GET_WEB = 'https://sourena-s.github.io/eagle/app/';
+  var GET_ANDROID = 'https://github.com/sourena-s/Tesseract/releases/latest';
+  var GET_WEB = 'https://sourena-s.github.io/Tesseract/app/';
   /** A paper as a message for any app (WhatsApp, email...): who shares it, the paper and its link, and how to join. */
   function shareMessage(r) {
     var name = TESS.people && TESS.people.myName ? TESS.people.myName() : '';

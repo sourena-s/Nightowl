@@ -16,7 +16,7 @@
 
   // ---- the Terms of Use and Privacy Notice (docs/terms.html): accepted when joining, and again when they change
   var TERMS_VERSION = '2026-12-09';
-  var TERMS_URL = 'https://sourena-s.github.io/eagle/terms.html';
+  var TERMS_URL = 'https://sourena-s.github.io/Tesseract/terms.html';
   function termsAcceptedHere() { return S.getMeta('terms_accepted', '') === TERMS_VERSION; }
   /** The tick to accept them, with a link to read them; onChange(on). */
   function termsTick(onChange) {
