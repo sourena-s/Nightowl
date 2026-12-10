@@ -1917,7 +1917,7 @@ html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesserac
 .panel-star:not(.is-on) { opacity: .4; }
 .panel-star:active { transform: scale(1.15); }
 .panel-star-hint { margin-left: 8px; font-size: 12.5px; color: var(--text-3); }
-.panel-buttons { display: flex; gap: 8px; }
+.panel-buttons { display: flex; gap: 8px; margin-top: 8px; }
 .panel-buttons .btn { flex: 1; height: 36px; padding: 0 8px; font-size: 13.5px; gap: 7px; justify-content: center; }
 .panel-note { display: block; width: 100%; box-sizing: border-box; margin-top: 10px; min-height: 64px; font: 14px/1.45 var(--sans); }
 .panel-note-state { display: block; min-height: 15px; margin-top: 3px; font-size: 11.5px; color: var(--text-3); text-align: right; }
@@ -1934,10 +1934,6 @@ html[data-theme="day"] .pcard-doomline { color: #b3261e; }
 .pcard-meta.has-corner > .pcard-corner { margin-left: auto; display: inline-flex; flex: none; }
 /* the panel open: its big stars stand for the paper's stars, so the small ones under the title hide */
 .pcard.has-panel .pcard-stars, .pcard.has-panel .copied-stars { display: none; }
-/* under the panel's note: delete (red cross) and save (green tick) */
-.panel-note-tools { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
-.panel-note-tools .pv-note-save { color: #3fae6a; }
-.panel-note-tools .pv-note-delete { color: #e05a5a; }
 .panel-note-state:empty { display: none; }
 
 /* Profile: the network switch on the right of your tesseract (or photo), a small (What's this?) under it; Account
@@ -1948,3 +1944,16 @@ html[data-theme="day"] .pcard-doomline { color: #b3261e; }
 .net-side .net-toggle { margin: 0; }
 .net-side .net-what { margin: 0; font-size: 11px; }
 .profile-security { color: var(--link); }
+
+/* the panel: stars and the pen on top, the note, then Send privately (bright green) and Share publicly (bright yellow) */
+.panel-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panel-top .panel-stars { margin: 6px 0 8px; }
+.panel-edit { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--text); cursor: pointer; }
+.panel-edit:active { background: var(--raised); }
+.panel-buttons .panel-send { border: 1.5px solid #39e27a; color: #6ff0a0; }
+.panel-buttons .panel-share { border: 1.5px solid #ffd60a; color: #ffe266; }
+html[data-theme="day"] .panel-buttons .panel-send { border-color: #1f9d4f; color: #157a3c; }
+html[data-theme="day"] .panel-buttons .panel-share { border-color: #d9a400; color: #8a6800; }
+/* chips switched on, in every topic window: an outer ring in their colour, as a Concept opened in the paper's form */
+.label-chip.is-on { outline: 2px solid var(--c); outline-offset: 1px; }
+.kw-page, .filter-secs .kw-page { padding-top: 3px; padding-bottom: 3px; }
