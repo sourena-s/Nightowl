@@ -13,7 +13,7 @@
 
   /** h('button.primary#save', { type: 'button', onclick: fn }, 'Save') */
   // the tesseract (a 4D cube seen in perspective): 32 edges, as made by tools/icon/make_icons.py, in a 100-unit box
-  var TESSERACT = 'M0.4 -27.1L-4.6 -50M0.4 -27.1L-14 -20.6M0.4 -27.1L0.6 -6.7M0.4 -27.1L20.9 -23.3M-4.6 -50L-50 -41.1M-4.6 -50L-3.4 -2.3M-4.6 -50L50 -45.3M-14 -20.6L-50 -41.1M-14 -20.6L-12.6 2.1M-14 -20.6L8.5 -15.5M-50 -41.1L-39.5 22.5M-50 -41.1L21.4 -29.8M0.6 -6.7L-3.4 -2.3M0.6 -6.7L-12.6 2.1M0.6 -6.7L19.7 -1.5M-3.4 -2.3L-39.5 22.5M-3.4 -2.3L42.1 11.3M-12.6 2.1L-39.5 22.5M-12.6 2.1L8.2 9M-39.5 22.5L17 50M20.9 -23.3L50 -45.3M20.9 -23.3L8.5 -15.5M20.9 -23.3L19.7 -1.5M50 -45.3L21.4 -29.8M50 -45.3L42.1 11.3M8.5 -15.5L21.4 -29.8M8.5 -15.5L8.2 9M21.4 -29.8L17 50M19.7 -1.5L42.1 11.3M19.7 -1.5L8.2 9M42.1 11.3L17 50M8.2 9L17 50';
+  var TESSERACT = 'M0.2 -26.3L-9.7 -50M0.2 -26.3L-10.4 -18.6M0.2 -26.3L0.7 -5.1M0.2 -26.3L23.2 -23.8M-9.7 -50L-48.9 -38.8M-9.7 -50L-7.2 0.1M-9.7 -50L48.9 -47M-10.4 -18.6L-48.9 -38.8M-10.4 -18.6L-9.1 5.4M-10.4 -18.6L16.1 -15.2M-48.9 -38.8L-37.3 30.9M-48.9 -38.8L40 -30.9M0.7 -5.1L-7.2 0.1M0.7 -5.1L-9.1 5.4M0.7 -5.1L22.1 -1.6M-7.2 0.1L-37.3 30.9M-7.2 0.1L42.2 8.9M-9.1 5.4L-37.3 30.9M-9.1 5.4L15.4 10.1M-37.3 30.9L32 50M23.2 -23.8L48.9 -47M23.2 -23.8L16.1 -15.2M23.2 -23.8L22.1 -1.6M48.9 -47L40 -30.9M48.9 -47L42.2 8.9M16.1 -15.2L40 -30.9M16.1 -15.2L15.4 10.1M40 -30.9L32 50M22.1 -1.6L42.2 8.9M22.1 -1.6L15.4 10.1M42.2 8.9L32 50M15.4 10.1L32 50';
   /** The tesseract as an SVG of `size` pixels, in the class given (its colour comes from the class). */
   function tesseract(size, cls) {
     var svg = doc.createElementNS(SVG, 'svg');
@@ -103,8 +103,9 @@
     link: [['path', { d: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1' }]],
     help: [['circle', { cx: 12, cy: 12, r: 8.5 }], ['path', { d: 'M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.6' }], ['circle', { cx: 12, cy: 16.6, r: 0.6, fill: 'currentColor' }]],
     shelf: [['path', { d: 'M5 4.5v15M9 4.5v15M13 5l4.5 14.5M4 19.5h16' }]],
-    // the app's icon, a tesseract in line art (from res/drawable/ic_launcher_monochrome.xml, scaled): My network
-    tesseract: [['path', { d: 'M12.1 6.9L11.1 2.5M12.1 6.9L9.3 8.1M12.1 6.9L12.1 10.7M12.1 6.9L16.0 7.6M11.1 2.5L2.5 4.2M11.1 2.5L11.4 11.6M11.1 2.5L21.5 3.4M9.3 8.1L2.5 4.2M9.3 8.1L9.6 12.4M9.3 8.1L13.6 9.1M2.5 4.2L4.5 16.3M2.5 4.2L16.1 6.3M12.1 10.7L11.4 11.6M12.1 10.7L9.6 12.4M12.1 10.7L15.7 11.7M11.4 11.6L4.5 16.3M11.4 11.6L20.0 14.1M9.6 12.4L4.5 16.3M9.6 12.4L13.5 13.7M4.5 16.3L15.2 21.5M16.0 7.6L21.5 3.4M16.0 7.6L13.6 9.1M16.0 7.6L15.7 11.7M21.5 3.4L16.1 6.3M21.5 3.4L20.0 14.1M13.6 9.1L16.1 6.3M13.6 9.1L13.5 13.7M16.1 6.3L15.2 21.5M15.7 11.7L20.0 14.1M15.7 11.7L13.5 13.7M20.0 14.1L15.2 21.5M13.5 13.7L15.2 21.5', 'stroke-width': '1.5' }]],
+    // the app's tesseract (tools/icon/make_icons.py: the inner cube clear of the outer one's edges), in thin lines
+    // so the inner cube shows at tab size: My network
+    tesseract: [['path', { d: 'M12.0 6.5L10.0 1.5M12.0 6.5L9.8 8.1M12.0 6.5L12.1 10.9M12.0 6.5L16.9 7.0M10.0 1.5L1.7 3.9M10.0 1.5L10.5 12.0M10.0 1.5L22.3 2.1M9.8 8.1L1.7 3.9M9.8 8.1L10.1 13.1M9.8 8.1L15.4 8.8M1.7 3.9L4.2 18.5M1.7 3.9L20.4 5.5M12.1 10.9L10.5 12.0M12.1 10.9L10.1 13.1M12.1 10.9L16.6 11.7M10.5 12.0L4.2 18.5M10.5 12.0L20.9 13.9M10.1 13.1L4.2 18.5M10.1 13.1L15.2 14.1M4.2 18.5L18.7 22.5M16.9 7.0L22.3 2.1M16.9 7.0L15.4 8.8M16.9 7.0L16.6 11.7M22.3 2.1L20.4 5.5M22.3 2.1L20.9 13.9M15.4 8.8L20.4 5.5M15.4 8.8L15.2 14.1M20.4 5.5L18.7 22.5M16.6 11.7L20.9 13.9M16.6 11.7L15.2 14.1M20.9 13.9L18.7 22.5M15.2 14.1L18.7 22.5', 'stroke-width': '1' }]],
     // rows in two groups, each with a line on its left: the papers in boxes, or one by one
     groups: [['path', { d: 'M4 4.5v6M4 13.5v6' }], ['path', { d: 'M7.5 5.5h12.5M7.5 9.5h8M7.5 14.5h12.5M7.5 18.5h8' }]],
     moon: [['path', { d: 'M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z' }]],
@@ -275,6 +276,24 @@
     return entry;
   }
 
+  /**
+   * A menu dropping down from a button, its right edge under the button's: content nodes. Closed by a tap outside it,
+   * Esc or the back button, like a sheet. Returns { close }.
+   */
+  function dropdown(anchor, content, opts) {
+    var entry;
+    var r = anchor.getBoundingClientRect();
+    var vw = root.innerWidth || doc.documentElement.clientWidth;   // the overlays cover the window (fixed)
+    var box = h('div.dropdown', { role: 'menu' }, content);
+    box.style.top = Math.round(r.bottom + 6) + 'px';
+    box.style.right = Math.max(8, Math.round(vw - r.right)) + 'px';
+    // opened by holding a finger down: the click that comes when it is lifted does not close it again
+    var openedAt = Date.now();
+    var wrap = h('div.overlay.overlay-dropdown', { onclick: function (e) { if (e.target === wrap && Date.now() - openedAt > 450) entry.close(); } }, box);
+    entry = openOverlay(wrap, opts && opts.onClose);
+    return entry;
+  }
+
   /** A sheet listing actions: items = [{ icon, label, hint, danger, action }] */
   function actionSheet(title, items) {
     var entry;
@@ -352,7 +371,7 @@
   TESS.dom = {
     hooks: hooks, overlayCount: overlayCount,
     h: h, clear: clear, icon: icon, mark: mark, placeholder: placeholder, tesseract: tesseract, avatar: avatar, iconButton: iconButton,
-    sheet: sheet, actionSheet: actionSheet, dialog: dialog, photoViewer: photoViewer, busy: busy, toast: toast,
+    sheet: sheet, dropdown: dropdown, actionSheet: actionSheet, dialog: dialog, photoViewer: photoViewer, busy: busy, toast: toast,
     closeTopOverlay: closeTopOverlay, hasOverlay: function () { return overlays.length > 0; }
   };
 })(window);

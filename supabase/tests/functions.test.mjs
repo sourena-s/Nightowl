@@ -48,7 +48,7 @@ const pubmedXml = (ids) => '<?xml version="1.0"?><PubmedArticleSet>' + ids.map((
 // ------------------------------------------------------------------ fake services
 
 function services(opts = {}) {
-  const tables = { members: [], endorsements: [], address_codes: [], invites: [], kept_keys: [], lookup_hits: [], lookup_cache: [],
+  const tables = { members: [], blocks: [], follows: [], backups: [], endorsements: [], address_codes: [], invites: [], kept_keys: [], lookup_hits: [], lookup_cache: [],
     // the people in these tests have accepted the terms (one test takes it back)
     terms_acceptances: ['u-ann', 'u-bd', 'u-bob', 'u-dev', 'u-gm', 'u-late', 'u-new', 'u-p1', 'u-x'].map((id) => ({ user_id: id, version: TERMS_VERSION })) };
   const users = { 'tok-ann': { id: 'u-ann', email: 'A.Muller@erasmusmc.nl', email_confirmed_at: 'x' },
@@ -669,6 +669,49 @@ await test('a member takes their institute from one of their papers', async () =
   // not a member yet
   const gm = await call(s, 'tok-gm', { action: 'affiliation_from_paper', paper: '111' });
   assert.equal(gm.status, 403);
+});
+
+await test('a shared private library: only to those it is shared with, never with notes, PDFs or settings', async () => {
+  const s = services();
+  s.tables.members.push({ id: 'u-ann', name: 'Ann M\u00fcller', route: 'author', library_share: 'followers', network_off: false },
+    { id: '11111111-2222-3333-4444-555555555555', name: 'Owen Owner', route: 'author', library_share: 'followers', network_off: false },
+    { id: 'u-bob', name: 'Bob B', route: 'author', library_share: 'off', network_off: false });
+  const OWNER = '11111111-2222-3333-4444-555555555555';
+  const backup = { app: 'tesseract', format: 2, exported: 5, refs: [{ id: 7, title: 'Sleep and glia', tags: ['Sleep'], priority: 2, notes: 'My private thoughts', pdf: 'x.pdf', pdf_name: 'x.pdf', pdf_size: 9, doi: '10.1/x' }],
+    follows: [{ kind: 'author', label: 'Secret reading' }], meta: { concepts: '[{"name":"Rest","words":["Sleep"]}]', openalex_key: 'sk-123', deleted_keys: '{}', label_colours: '{}' } };
+  const gz = Buffer.from(await new Response(new Blob([JSON.stringify(backup)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).toString('base64');
+  s.tables.backups.push({ id: OWNER, data: gz, encoding: 'gzip+base64', papers: 1, updated: '2026-12-10T09:00:00Z' });
+  // shared with followers: Ann does not follow Owen yet
+  let r = await call(s, 'tok-ann', { action: 'open_library', member: OWNER });
+  assert.equal(r.status, 403);
+  s.tables.follows.push({ follower: 'u-ann', followee: OWNER });
+  r = await call(s, 'tok-ann', { action: 'open_library', member: OWNER });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.name, 'Owen Owner');
+  const text = await new Response(new Blob([Buffer.from(r.body.data, 'base64')]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  const lib = JSON.parse(text);
+  assert.equal(lib.refs.length, 1);
+  assert.equal(lib.refs[0].title, 'Sleep and glia');
+  assert.equal(lib.refs[0].priority, 2);
+  assert.deepEqual(lib.refs[0].tags, ['Sleep']);
+  for (const k of ['notes', 'pdf', 'pdf_name', 'pdf_size', 'id']) assert.equal(k in lib.refs[0], false, k + ' left out');
+  assert.deepEqual(lib.follows, []);
+  assert.deepEqual(Object.keys(lib.meta).sort(), ['concepts', 'label_colours']);
+  assert.ok(!text.includes('My private thoughts') && !text.includes('sk-123') && !text.includes('Secret reading'), 'nothing private in it');
+  // blocked: closed
+  s.tables.blocks.push({ blocker: OWNER, blocked: 'u-ann' });
+  assert.equal((await call(s, 'tok-ann', { action: 'open_library', member: OWNER })).status, 403);
+  s.tables.blocks.length = 0;
+  // not shared, or the network switched off: closed
+  s.tables.members.find((m) => m.id === OWNER).library_share = 'off';
+  assert.equal((await call(s, 'tok-ann', { action: 'open_library', member: OWNER })).status, 403);
+  s.tables.members.find((m) => m.id === OWNER).library_share = 'everyone';
+  s.tables.follows.length = 0;
+  assert.equal((await call(s, 'tok-ann', { action: 'open_library', member: OWNER })).status, 200, 'shared with everyone: no need to follow');
+  s.tables.members.find((m) => m.id === OWNER).network_off = true;
+  assert.equal((await call(s, 'tok-ann', { action: 'open_library', member: OWNER })).status, 403);
+  // not a member
+  assert.equal((await call(s, 'tok-gm', { action: 'open_library', member: OWNER })).status, 403);
 });
 
 console.log('functions: ' + passed + ' tests passed');

@@ -166,7 +166,7 @@
 
   function personRow(p, extra) {
     var rel = extra ? '' : relation(p);
-    return h('button.person-row.has-avatar', { type: 'button', role: 'listitem', onclick: ui.guard(function () { openMember(p); }) },
+    return h('button.person-row.has-avatar.is-member', { type: 'button', role: 'listitem', onclick: ui.guard(function () { openMember(p); }) },
       face(p, 44),
       h('span.person-text',
         h('span.person-name', p.name),
@@ -1906,7 +1906,7 @@
     function paint() {
       D.clear(head);
       var pic = face(p, 120, Math.round(120 * PHOTO_RATIO));   // a rounded square
-      head.appendChild(mine ? h('button.profile-photo', { type: 'button', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16)))
+      head.appendChild(mine ? h('button.profile-photo.is-mine', { type: 'button', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16)))
         : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
         : h('div.profile-photo', pic));
       head.appendChild(h('h2.profile-name', p.name));
@@ -2618,5 +2618,16 @@
 
   TESS.people = { build: build, sendReading: function () { openSendReading(); }, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
     myName: function () { var m = member(); return (m && m.name) || ''; },
+    // your Private library shared: 'off' (the start), 'followers' or 'everyone'; set(value, done)
+    libraryShare: function () { var m = member(); return (m && m.library_share) || 'off'; },
+    setLibraryShare: function (value, done) { saveProfile({ library_share: value }, function () { if (done) done(); }); },
+    // the people you follow whose Private library is open to you: cb(err, [{ id, name }]) (none when not a member)
+    openLibraries: function (cb) {
+      if (!canShare()) { cb(null, []); return; }
+      C.rpc('my_network', {}, ui.guard(function (err, res) {
+        if (err) { cb(err, []); return; }
+        cb(null, (res && res.following || []).filter(function (p) { return p.library_open; }).map(function (p) { return { id: p.id, name: p.name }; }));
+      }));
+    },
     openMember: openMember, canShare: canShare, sharePaper: sharePaper, askShare: askShare, askSend: askSend, dropReceived: function (id, cb) { C.rpc('drop_received', { send_id: id }, ui.guard(function (err) { cb(err); })); }, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
 })(window);

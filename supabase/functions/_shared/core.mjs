@@ -153,6 +153,7 @@ export async function app(req, deps) {
       case 'developer_invite': return await developerInvite(rest, user, input, deps);
       case 'accept_terms': return await acceptTerms(rest, user, input, deps, req);
       case 'affiliation_from_paper': return await affiliationFromPaper(rest, user, input, deps);
+      case 'open_library': return await openLibrary(rest, user, input);
       case 'save_keys': return await saveKeys(rest, user, input, deps);
       case 'get_keys': return await getKeys(rest, user, deps);
       case 'delete_account': return await deleteAccount(user, deps);
@@ -557,6 +558,66 @@ async function developerInvite(rest, user, input, deps) {
     results.push({ email, ok: true });
   }
   return json({ sent: results.filter((r) => r.ok).length, results });
+}
+
+// ------------------------------------------------------------------ shared private libraries
+
+// what a shared library keeps of each paper: its record, keywords and priority; never the owner's notes or PDFs
+const SHARED_REF_DROP = ['notes', 'pdf', 'pdf_name', 'pdf_size', 'checked', 'id'];
+// and of the owner's settings, only what draws the library as they see it
+const SHARED_META = ['concepts', 'label_colours', 'spare_tags'];
+
+async function gunzipBase64(data) {
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return await new Response(stream).text();
+}
+async function gzipBase64(text) {
+  const stream = new Blob([new TextEncoder().encode(text)]).stream().pipeThrough(new CompressionStream('gzip'));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** A copy of the shared library with only what others may see: papers (without notes or PDFs) and how they are drawn. */
+export function sharedLibrary(backup) {
+  const refs = (Array.isArray(backup.refs) ? backup.refs : []).map((r) => {
+    const o = {};
+    Object.keys(r || {}).forEach((k) => { if (!SHARED_REF_DROP.includes(k)) o[k] = r[k]; });
+    return o;
+  });
+  const meta = {};
+  SHARED_META.forEach((k) => { if (backup.meta && backup.meta[k]) meta[k] = backup.meta[k]; });
+  return { app: 'tesseract', format: 2, exported: backup.exported || 0, refs, follows: [], meta };
+}
+
+/**
+ * Another member's Private library, when they share it with you (with everyone, or with their followers and you follow
+ * them): the copy on their account, without their notes, PDFs or settings.
+ */
+async function openLibrary(rest, user, input) {
+  const id = String(input.member || '');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return fail('input', 'Which member?');
+  const me = (await rest('members?select=id&id=eq.' + user.id))[0];
+  if (!me) return fail('not_member', 'Join the network first', 403);
+  const owner = (await rest('members?select=id,name,library_share,network_off&id=eq.' + id))[0];
+  const closed = () => fail('closed', 'This library is not shared with you', 403);
+  if (!owner || owner.id === user.id || owner.network_off || !owner.library_share || owner.library_share === 'off') return closed();
+  const blocked = (await rest('blocks?select=blocker&blocker=eq.' + user.id + '&blocked=eq.' + id)).length +
+    (await rest('blocks?select=blocker&blocker=eq.' + id + '&blocked=eq.' + user.id)).length;
+  if (blocked) return closed();
+  if (owner.library_share === 'followers') {
+    const f = await rest('follows?select=follower&follower=eq.' + user.id + '&followee=eq.' + id);
+    if (!f.length) return closed();
+  }
+  const copy = (await rest('backups?select=data,encoding,updated,papers&id=eq.' + id))[0];
+  if (!copy) return fail('no_copy', owner.name + '\u2019s library is not on their account yet', 404);
+  let backup;
+  try { backup = JSON.parse(copy.encoding === 'json' ? copy.data : await gunzipBase64(copy.data)); }
+  catch (e) { return fail('unreadable', 'This library could not be read', 500); }
+  const shared = sharedLibrary(backup);
+  return json({ name: owner.name, updated: copy.updated, papers: shared.refs.length, encoding: 'gzip+base64', data: await gzipBase64(JSON.stringify(shared)) });
 }
 
 /** The family name, as letters only: "Soheili-Nezhad" -> "soheilinezhad". */

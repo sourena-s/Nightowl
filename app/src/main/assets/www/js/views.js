@@ -4,6 +4,9 @@
   var TESS = root.TESS;
   var U = TESS.util, M = TESS.model, P = TESS.parsers, X = TESS.exporters, S = TESS.store, L = TESS.lookup, T = TESS.tagger, O = TESS.online, N = TESS.notices, D = TESS.dom, G = TESS.organise;
   var h = D.h, icon = D.icon;
+  // your own library. S is this, except while another member's shared library is open: then S is theirs (read only),
+  // so the Private library's screens draw it exactly as they would draw yours (see startVisit)
+  var OWN = S;
   var doc = root.document;
   var bridge = null;
 
@@ -28,7 +31,7 @@
       btns[i].classList[on ? 'add' : 'remove']('is-on');
       btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
     }
-    var counts = { feed: S.feedUnseen() + (TESS.people ? TESS.people.sharedUnseen() : 0), network: TESS.people ? TESS.people.badge() : 0 };
+    var counts = { feed: OWN.feedUnseen() + (TESS.people ? TESS.people.sharedUnseen() : 0), network: TESS.people ? TESS.people.badge() : 0 };
     var badges = tabbar.querySelectorAll('.tab-badge');
     for (var j = 0; j < badges.length; j++) {
       var n = counts[badges[j].getAttribute('data-for')] || 0;
@@ -3118,7 +3121,7 @@
           return withNote;
         }, openNote))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
-    if (x.copied) markCopied(card, x.priority);
+    if (x.copied) markCopied(card, x.priority, x);
     if (ctx.isLow && ctx.isLow(x)) markLow(card, true);
     var rk = TESS.records && TESS.records.known(r);
     if (retractedRef(r) || (rk && rk.retracted)) markRetracted(card, true);
@@ -3240,11 +3243,30 @@
   }
 
   /** A Public library paper copied to the Private library: a green border, and a line saying so (with its stars). */
-  function markCopied(card, priority) {
+  function markCopied(card, priority, x) {
     card.classList.add('is-copied');
     var head = card.querySelector('.pcard-head'), old = card.querySelector('.pcard-copied');
     if (old) old.parentNode.removeChild(old);
     if (head) head.appendChild(h('span.pcard-copied', icon('check', 12), 'In your Private library', starsNode(priority || 0, '.copied-stars')));
+    if (x) feedNoteCorner(card, x);
+  }
+  /**
+   * A Public library paper that is in your Private library: its note, written right here (Write a note, as in the
+   * Private library), then a bright yellow quill in the title box's lower right corner to read or change it.
+   */
+  function feedNoteCorner(card, x) {
+    var old = card.querySelector('.feed-note-corner');
+    if (old) old.parentNode.removeChild(old);
+    var head = card.querySelector('.pcard-head');
+    if (!head || !x || !x.copied) return;
+    var id = x.have;
+    if (id === undefined || id === null) { id = S.checkDuplicates([x.ref])[0]; x.have = id; }
+    var r = id === null || id === undefined ? null : S.get(id);
+    if (!r) return;
+    function after() { feedNoteCorner(card, x); }
+    head.appendChild(h('span.pcard-corner.feed-note-corner', r.notes
+      ? quiet(h('button.pcard-quill', { type: 'button', 'aria-label': 'Your note', title: 'Your note', onclick: guard(function () { openNote(id, after); }) }, icon('quill', 18)))
+      : quiet(h('button.ltag.ltag-add.pcard-note-add', { type: 'button', onclick: guard(function () { editNote(id, after); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note')))));
   }
 
   /** Adds a Public library paper to the Private library (or changes its priority there). Returns its id. */
@@ -3447,7 +3469,7 @@
       addFromPublic(x, n);
       // it stays where it is, open, with a green border saying it was copied
       var card = box.closest('.pcard');
-      if (card) markCopied(card, n);
+      if (card) markCopied(card, n, x);
       box.parentNode.replaceChild(feedPreview(x, ctx), box);
     }
     var main;
@@ -4111,7 +4133,7 @@
         var had = x.have !== undefined && x.have !== null ? x.have : S.checkDuplicates([x.ref])[0];
         addFromPublic(x, n);
         copiedNow[keyOf(x)] = 1;
-        markCopied(card, n);
+        markCopied(card, n, x);
         D.toast((had !== null && had !== undefined ? 'Priority in your Private library: ' : 'Added to your Private library: ') + PRIORITY[n].toLowerCase());
       } };
     function feedCard(x) { return paperBox(x, boxCtx); }
@@ -4382,6 +4404,242 @@
 
   function refreshPrivate() { refreshLibrary(false); if (roots.folders && roots.folders.render) roots.folders.render(); }
 
+  // ---------------------------------------------------------------------------------------------------------------
+  // The Private libraries of people you follow who open them to you, chosen from the My library menu. Opened, one is
+  // loaded from the server into a store of its own, in memory, read only; the Private library's own
+  // screens draw it, on a page over yours. While it is open S is that store; your library's backups and the phone's
+  // events wait until you are back.
+  // ---------------------------------------------------------------------------------------------------------------
+  var visit = null;            // { id, name, store, view }
+  var visitEvents = [];
+  function firstName(name) { return String(name || '').trim().split(/\s+/)[0] || 'Their'; }
+
+  /** sql.js: in the web version it is already there; on the phone its plain JavaScript build is loaded the first time. */
+  var sqlReady = null;
+  function withSql(cb) {
+    function start() {
+      if (!sqlReady) sqlReady = root.initSqlJs(WEB ? { locateFile: function (f) { return 'vendor/' + f; } } : {});
+      sqlReady.then(function (SQL) { cb(null, SQL); }, function () { sqlReady = null; cb(new Error('The library could not be opened on this device')); });
+    }
+    if (root.initSqlJs) { start(); return; }
+    var tag = doc.createElement('script');
+    tag.src = 'vendor/sql-asm.js';
+    tag.onload = guard(function () { start(); });
+    tag.onerror = function () { cb(new Error('The library could not be opened on this device')); };
+    doc.head.appendChild(tag);
+  }
+  /** The database calls a store makes, answered by a sql.js database in memory (as the phone's own bridge does). */
+  function memoryBridge(db) {
+    function run(sql, args) {
+      db.run(sql, args || []);
+      var k = String(sql).trim().slice(0, 7).toUpperCase();
+      if (k.indexOf('INSERT') === 0 || k.indexOf('REPLACE') === 0) return { changes: 1, lastId: db.exec('SELECT last_insert_rowid()')[0].values[0][0] };
+      if (k.indexOf('UPDATE') === 0 || k.indexOf('DELETE') === 0) return { changes: db.getRowsModified(), lastId: 0 };
+      return { changes: 0, lastId: 0 };
+    }
+    function rows(sql, args) {
+      var st = db.prepare(sql), out = [];
+      st.bind(args || []);
+      while (st.step()) out.push(st.getAsObject());
+      st.free();
+      return out;
+    }
+    function fail(e) { return JSON.stringify({ error: String(e && e.message || e) }); }
+    return {
+      dbQuery: function (sql, a) { try { return JSON.stringify({ rows: rows(sql, JSON.parse(a || '[]')) }); } catch (e) { return fail(e); } },
+      dbExec: function (sql, a) { try { return JSON.stringify(run(sql, JSON.parse(a || '[]'))); } catch (e) { return fail(e); } },
+      dbBatch: function (json) {
+        var stmts = JSON.parse(json);
+        db.run('BEGIN');
+        try { var results = stmts.map(function (x) { return run(x.sql, x.args); }); db.run('COMMIT'); return JSON.stringify({ results: results }); }
+        catch (e) { db.run('ROLLBACK'); return fail(e); }
+      }
+    };
+  }
+  /** Another member's store, read only: what would change it says so instead (the background's own tidying is let be). */
+  function readOnly(store, name) {
+    var ro = {};
+    Object.keys(store).forEach(function (k) { ro[k] = store[k]; });
+    function say() { D.toast(firstName(name) + '\u2019s library can only be read here'); }
+    ['remove', 'setStar', 'setPriority', 'setPdf', 'addTag', 'retag', 'importRefs', 'setConcepts', 'insert', 'addFollow', 'removeFollow',
+      'setFollowKeywords', 'setFollow', 'setReadsAll', 'setFollowOption', 'setJournalGroups', 'setAuthorGroups', 'restoreFull', 'restoreBackup']
+      .forEach(function (k) { ro[k] = function () { say(); return k === 'importRefs' ? { ids: [] } : undefined; }; });
+    ['update', 'setNotices', 'setFeedState', 'forgetMissingPdfs'].forEach(function (k) { ro[k] = function () { return k === 'update' ? false : undefined; }; });
+    return ro;
+  }
+  /** Loads a shared library from the server: (err, read-only store, answer). */
+  function loadShared(entry, cb) {
+    TESS.cloud.fn('open_library', { member: entry.id }, guard(function (err, res) {
+      if (err) { cb(err); return; }
+      unpack(res, guard(function (text) {
+        if (!text) { cb(new Error('The library could not be read')); return; }
+        withSql(guard(function (err2, SQL) {
+          if (err2) { cb(err2); return; }
+          var store = TESS.makeStore();
+          store.init(memoryBridge(new SQL.Database()));
+          store.restoreFull(text, []);
+          cb(null, readOnly(store, res.name || entry.name), res);
+        }));
+      }));
+    }));
+  }
+  function openOtherLibrary(entry) {
+    if (!entry) return;
+    if (visit && visit.id === entry.id) { if (top() !== visit.view) showRoot('folders'); return; }
+    D.toast('Opening ' + firstName(entry.name) + '\u2019s library\u2026');
+    loadShared(entry, function (err, store, res) {
+      if (err) { D.dialog({ title: 'Could not open it', body: err.message, cancel: 'Close' }); return; }
+      if (res && res.name) entry.name = res.name;
+      if (visit) endVisit(true);
+      if (rootName !== 'folders') showRoot('folders');
+      startVisit(entry, store);
+    });
+  }
+  function startVisit(entry, store) {
+    visit = { id: entry.id, name: entry.name, store: store, view: null };
+    S = store;
+    doc.body.classList.add('is-visiting');
+    var v = buildFolders();   // the Private library's own screens, drawn from their papers
+    v.el.classList.add('is-visit');
+    v.onClose = function () { endVisit(); };
+    visit.view = v;
+    push(v);
+  }
+  /** Back to your own library: S is yours again, and what waited is done. keepView: the page is left to the caller. */
+  function endVisit(keepView) {
+    if (!visit) return;
+    var v = visit.view;
+    S = OWN;
+    visit = null;
+    doc.body.classList.remove('is-visiting');
+    if (!keepView && v && v.el.parentNode && top() === v) { v.onClose = null; pop(); }
+    else if (keepView && v && top() === v) { v.onClose = null; pop(); }
+    var waiting = visitEvents.splice(0);
+    if (waiting.length) handleEvents(waiting);
+    refreshPrivate();
+    syncTabs();
+  }
+
+  // the libraries you added to the My library menu (meta library_picks: [{ id, name }]), chosen with its +
+  function libraryPicks() {
+    try { var l = JSON.parse(OWN.getMeta('library_picks', '[]')); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
+  function setLibraryPicks(l) { OWN.setMeta('library_picks', JSON.stringify(l)); }
+
+  /**
+   * My library: a menu dropping down from the button on the line (held on a phone, clicked with a mouse): your own
+   * first, then the libraries you added; + adds more (or takes them away), from the people you follow who open theirs.
+   */
+  function openLibraries(anchor) {
+    if (!anchor) { var here = top() && top().el.querySelector('.lib-pick'); anchor = here || doc.body; }
+    var entry;
+    function row(label, sub, on, open) {
+      return h('button.dropdown-item', { type: 'button', role: 'menuitemradio', 'aria-checked': on ? 'true' : 'false', onclick: guard(function () { entry.close(); if (!on) open(); }) },
+        h('span.dropdown-check', on ? icon('check', 16) : null),
+        h('span.action-text', h('span.action-label', label), sub ? h('span.action-hint', sub) : null));
+    }
+    var items = [row('My library', null, !visit, function () { endVisit(); })];
+    var picks = libraryPicks();
+    picks.forEach(function (x) {
+      items.push(row(x.name + '\u2019s library', 'Read only, without their notes', !!(visit && visit.id === x.id), function () { openOtherLibrary(x); }));
+    });
+    // still showing one that was taken off the menu: listed, so you can see whose it is
+    if (visit && !picks.some(function (x) { return x.id === visit.id; })) items.push(row(visit.name + '\u2019s library', 'Read only, without their notes', true, function () {}));
+    items.push(h('button.dropdown-item.dropdown-add', { type: 'button', role: 'menuitem', onclick: guard(function () { entry.close(); pickLibraries(); }) },
+      h('span.dropdown-check', icon('plus', 16)), h('span.action-text', h('span.action-label', 'Add libraries'),
+        h('span.action-hint', 'Of people you follow who open theirs'))));
+    entry = D.dropdown(anchor, items);
+  }
+
+  /** The libraries in the My library menu: a tick for each person you follow whose library is open to you. */
+  function pickLibraries() {
+    var chosen = {}, names = {};
+    libraryPicks().forEach(function (x) { chosen[x.id] = true; names[x.id] = x.name; });
+    var list = h('div.library-picks', { role: 'group', 'aria-label': 'Libraries' }, h('p.sheet-note.flush', 'Looking for the libraries of people you follow\u2026'));
+    var entry = D.sheet({ title: 'Add libraries' }, h('div.sheet-pad', list,
+      h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
+        var keep = [];
+        libraryPicks().forEach(function (x) { if (chosen[x.id]) { keep.push({ id: x.id, name: names[x.id] || x.name }); delete chosen[x.id]; } });
+        Object.keys(chosen).forEach(function (id) { if (chosen[id]) keep.push({ id: id, name: names[id] }); });
+        setLibraryPicks(keep);
+        if (visit && !keep.some(function (x) { return x.id === visit.id; })) endVisit();
+        entry.close();
+        D.toast(keep.length ? plural(keep.length, 'library') + ' in the My library menu' : 'Only your own library in the menu');
+      }) }, 'Save')));
+    if (!TESS.people || !TESS.people.openLibraries) return;
+    TESS.people.openLibraries(guard(function (err, others) {
+      D.clear(list);
+      if (err) { list.appendChild(h('p.sheet-note.flush', 'The network could not be reached: ' + err.message)); return; }
+      var seen = {};
+      function tick(x, sub) {
+        seen[x.id] = true; names[x.id] = x.name;
+        var b = h('button.logic-tick.check-row', { type: 'button', role: 'checkbox', 'aria-checked': chosen[x.id] ? 'true' : 'false', onclick: function () {
+          chosen[x.id] = !chosen[x.id]; b.setAttribute('aria-checked', chosen[x.id] ? 'true' : 'false'); b.classList.toggle('is-on', !!chosen[x.id]);
+        } }, h('span.check', icon('check', 11)), h('span.check-text', h('span.check-label', x.name + '\u2019s library'), sub ? h('span.check-sub', sub) : null));
+        if (chosen[x.id]) b.classList.add('is-on');
+        list.appendChild(b);
+      }
+      others.forEach(function (x) { tick(x); });
+      // added before, no longer open to you (or no longer followed): shown, to take away
+      libraryPicks().forEach(function (x) { if (!seen[x.id]) tick(x, 'Not open to you at the moment'); });
+      if (!list.firstChild) list.appendChild(h('p.sheet-note.flush', TESS.people.canShare && TESS.people.canShare()
+        ? 'No one you follow opens their library to you yet. When they do, they are listed here.'
+        : 'Join the Tesseract network (My network) to add the libraries of people you follow.'));
+    }));
+  }
+
+  /**
+   * A button that opens its menu when held (a finger: about half a second; a short tap only says so), or at once with a
+   * mouse click or the keyboard.
+   */
+  function holdToOpen(btn, open, hint) {
+    var timer = null, opened = false, touch = false;
+    function stop() { if (timer) { root.clearTimeout(timer); timer = null; } }
+    btn.addEventListener('pointerdown', function (e) {
+      touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+      opened = false; stop();
+      if (!touch) return;
+      timer = root.setTimeout(guard(function () {
+        timer = null; opened = true;
+        if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* no vibration */ } }
+        open();
+      }), HOLD_MS);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (k) { btn.addEventListener(k, stop); });
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    btn.addEventListener('click', guard(function (e) {
+      e.stopPropagation();
+      if (opened) { opened = false; return; }
+      if (touch && e.detail !== 0) { touch = false; D.toast(hint); return; }   // a short tap: how to open it
+      open();   // a mouse, or the keyboard (detail 0)
+    }));
+  }
+
+  /** Who sees your Private library: no one (the start), your followers, or every member; never your notes or PDFs. */
+  function openLibraryShare() {
+    var P = TESS.people;
+    if (!P || !P.canShare || !P.canShare()) {
+      D.dialog({ title: 'Share your library', body: 'Join the Tesseract network first (My network): your library is shared from the copy kept on your account.', cancel: 'Close' });
+      return;
+    }
+    var now = P.libraryShare();
+    var choices = [['off', 'No one', 'Only you see your library'], ['followers', 'Your followers', 'People who follow you can add it to the My library menu of their Private library'],
+      ['everyone', 'Everyone on Tesseract', 'Any member may open it; those who follow you can add it to the My library menu of theirs']];
+    var entry = D.sheet({ title: 'Share your library' }, h('div.sheet-pad',
+      h('p.sheet-note.flush', 'Others see your papers, keywords, Concepts and stars as in your Private library, from the copy on your account (updated a few seconds after each change). Never your notes or PDFs, and they cannot change anything.'),
+      h('div.actions', { role: 'radiogroup' }, choices.map(function (c) {
+        return h('button.action', { type: 'button', role: 'radio', 'aria-checked': now === c[0] ? 'true' : 'false', onclick: guard(function () {
+          entry.close();
+          if (c[0] === now) return;
+          P.setLibraryShare(c[0], function () { D.toast(c[0] === 'off' ? 'Your library is private' : 'Shared with ' + c[1].toLowerCase()); keepNow(true); });
+        }) }, h('span.action-icon', now === c[0] ? icon('check', 18) : h('span.radio-dot')), h('span.action-text', h('span.action-label', c[1]), h('span.action-hint', c[2])));
+      }))));
+  }
+  function libraryShareHint() {
+    var v = TESS.people && TESS.people.libraryShare ? TESS.people.libraryShare() : 'off';
+    return v === 'everyone' ? 'Shared with everyone on Tesseract' : v === 'followers' ? 'Shared with your followers' : 'Off: only you';
+  }
+
   /** Choosing a paper's labels: the labels in use (tap to add or remove) and a field for new ones. */
   function chooseTags(id) {
     var r = S.get(id);
@@ -4445,7 +4703,7 @@
   }
 
   /** A paper's note: read it, then edit or delete it. */
-  function openNote(id) {
+  function openNote(id, after) {
     var r = S.get(id);
     if (!r || !r.notes) return;
     var entry = D.sheet({ title: 'Your note' }, h('div.sheet-pad',
@@ -4457,10 +4715,11 @@
             patchRef(id, function (fresh) { fresh.notes = ''; });
             entry.close();
             refreshPrivate();
+            if (after) after();
             D.toast('Note deleted');
           }) });
         }) }, 'Delete'),
-        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { entry.close(); editNote(id); }) }, 'Edit'))));
+        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { entry.close(); editNote(id, after); }) }, 'Edit'))));
   }
 
   /** The note editor: a paper's own note, and the note sent along with a paper. opts: title, value, sub, max, save, onSave(text). */
@@ -4472,7 +4731,7 @@
     area.addEventListener('input', sync);
     sync();
     var entry = D.sheet({ title: opts.title || 'Your note' }, h('div.sheet-pad',
-      h('p.note-head', icon('quill', 18), h('span', opts.sub || 'My note')),
+      opts.sub ? h('p.note-head', icon('quill', 18), h('span', opts.sub)) : null,
       area, count,
       h('div.sheet-buttons',
         h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
@@ -4481,13 +4740,14 @@
     return entry;
   }
 
-  function editNote(id) {
+  function editNote(id, after) {
     var r = S.get(id);
     if (!r) return;
-    noteSheet({ title: 'Your note', sub: r.title || 'My note', value: r.notes || '', onSave: function (text) {
+    noteSheet({ title: 'Your note', sub: r.title || '', value: r.notes || '', onSave: function (text) {
       patchRef(id, function (fresh) { fresh.notes = text; });
       refreshPrivate();
-      D.toast('Note saved');
+      if (after) after();
+      D.toast(text ? 'Note saved' : 'Note removed');
     } });
   }
 
@@ -4665,7 +4925,7 @@
         h('span.pcard-corner', { 'class': r.hasNote || r.pdf || pdfJobs[r.id] ? '' : 'is-quiet' },
           pdfTag(r),
           r.hasNote
-            ? quiet(h('button.ltag.pcard-note', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'show'); }) }, 'My note', icon('quill', 13)))
+            ? quiet(h('button.pcard-quill', { type: 'button', 'aria-label': 'Your note', title: 'Your note', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'show'); }) }, icon('quill', 18)))
             : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'edit'); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note'))))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
   }
@@ -4774,6 +5034,12 @@
     }
     paintStars();
     fold.node.insertBefore(starPick, fold.node.firstChild);
+    // the right end of the line: whose library this is (My library, or someone's shared with you); tap to choose
+    var mineHere = !(visit && S === visit.store);
+    var libPick = h('button.star-pick.lib-pick', { type: 'button', 'class': mineHere ? '' : 'is-on', 'aria-haspopup': 'menu', title: 'Hold to switch library',
+      'aria-label': (mineHere ? 'My library' : visit.name + '\u2019s library') + '; tap to choose a library' }, mineHere ? 'My library' : firstName(visit.name) + '\u2019s library');
+    fold.node.insertBefore(libPick, fold.node.firstChild);
+    holdToOpen(libPick, function () { openLibraries(libPick); }, 'Hold to switch library');
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () {
       span = SPAN_ALL; S.setMeta('library_span_days', '0'); slider.paint(SPAN_ALL); go([]);
     }), 'labels-clear');
@@ -4791,10 +5057,16 @@
     }
     paintBoxBtn();
     var top = ribbon('Search the Private library', function (q) { folderQuery = q; render(); body.scrollTop = 0; }, function () {
+      if (visit && S === visit.store) {
+        D.actionSheet(visit.name + '\u2019s library', [{ icon: 'back', label: 'Back to my library', action: guard(function () { endVisit(); }) },
+          { icon: 'shelf', label: 'Libraries', hint: 'Yours and those shared with you', action: guard(function () { openLibraries(); }) }]);
+        return;
+      }
       D.actionSheet('Private library', [
         { icon: 'import', label: 'Import papers', hint: 'Paste links or DOIs, or read a folder of PDFs', action: guard(openImportPapers) },
         { icon: 'shelf', label: 'Organise keywords', hint: 'Rename, merge, delete and add keywords, and Concepts, yourself or with AI; you confirm at the end', action: guard(openOrganise) },
         { icon: 'sparkle', label: 'AI models and services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up yet', action: guard(openTagSetup) },
+        { icon: 'share', label: 'Share your library', hint: libraryShareHint(), action: guard(openLibraryShare) },
         { icon: 'more', label: 'Import, back up and more', action: guard(openTools) }
       ]);
     }, 'Private library menu', [boxBtn, clearBtn]);
@@ -5846,6 +6118,8 @@
   // =====================================================================
 
   function handleEvents(events) {
+    // another member's library is open: what the phone reports is for your own, handled when you come back to it
+    if (visit) { visitEvents.push.apply(visitEvents, events || []); return; }
     // the library may have changed in the app itself (an import, a restore, a PDF): look again then, not on every answer
     // what the phone changed in the library itself: what is kept for the screens is worked out again. (The check for new
     // papers, feed and feedmore, only reads the library: Feed.java writes the feed and follows tables, not refs.)
@@ -6061,6 +6335,7 @@
     return true;
   }
   function keepNow(force, flush) {
+    if (visit) { if (force) keep.wantForce = true; return; }   // S is the other library: your own is kept once you are back
     // asked for while the screen is in use: kept for the next quiet moment (the 2-second tick tries again), never lost;
     // the app being put away (flush) does not wait
     if (force) keep.wantForce = true;
