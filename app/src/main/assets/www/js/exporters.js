@@ -6,6 +6,11 @@
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
+  /** A note's lines, each tidied, empty ones dropped (RIS and EndNote cannot carry an empty line inside a field). */
+  function noteLines(s) {
+    return String(s || '').split(/\r\n?|\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+  }
+
   // ---------------------------------------------------------------- BibTeX
 
   var BIB_TYPE = { article: 'article', preprint: 'article', book: 'book', chapter: 'incollection', conference: 'inproceedings',
@@ -69,7 +74,9 @@
     add('language', r.language);
     if (r.keywords && r.keywords.length) add('keywords', r.keywords.join('; '));
     add('abstract', r.abstract);
-    add('note', r.notes);
+    // a note keeps its lines: the rest indented, so no line is taken for the start of another format
+    var nl = noteLines(r.notes).map(bibEscape);
+    if (nl.length) lines.push('  note = {' + nl.join('\n    ') + '}');
     return '@' + type + '{' + key + ',\n' + lines.join(',\n') + '\n}\n';
   }
 
@@ -118,7 +125,9 @@
     add('LA', r.language);
     (r.keywords || []).forEach(function (k) { add('KW', k); });
     add('AB', r.abstract);
-    add('N1', r.notes);
+    // a note over several lines: the first after N1, the rest on their own lines, indented (not read as a tag)
+    var nl = noteLines(r.notes);
+    if (nl.length) out.push('N1  - ' + nl[0]), nl.slice(1).forEach(function (l) { out.push('      ' + l); });
     add('ID', r.citekey);
     out.push('ER  - ');
     return out.join('\n') + '\n';
@@ -158,7 +167,9 @@
     add('G', r.language);
     (r.keywords || []).forEach(function (k) { add('K', k); });
     add('X', r.abstract);
-    add('Z', r.notes);
+    // a note over several lines: the first after %Z, the rest on their own lines, indented (not read as a tag)
+    var nl = noteLines(r.notes);
+    if (nl.length) out.push('%Z ' + nl[0]), nl.slice(1).forEach(function (l) { out.push('   ' + l); });
     add('F', r.citekey);
     return out.join('\n') + '\n';
   }

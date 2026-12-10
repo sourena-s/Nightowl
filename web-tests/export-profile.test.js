@@ -23,6 +23,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 300));
   ok(buf.byteLength < text.length / 5, 'the web profile .zip is packed: ' + buf.byteLength + ' bytes for ' + text.length);
   ok(await ctx.jsonFromZip(buf) === text, 'and reads back the same');
 
+  // ---------------------------------------------------------------- a note over several lines keeps them, in every format
+  ['util', 'model', 'parsers', 'exporters'].forEach((f) => require(path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'www', 'js', f + '.js')));
+  const { model: M, exporters: X, parsers: P } = globalThis.TESS;
+  const r = M.normalizeRef({ type: 'article', title: 'Sleep ~ a \\ b', authors: ['Muller, Ann'], journal: 'Neuron', year: 2024, doi: '10.1234/abc.5',
+    notes: 'First line\nTY  - looks like a tag\n%A looks like EndNote\n@article{x,\nLast: 50% & {braces} \\ ~ ^' });
+  [['RIS', X.libraryToRis], ['EndNote', X.libraryToEndnote], ['BibTeX', X.libraryToBibtex], ['CSL-JSON', X.libraryToCsl]].forEach(([n, fn]) => {
+    const got = P.parseAny(fn([r])).refs || [];
+    const x = got.length === 1 ? M.normalizeRef(got[0]) : {};
+    ok(x.notes === r.notes && x.title === r.title, n + ': the note comes back line by line, and the title as it was');
+  });
+
   // ---------------------------------------------------------------- the app
   const app = await openApp({ stayHome: true });
   const page = app.page;

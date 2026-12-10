@@ -31,7 +31,7 @@
   };
 
   var PROTECT = { '{': '\ue000', '}': '\ue001', '$': '\ue002', '&': '\ue003', '%': '\ue004', '#': '\ue005', '_': '\ue006' };
-  var UNPROTECT = { '\ue000': '{', '\ue001': '}', '\ue002': '$', '\ue003': '&', '\ue004': '%', '\ue005': '#', '\ue006': '_', '\ue007': '~', '\ue008': '^' };
+  var UNPROTECT = { '\ue000': '{', '\ue001': '}', '\ue002': '$', '\ue003': '&', '\ue004': '%', '\ue005': '#', '\ue006': '_', '\ue007': '~', '\ue008': '^', '\ue009': '\\' };
 
   var WRAPPERS = /\\(?:textit|emph|textbf|textsc|texttt|textrm|textsf|textup|textsl|textmd|textnormal|mathrm|mathit|mathbf|mathsf|mathtt|mathcal|mathbb|mbox|hbox|text|textsubscript|textsuperscript|ensuremath|url|uppercase|lowercase|underline|bibinfo|protect)\s*\{([^{}]*)\}/g;
 
@@ -46,6 +46,8 @@
     if (!/[\\{}$~]|--|``|''/.test(s)) return s.replace(/\s+/g, ' ').trim();
     s = s.replace(/\\([{}$&%#_])/g, function (m, c) { return PROTECT[c]; });
     s = s.replace(/\\~\{\}/g, '\ue007').replace(/\\\^\{\}/g, '\ue008');
+    // as Tesseract (and most tools) write them
+    s = s.replace(/\\textbackslash(?:\{\}|\s?)/g, '\ue009').replace(/\\textasciitilde(?:\{\}|\s?)/g, '\ue007').replace(/\\textasciicircum(?:\{\}|\s?)/g, '\ue008');
     s = s.replace(/\\\\/g, ' ');
     s = s.replace(/\\(["'`^~=.])\s*\{\s*\\?([a-zA-Z])\s*\}/g, accentRepl);
     s = s.replace(/\\([uvHckrdb])\s*\{\s*\\?([a-zA-Z])\s*\}/g, accentRepl);
@@ -63,7 +65,7 @@
     });
     s = s.replace(/~/g, ' ').replace(/---/g, '\u2014').replace(/--/g, '\u2013').replace(/``/g, '\u201c').replace(/''/g, '\u201d');
     s = s.replace(/[{}]/g, '');
-    s = s.replace(/[\ue000-\ue008]/g, function (c) { return UNPROTECT[c]; });
+    s = s.replace(/[\ue000-\ue009]/g, function (c) { return UNPROTECT[c]; });
     return s.replace(/\s+/g, ' ').trim();
   }
 
@@ -191,7 +193,9 @@
     var kw = tex(f.keywords || f.keyword || '');
     ref.keywords = kw ? kw.split(kw.indexOf(';') >= 0 ? /;/ : /,/) : [];
     ref.language = tex(f.language || f.langid);
-    ref.notes = tex(f.note || f.annote || f.annotation || '');
+    // a note keeps its lines and paragraphs
+    ref.notes = String(f.note || f.annote || f.annotation || '').split(/\r\n?|\n/).map(function (l) { return l.trim() ? tex(l) : ''; })
+      .join('\n').replace(/\n{3,}/g, '\n\n').trim();
     return ref;
   }
 
@@ -376,7 +380,7 @@
       } else if (cur && lastTag && lastTag !== 'TY' && line.trim()) {
         var arr = cur[lastTag];
         if (lastTag === 'KW') arr.push(line.trim());
-        else arr[arr.length - 1] += ' ' + line.trim();
+        else arr[arr.length - 1] += (lastTag === 'N1' ? '\n' : ' ') + line.trim();   // a note keeps its lines
       }
     }
     if (cur) recs.push(cur);
@@ -513,7 +517,7 @@
         last = tag;
       } else if (cur && last && line.trim()) {
         if (last === 'K') cur.K.push(line.trim());
-        else cur[last][cur[last].length - 1] += ' ' + line.trim();
+        else cur[last][cur[last].length - 1] += (last === 'Z' ? '\n' : ' ') + line.trim();   // a note keeps its lines
       }
     }
     if (cur) recs.push(cur);
