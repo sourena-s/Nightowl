@@ -613,6 +613,13 @@ await test('lookups before sign-up are limited per connection and kept for a day
   for (let i = 2; i < 40; i++) await ask();
   const over = await ask();
   assert.equal(over.status, 429);
+  // Cloudflare's address counts, not an x-forwarded-for the caller made up
+  const s2 = services();
+  const spoof = (i) => endorse(new Request('https://x/functions/v1/endorse', { method: 'POST', headers: { 'cf-connecting-ip': '5.6.7.8', 'x-forwarded-for': '10.0.0.' + i },
+    body: JSON.stringify({ action: 'paper_contacts', query: '111' }) }), s2.deps).then((r) => r.status);
+  let st = 0;
+  for (let i = 0; i < 41; i++) st = await spoof(i);
+  assert.equal(st, 429, 'a new x-forwarded-for each time does not get past the limit');
 });
 
 await test('an endorsement is answered once', async () => {
@@ -758,6 +765,13 @@ await test('a personal address: proven with a code, then a way to sign in with t
   assert.deepEqual((await lookupCall({ action: 'sign_in_address', email: 'nobody@gmail.com', password: 'secret-pw' })).body, { email: null });
   assert.deepEqual((await lookupCall({ action: 'sign_in_address', email: 'ann.private@gmail.com', password: 'secret-pw' })).body, { email: 'a.muller@erasmusmc.nl' });
   assert.deepEqual(s.loggedOut, ['Bearer session-u-ann']);
+  // passwords for one address are limited per hour, whatever connection they come from (a new x-forwarded-for each time)
+  let last = null;
+  for (let i = 0; i < 12; i++) {
+    last = await page(s, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '7.7.7.' + i }, body: JSON.stringify({ action: 'sign_in_address', email: 'ann.private@gmail.com', password: 'guess' + i }) });
+  }
+  assert.equal(last.status, 429, 'an address takes at most 10 passwords an hour');
+  assert.equal((await page(s, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '7.7.7.99' }, body: JSON.stringify({ action: 'sign_in_address', email: 'other.person@gmail.com', password: 'x' }) })).status, 200, 'other addresses are not held up');
   // another member cannot take it; removing it ends it
   s.tables.members.push({ id: 'u-bob', name: 'Bob de Vries', route: 'author', pmids: [111] });
   assert.equal((await call(s, 'tok-bob', { action: 'send_email_code', purpose: 'personal', email: 'ann.private@gmail.com' })).body.error, 'taken');

@@ -235,7 +235,6 @@
       groups.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', '\u222a')); box.appendChild(ui.groupNode(g)); });
       return box;
     }
-    function redraw() { D.clear(host); readingPane(host, kind); }
     host.appendChild(h('button.person-row.all-row.logic-global', { type: 'button', role: 'listitem', onclick: ui.guard(journal ? ui.editJournalGroups : ui.editAuthorGroups) },
       h('span.person-text', h('span.person-name', (journal ? 'All journals' : 'All authors') + ' \u2013 global keywords'),
         global.length ? h('span.person-sub.kw-line', groupsNode(global)) : h('span.person-sub', 'None yet: tap to add keyword groups that apply to every ' + kind))));
@@ -421,7 +420,8 @@
     var words = q.split(/\s+/);
     function has(t) { t = C.fold(t || ''); return words.every(function (w) { return t.indexOf(w) >= 0; }); }
     var any = false;
-    function section(title, rows) {
+    // (named group, not section: section is the My network subtab shown, which a shared paper's row switches to Shared)
+    function group(title, rows) {
       if (!rows.length) return;
       any = true;
       finder.results.appendChild(h('h2.section-title', title));
@@ -434,14 +434,14 @@
       if (seen[p.id] || !has([p.name, p.affiliation].join(' '))) return;
       seen[p.id] = true; people.push(personRow(p));
     });
-    section('People', people);
+    group('People', people);
     var reads = S.follows().filter(function (f) { return (f.kind === 'author' || f.kind === 'journal') && has(f.label); });
-    section('Reading', reads.map(function (f) {
+    group('Reading', reads.map(function (f) {
       return h('button.person-row.has-avatar', { type: 'button', role: 'listitem', onclick: ui.guard(function () { ui.manageFollow(f); }) },
         f.kind === 'journal' ? h('span.journal-badge', { 'aria-hidden': 'true' }, icon('tome', 24)) : h('span.scholar-badge', { 'aria-hidden': 'true' }, icon('scholar', 26)),
         h('span.person-text', h('span.person-name', f.kind === 'author' ? ui.displayName(f.label) : f.label), h('span.person-sub', f.kind === 'journal' ? 'Journal you read' : 'Author you read')));
     }));
-    section('Papers you shared', (lastShares || []).filter(function (sh) { return has([sh.title, sh.journal, sh.year, sh.note].join(' ')); }).map(function (sh) {
+    group('Papers you shared', (lastShares || []).filter(function (sh) { return has([sh.title, sh.journal, sh.year, sh.note].join(' ')); }).map(function (sh) {
       return h('button.share-row', { type: 'button', role: 'listitem', onclick: ui.guard(function () { section = 'shared'; setSearch(''); render(); }) },
         h('span.share-text.flush', h('span.share-title', sh.title), h('span.share-sub', [sh.journal, sh.year].filter(function (x) { return x; }).join(', '))));
     }));
@@ -1413,12 +1413,6 @@
     }));
   }
 
-  function openList(title, people) {
-    var list = h('div', { role: 'list' });
-    if (!people.length) list.appendChild(h('p.note-line', 'Nobody yet.'));
-    people.forEach(function (p) { list.appendChild(personRow(p)); });
-    ui.push(ui.frame(title, null, list));
-  }
 
   /** Background check while the app is open: updates the badge. */
   var timelineAt = 0;

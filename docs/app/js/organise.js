@@ -426,13 +426,6 @@
     return out;
   }
 
-  /** Papers to move to a shelf: each leaves its one shelf (with several, the new shelf is added and the rest kept). */
-  function moveProposal(shelf, refs, fresh, why) {
-    var from = {};
-    refs.forEach(function (r) { var t = topical(r); from[r.id] = t.length === 1 ? t[0] : null; });
-    return make({ kind: 'move', shelf: shelf, fresh: !!fresh, ids: refs.map(function (r) { return r.id; }), from: from,
-      titles: refs.map(function (r) { return (r.title || 'Untitled') + (from[r.id] ? ' (from \u201c' + from[r.id] + '\u201d)' : ''); }), papers: refs.length, why: why });
-  }
 
   /** AI proposals not already made by the phone: the same shelves merged or renamed, or papers already placed. */
   function fresh(local, ai) {
@@ -469,8 +462,8 @@
     }
     if (s.kind === 'move') {
       if (s.ids.indexOf(ref.id) < 0 || !s.shelf || has(s.shelf)) return null;
-      var from = s.from && s.from[ref.id];
-      return move(tags, from && has(from) ? from : null, s.shelf);
+      var was = s.from && s.from[ref.id];
+      return move(tags, was && has(was) ? was : null, s.shelf);
     }
     var from = s.kind === 'merge' ? s.from : [s.from];
     var into = s.kind === 'merge' ? s.into : s.to;

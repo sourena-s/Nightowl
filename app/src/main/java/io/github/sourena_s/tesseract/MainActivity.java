@@ -38,6 +38,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -318,7 +319,26 @@ public class MainActivity extends Activity {
             lib.post(Library.error("What was shared could not be read."));
             return;
         }
+        for (int i = uris.size() - 1; i >= 0; i--) {
+            if (ownPrivateFile(uris.get(i))) uris.remove(i);
+        }
         if (!uris.isEmpty()) ingest(uris, null);
+    }
+
+    /**
+     * A file:// address inside this app's own storage (its database, settings, kept keys): another app could send one
+     * to make Tesseract read its private files as an import, so such addresses are refused. Files elsewhere still open.
+     */
+    private boolean ownPrivateFile(Uri u) {
+        if (u == null || !"file".equalsIgnoreCase(u.getScheme())) return false;
+        try {
+            String path = new File(String.valueOf(u.getPath())).getCanonicalPath();
+            String own = new File(getApplicationInfo().dataDir).getCanonicalPath();
+            return path.equals(own) || path.startsWith(own + File.separator)
+                    || path.startsWith("/data/data/") || path.startsWith("/data/user/") || path.startsWith("/data/user_de/");
+        } catch (IOException e) {
+            return true;
+        }
     }
 
     private static void addClipUris(ClipData clip, List<Uri> into) {

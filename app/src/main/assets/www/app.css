@@ -1377,7 +1377,8 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .concept-offer { align-items: center; margin-top: 6px; }
 .concept-offer-label { font-size: 12.5px; color: var(--text-3); margin-right: 2px; }
 .chip.kw-concept-chip::before { content: "@"; opacity: .6; }
-.org-concepts { padding: 0 16px 6px; }
+/* Concepts: lined up with Your keywords and Changes above and below it (the screen has its own side margins) */
+.org-concepts { padding: 0 0 6px; }
 .concept-cloud { padding: 0; }
 .concept-chip { background: color-mix(in srgb, var(--c) 18%, transparent); }
 .concept-count { font-size: 11.5px; opacity: .7; padding: 0 5px; border-radius: 8px; background: rgba(127,127,127,.2); }
@@ -1511,7 +1512,8 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 /* every topic page, the first too, with a faint line at its left */
 .kw-page { border-left: 2px solid var(--line); padding-left: 10px; }
 .kw-page.kw-page1 { flex-basis: calc(100% - 10px); padding-right: 8px; }
-.lib-pager { display: flex; justify-content: center; gap: 5px; margin: 3px 0 0; }
+/* the page dots sit above the chips */
+.lib-pager { display: flex; justify-content: center; gap: 5px; margin: 2px 0 5px; }
 .lib-pager span { width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); opacity: .35; }
 .lib-pager span.is-on { opacity: 1; background: var(--amber); }
 
@@ -1886,3 +1888,7 @@ html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesserac
 @media (prefers-reduced-motion: reduce) { .profile-security svg { transition: none; } }
 /* under the network switch: a small What's this? */
 .net-what { display: block; margin: -2px 0 4px 38px; font-size: 12.5px; color: var(--text-3); }
+
+/* the topic pages: each page as high as its own chips (fitPages sets the strip's height to the page shown), so the
+   papers come up under a page with few chips */
+.kw-pages { align-items: flex-start; }
