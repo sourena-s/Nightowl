@@ -1,5 +1,5 @@
 # Makes every app and web icon: a tesseract (4D cube) in glowing glass lines on black, cyan turning to violet, the inner
-# cube's edges half as wide.
+# cube's edges half as wide and the edges joining the two cubes narrowing from one to the other.
 #   python3 tools/icon/make_icons.py .
 # The same 16 points and 32 edges are written to tools/icon/tesseract.json (the app's own mark uses them).
 import itertools, json, math, sys
@@ -33,18 +33,25 @@ def tesseract():
 
 
 PTS, EDGES = tesseract()
-# the inner cube (4th coordinate -1, the even corners): its 12 edges are half as wide
-INNER = [(a, b) for a, b in EDGES if a % 2 == 0 and b % 2 == 0]
-OUTER = [e for e in EDGES if e not in INNER]
 
 
-def bands(P, hw, limit=4, edges=None):
+def inner_half(v):
+    """The width at a corner: the inner cube's corners (4th coordinate -1, the even ones) half the outer cube's. So the
+    inner cube's edges are half as wide, the edges joining the two cubes narrow from one to the other (as in
+    perspective), and every corner joins edges of one width."""
+    return 0.5 if v % 2 == 0 else 1.0
+
+
+def bands(P, hw, limit=4, at=None):
     """The edges as filled bands of width 2 * hw meeting in sharp corners, as lines drawn with mitred joins (as js/dom.js
     tesseractBands): at each corner the edges are sorted by direction, each two neighbours meet where their outlines
-    cross (bevelled when that point is more than `limit` half-widths out), and the joint between them is filled."""
-    edges = EDGES if edges is None else edges
+    cross (bevelled when that point is more than `limit` half-widths out), and the joint between them is filled.
+    With `at`, the half-width at corner v is hw * at(v), and an edge between corners of two widths narrows along it."""
+    edges = EDGES
     polys, ends = [], {}
+    full = hw
     for v in range(16):
+        hw = full * (at(v) if at else 1)
         around = []
         for a, b in edges:
             if v not in (a, b):
@@ -98,14 +105,13 @@ def draw(px, size, bg, width=0.028):
     def mask(scale):
         m = Image.new('L', (n, n), 0)
         d = ImageDraw.Draw(m)
-        for group, w in ((OUTER, 1.0), (INNER, 0.5)):
-            for poly in bands(P, n * width / 2 * w * scale, edges=group):
-                d.polygon(poly, fill=255)
+        for poly in bands(P, n * width / 2 * scale, at=inner_half):
+            d.polygon(poly, fill=255)
         return m
     # the colour across the shape, cyan to violet along the diagonal
-    grad = Image.linear_gradient('L').rotate(45, resample=Image.BICUBIC, expand=True)
-    off = (grad.size[0] - 256) // 2
-    grad = grad.crop((off, off, off + 256, off + 256)).resize((n, n), Image.BICUBIC)
+    grad = Image.new('L', (256, 256))
+    grad.putdata([(x + y) // 2 for y in range(256) for x in range(256)])
+    grad = grad.resize((n, n), Image.BICUBIC)
     colour = Image.composite(Image.new('RGB', (n, n), VIOLET), Image.new('RGB', (n, n), CYAN), grad)
     white = Image.new('RGB', (n, n), (255, 255, 255))
     def layer(rgb, alpha):
@@ -145,7 +151,7 @@ for n in (192, 512):
 # the themed (monochrome) Android icon: the same lines as a vector, tinted by the system
 mono = [(54 + x * 60, 54 + y * 60) for x, y in PTS]
 paths = ''.join('M' + 'L'.join('%.2f,%.2f' % q for q in poly) + 'Z'
-                for poly in bands(mono, 1.8, edges=OUTER) + bands(mono, 0.9, edges=INNER))
+                for poly in bands(mono, 1.8, at=inner_half))
 with open(res + 'drawable/ic_launcher_monochrome.xml', 'w') as f:
     f.write('<?xml version="1.0" encoding="utf-8"?>\n<!-- For themed icons (Android 13+): the tesseract, tinted by the system. Made by tools/icon/make_icons.py. -->\n'
             '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="108dp"\n    android:height="108dp"\n'
