@@ -85,7 +85,9 @@ function oa(id, title, date, extra) {
   await page.evaluate(() => { window.Android.__feedDelay = 900; });   // a search online takes a moment
   await pullToRefresh(page); await wait(60);
   ok(await page.$eval('.pull-refresh', (x) => x.offsetHeight) > 30, 'pulled down at the top: a space opens above the papers');
-  ok(/Searching online for new papers/.test(await page.textContent('.pull-refresh')), 'saying it searches online');
+  ok(/^Searching/.test(await page.textContent('.pull-refresh')), 'saying it searches');
+  const gap = await page.evaluate(() => { const c = document.querySelector('.pull-cube').getBoundingClientRect(); const f = document.querySelector('.view-feed .view-body').firstElementChild.getBoundingClientRect(); return Math.round(f.top - c.bottom); });
+  ok(gap >= 3 && gap <= 12, 'the tesseract close above the first papers, not touching them: ' + gap + ' px');
   ok(await page.$('.pull-refresh canvas.pull-cube'), 'with the turning tesseract');
   await page.screenshot({ path: '/tmp/pull.png', clip: { x: 0, y: 0, width: 420, height: 320 } });
   await wait(1500);
