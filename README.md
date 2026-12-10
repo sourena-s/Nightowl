@@ -132,6 +132,8 @@ Migrations added since the last deploy (6 December): `20261208120000_backup_ofte
 too (terms, invites, profile bio, `open_library`).
 
 - [x] Deploy the migrations and both functions (above).
+- [ ] **Supabase dashboard, Authentication, Emails, SMTP Settings: Sender name "Tesseract"** (it still says Nightowl, so
+      the sign-in code emails come from Nightowl). Only the name changes; the Brevo settings stay.
 - [x] **Second and changed addresses (10 December 2026, deployed):** push `20261210400000_member_emails` (a member's personal
       address, codes for addresses, `endorsements.new_email`, `address_owner`) and deploy `tesseract`, `nightowl` and
       `endorse` again (`emails`, `send_email_code`, `confirm_email_code`, `request_address_coauthor`,

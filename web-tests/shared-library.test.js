@@ -89,9 +89,9 @@ function oa(id, title, date) {
   while (await page.$('.overlay-dialog')) { await page.keyboard.press('Escape'); await wait(200); }
   ok(await page.$eval('.profile-photo.is-mine', (x) => getComputedStyle(x).boxShadow === 'none'), 'no photo: no frame around the tesseract');
   ok(await page.$eval('.profile-photo.is-mine .tesseract-face', (x) => { const c = (k) => getComputedStyle(x.querySelector(k)).fill, n = (k) => x.querySelector(k).getAttribute('d').split('M').length - 1;
-    return c('.t-outer') === 'rgb(255, 214, 10)' && c('.t-inner') === 'rgb(255, 214, 10)' && c('.t-back') === 'rgb(255, 255, 255)' && c('.t-links') === 'rgb(255, 255, 255)'
+    return c('.t-outer') === 'rgb(138, 139, 147)' && c('.t-inner') === 'rgb(138, 139, 147)' && c('.t-back') === 'rgb(95, 96, 103)' && c('.t-links') === 'rgb(95, 96, 103)'
       && n('.t-outer') > 9 && n('.t-back') > 3 && n('.t-inner') > 12 && n('.t-links') === 8 && getComputedStyle(x.querySelector('.t-outer')).stroke === 'none'; }),
-    'both cubes bright yellow; the outer cube\u2019s 3 edges behind the inner one and the 8 joining lines white');
+    'grey: both cubes a lighter grey than the outer cube\u2019s 3 edges behind the inner one and the 8 joining lines');
   await page.evaluate(() => { const m = JSON.parse(TESS.store.getMeta('people_member', '{}')); m.photo = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ=='; TESS.store.setMeta('people_member', JSON.stringify(m)); });
   await page.screenshot({ path: '/tmp/profile-photo.png', clip: { x: 0, y: 0, width: 400, height: 420 } });
   await page.locator('.view-network .net-tabs button', { hasText: /Follow/ }).first().click().catch(() => {}); await wait(800);
@@ -107,19 +107,26 @@ function oa(id, title, date) {
   const netLabel = () => page.locator('.view-network .net-toggle .net-label').textContent();
   ok(await page.$eval('.view-network .net-toggle', (x) => x.previousElementSibling && x.previousElementSibling.classList.contains('profile-name')), 'the network switch is right under the name');
   ok(await net().getAttribute('aria-checked') === 'true' && await netLabel() === 'Tesseract network is active', 'network on: Tesseract network is active');
-  ok(await page.$('.view-network .net-toggle .tesseract-glow'), 'on: the tesseract, not a tick');
+  ok(await page.$('.view-network .net-toggle canvas.net-cube'), 'on: the tesseract, not a tick');
   await page.evaluate(() => new Promise((res) => TESS.people.setLibraryShare('everyone', res))); await wait(300);
   await net().click(); await wait(700);
   ok(await net().getAttribute('aria-checked') === 'false' && await netLabel() === 'Tesseract network is deactivated', 'network deactivated, and it says so');
-  ok(!(await page.$('.view-network .net-toggle .tesseract-glow')), 'off: an empty box');
+  ok(!(await page.$('.view-network .net-toggle canvas')), 'off: an empty box');
   ok(!(await page.$('.overlay-dialog')), 'no window opens when switching the network');
   ok(await page.evaluate(() => TESS.people.libraryShare()) === 'off', 'library sharing stopped with it');
   await page.click('.tab[data-root=folders]'); await wait(400);
   await page.click('.tab[data-root=network]'); await wait(800);
   ok(await net().getAttribute('aria-checked') === 'false', 'left and came back: kept');
-  await net().click(); await wait(150);
-  ok(await page.$('.view-network .net-toggle .tesseract-glow.is-turning'), 'switched on: the tesseract turns once');
-  await wait(700);
+  // switched on: the tesseract turns in 4D (in the icon's blue and violet), then rests as it began
+  const look = () => page.$eval('.view-network .net-toggle canvas.net-cube', (c) => c.toDataURL());
+  await net().click(); await wait(350);
+  const mid = await look();
+  await wait(1200);
+  const rest = await look();
+  ok(mid !== rest, 'switched on: the tesseract turns');
+  ok(await page.$eval('.view-network .net-toggle canvas.net-cube', (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let blue = 0, violet = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 100) continue; if (d[i + 1] > d[i]) blue++; else if (d[i] > d[i + 1] && d[i + 2] > 150) violet++; }
+    return blue > 5 && violet > 5; }), 'in blue and violet');
   ok(await net().getAttribute('aria-checked') === 'true' && await netLabel() === 'Tesseract network is active', 'network on again');
   await page.click('.tab[data-root=folders]'); await wait(500);
 

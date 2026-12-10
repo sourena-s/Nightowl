@@ -42,7 +42,7 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   ok(await page.evaluate(() => JSON.parse(TESS.store.getMeta('people_member', '{}')).messages_on === true), 'messages from the account: on');
   const text = await page.textContent('.view-network');
   ok(/Tesseract network is active/.test(text), 'the Profile shows the network switch on');
-  ok(await page.$('.view-network .net-toggle.is-on .tesseract-glow'), 'on: the tesseract in the icon\u2019s colours instead of a tick');
+  ok(await page.$('.view-network .net-toggle.is-on canvas.net-cube'), 'on: the turning tesseract instead of a tick');
 
   // removing your photo: the tesseract again, without a frame
   ok(await page.$('.view-network .profile-photo.is-mine .avatar img'), 'your photo shows');

@@ -1992,7 +1992,6 @@
     }, function () { if (undo) undo(); paint(); });
   }
 
-  var netTurnAt = 0, NET_TURN_MS = 900;   // when the network was last switched on: its tesseract turns once
 
   /** A member's profile on a page of its own; with host, drawn into it (your own, on the Profile subtab). */
   function openMember(p, host) {
@@ -2095,22 +2094,23 @@
     function networkToggle() {
       var on = !p.network_off;
       var box = h('span.net-box');
+      // the same tesseract as the Public library's refresh, turning in 4D, in the app icon's colours; one for this
+      // profile, kept across repaints so a turn is never cut short
       if (on) {
-        var mark = D.tesseractGlow(20);
-        var since = Date.now() - netTurnAt;
-        if (since < NET_TURN_MS) { mark.classList.add('is-turning'); mark.style.animationDelay = -since + 'ms'; }   // repainted mid-turn
-        box.appendChild(mark);
+        if (!netSpin) netSpin = D.tesseractSpinner(36, { glow: true, cls: '.net-cube', half: 0.5 });
+        box.appendChild(netSpin.node);
       }
       return h('button.net-toggle', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'class': on ? 'is-on' : '',
         onclick: ui.guard(function () {
           // flipped at once; deactivating also stops sharing the library (the server does the same)
           var was = { network_off: p.network_off, library_share: p.library_share };
-          if (!on) netTurnAt = Date.now();
           p.network_off = on;
           if (on) p.library_share = 'off';
           paint();
+          var still = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (!on && netSpin && !still) netSpin.turnOnce(2, 1100);   // switched on: one turn
           saveSwitch(on ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', on, p, paint, function () {
-            netTurnAt = 0; p.network_off = was.network_off; p.library_share = was.library_share;
+            p.network_off = was.network_off; p.library_share = was.library_share;
           });
         }) }, box, h('span.net-label', on ? 'Tesseract network is active' : 'Tesseract network is deactivated'));
     }
@@ -2120,6 +2120,7 @@
      * to sign in with too. Kept a moment, so a repaint does not ask the server again.
      */
     var emailInfo = null, emailAt = 0;
+    var netSpin = null;   // the network switch's tesseract
     function emailsBox() {
       var box = h('div.profile-links.profile-emails');
       function row(label, value, onclick, empty) {

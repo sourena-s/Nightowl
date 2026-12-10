@@ -1746,13 +1746,11 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 .net-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 5px 12px 5px 6px; border: 1px solid var(--line);
   border-radius: 999px; background: transparent; color: var(--text-3); font: 500 13px/1.2 var(--sans); cursor: pointer; }
 .net-toggle.is-on { color: var(--text-2); border-color: color-mix(in srgb, #7a8cff 45%, transparent); background: color-mix(in srgb, #7a8cff 8%, transparent); }
-.net-box { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 5px;
+.net-box { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin: -8px -4px -8px -6px; border-radius: 5px;
   box-shadow: inset 0 0 0 1.5px var(--text-3); }
 .net-toggle.is-on .net-box { box-shadow: none; }
 .tesseract-glow { display: block; overflow: visible; }
-.tesseract-glow.is-turning { animation: net-turn 0.9s cubic-bezier(.3,.1,.3,1) both; }
-@keyframes net-turn { from { transform: perspective(60px) rotateY(0deg); } to { transform: perspective(60px) rotateY(360deg); } }
-@media (prefers-reduced-motion: reduce) { .tesseract-glow.is-turning { animation: none; } }
+.net-cube { display: block; flex: none; }
 .dev-invite-box { width: 100%; min-height: 150px; resize: vertical; font: 15px/1.45 var(--sans); padding: 10px 12px; }
 .dev-invite-results { margin-top: 10px; }
 /* joining: the tick to accept the Terms of Use and Privacy Notice, with the link to read them */
@@ -1833,10 +1831,12 @@ body.is-visiting .view-feed.is-pinned { pointer-events: none; opacity: 0.4; }
 .library-picks .check-sub { font-size: 12.5px; color: var(--text-3); }
 /* the tesseract standing in for a photo: no frame around it */
 .profile-photo.is-mine.is-placeholder, .person-row.is-member .avatar.is-placeholder { box-shadow: none; }
-/* both cubes bright yellow; the outer cube's three edges behind the inner one, and the joining lines, white */
-.tesseract-face .t-outer, .tesseract-face .t-inner { fill: var(--bright); opacity: 1; }
-.tesseract-face .t-back, .tesseract-face .t-links { fill: #ffffff; opacity: 1; }
-html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesseract-face .t-links { fill: #3a3a40; }
+/* the tesseract standing in for a photo (your profile, followers, following): grey, the cubes a shade lighter than
+   the edges joining them */
+.tesseract-face .t-outer, .tesseract-face .t-inner { fill: #8a8b93; opacity: 1; }
+.tesseract-face .t-back, .tesseract-face .t-links { fill: #5f6067; opacity: 1; }
+html[data-theme="day"] .tesseract-face .t-outer, html[data-theme="day"] .tesseract-face .t-inner { fill: #7d7e86; }
+html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesseract-face .t-links { fill: #a9aab1; }
 .profile-photo.is-placeholder .avatar.is-placeholder, .profile-photo .avatar.is-placeholder { background: transparent; }
 .is-visit .star-pick:not(.lib-pick) { display: none; }   /* their stars are not shared: nothing to filter by */
 /* your profile: whom your Private library is shared with, under its switch */
