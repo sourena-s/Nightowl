@@ -5015,13 +5015,15 @@
    * folds them away (pointing up). Lit when filters are on while folded.
    */
   /**
-   * The small square at the right of a filter page's name: paint('on') a cross (its chips are on; a tap switches them
-   * off), paint('off') empty (a tap brings them back), paint('') hidden.
+   * At the right of a filter page's name: paint('on') a cross (its chips are on; a tap switches them off), paint('off')
+   * a round arrow (a tap brings them back), paint('') hidden.
    */
   function filterBox(onTap) {
-    var b = h('button.filter-box', { type: 'button', role: 'checkbox', onclick: onTap }, icon('close', 12));
+    var b = h('button.filter-box', { type: 'button', role: 'checkbox', onclick: onTap });
     b.paint = function (state, title) {
       b.hidden = !state;
+      D.clear(b);
+      if (state) b.appendChild(icon(state === 'on' ? 'close' : 'restore', 16));
       b.classList.toggle('is-on', state === 'on');
       b.setAttribute('aria-checked', state === 'on' ? 'true' : 'false');
       b.setAttribute('aria-label', title + (state === 'on' ? ': switch its chips off' : ': switch the same chips on again'));
@@ -5097,7 +5099,8 @@
     function paintStars() {
       D.clear(starPick);
       for (var i = 1; i <= 3; i++) starPick.appendChild(h('span.star-dot', { 'class': starsOnly && i <= starsOnly ? 'is-on' : '' }, starsOnly && i <= starsOnly ? '\u2605' : '\u2606'));
-      if (!starsOnly) { D.clear(starPick); starPick.appendChild(h('span.star-all', 'All')); }
+      if (!starsOnly) { starPick.classList.add('is-all'); starPick.appendChild(h('span.star-all', 'All')); }
+      else starPick.classList.remove('is-all');
       starPick.classList.toggle('is-on', starsOnly > 0);
       starPick.setAttribute('aria-label', starsOnly ? 'Only papers with ' + plural(starsOnly, 'star') + '; tap for ' + (starsOnly === 3 ? 'all papers' : plural(starsOnly + 1, 'star')) : 'All papers; tap for papers with one star');
     }

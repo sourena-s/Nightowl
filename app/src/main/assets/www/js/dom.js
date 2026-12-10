@@ -270,7 +270,7 @@
     var colour = null;
     function getPull() { if (!colour) colour = (root.getComputedStyle(canvas).color || '#ffd60a'); return colour; }
     function tick(t) {
-      if (last) draw(angle + Math.min(64, t - last) / 1000 * 2.2);
+      if (last) draw(angle + Math.min(64, t - last) / 1000 * 3.3);   // searching: 1.5 times the first speed
       last = t;
       frame = root.requestAnimationFrame(tick);
     }
@@ -423,6 +423,7 @@
     hall: [['path', { d: 'M3.5 9L12 4.2 20.5 9zM6 11.5v6M10 11.5v6M14 11.5v6M18 11.5v6M3.5 20h17' }]],
     bell: [['path', { d: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4' }]],
     refresh: [['path', { d: 'M19 12a7 7 0 1 1-2.1-5M19 4.5V8h-3.5' }]],
+    restore: [['path', { d: 'M8.5 5.94A7 7 0 1 0 12 5M14.5 2.5L12 5l2.5 2.5' }]],   // a whole turn round
     down: [['path', { d: 'M6 9l6 6 6-6' }]],
     filter: [['path', { d: 'M3.5 5h17l-6.5 7.6v5.6l-4 2v-7.6z' }]],
     camera: [['path', { d: 'M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z' }], ['circle', { cx: 12, cy: 13.3, r: 3.4 }]],

@@ -32,6 +32,10 @@ const NET = `window.__netFn = {
   ok(/Institutional email\s*a\.muller@erasmusmc\.nl/.test(await emails()), 'Profile: the institutional email');
 
   // ---- a personal address: a code, then it is on the account
+  // Account security: one line; the personal email and the password under it, once opened
+  ok(!(await page.$('.profile-emails .profile-add')) && /^Account security$/.test((await page.textContent('.profile-security')).trim()), 'the password and personal email under Account security, closed');
+  await page.click('.profile-security'); await wait(300);
+  ok(/Set a password|Change password/.test(await page.textContent('.profile-security-body')), 'opened: the password');
   await page.locator('.profile-emails .profile-add', { hasText: 'Personal email' }).click(); await wait(300);
   await page.fill('.profile-emails .inline-edit input[type=email]', 'Ann.Home@gmail.com');
   await page.locator('.profile-emails .inline-edit button', { hasText: 'Send a code' }).click(); await wait(400);

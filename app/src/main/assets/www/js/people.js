@@ -2041,8 +2041,8 @@
         h('div.inline-edit-buttons', left, h('button.btn.btn-quiet.btn-inline', { type: 'button', onclick: ui.guard(endEdit) }, 'Cancel'), save));
     }
     /** A plus and a short name: add it. */
-    function addRow(label, onclick) {
-      return h('button.inline-link.profile-add', { type: 'button', onclick: ui.guard(onclick) }, icon('plus', 15), h('span', label));
+    function addRow(label, onclick, ic) {
+      return h('button.inline-link.profile-add', { type: 'button', onclick: ui.guard(onclick) }, icon(ic || 'plus', 15), h('span', label));
     }
 
     function editField(title, hint, current, clean, key, example) {
@@ -2078,11 +2078,12 @@
       else if (p.bio) head.appendChild(h('p.profile-bio', p.bio, mine ? editTag(editBio, 'Change your bio') : null));
       else if (mine) head.appendChild(addRow('Bio', editBio));
       var kws = (p.keywords || []).filter(Boolean);
-      if (kws.length || mine) {
+      // your research keywords: a plus to add them, as the bio; once there, a small edit icon beside them
+      if (kws.length) {
         var kwRow = h('div.profile-keywords', kws.map(function (k) { return h('span.ltag', { style: '--c:' + (ui.labelColour ? ui.labelColour(k) : '#8a8b93') }, U.capital(k)); }));
-        if (mine) kwRow.appendChild(h('button.ltag.ltag-add', { type: 'button', onclick: ui.guard(editKeywords) }, kws.length ? 'Change' : '+ Your research keywords'));
+        if (mine) kwRow.appendChild(editTag(editKeywords, 'Change your research keywords'));
         head.appendChild(kwRow);
-      }
+      } else if (mine) head.appendChild(addRow('Research keywords', editKeywords));
       head.appendChild(h('p.profile-sub', verifiedLine(p)));
       // the links in a line: a small open icon and a name each; yours with Edit, or a plus to add them
       function editOrcid() { editField('ORCID', p.orcid ? 'Leave empty to remove it.' : 'Your ORCID iD or the link to your ORCID page.', p.orcid || '', cleanOrcid, 'orcid', '0000-0002-1825-0097'); }
@@ -2146,7 +2147,8 @@
      * to sign in with too. Kept a moment, so a repaint does not ask the server again.
      */
     var emailInfo = null, emailAt = 0;
-    var netSpin = null, netTurning = false;   // your tesseract above your name, and whether it is turning
+    var netSpin = null, netTurning = false;
+    var secOpen = false;   // Account security opened   // your tesseract above your name, and whether it is turning
     function emailsBox() {
       var box = h('div.profile-emails');
       // a line each: its name, the address, and a small Edit
@@ -2154,9 +2156,31 @@
         return h('div.profile-field', h('span.profile-field-label', label), value ? h('span.profile-field-value', value) : null, editTag(onclick, 'Change ' + label.toLowerCase()));
       }
       function password() {
-        return S.getMeta('has_password', '') ? row('Password', '\u2022\u2022\u2022\u2022\u2022\u2022', editPassword) : addRow('Password', editPassword);
+        return S.getMeta('has_password', '') ? addRow('Change password', editPassword, 'edit') : addRow('Set a password', editPassword);
       }
-      box.appendChild(slot('password', password()));
+      // Account security: one line; tapped, your personal email and the password open under it (kept open while you
+      // type in one of them)
+      function security(e) {
+        var open = secOpen || editing === 'password' || editing === 'email-personal';
+        box.appendChild(h('button.profile-security', { type: 'button', 'aria-expanded': open ? 'true' : 'false', onclick: ui.guard(function () { secOpen = !open; if (!secOpen) endEdit(); else paint(); }) },
+          h('span', 'Account security'), icon('down', 16)));
+        if (!open) return;
+        var inner = h('div.profile-security-body');
+        box.appendChild(inner);
+        if (e) {
+          if (e.personal) inner.appendChild(row('Personal email', e.personal, function () {
+            D.actionSheet(e.personal, [
+              { icon: 'edit', label: 'Use another personal email', action: ui.guard(function () { emailSheet('personal'); }) },
+              { icon: 'trash', label: 'Remove it', hint: 'You then sign in with your institutional email only', danger: true, action: ui.guard(function () {
+                C.fn('remove_personal_email', null, ui.guard(function (err) { if (err) { D.toast(err.message); return; } D.toast('Personal email removed'); reloadEmails(); }));
+              }) }]);
+          }));
+          else inner.appendChild(slot('email-personal', addRow('Personal email', function () { emailSheet('personal'); })));
+          if (e.personal && editing === 'email-personal') inner.appendChild(editPad);
+        }
+        inner.appendChild(slot('password', password()));
+      }
+      security(null);
       function draw(e) {
         D.clear(box);
         box.appendChild(slot('email-institution', row('Institutional email', e.institutional, function () { emailSheet('institution'); })));
@@ -2165,16 +2189,7 @@
           box.appendChild(h('p.note-line.flush.profile-email-note', 'New institutional email ' + e.institution_pending.email + ': ask a corresponding author to confirm you. ',
             h('button.inline-link', { type: 'button', onclick: ui.guard(function () { emailSheet('institution', e.institution_pending.email); }) }, 'Continue')));
         }
-        if (e.personal) box.appendChild(row('Personal email', e.personal, function () {
-          D.actionSheet(e.personal, [
-            { icon: 'edit', label: 'Use another personal email', action: ui.guard(function () { emailSheet('personal'); }) },
-            { icon: 'trash', label: 'Remove it', hint: 'You then sign in with your institutional email only', danger: true, action: ui.guard(function () {
-              C.fn('remove_personal_email', null, ui.guard(function (err) { if (err) { D.toast(err.message); return; } D.toast('Personal email removed'); reloadEmails(); }));
-            }) }]);
-        }));
-        else box.appendChild(slot('email-personal', addRow('Personal email', function () { emailSheet('personal'); })));
-        if (e.personal && editing === 'email-personal') box.appendChild(editPad);
-        box.appendChild(slot('password', password()));
+        security(e);
       }
       if (emailInfo) draw(emailInfo);
       if (!emailInfo || Date.now() - emailAt > 20000) {

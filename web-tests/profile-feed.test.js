@@ -57,7 +57,8 @@ function oa(id, title, date, extra) {
   ok(!(await page.$('.profile .inline-edit')) && await page.$('.profile-bio'), 'Cancel: the bio as it was');
 
   // ---- research keywords (typed; they start with a capital)
-  await page.locator('button', { hasText: 'Your research keywords' }).click(); await wait(300);
+  ok(await page.$eval('button.profile-add', (x) => true) && !(await page.$('.ltag-add')), 'a plus to add research keywords, no dashed box');
+  await page.locator('button.profile-add', { hasText: 'Research keywords' }).click(); await wait(300);
   await page.fill('.sheet input.input', 'glymphatic system'); await page.keyboard.press('Enter'); await wait(100);
   await page.fill('.sheet input.input', 'mRNA'); await page.keyboard.press('Enter'); await wait(100);
   await page.locator('.sheet button', { hasText: 'Save' }).click(); await wait(700);
