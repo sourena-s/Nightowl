@@ -242,6 +242,14 @@ Done before:
       the limits before sign-up use Cloudflare's address of the caller (`cf-connecting-ip`), which the caller cannot
       choose, instead of the first `x-forwarded-for` hop, which it can. No migration: the tries are counted in
       `lookup_hits`.
+- [ ] **After that deploy, check on a phone**: sign in with a personal address (right password: it works; 11 wrong ones
+      within an hour: *Too many tries*). The limit has a cost: anyone who knows a member's personal address can block
+      signing in with it for an hour by typing wrong passwords; the institutional address still works. If that
+      happens in practice, count only failed tries per address and add a short delay instead.
+- [ ] **Sign-in method that cannot be read** (`provedByCode` in `supabase/functions/_shared/core.mjs`): a token whose
+      `amr` claim cannot be read counts as signed in with a code, so it may join. Supabase tokens always carry `amr`,
+      so this is unlikely to matter; to make it refuse instead, the tests' fake tokens (`tok-ann` and others in
+      `supabase/tests/functions.test.mjs`) must first become JWTs with `amr`.
 
 ### Later
 
@@ -249,20 +257,50 @@ Done before:
       last saw (another device's save is brought in first) and deleted papers stay deleted, but each save still sends
       the whole library. True two-way sync would send per-record changes and merge papers, keywords, notes and what you read.
 - [ ] **Semantic Scholar key** (optional): the app uses its public allowance; a key would raise it.
-- [ ] **Browser tests** (`npm run test:ui`, `test:web`, `people`, `ribbon`, `tags`, `drag`, `keep`, `local`, Playwright):
-      all fail on the current screens (they did before the December review too) and need rewriting; then run them, and
-      `web-tests/web-safety.test.js` (passing), in the *Tests* workflow.
+- [ ] **Browser tests** (`npm run test:ui`, `test:web`, `people`, `ribbon`, `tags`, `drag`, `keep`, `keeper`, `local`,
+      `import`, `organise-ui`, `organise-ai`, `shots`, Playwright): all fail on the current screens (they did before the
+      December review too) and need rewriting; then run them, and `web-tests/web-safety.test.js` (passing), in the
+      *Tests* workflow. Checked on 10 December: most fail on things that changed on purpose, not on bugs: buttons and
+      screens that moved (the Star button, Library tools, Search's Reading subtab, the join form), keywords now
+      starting with a capital (`tau` is `Tau`), papers folded in boxes on the Private library, and *From a file* on the
+      empty library. Not looked into yet: `keeper` (*last email filled in*), `organise-ai` (waits for a dialog) and
+      `keep` (*the account copy is saved, gzip-compressed*; `account-sync`, which passes, covers the same).
 - [ ] **Backups encrypted on the device**: the library copy on your account is stored as sent (gzip), and kept AI keys
       are encrypted with the server's key, so the server could read both. Encrypting on the device needs a key the
       owner keeps (a passphrase or recovery code): losing it would lose the copy, so it needs a recovery design first.
-- [ ] **Signing key**: add the `TESSERACT_KEYSTORE_*` secrets (see *The signing key*), uninstall and reinstall once, then
-      delete `app/tesseract.keystore` from the repository.
+- [ ] **Signing key (most urgent, 10 December 2026 review)**: the APK is signed with `app/tesseract.keystore`, whose
+      passwords are in `app/build.gradle` in this public repository, so anyone could sign an "update" that installs over
+      Tesseract and reads its library, session and AI keys. Add the `TESSERACT_KEYSTORE_*` secrets (see *The signing
+      key*), uninstall and reinstall once, then delete `app/tesseract.keystore` from the repository. Best together with
+      the package rename's reinstall (above), so phones reinstall only once.
 - [ ] **Server speed**: the function asks the auth server who the caller is on every call; for actions that need no
       fresh check, the token's claims (already verified by the gateway) would do and save a round trip.
 - [ ] **Desktop paper cards**: swipes and long-press have mouse equivalents (the open preview's buttons, right-click),
       but the closed cards in the lists show no buttons for them; hover buttons would make them discoverable.
-- [ ] **Java changes from the December review** (compact feed records, WAL, AI thread pool) were not compiled before
-      merging (no Android SDK in that session): check the *Build APK* run and the feed on a phone.
+- [ ] **Java changes from the December review** (compact feed records, WAL, AI thread pool): they compile (*Build APK*
+      1.0.140, 10 December); still to check the feed on a phone.
+
+### Later: from the review of 10 December 2026
+
+Found in the review and not fixed yet (small, or a choice for the owner):
+
+- [ ] **Search, one failure, two messages**: when OpenAlex cannot be reached, Search shows *OpenAlex could not be
+      reached.* at the top and *The search services could not be reached. Check the internet connection.* under Papers
+      (`online.js`, `views.js`, near *search services could not be reached*). One message would do.
+- [ ] **Acronyms typed in lower case**: keywords start with a capital, so `dna, mri` becomes `Dna, Mri` (`U.capital` in
+      `js/util.js` keeps mixed case such as mRNA, but not an acronym typed all in lower case). A short list of known
+      acronyms (DNA, RNA, MRI, PET, GWAS, fMRI ...) would keep them as they should be.
+- [ ] **Folded boxes in the Private library**: each row reads *First author et al. (year) Journal*, so papers by the
+      same author in the same year and journal look alike until the box is opened. A few words of the title would tell
+      them apart.
+- [ ] **A PDF over 300 MB** (`Downloads.java`): the download stops and the app says the site *offered a web page, not
+      a PDF*; it should say the PDF is too large to keep.
+- [ ] **Bringing PDFs back from a folder** (`MainActivity.pickPdfsBack`): the list of PDFs wanted is kept only in memory;
+      if Android closes the app while the folder picker is open (low memory), the chosen folder brings nothing back.
+      Keep the list in a file in the cache (not in the saved state, which it could be too large for).
+- [ ] **Leftovers ESLint finds**: unused variables (`found` in the journal list and `lowOpen` in `views.js`;
+      `pollTimer` in `people.js`, whose interval is never cleared) and unused names in `exporters.js` (`U`),
+      `online.js` (`P`, `has`) and `web/js/webbridge.js` (`fold`, `meta`).
 
 ### Free email services
 
