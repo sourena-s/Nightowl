@@ -141,5 +141,42 @@
     next();
   }
 
-  TESS.lookup = { init: init, onHttpEvent: onHttpEvent, get: httpGet, lookupDoi: lookupDoi, lookupPmid: lookupPmid, pubmedFor: pubmedFor, resolve: resolve };
+  /**
+   * A paper's page (a journal, publisher, PubMed Central or preprint server page): the DOI, PubMed ID or arXiv number it
+   * names for itself, in the citation tags publishers add for Google Scholar (citation_doi, dc.identifier, prism.doi and
+   * others) or its canonical link. Never a DOI from the page's text, which may be a cited paper's.
+   * done({ dois: [], pmids: [] }), empty when the page names none or cannot be read.
+   */
+  function idsFromPage(url, done) {
+    httpGet(url, 'text/html,application/xhtml+xml', function (ev) {
+      var out = { dois: [], pmids: [] };
+      if (!ev.status || ev.status >= 400 || !ev.body) { done(out); return; }
+      var html = String(ev.body).slice(0, 600000);
+      var head = html.split(/<\/head>/i)[0];
+      function attr(tag, name) {
+        var m = new RegExp('\\b' + name + '\\s*=\\s*("([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i').exec(tag);
+        return m ? (m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4]) : '';
+      }
+      function doiIn(v) {
+        var m = /10\.\d{4,9}\/[^\s"<>]+/.exec(String(v || '').replace(/&amp;/g, '&'));
+        var d = m ? TESS.util.cleanDoi(m[0]) : '';
+        if (d && out.dois.indexOf(d) < 0) out.dois.push(d);
+      }
+      var DOI_TAGS = /^(citation_doi|dc\.identifier|dcterms\.identifier|prism\.doi|bepress_citation_doi|eprints\.doi|wkhealth_doi|rft_id|doi)$/i;
+      (head.match(/<meta\b[^>]*>/gi) || []).forEach(function (tag) {
+        var name = attr(tag, 'name') || attr(tag, 'property'), content = attr(tag, 'content');
+        if (!name || !content) return;
+        if (DOI_TAGS.test(name)) doiIn(content);
+        else if (/^citation_pmid$/i.test(name) && /^\d{1,9}$/.test(content.trim()) && out.pmids.indexOf(content.trim()) < 0) out.pmids.push(content.trim());
+        else if (/^citation_arxiv_id$/i.test(name) && /^\d{4}\.\d{4,5}/.test(content.trim())) doiIn('10.48550/arXiv.' + content.trim().replace(/v\d+$/, ''));
+      });
+      if (!out.dois.length) (head.match(/<link\b[^>]*>/gi) || []).forEach(function (tag) {
+        if (/^canonical$/i.test(attr(tag, 'rel'))) doiIn(decodeURIComponentSafe(attr(tag, 'href')));
+      });
+      done(out);
+    });
+  }
+  function decodeURIComponentSafe(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
+
+  TESS.lookup = { init: init, onHttpEvent: onHttpEvent, get: httpGet, idsFromPage: idsFromPage, lookupDoi: lookupDoi, lookupPmid: lookupPmid, pubmedFor: pubmedFor, resolve: resolve };
 })(typeof window !== 'undefined' ? window : global);

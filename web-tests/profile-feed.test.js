@@ -41,7 +41,7 @@ function oa(id, title, date, extra) {
   ok(await page.$eval('.net-tabs .is-on', (b) => b.getAttribute('data-section')) === 'profile', 'My network opens on Profile');
 
   // ---- the network switch: a short label, no description and no window
-  ok(/^Tesseract network is (active|deactivated)$/.test(await page.textContent('.view-network .setting .setting-title')), 'the network switch says whether it is active');
+  ok(/^Tesseract network is (active|deactivated)$/.test(await page.textContent('.view-network .net-toggle .net-label')), 'the network switch says whether it is active');
   ok(!/publication record/.test(await page.textContent('.view-network .profile')) && !(await page.$('.setting-what')), "no description and no What's this?");
 
   // ---- bio
@@ -128,14 +128,39 @@ function oa(id, title, date, extra) {
   ok(!(await page.$$eval('.view-feed .view-body > .pcard', (n) => n.map((x) => x.textContent))).some((t) => /Second paper/.test(t)), 'no longer among the papers above');
   await page.screenshot({ path: '/tmp/public.png' });
 
+  // ---- a filter page's name tapped on the Keywords page: drawn again on that page at once, never Concepts for a moment
+  await page.evaluate(() => { const f = document.querySelector('.view-feed .filter-fold, .view-feed .fold-toggle'); if (f && !document.querySelector('.view-feed .feed-pages')) f.click(); });
+  await page.waitForSelector('.view-feed .feed-pages', { state: 'attached', timeout: 3000 }).catch(() => {});
+  const jump = await page.evaluate(() => new Promise((res) => {
+    const pages = document.querySelector('.view-feed .feed-pages');
+    if (!pages) { res('no filters'); return; }
+    // the first page after Concepts with chips to switch (Keywords, Journals or Authors)
+    const at = Array.prototype.findIndex.call(pages.children, (pg, i) => i > 0 && pg.querySelector('.filter-head.is-toggle'));
+    if (at < 0) { res('no page with chips after Concepts'); return; }
+    pages.scrollLeft = pages.children[at].offsetLeft;
+    setTimeout(() => {
+      pages.children[at].querySelector('.filter-head.is-toggle').click();
+      const now = document.querySelector('.view-feed .feed-pages');
+      const want = now.children[at].offsetLeft - now.children[0].offsetLeft;
+      res(now === pages ? 'not drawn again' : Math.abs(now.scrollLeft - want) <= 2 ? 'kept' : 'at ' + now.scrollLeft + ', page ' + at + ' is at ' + want);
+      now.children[at].querySelector('.filter-head.is-toggle').click();   // back on
+    }, 300);
+  }));
+  ok(jump === 'kept', 'tapping a page name after Concepts: the page stays, no jump (' + jump + ')');
+
   // ---- the boxes button: a new icon, also in the Private library
   ok(await page.$('.view-feed .feed-boxes'), 'the boxes button in the Public library');
   await page.click('.tab[data-root=folders]'); await wait(600);
   ok(await page.$('.view-folders .feed-boxes'), 'and in the Private library');
   await page.click('.view-folders .feed-boxes'); await wait(500);
   ok(await page.$$eval('.view-folders .view-body > .pcard', (n) => n.length) >= 1 && !(await page.$('.view-folders .shelf-box')), 'one by one');
+  const btnLook = () => page.$eval('.view-folders .feed-boxes', (b) => [b.getAttribute('data-icon'), b.classList.contains('is-on'), getComputedStyle(b).color]);
+  const flatLook = await btnLook();
+  ok(flatLook[0] === 'chrono' && !flatLook[1], 'one by one: the stopwatch with the arrow down, no yellow');
   await page.click('.view-folders .feed-boxes'); await wait(500);
   ok(await page.$('.view-folders .shelf-box'), 'and back in boxes');
+  const boxLook = await btnLook();
+  ok(boxLook[0] === 'groups' && !boxLook[1] && boxLook[2] === flatLook[2], 'in boxes: the boxes icon, in the same colour');
 
   ok(!app.errors.length, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();

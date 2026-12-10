@@ -634,7 +634,7 @@
     var searchTimer = null;
     lib.sort = S.getMeta('sort', 'added');
     lib.input = h('input.search-input', {
-      type: 'search', placeholder: 'Search papers, people, authors, journals', 'aria-label': 'Search papers, people, authors and journals online',
+      type: 'search', placeholder: 'Search online', 'aria-label': 'Search papers, people, authors and journals online',
       autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search',
       oninput: function () {
         // typing always shows what was found, whichever subtab was open
@@ -1831,7 +1831,17 @@
     var joined = rest.map(function (it) { return it.text; }).join('\n');
     var ids = P.findIdentifiers(joined);
     if (ids.dois.length || ids.pmids.length) { lookupFlow(ids, joined); return; }
-    if (ids.urls.length) { offerWebLink(ids.urls[0], rest[0]); return; }
+    if (ids.urls.length) {
+      // a web page (a journal, publisher, PubMed Central or preprint page): the DOI it names for itself, then the paper
+      var url = ids.urls[0];
+      var b = D.busy('Finding the paper on this page\u2026');
+      L.idsFromPage(url, guard(function (found) {
+        b.close();
+        if (found.dois.length || found.pmids.length) lookupFlow({ dois: found.dois.slice(0, 1), pmids: found.dois.length ? [] : found.pmids.slice(0, 1), urls: [url] }, joined);
+        else offerWebLink(url, rest[0]);
+      }));
+      return;
+    }
     D.dialog({
       title: 'Nothing to import',
       body: 'This is not a BibTeX, RIS, EndNote or PubMed export, and it has no DOI or PubMed ID in it.',
@@ -1847,8 +1857,8 @@
       title = before.length > 3 && before.length < 300 ? before : '';
     }
     D.dialog({
-      title: 'No DOI in this link',
-      body: 'Tesseract could not find a DOI or PubMed ID in ' + url.replace(/^https?:\/\//, '').slice(0, 80) + '. You can keep it as a web page and fill in the details.',
+      title: 'No DOI found',
+      body: 'Tesseract could not find a DOI or PubMed ID in ' + url.replace(/^https?:\/\//, '').slice(0, 80) + ' or on its page. You can keep it as a web page and fill in the details.',
       confirm: 'Keep as web page', cancel: 'Cancel',
       onConfirm: guard(function () { openEdit(null, { type: 'web', title: title, url: url, source: 'link' }); })
     });
@@ -3554,7 +3564,7 @@
     var boxBtn = D.iconButton('groups', 'Show the papers in boxes', guard(function () {
       boxView = !boxView; S.setMeta('public_boxes', boxView ? '1' : ''); draw(lastItems, lastWaiting); body.scrollTop = 0;
     }), 'feed-boxes');
-    var top = ribbon('Search the Public library', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu',
+    var top = ribbon('Search papers', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu',
       [boxBtn, clearBtn]);
     var cloud = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read and follow' });
     var timeRow = h('div.label-cloud.year-row', { role: 'group', 'aria-label': 'How recent' });
@@ -3993,10 +4003,13 @@
       }, { passive: true });
       cloud.appendChild(h('div.feed-filters', h('div.filter-secs', pages)));
       cloud.appendChild(pager);
+      // drawn again on the page shown, at once and without animating there (else a tap shows Concepts for a moment,
+      // then a fast swipe back); again a moment later if it was not laid out yet (the tab hidden)
       var startAt = feedPage;
-      if (startAt) root.setTimeout(function () { pages.scrollLeft = pages.children[startAt].offsetLeft; }, 0);
+      function toPage() { pages.style.scrollBehavior = 'auto'; pages.scrollLeft = pages.children[startAt].offsetLeft; pages.style.scrollBehavior = ''; }
+      if (startAt) { toPage(); if (!pages.clientWidth) root.setTimeout(toPage, 0); }
       fold.paint(filterOpen, picked.length || within);
-      boxBtn.classList.toggle('is-on', boxView);
+      viewIcon(boxBtn, boxView);
       boxBtn.setAttribute('aria-pressed', boxView ? 'true' : 'false');
       boxBtn.setAttribute('aria-label', boxView ? 'Show the papers one by one' : 'Show the papers in boxes by ' + PAGE_TITLES[feedPage < 0 ? 0 : feedPage].toLowerCase());
       clearBtn.hidden = !(picked.length || within);
@@ -4683,6 +4696,18 @@
     }));
   }
 
+  /**
+   * The view switch beside the search, in both libraries: its icon shows the view (the boxes, compact by author and
+   * date; or the papers one by one, newest first: a stopwatch with an arrow pointing down), not a colour.
+   */
+  function viewIcon(btn, boxes) {
+    var want = boxes ? 'groups' : 'chrono';
+    if (btn.getAttribute('data-icon') === want) return;
+    btn.setAttribute('data-icon', want);
+    D.clear(btn);
+    btn.appendChild(icon(want));
+  }
+
   /** Who sees your Private library: no one (the start), your followers, or every member; never your notes or PDFs. */
   function openLibraryShare() {
     var P = TESS.people;
@@ -5119,12 +5144,12 @@
       boxView = !boxView; S.setMeta('private_flat', boxView ? '' : '1'); paintBoxBtn(); render(); body.scrollTop = 0;
     }), 'feed-boxes');
     function paintBoxBtn() {
-      boxBtn.classList.toggle('is-on', boxView);
+      viewIcon(boxBtn, boxView);
       boxBtn.setAttribute('aria-pressed', boxView ? 'true' : 'false');
       boxBtn.setAttribute('aria-label', boxView ? 'Show the papers one by one' : 'Show the papers in boxes');
     }
     paintBoxBtn();
-    var top = ribbon('Search the Private library', function (q) { folderQuery = q; render(); body.scrollTop = 0; }, function () {
+    var top = ribbon('Search library', function (q) { folderQuery = q; render(); body.scrollTop = 0; }, function () {
       if (visit && S === visit.store) {
         D.actionSheet(visit.name + '\u2019s library', [{ icon: 'back', label: 'Back to my library', action: guard(function () { endVisit(); }) },
           { icon: 'shelf', label: 'Libraries', hint: 'Yours and those shared with you', action: guard(function () { openLibraries(); }) }]);
@@ -5135,7 +5160,7 @@
         { icon: 'shelf', label: 'Organise keywords', hint: 'Rename, merge, delete and add keywords, and Concepts, yourself or with AI; you confirm at the end', action: guard(openOrganise) },
         { icon: 'sparkle', label: 'AI models and services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up yet', action: guard(openTagSetup) },
         { icon: 'share', label: 'Share your library', hint: libraryShareHint(), action: guard(openLibraryShare) },
-        { icon: 'more', label: 'Import, back up and more', action: guard(openTools) }
+        { icon: 'more', label: 'Export library and more\u2026', action: guard(openTools) }
       ]);
     }, 'Private library menu', [boxBtn, clearBtn]);
     // four pages side by side, swiped between: Concepts, Keywords, Journals, then the

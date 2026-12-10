@@ -129,6 +129,26 @@
     });
     return svg;
   }
+  /** The tesseract in the app icon's colours (cyan at the top left to violet at the bottom right), `size` pixels. */
+  var glowCount = 0;
+  function tesseractGlow(size, cls) {
+    var svg = tesseract(size, 'tesseract-glow' + (cls ? ' ' + cls : ''));
+    var id = 'tess-glow-' + (++glowCount);
+    var defs = doc.createElementNS(SVG, 'defs'), grad = doc.createElementNS(SVG, 'linearGradient');
+    grad.setAttribute('id', id);
+    // across the whole drawing (not each part's own box), as in the icon
+    grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+    grad.setAttribute('x1', '-50'); grad.setAttribute('y1', '-50'); grad.setAttribute('x2', '50'); grad.setAttribute('y2', '50');
+    [['0', '#30d0ff'], ['1', '#a050ff']].forEach(function (st) {
+      var stop = doc.createElementNS(SVG, 'stop');
+      stop.setAttribute('offset', st[0]); stop.setAttribute('stop-color', st[1]);
+      grad.appendChild(stop);
+    });
+    defs.appendChild(grad);
+    svg.insertBefore(defs, svg.firstChild);
+    Array.prototype.forEach.call(svg.querySelectorAll('path'), function (path) { path.setAttribute('fill', 'url(#' + id + ')'); });
+    return svg;
+  }
   /** The placeholder portrait: the tesseract, quiet. */
   function placeholder(size) { return tesseract(size, 'tesseract-face'); }
 
@@ -210,6 +230,8 @@
     tesseract: (function () { var t = tesseractPaths(21, 12, 12, 0.5); return [['path', { d: t.links + t.back + t.outer + t.inner, fill: 'currentColor', stroke: 'none' }]]; })(),
     // rows in two groups, each with a line on its left: the papers in boxes, or one by one
     groups: [['path', { d: 'M4 4.5v6M4 13.5v6' }], ['path', { d: 'M7.5 5.5h12.5M7.5 9.5h8M7.5 14.5h12.5M7.5 18.5h8' }]],
+    // newest first: an arrow pointing down beside a stopwatch
+    chrono: [['path', { d: 'M4.5 4v15.5M1.8 16.8l2.7 2.7 2.7-2.7' }], ['circle', { cx: 15, cy: 13.5, r: 6.5 }], ['path', { d: 'M13 4h4M15 4v3M15 13.5V10M20 7.5l1.2-1.2' }]],
     moon: [['path', { d: 'M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z' }]],
     copy: [['path', { d: 'M9 9h10v11H9zM6 15H5V4h10v2' }]],
     folder: [['path', { d: 'M3.5 6.5h6l2 2h9v10h-17z' }]],
@@ -473,7 +495,7 @@
   TESS.dom = {
     hooks: hooks, overlayCount: overlayCount,
     h: h, clear: clear, icon: icon, mark: mark, placeholder: placeholder, tesseract: tesseract, avatar: avatar, iconButton: iconButton,
-    tesseractBands: tesseractBands, sheet: sheet, dropdown: dropdown, actionSheet: actionSheet, dialog: dialog, photoViewer: photoViewer, busy: busy, toast: toast,
+    tesseractBands: tesseractBands, tesseractGlow: tesseractGlow, sheet: sheet, dropdown: dropdown, actionSheet: actionSheet, dialog: dialog, photoViewer: photoViewer, busy: busy, toast: toast,
     closeTopOverlay: closeTopOverlay, hasOverlay: function () { return overlays.length > 0; }
   };
 })(window);

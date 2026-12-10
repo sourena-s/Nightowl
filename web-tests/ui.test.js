@@ -269,7 +269,7 @@ async function main() {
   await back();
   await push(page, { type: 'text', name: '', subject: 'An interesting blog post', text: 'https://example.org/posts/owls-and-papers' });
   await page.waitForSelector('.dialog-title');
-  eq(await $text('.dialog-title'), 'No DOI in this link', 'plain link offers a web page record');
+  eq(await $text('.dialog-title'), 'No DOI found', 'plain link offers a web page record');
   await tapText('.dialog .btn', 'Keep as web page');
   eq(await topTitle(), 'New reference', 'form opens');
   eq(await fieldInput('Link').inputValue(), 'https://example.org/posts/owls-and-papers', 'link prefilled');

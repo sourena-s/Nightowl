@@ -107,6 +107,7 @@
   function face(p, size, height) {
     if (!p) return D.avatar('', size, height);
     if (p.photo) { if (p.id) photoCache[p.id] = p.photo; return D.avatar(p.photo, size, height); }
+    if (p.id && (p.photo === null || p.photo === '' || p.has_photo === false)) delete photoCache[p.id];   // removed: the tesseract again
     var box = D.avatar(p.id ? photoCache[p.id] || '' : '', size, height);
     if (p.id && p.has_photo && !photoCache[p.id]) {
       (photoWant[p.id] = photoWant[p.id] || []).push({ box: box, size: size, height: height });
@@ -196,7 +197,7 @@
     ui = api;
     var invited = takeInviteLink();
     if (S.getMeta('people_demo', '') === '1') {   // left over from the sample data of earlier versions
-      ['people_demo', 'people_member', 'people_seen', 'shares_seen', 'people_blocked'].forEach(function (k) { S.setMeta(k, ''); });
+      ['people_demo', 'people_member', 'people_seen', 'shares_seen', 'people_blocked', 'reading_on_net'].forEach(function (k) { S.setMeta(k, ''); });
     }
     // My network: joining, then followers, following, reading and messages
     var main = h('div.people-main');
@@ -241,11 +242,17 @@
         ? 'You do not read any journal yet. Search for one by name and tap Read: its new papers with your keywords come to your Public library.'
         : 'You do not read any author yet. Search for one by name and tap Read: nobody is told, and their new papers come to your Public library.'));
     }
+    var rows = [];
     list.forEach(function (f) {
       var row = h('div.reading-row.logic-row', { role: 'listitem' });
       host.appendChild(row);
+      rows.push([row, f]);
       drawRow(row, f);
     });
+    // which authors have an active Tesseract account: asked of the server (kept a day), their rows redrawn
+    if (!journal && list.length) lookUpOnNetwork(list.map(function (f) { return ui.displayName(f.label); }), ui.guard(function () {
+      rows.forEach(function (rf) { if (rf[0].isConnected) drawRow(rf[0], S.follows().filter(function (x) { return x.id === rf[1].id; })[0] || rf[1]); });
+    }));
     // sending what you read: in the Search tab's menu. Journals: a list of a field's journals by impact, to tick
     if (journal && ui.journalList) host.appendChild(h('div.logic-send', h('button.btn.btn-outline.btn-block', { type: 'button', onclick: ui.guard(function () { ui.journalList(); }) },
       icon('file', 18), 'Journal list: a field\u2019s journals by impact')));
@@ -292,15 +299,18 @@
           onclick: ui.guard(function (e) { e.stopPropagation(); change(which, on); }) },
           h('span.check', icon('check', 11)), h('span.tick-text', label));
       }
-      // notify: a tap on the name turns it on or off. Off, the name is white; on, bright yellow followed by (bell) Notify me
+      // notify: a tap on the name turns it on or off. Off, the name is white; on, bright yellow, with the bell and
+      // Notify me on a line below it. An author with an active Tesseract account: a small tesseract before the name
       var nameText = nameOf(f);
+      var onNet = !journal && onNetwork(nameText);
       row.appendChild(h('div.logic-head',
         h('button.logic-name', { type: 'button', role: 'switch', 'aria-checked': op.notify ? 'true' : 'false', 'class': op.notify ? 'is-on' : '',
           title: op.notify ? 'Notifying you of new papers: tap to stop' : 'Tap to be notified of new papers',
-          'aria-label': 'Notify me of new papers from ' + nameText,
+          'aria-label': 'Notify me of new papers from ' + nameText + (onNet ? ' (on Tesseract)' : ''),
           onclick: ui.guard(function (e) { e.stopPropagation(); change('notify', op.notify); }) },
-          nameText, op.notify ? h('span.logic-notify', ' (\ud83d\udd14 Notify me)') : null),
+          onNet ? D.tesseractGlow(15, 'logic-net') : null, nameText),
         f.fresh ? h('span.person-rel.logic-fresh', plural(f.fresh, 'new paper')) : null));
+      if (op.notify) row.appendChild(h('div.logic-notify', '\ud83d\udd14 Notify me'));
       // authors: first the author position (it narrows their papers before any keyword), then all papers
       if (!journal) {
         var senior = !!f.senior;
@@ -324,6 +334,46 @@
     }
   }
 
+  /**
+   * Authors you read who have an active Tesseract account, by name (deactivated members cannot be found): kept here a
+   * day, { folded name: [when asked, true/false] }. Asked one name at a time, a moment apart.
+   */
+  var NET_DAY = 24 * 3600 * 1000;
+  function netKnown() { try { return JSON.parse(S.getMeta('reading_on_net', '') || '{}') || {}; } catch (e) { return {}; } }
+  function onNetwork(name) {
+    if (!member() || !C.state().signedIn) return false;
+    var k = netKnown()[C.fold(name)];
+    return !!(k && k[1]);
+  }
+  var netAsking = false;
+  function lookUpOnNetwork(names, changed) {
+    if (netAsking || !member() || !C.state().signedIn) return;
+    var known = netKnown(), now = Date.now();
+    var todo = names.filter(function (n, i) { var k = known[C.fold(n)]; return names.indexOf(n) === i && C.fold(n) && !(k && now - k[0] < NET_DAY); });
+    if (!todo.length) return;
+    netAsking = true;
+    var any = false;
+    (function next() {
+      var name = todo.shift();
+      if (!name) { netAsking = false; if (any) changed(); return; }
+      var key = C.fold(name);
+      C.rpc('search_members', { q: key }, ui.guard(function (err, people) {
+        if (err) { netAsking = false; if (any) changed(); return; }   // asked again next time
+        // the same name, or the same first and last names (a middle name or initial on one side only)
+        var w = key.split(' ');
+        var on = (people || []).some(function (x) {
+          var xk = C.fold(x.name), xw = xk.split(' ');
+          return !x.network_off && (xk === key || (w.length > 1 && xw[0] === w[0] && xw[xw.length - 1] === w[w.length - 1]));
+        });
+        var k = netKnown();
+        if (on !== !!(k[key] && k[key][1])) any = true;
+        k[key] = [Date.now(), on];
+        S.setMeta('reading_on_net', JSON.stringify(k));
+        root.setTimeout(next, 120);
+      }));
+    })();
+  }
+
   // the new papers after a change to what you read: once, shortly after the last tick
   var askTimer = null, askWho = '';
   function askSoon(who) {
@@ -338,7 +388,7 @@
   var lastNet = null, lastShares = null;   // as last loaded by My network
 
   function buildSearch() {
-    finder.input = h('input.search-input', { type: 'search', placeholder: 'Search in your Tesseract network', 'aria-label': 'Search in your Tesseract network',
+    finder.input = h('input.search-input', { type: 'search', placeholder: 'Search network', 'aria-label': 'Search in your Tesseract network',
       autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', oninput: function () { searchSoon(150); } });
     finder.clear = D.iconButton('close', 'Clear search', ui.guard(function () { setSearch(''); finder.input.focus(); }), 'search-clear');
     finder.clear.hidden = true;
@@ -1929,17 +1979,20 @@
    * A profile switch saved on the server: it flips at once (no message); the server's answer is what it then shows.
    * When the answer lacks the setting (a server not yet updated), it goes back and says so.
    */
-  function saveSwitch(changes, key, want, p, paint) {
+  function saveSwitch(changes, key, want, p, paint, undo) {
     saveProfile(changes, function (fresh) {
       if (!fresh || !Object.prototype.hasOwnProperty.call(fresh, key)) {
+        if (undo) undo();
         paint();
         D.dialog({ title: 'Not saved', cancel: 'Close', body: 'The Tesseract server does not have this setting yet, so it could not be saved. It works once the server is updated.' });
         return;
       }
       for (var k in fresh) if (Object.prototype.hasOwnProperty.call(fresh, k)) p[k] = fresh[k];
       paint();
-    }, function () { paint(); });
+    }, function () { if (undo) undo(); paint(); });
   }
+
+  var netTurnAt = 0, NET_TURN_MS = 900;   // when the network was last switched on: its tesseract turns once
 
   /** A member's profile on a page of its own; with host, drawn into it (your own, on the Profile subtab). */
   function openMember(p, host) {
@@ -1984,6 +2037,7 @@
         : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
         : h('div.profile-photo', pic));
       head.appendChild(h('h2.profile-name', p.name));
+      if (mine) head.appendChild(networkToggle());
       if (p.affiliation) head.appendChild(mine ? h('button.profile-sub.profile-inst', { type: 'button', 'aria-label': 'Change your institute', onclick: ui.guard(pickInstitute) }, p.affiliation)
         : h('p.profile-sub', p.affiliation));
       else if (mine) head.appendChild(h('button.inline-link.profile-add', { type: 'button', onclick: ui.guard(pickInstitute) }, '+ Add your institute from one of your papers'));
@@ -2004,39 +2058,7 @@
       if (links.firstChild) head.appendChild(links);
 
       if (mine) {
-        // the network switch: on, the network is active; off (as after sign-up), others cannot find this profile,
-        // follow it or message you; connections stay
         var off = !!p.network_off;
-        var netTitle = h('span.setting-title', off ? 'Tesseract network is deactivated' : 'Tesseract network is active');
-        var sw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': off ? 'false' : 'true', 'aria-label': 'Tesseract network', 'class': off ? '' : 'is-on',
-          onclick: ui.guard(function () {
-            // flipped at once; deactivating also stops sharing the library (the server does the same)
-            sw.classList.toggle('is-on', off); sw.setAttribute('aria-checked', off ? 'true' : 'false'); sw.disabled = true;
-            netTitle.textContent = off ? 'Tesseract network is active' : 'Tesseract network is deactivated';
-            if (!off && libSw) { libSw.classList.remove('is-on'); libSw.setAttribute('aria-checked', 'false'); }
-            saveSwitch(!off ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', !off, p, paint);
-          }) }, h('span.switch-knob'));
-        var libSw = null;
-        head.appendChild(h('div.setting',
-          h('span.setting-text', netTitle),
-          sw));
-        // sharing your Private library: off at first; on, with your followers (the start) or everyone on Tesseract
-        // sharing needs the network on: with it deactivated the switch is off and cannot be turned on
-        var share = off ? 'off' : (p.library_share || 'off'), sharing = share !== 'off';
-        libSw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': sharing ? 'true' : 'false', 'aria-label': 'Share my private library', 'class': sharing ? 'is-on' : '',
-          disabled: off, onclick: ui.guard(function () {
-            libSw.classList.toggle('is-on', !sharing); libSw.setAttribute('aria-checked', !sharing ? 'true' : 'false'); libSw.disabled = true;
-            setShare(sharing ? 'off' : 'followers');
-          }) }, h('span.switch-knob'));
-        function setShare(value) { saveSwitch({ library_share: value }, 'library_share', value, p, paint); }
-        head.appendChild(h('div.setting',
-          h('span.setting-text', h('span.setting-title', 'Share my private library')),
-          libSw));
-        if (sharing) head.appendChild(h('div.share-with', { role: 'radiogroup', 'aria-label': 'Shared with' },
-          [['followers', 'Your followers'], ['everyone', 'Everyone on Tesseract']].map(function (c) {
-            return h('button.share-with-choice', { type: 'button', role: 'radio', 'aria-checked': share === c[0] ? 'true' : 'false', 'class': share === c[0] ? 'is-on' : '',
-              onclick: ui.guard(function () { if (share !== c[0]) setShare(c[0]); }) }, c[1]);
-          })));
         // joined before the network switch, with messages never switched on: one tap to switch them on
         if (!off && !p.messages_on) head.appendChild(h('p.note-line.flush', 'Your messages are off. ',
           h('button.inline-link', { type: 'button', onclick: ui.guard(function () {
@@ -2062,6 +2084,34 @@
       head.appendChild(h('p.note-line.flush.profile-explain', 'Follow: they see it, and you get the papers they share. Read: private; their new papers come to your Public library.'));
       if (!myMessagesOn()) head.appendChild(h('p.note-line.flush', 'Your messages are off. ', h('button.inline-link', { type: 'button', onclick: ui.guard(openOwnProfile) }, 'Turn them on in your profile.')));
       else if (!p.messages_on) head.appendChild(h('p.note-line.flush', p.name + ' does not take messages.'));
+    }
+
+    /**
+     * The network switch, small, under your name: on, the network is active and the tesseract (in the app icon's
+     * colours) turns once; off (as after sign-up), an empty box, and others cannot find this profile, follow it or
+     * message you; connections stay. Sharing your library is in the Private library's menu.
+     */
+    function networkToggle() {
+      var on = !p.network_off;
+      var box = h('span.net-box');
+      if (on) {
+        var mark = D.tesseractGlow(20);
+        var since = Date.now() - netTurnAt;
+        if (since < NET_TURN_MS) { mark.classList.add('is-turning'); mark.style.animationDelay = -since + 'ms'; }   // repainted mid-turn
+        box.appendChild(mark);
+      }
+      return h('button.net-toggle', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'class': on ? 'is-on' : '',
+        onclick: ui.guard(function () {
+          // flipped at once; deactivating also stops sharing the library (the server does the same)
+          var was = { network_off: p.network_off, library_share: p.library_share };
+          if (!on) netTurnAt = Date.now();
+          p.network_off = on;
+          if (on) p.library_share = 'off';
+          paint();
+          saveSwitch(on ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', on, p, paint, function () {
+            netTurnAt = 0; p.network_off = was.network_off; p.library_share = was.library_share;
+          });
+        }) }, box, h('span.net-label', on ? 'Tesseract network is active' : 'Tesseract network is deactivated'));
     }
 
     /** A short bio, 300 characters at most, shown under your name. */
@@ -2170,7 +2220,7 @@
         { icon: 'image', label: p.photo ? 'Choose a new photo' : 'Choose a photo', action: ui.guard(function () { pickPhoto(function (data) {
         saveProfile({ photo: data }, function () { v.refresh(); D.toast('Photo saved'); });
       }); }) }];
-      if (p.photo) items.push({ icon: 'trash', label: 'Remove photo', danger: true, action: ui.guard(function () { saveProfile({ photo: '' }, function () { v.refresh(); }); }) });
+      if (p.photo) items.push({ icon: 'trash', label: 'Remove photo', danger: true, action: ui.guard(function () { saveProfile({ photo: '' }, function () { delete photoCache[p.id]; p.photo = null; p.has_photo = false; paint(); v.refresh(); }); }) });
       D.actionSheet('Profile photo', items);
     }
 

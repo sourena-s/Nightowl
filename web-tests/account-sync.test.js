@@ -18,9 +18,18 @@ const NET = `window.__netFn = {
     return [200, { email: net.session.email, member: { name: m.name, route: m.route, affiliation: m.affiliation || null, pmids: m.pmids }, terms: { version: '2026-12-09', accepted: true } }]; }
 };`;
 
+const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+// a journal's page with no DOI in its link: the DOI is in its citation tags (and a cited paper's DOI in its text)
+const PAGE = '<html><head><title>A paper</title><meta name="citation_title" content="Sleep and the brain">' +
+  '<meta name="citation_doi" content="10.5555/page.42"></head><body>See https://doi.org/10.9999/cited.1</body></html>';
+const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brain', DOI: '10.5555/page.42', 'container-title': 'Brain Journal',
+  author: [{ family: 'Owner', given: 'Owen' }], issued: { 'date-parts': [[2026, 5, 1]] } });
+
 (async () => {
-  const app = await openApp({ stayHome: true, cloud: { code: '123456',
-    members: { 'u-ann': { name: 'Ann Muller', route: 'author', pmids: [111], domain: 'erasmusmc.nl', messages_on: true, network_off: false, library_share: 'followers' } },
+  const app = await openApp({ http: { 'journal.example.org/articles/42': { status: 200, body: PAGE }, '10.5555/page.42': { status: 200, body: CSL } }, stayHome: true, cloud: { code: '123456',
+    members: { 'u-ann': { name: 'Ann Muller', route: 'author', pmids: [111], domain: 'erasmusmc.nl', messages_on: true, network_off: false, library_share: 'followers', photo: PHOTO },
+      'u-owen': { name: 'Owen Owner', route: 'author', pmids: [], domain: 'uu.nl', messages_on: true },
+      'u-dee': { name: 'Dee Dormant', route: 'author', pmids: [], domain: 'uu.nl', network_off: true } },
     follows: [], session: { email: 'a.muller@erasmusmc.nl', user: 'u-ann' } }, cloudScript: NET });
   const page = app.page;
   ok(await page.evaluate(() => !TESS.store.getMeta('people_member', '')), 'a new install: no profile kept here');
@@ -33,6 +42,42 @@ const NET = `window.__netFn = {
   ok(await page.evaluate(() => JSON.parse(TESS.store.getMeta('people_member', '{}')).messages_on === true), 'messages from the account: on');
   const text = await page.textContent('.view-network');
   ok(/Tesseract network is active/.test(text), 'the Profile shows the network switch on');
+  ok(await page.$('.view-network .net-toggle.is-on .tesseract-glow'), 'on: the tesseract in the icon\u2019s colours instead of a tick');
+
+  // removing your photo: the tesseract again, without a frame
+  ok(await page.$('.view-network .profile-photo.is-mine .avatar img'), 'your photo shows');
+  await page.click('.view-network .profile-photo.is-mine'); await wait(300);
+  await page.locator('.sheet .action', { hasText: 'Remove photo' }).click(); await wait(700);
+  ok(!(await page.$('.view-network .profile-photo.is-mine .avatar img')), 'photo removed: no photo');
+  ok(await page.$('.view-network .profile-photo.is-mine .tesseract-face'), 'the tesseract again');
+  ok(await page.$eval('.view-network .profile-photo.is-mine', (x) => x.classList.contains('is-placeholder') && getComputedStyle(x).boxShadow === 'none'), 'without a frame');
+
+  // the authors you read: a small tesseract before those with an active Tesseract account; Notify me on a line below
+  await page.evaluate(() => { const S = TESS.store;
+    ['Owen Owner', 'Dee Dormant', 'Zed Nobody'].forEach((n) => S.addFollow({ kind: 'author', label: n, oa: '', keywords: [] }));
+    S.setFollowOption(S.findFollow('author', 'Owen Owner'), 'notify', true); });
+  await page.click('.tab[data-root=library]'); await wait(400);
+  await page.click('.view-library .search-tabs button[data-sub=authors]'); await wait(1500);
+  const row = (n) => page.locator('.view-library .logic-row', { hasText: n });
+  ok(await row('Owen Owner').locator('.logic-name .logic-net').count() === 1, 'Owen Owner (active on Tesseract): the tesseract before the name');
+  ok(await row('Dee Dormant').locator('.logic-net').count() === 0, 'Dee Dormant (network off): none');
+  ok(await row('Zed Nobody').locator('.logic-net').count() === 0, 'not on Tesseract: none');
+  ok((await row('Owen Owner').locator('.logic-notify').textContent()) === '\ud83d\udd14 Notify me', 'Notify me with the bell, without brackets');
+  ok(await row('Owen Owner').locator('.logic-notify').evaluate((x) => !x.closest('.logic-name') && x.getBoundingClientRect().top >= x.parentNode.querySelector('.logic-name').getBoundingClientRect().bottom - 1), 'on a line below the name');
+
+  // the search boxes: a word or two
+  const holders = await page.$$eval('.search-input', (xs) => xs.map((x) => x.placeholder).filter(Boolean));
+  ok(holders.length >= 3 && holders.every((t) => t.split(/\s+/).length <= 3), 'search boxes of three words at most: ' + holders.join(' | '));
+
+  // a web page shared from another app: the paper's DOI from its citation tags (not the DOI it cites), then the paper
+  await page.click('.tab[data-root=folders]'); await wait(300);
+  await page.evaluate(() => window.Android.__push({ type: 'text', name: '', subject: 'Sleep and the brain', text: 'https://journal.example.org/articles/42' }));
+  await wait(1800);
+  const dois = await page.evaluate(() => TESS.store.all().map((r) => r.doi));
+  ok(dois.indexOf('10.5555/page.42') >= 0, 'shared link: the paper added by the DOI on its page');
+  ok(dois.indexOf('10.9999/cited.1') < 0, 'not the DOI it cites');
+  ok(!/No DOI/.test(await page.textContent('body')), 'no No DOI window');
+
   ok(!app.errors.length, 'no errors: ' + app.errors.join(' | '));
   await app.browser.close();
   console.log('account-sync: ' + passed + ' passed, ' + failed + ' failed');

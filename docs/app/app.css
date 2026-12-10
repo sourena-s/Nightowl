@@ -1603,7 +1603,6 @@ html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-
 @media (prefers-reduced-motion: reduce) { .pcard.is-swipeable .pcard-fold.is-returning { transition: none; } }
 
 /* the Public library's box toggle, beside refresh */
-.ribbon .feed-boxes.is-on { color: var(--amber); }
 .ribbon .feed-boxes[hidden] { display: none; }
 .feed-box .pcard { margin-left: 4px; margin-right: 4px; }
 .shelf-cite-journal { color: var(--text-3); }
@@ -1739,7 +1738,21 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 /* the name is the notify switch: white when off, bright yellow with "(bell) Notify me" when on */
 .logic-head > .logic-name { display: inline; white-space: normal; color: var(--text); }
 .logic-head > .logic-name.is-on { color: #ffd84d; }
-.logic-notify { font-family: var(--sans); font-size: 14px; font-weight: 500; white-space: nowrap; }
+/* notifying: the bell and Notify me on a line of their own, under the name */
+.logic-notify { margin: -2px 0 4px; padding-left: 20px; font-family: var(--sans); font-size: 13.5px; font-weight: 500; color: #ffd84d; white-space: nowrap; }
+/* an author with an active Tesseract account: a small tesseract before the name, in the app icon's colours */
+.logic-name .logic-net { display: inline-block; vertical-align: -2px; margin-right: 6px; }
+/* your profile: the network switch, small, under your name: an empty box when off, the tesseract when on */
+.net-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 5px 12px 5px 6px; border: 1px solid var(--line);
+  border-radius: 999px; background: transparent; color: var(--text-3); font: 500 13px/1.2 var(--sans); cursor: pointer; }
+.net-toggle.is-on { color: var(--text-2); border-color: color-mix(in srgb, #7a8cff 45%, transparent); background: color-mix(in srgb, #7a8cff 8%, transparent); }
+.net-box { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 5px;
+  box-shadow: inset 0 0 0 1.5px var(--text-3); }
+.net-toggle.is-on .net-box { box-shadow: none; }
+.tesseract-glow { display: block; overflow: visible; }
+.tesseract-glow.is-turning { animation: net-turn 0.9s cubic-bezier(.3,.1,.3,1) both; }
+@keyframes net-turn { from { transform: perspective(60px) rotateY(0deg); } to { transform: perspective(60px) rotateY(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tesseract-glow.is-turning { animation: none; } }
 .dev-invite-box { width: 100%; min-height: 150px; resize: vertical; font: 15px/1.45 var(--sans); padding: 10px 12px; }
 .dev-invite-results { margin-top: 10px; }
 /* joining: the tick to accept the Terms of Use and Privacy Notice, with the link to read them */

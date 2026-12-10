@@ -99,44 +99,28 @@ function oa(id, title, date) {
   ok(av && await av.evaluate((x) => x.classList.contains('is-placeholder') && getComputedStyle(x).boxShadow === 'none'), 'members without a photo: no frame either');
   await page.screenshot({ path: '/tmp/followers.png' });
   ok(!(await page.$('.library-badge')), 'no library badge to add libraries from profiles');
-  // the profile: Share my private library, off at first, with no explanation window
+  // the profile: no library sharing switch (it is in the Private library's menu); the network switch, small, under the name
   await page.locator('.view-network .net-tabs button', { hasText: 'Profile' }).click(); await wait(500);
-  const libSwitch = page.locator('.view-network .setting', { hasText: 'Share my private library' });
-  ok(await libSwitch.locator('.switch').getAttribute('aria-checked') === 'false', 'profile: Share my private library, off at first');
-  ok(!(await page.$('.view-network .setting-what')), "no What's this? on the switches");
-  await libSwitch.locator('.switch').click(); await wait(600);
-  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'followers', 'switched on: shared with followers');
-  await page.locator('.share-with-choice', { hasText: 'Everyone' }).click(); await wait(600);
-  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'everyone', 'or with everyone');
-  ok(!(await page.$('.overlay-dialog')), 'no window opens when switching sharing');
-  await page.screenshot({ path: '/tmp/profile-share.png' });
-  ok(!(await page.evaluate(() => (document.getElementById('toasts') || {}).textContent || '')), 'no message pops up when switching');
-  // kept: leave the tab and come back
-  await page.click('.tab[data-root=folders]'); await wait(400);
-  await page.click('.tab[data-root=network]'); await wait(800);
-  const sw2 = () => page.locator('.view-network .setting', { hasText: 'Share my private library' }).locator('.switch');
-  ok(await sw2().getAttribute('aria-checked') === 'true' && await page.locator('.share-with-choice.is-on').textContent() === 'Everyone on Tesseract', 'left and came back: still shared with everyone');
-  // deactivating the network stops sharing (and the switch cannot be turned on meanwhile); the switch is on while the
-  // network is active, and its label says which
-  const net = () => page.locator('.view-network .setting', { hasText: 'Tesseract network is' }).locator('.switch');
-  const netLabel = () => page.locator('.view-network .setting', { hasText: 'Tesseract network is' }).locator('.setting-title').textContent();
+  ok(!(await page.$('.view-network .switch')), 'profile: no Share my private library switch');
+  ok(!(await page.$('.view-network .setting-what')), "no What's this? on the switch");
+  const net = () => page.locator('.view-network .net-toggle');
+  const netLabel = () => page.locator('.view-network .net-toggle .net-label').textContent();
+  ok(await page.$eval('.view-network .net-toggle', (x) => x.previousElementSibling && x.previousElementSibling.classList.contains('profile-name')), 'the network switch is right under the name');
   ok(await net().getAttribute('aria-checked') === 'true' && await netLabel() === 'Tesseract network is active', 'network on: Tesseract network is active');
+  ok(await page.$('.view-network .net-toggle .tesseract-glow'), 'on: the tesseract, not a tick');
+  await page.evaluate(() => new Promise((res) => TESS.people.setLibraryShare('everyone', res))); await wait(300);
   await net().click(); await wait(700);
   ok(await net().getAttribute('aria-checked') === 'false' && await netLabel() === 'Tesseract network is deactivated', 'network deactivated, and it says so');
+  ok(!(await page.$('.view-network .net-toggle .tesseract-glow')), 'off: an empty box');
   ok(!(await page.$('.overlay-dialog')), 'no window opens when switching the network');
-  ok(await sw2().getAttribute('aria-checked') === 'false' && await sw2().isDisabled(), 'library sharing off with it, and cannot be switched on');
-  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'off', 'and saved off');
+  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'off', 'library sharing stopped with it');
   await page.click('.tab[data-root=folders]'); await wait(400);
   await page.click('.tab[data-root=network]'); await wait(800);
-  ok(await net().getAttribute('aria-checked') === 'false' && await sw2().getAttribute('aria-checked') === 'false', 'left and came back: both kept');
-  await net().click(); await wait(700);
-  ok(await net().getAttribute('aria-checked') === 'true' && await netLabel() === 'Tesseract network is active' && !(await sw2().isDisabled()), 'network on again: sharing can be switched on again');
-  // a server that does not know the setting yet: the switch goes back, and says why
-  await page.evaluate(() => { window.Android.__net.oldProfile = true; });
-  await sw2().click(); await wait(700);
-  ok(/Not saved/.test(await page.textContent('.overlay-dialog').catch(() => '')) && await sw2().getAttribute('aria-checked') === 'false', 'not saved by the server: back off, and it says so');
-  await page.keyboard.press('Escape'); await wait(200);
-  await page.evaluate(() => { window.Android.__net.oldProfile = false; });
+  ok(await net().getAttribute('aria-checked') === 'false', 'left and came back: kept');
+  await net().click(); await wait(150);
+  ok(await page.$('.view-network .net-toggle .tesseract-glow.is-turning'), 'switched on: the tesseract turns once');
+  await wait(700);
+  ok(await net().getAttribute('aria-checked') === 'true' && await netLabel() === 'Tesseract network is active', 'network on again');
   await page.click('.tab[data-root=folders]'); await wait(500);
 
   // ---- sharing your library: in the menu, off at first
