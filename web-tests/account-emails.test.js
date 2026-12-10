@@ -32,7 +32,7 @@ const NET = `window.__netFn = {
   ok(/Institutional email\s*a\.muller@erasmusmc\.nl/.test(await emails()), 'Profile: the institutional email');
 
   // ---- a personal address: a code, then it is on the account
-  await page.locator('.profile-emails .profile-link', { hasText: 'Add a personal email' }).click(); await wait(300);
+  await page.locator('.profile-emails .profile-add', { hasText: 'Personal email' }).click(); await wait(300);
   await page.fill('.sheet input[type=email]', 'Ann.Home@gmail.com');
   await page.locator('.sheet button', { hasText: 'Send a code' }).click(); await wait(400);
   ok(/We emailed a code to\s*ann\.home@gmail\.com/.test(await page.textContent('.sheet')), 'a code is sent to it');
@@ -44,7 +44,7 @@ const NET = `window.__netFn = {
   ok(/Personal email\s*ann\.home@gmail\.com/.test(await emails()), 'the personal email shows on the Profile');
 
   // ---- a new institutional address that is a corresponding author's on their papers: changed at once
-  await page.locator('.profile-emails .profile-link', { hasText: 'Institutional email' }).click(); await wait(300);
+  await page.locator('.profile-emails .profile-field', { hasText: 'Institutional email' }).locator('.edit-tag').click(); await wait(300);
   await page.fill('.sheet input[type=email]', 'ann@gmail.com');
   await page.locator('.sheet button', { hasText: 'Send a code' }).click(); await wait(400);
   ok(/institutional address, not a personal one/.test(await page.textContent('#toasts').catch(() => '')), 'a personal address is refused as institutional');
@@ -57,7 +57,7 @@ const NET = `window.__netFn = {
   ok(/Institutional email\s*ann\.muller@radboudumc\.nl/.test(await emails()), 'and the Profile shows it');
 
   // ---- a new institutional address on no paper of hers: a corresponding author there confirms her (no invite)
-  await page.locator('.profile-emails .profile-link', { hasText: 'Institutional email' }).click(); await wait(300);
+  await page.locator('.profile-emails .profile-field', { hasText: 'Institutional email' }).locator('.edit-tag').click(); await wait(300);
   await page.fill('.sheet input[type=email]', 'a.muller@umcg.nl');
   await page.locator('.sheet button', { hasText: 'Send a code' }).click(); await wait(400);
   await page.fill('.sheet input[aria-label=Code]', '123456');

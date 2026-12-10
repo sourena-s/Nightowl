@@ -512,13 +512,22 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .photo-full { display: block; width: 100%; max-width: 560px; height: auto; max-height: 80vh; object-fit: contain; border-radius: 4px; }
 .photo-full-name { margin: 16px 0 0; font-size: 15px; color: var(--text-2); }
 .profile-photo-edit { position: absolute; right: 2px; bottom: 2px; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--amber); color: var(--amber-ink); border: 3px solid var(--bg); }
-.profile-links { margin-top: 16px; border-top: 1px solid var(--line); }
-.profile-link { display: flex; align-items: center; width: 100%; padding: 13px 0; border-bottom: 1px solid var(--line); text-align: left; }
-.profile-link-label { flex: 1 1 auto; font-size: 15px; }
-.profile-link-value { margin-right: 10px; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.profile-link .icon { flex: none; color: var(--text-3); }
-.profile-link.is-empty .profile-link-label { color: var(--link); }
-.profile-edit { display: block; margin: 10px 0 0 -12px; }
+.profile-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 10px; }
+.profile-link { display: inline-flex; align-items: center; gap: 6px; }
+.profile-link-open { display: inline-flex; align-items: center; gap: 5px; padding: 2px 0; background: none; border: 0; color: var(--link); font: inherit; font-size: 13.5px; cursor: pointer; }
+.profile-link-open .icon { flex: none; }
+.profile-links .profile-add { margin: 0; }
+/* the small Edit beside something of yours */
+.edit-tag { display: inline-block; margin-left: 6px; padding: 0 6px; background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--text-3);
+  font: 500 11.5px/16px var(--sans); vertical-align: 1px; cursor: pointer; white-space: nowrap; }
+.edit-tag:active { opacity: .6; }
+/* addresses and password: a line each, name, value and Edit */
+.profile-emails { margin-top: 14px; }
+.profile-field { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; padding: 3px 0; font-size: 13.5px; }
+.profile-field-label { color: var(--text-3); }
+.profile-field-value { color: var(--text-2); overflow-wrap: anywhere; }
+.profile-field .edit-tag { margin-left: 0; }
+.profile-emails .profile-add { margin: 4px 0 0; }
 .setting { display: flex; align-items: center; margin-top: 18px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .setting.flush { margin-top: 0; border-top: 0; }
 .setting-text { flex: 1 1 auto; min-width: 0; margin-right: 14px; }
@@ -1499,8 +1508,9 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 .labels-top.filter-panel.is-open { padding-bottom: 4px; }
 .filter-panel .filter-head.is-toggle { padding: 2px 2px 2px; }
 .kw-page { max-height: calc((100vh - 150px) / 3 - 40px); max-height: calc((100dvh - 150px) / 3 - 40px); min-height: 44px; }
-.kw-page + .kw-page { border-left: 2px solid var(--line); padding-left: 10px; }
-.kw-page.kw-page1 { flex-basis: calc(100% - 10px); padding-right: 8px; border-left: 0; padding-left: 0; }
+/* every topic page, the first too, with a faint line at its left */
+.kw-page { border-left: 2px solid var(--line); padding-left: 10px; }
+.kw-page.kw-page1 { flex-basis: calc(100% - 10px); padding-right: 8px; }
 .lib-pager { display: flex; justify-content: center; gap: 5px; margin: 3px 0 0; }
 .lib-pager span { width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); opacity: .35; }
 .lib-pager span.is-on { opacity: 1; background: var(--amber); }
@@ -1753,9 +1763,9 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 /* an author with an active Tesseract account: a small tesseract before the name, in the app icon's colours */
 .logic-name .logic-net { display: inline-block; vertical-align: -2px; margin-right: 6px; }
 /* your profile: the network switch, small, under your name: an empty box when off, the tesseract when on */
-.net-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 5px 12px 5px 6px; border: 1px solid var(--line);
-  border-radius: 999px; background: transparent; color: var(--text-3); font: 500 13px/1.2 var(--sans); cursor: pointer; }
-.net-toggle.is-on { color: var(--text-2); border-color: color-mix(in srgb, #7a8cff 45%, transparent); background: color-mix(in srgb, #7a8cff 8%, transparent); }
+.net-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 5px 0; border: 0;
+  background: transparent; color: var(--text-3); font: 500 13px/1.2 var(--sans); cursor: pointer; }
+.net-toggle.is-on { color: var(--text-2); }
 .net-box { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin: -8px -4px -8px -6px; border-radius: 5px;
   box-shadow: inset 0 0 0 1.5px var(--text-3); }
 .net-toggle.is-on .net-box { box-shadow: none; }
@@ -1781,7 +1791,8 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 .profile-inst { display: block; margin: 6px 0 0; padding: 0; background: none; border: 0; color: var(--text-2); font-size: 14.5px; text-align: left; }
 .profile-bio { display: block; margin: 10px 0 0; max-width: 34em; padding: 0; background: none; border: 0; color: var(--text); font-size: 15px; line-height: 1.4; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 button.profile-bio, button.profile-inst { cursor: pointer; }
-.profile-add { display: block; margin: 8px 0 0; font-size: 14px; text-align: left; }
+.profile-add { display: flex; align-items: center; gap: 4px; margin: 8px 0 0; font-size: 14px; text-align: left; }
+.profile-add .icon { flex: none; }
 .profile-keywords { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin-top: 10px; }
 .bio-input { min-height: 96px; resize: vertical; }
 .kw-choose { margin: 8px 0 12px; }

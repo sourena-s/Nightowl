@@ -45,7 +45,7 @@ function oa(id, title, date, extra) {
   ok(!/publication record/.test(await page.textContent('.view-network .profile')) && !(await page.$('.setting-what')), "no description and no What's this?");
 
   // ---- bio
-  await page.locator('button', { hasText: 'Write a short bio' }).click(); await wait(300);
+  await page.locator('button.profile-add', { hasText: 'Bio' }).click(); await wait(300);
   await page.fill('.bio-input', 'Microglia and sleep, in mice and people.');
   await page.locator('.overlay-dialog button', { hasText: 'Save' }).click(); await wait(700);
   ok(/Microglia and sleep, in mice and people\./.test(await page.textContent('.profile-bio')), 'the bio is under the name');

@@ -2011,9 +2011,19 @@
     };
     v.onShow = v.refresh;
 
-    function link(label, value, url) {
-      return h('button.profile-link', { type: 'button', onclick: ui.guard(function () { openUrl(url); }) },
-        h('span.profile-link-label', label), h('span.profile-link-value', value), icon('open', 18));
+    /** A link of the profile (ORCID, Google Scholar): a small open icon and its name; yours with a small Edit beside it. */
+    function link(label, url, onEdit) {
+      return h('span.profile-link',
+        h('button.profile-link-open', { type: 'button', 'aria-label': 'Open ' + label, onclick: ui.guard(function () { openUrl(url); }) }, icon('open', 14), h('span.profile-link-label', label)),
+        onEdit ? editTag(onEdit, 'Change ' + label) : null);
+    }
+    /** The small Edit beside something of yours. */
+    function editTag(onclick, aria) {
+      return h('button.edit-tag', { type: 'button', 'aria-label': aria || 'Edit', onclick: ui.guard(onclick) }, 'Edit');
+    }
+    /** A plus and a short name: add it. */
+    function addRow(label, onclick) {
+      return h('button.inline-link.profile-add', { type: 'button', onclick: ui.guard(onclick) }, icon('plus', 15), h('span', label));
     }
 
     function editField(title, hint, current, clean, key, example) {
@@ -2040,8 +2050,8 @@
       if (p.affiliation) head.appendChild(mine ? h('button.profile-sub.profile-inst', { type: 'button', 'aria-label': 'Change your institute', onclick: ui.guard(pickInstitute) }, p.affiliation)
         : h('p.profile-sub', p.affiliation));
       else if (mine) head.appendChild(h('button.inline-link.profile-add', { type: 'button', onclick: ui.guard(pickInstitute) }, '+ Add your institute from one of your papers'));
-      if (p.bio) head.appendChild(mine ? h('button.profile-bio', { type: 'button', 'aria-label': 'Change your bio', onclick: ui.guard(editBio) }, p.bio) : h('p.profile-bio', p.bio));
-      else if (mine) head.appendChild(h('button.inline-link.profile-add', { type: 'button', onclick: ui.guard(editBio) }, '+ Write a short bio'));
+      if (p.bio) head.appendChild(h('p.profile-bio', p.bio, mine ? editTag(editBio, 'Change your bio') : null));
+      else if (mine) head.appendChild(addRow('Bio', editBio));
       var kws = (p.keywords || []).filter(Boolean);
       if (kws.length || mine) {
         var kwRow = h('div.profile-keywords', kws.map(function (k) { return h('span.ltag', { style: '--c:' + (ui.labelColour ? ui.labelColour(k) : '#8a8b93') }, U.capital(k)); }));
@@ -2049,11 +2059,14 @@
         head.appendChild(kwRow);
       }
       head.appendChild(h('p.profile-sub', verifiedLine(p)));
+      // the links in a line: a small open icon and a name each; yours with Edit, or a plus to add them
+      function editOrcid() { editField('ORCID', p.orcid ? 'Leave empty to remove it.' : 'Your ORCID iD or the link to your ORCID page.', p.orcid || '', cleanOrcid, 'orcid', '0000-0002-1825-0097'); }
+      function editScholar() { editField('Google Scholar', p.scholar ? 'Leave empty to remove it.' : 'Paste the link to your Google Scholar profile.', p.scholar ? 'https://scholar.google.com/citations?user=' + p.scholar : '', cleanScholar, 'scholar', 'https://scholar.google.com/citations?user=\u2026'); }
       var links = h('div.profile-links');
-      if (p.orcid) links.appendChild(link('ORCID', p.orcid, 'https://orcid.org/' + p.orcid));
-      else if (mine) links.appendChild(h('button.profile-link.is-empty', { type: 'button', onclick: ui.guard(function () { editField('ORCID', 'Your ORCID iD or the link to your ORCID page.', '', cleanOrcid, 'orcid', '0000-0002-1825-0097'); }) }, h('span.profile-link-label', 'Add your ORCID'), icon('plus', 18)));
-      if (p.scholar) links.appendChild(link('Google Scholar', 'Profile', 'https://scholar.google.com/citations?user=' + encodeURIComponent(p.scholar)));
-      else if (mine) links.appendChild(h('button.profile-link.is-empty', { type: 'button', onclick: ui.guard(function () { editField('Google Scholar', 'Paste the link to your Google Scholar profile.', '', cleanScholar, 'scholar', 'https://scholar.google.com/citations?user=\u2026'); }) }, h('span.profile-link-label', 'Add your Google Scholar profile'), icon('plus', 18)));
+      if (p.orcid) links.appendChild(link('ORCID', 'https://orcid.org/' + p.orcid, mine ? editOrcid : null));
+      else if (mine) links.appendChild(addRow('ORCID', editOrcid));
+      if (p.scholar) links.appendChild(link('Google Scholar', 'https://scholar.google.com/citations?user=' + encodeURIComponent(p.scholar), mine ? editScholar : null));
+      else if (mine) links.appendChild(addRow('Google Scholar', editScholar));
       if (links.firstChild) head.appendChild(links);
 
       if (mine) {
@@ -2064,11 +2077,6 @@
             saveProfile({ messages_on: true }, function (fresh) { p.messages_on = fresh ? !!fresh.messages_on : true; D.toast('Messages are on'); paint(); });
           }) }, 'Switch them on')));
         head.appendChild(emailsBox());
-        var edits = [];
-        edits.push({ icon: 'edit', label: S.getMeta('has_password', '') ? 'Change password' : 'Set a password', hint: 'Sign in with email and password instead of a code', action: ui.guard(openPasswordSheet) });
-        if (p.orcid) edits.push({ icon: 'edit', label: 'Change ORCID', action: ui.guard(function () { editField('ORCID', 'Leave empty to remove it.', p.orcid, cleanOrcid, 'orcid', '0000-0002-1825-0097'); }) });
-        if (p.scholar) edits.push({ icon: 'edit', label: 'Change Google Scholar profile', action: ui.guard(function () { editField('Google Scholar', 'Leave empty to remove it.', 'https://scholar.google.com/citations?user=' + p.scholar, cleanScholar, 'scholar', ''); }) });
-        if (edits.length) head.appendChild(h('button.btn.btn-quiet.profile-edit', { type: 'button', onclick: ui.guard(function () { D.actionSheet('Your links', edits); }) }, 'Edit links'));
         return;
       }
       var rel = relation(p);
@@ -2122,17 +2130,22 @@
     var emailInfo = null, emailAt = 0;
     var netSpin = null;   // the network switch's tesseract
     function emailsBox() {
-      var box = h('div.profile-links.profile-emails');
-      function row(label, value, onclick, empty) {
-        return h('button.profile-link' + (empty ? '.is-empty' : ''), { type: 'button', onclick: ui.guard(onclick) },
-          h('span.profile-link-label', label), value ? h('span.profile-link-value', value) : null, icon(empty ? 'plus' : 'edit', 18));
+      var box = h('div.profile-emails');
+      // a line each: its name, the address, and a small Edit
+      function row(label, value, onclick) {
+        return h('div.profile-field', h('span.profile-field-label', label), value ? h('span.profile-field-value', value) : null, editTag(onclick, 'Change ' + label.toLowerCase()));
       }
+      function password() {
+        return S.getMeta('has_password', '') ? row('Password', '\u2022\u2022\u2022\u2022\u2022\u2022', openPasswordSheet) : addRow('Password', openPasswordSheet);
+      }
+      box.appendChild(password());
       function draw(e) {
         D.clear(box);
         box.appendChild(row('Institutional email', e.institutional, function () { emailSheet('institution'); }));
         if (e.change_request) box.appendChild(h('p.note-line.flush.profile-email-note', 'Waiting for ' + e.change_request.endorser + ' to confirm ' + e.change_request.email + ' as your new address.'));
         else if (e.institution_pending && e.institution_pending.proved) {
-          box.appendChild(row('New institutional email', e.institution_pending.email + ': ask a corresponding author to confirm you', function () { emailSheet('institution', e.institution_pending.email); }));
+          box.appendChild(h('p.note-line.flush.profile-email-note', 'New institutional email ' + e.institution_pending.email + ': ask a corresponding author to confirm you. ',
+            h('button.inline-link', { type: 'button', onclick: ui.guard(function () { emailSheet('institution', e.institution_pending.email); }) }, 'Continue')));
         }
         if (e.personal) box.appendChild(row('Personal email', e.personal, function () {
           D.actionSheet(e.personal, [
@@ -2141,7 +2154,8 @@
               C.fn('remove_personal_email', null, ui.guard(function (err) { if (err) { D.toast(err.message); return; } D.toast('Personal email removed'); reloadEmails(); }));
             }) }]);
         }));
-        else box.appendChild(row('Add a personal email to sign in with', '', function () { emailSheet('personal'); }, true));
+        else box.appendChild(addRow('Personal email', function () { emailSheet('personal'); }));
+        box.appendChild(password());
       }
       if (emailInfo) draw(emailInfo);
       if (!emailInfo || Date.now() - emailAt > 20000) {
