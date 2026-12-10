@@ -308,8 +308,8 @@ final class Cloud {
         JSONObject inbox = new JSONObject(r.body);
         if (since.isEmpty()) {   // first check after signing in: start from now, without notifying the past
             int sent = inbox.optInt("sent", 0);
-        if (sent > 0) notify(c, 5, sent == 1 ? "A paper was sent to you" : sent + " papers were sent to you", "Open the Public library", sent);
-        seen(c, inbox.optString("now", ""));
+            if (sent > 0) notify(c, 5, sent == 1 ? "A paper was sent to you" : sent + " papers were sent to you", "Open the Public library", sent);
+            seen(c, inbox.optString("now", ""));
             return;
         }
         JSONArray followers = inbox.optJSONArray("followers");
@@ -338,7 +338,8 @@ final class Cloud {
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Followers and messages", NotificationManager.IMPORTANCE_DEFAULT));
         }
-        Intent open = new Intent(c, MainActivity.class).putExtra(MainActivity.EXTRA_OPEN, id == 4 ? "feed" : "people").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // shared and sent papers are in the Public library; followers and messages in My network
+        Intent open = new Intent(c, MainActivity.class).putExtra(MainActivity.EXTRA_OPEN, id == 4 || id == 5 ? "feed" : "people").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent pi = PendingIntent.getActivity(c, 10 + id, open, flags);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : legacy(c);

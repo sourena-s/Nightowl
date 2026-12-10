@@ -234,6 +234,15 @@ Done before:
       with a password for another person's address and the account counts as confirmed. The function now refuses to
       make such a session a member, but the account itself would still exist. Sign-in codes keep working with it on.
 
+### To do on the server: review (10 December 2026)
+
+- [ ] **Functions**: deploy `tesseract`, `nightowl` and `endorse` again (`supabase functions deploy ... --remote`, as
+      above). Signing in with a personal address now takes at most 10 passwords an hour per address, from any
+      connection (before, only per connection, so many connections could keep guessing an account's password); and
+      the limits before sign-up use Cloudflare's address of the caller (`cf-connecting-ip`), which the caller cannot
+      choose, instead of the first `x-forwarded-for` hop, which it can. No migration: the tries are counted in
+      `lookup_hits`.
+
 ### Later
 
 - [ ] **Two-way sync** between phones and the web: the copy on your account is now saved only over the copy a device

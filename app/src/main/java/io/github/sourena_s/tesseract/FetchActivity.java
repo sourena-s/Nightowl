@@ -197,6 +197,8 @@ public class FetchActivity extends Activity {
             try {
                 closeSink();
                 if (part == null || part.length() != expected || expected <= 0) { if (part != null) part.delete(); fail("The PDF arrived incomplete."); return; }
+                // every page shown here can call this bridge, so what arrived is checked to be a PDF before it is kept
+                if (!startsAsPdf(part)) { part.delete(); fail("The site sent a web page, not a PDF."); return; }
                 JSONObject ev = Library.event("download");
                 ev.put("token", token);
                 Downloads.succeed(getApplicationContext(), ev, part, name == null ? part.getName() : name, host);
@@ -220,6 +222,25 @@ public class FetchActivity extends Activity {
             if (part != null) { part.delete(); part = null; }
             // a network error inside the page: try the app's own download once, in case the site allows it
             fetch(pdfUrl, ua);
+        }
+    }
+
+    /** Whether the file begins as a PDF does ("%PDF-" in its first kilobyte). */
+    static boolean startsAsPdf(File f) {
+        java.io.FileInputStream in = null;
+        try {
+            in = new java.io.FileInputStream(f);
+            byte[] head = new byte[1024];
+            int n = 0, r;
+            while (n < head.length && (r = in.read(head, n, head.length - n)) > 0) n += r;
+            for (int i = 0; i + 4 < n; i++) {
+                if (head[i] == '%' && head[i + 1] == 'P' && head[i + 2] == 'D' && head[i + 3] == 'F' && head[i + 4] == '-') return true;
+            }
+            return false;
+        } catch (IOException e) {
+            return false;
+        } finally {
+            Ingest.close(in);
         }
     }
 

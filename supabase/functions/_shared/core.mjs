@@ -946,10 +946,18 @@ async function changeAddress(rest, deps, id, email, fields) {
  * Signing in with a personal address: which account it is, told only to someone who has its password (checked against
  * the account's own address, and the session made for the check ended at once). input: { email, password }
  */
+const SIGN_IN_TRIES_PER_HOUR = 10;
 async function signInAddress(rest, input, deps) {
   const email = String(input.email || '').trim().toLowerCase();
   const password = String(input.password || '');
   if (!EMAIL_RE.test(email) || !password) return fail('input', 'Type your email address and password');
+  // passwords tried for one address: at most SIGN_IN_TRIES_PER_HOUR an hour from anywhere, so the account's password
+  // cannot be guessed here from many connections; counted for every address alike, so the limit says nothing about
+  // which addresses belong to an account
+  const now = nowOf(deps), who = 'sign_in:' + email;
+  const tries = await rest('lookup_hits?select=at&ip=eq.' + encodeURIComponent(who) + '&at=gt.' + encodeURIComponent(new Date(now.getTime() - 3600000).toISOString()));
+  if (tries && tries.length >= SIGN_IN_TRIES_PER_HOUR) return fail('limit', 'Too many tries for this address; try again in an hour, or sign in with your institutional address', 429);
+  await rest('lookup_hits', { method: 'POST', prefer: 'return=minimal', body: { ip: who, at: now.toISOString() } });
   const row = (await rest('member_emails?select=id&email=eq.' + encodeURIComponent(email)))[0];
   if (!row) return json({ email: null });
   const base = deps.env.SUPABASE_URL.replace(/\/$/, '');
@@ -1041,10 +1049,14 @@ export async function endorse(req, deps) {
 const LOOKUPS_PER_HOUR = 40;
 const CACHE_HOURS = 24;
 
-/** The caller's address as the platform passes it on (the first hop of x-forwarded-for). */
+/**
+ * The caller's address as the platform passes it on. Cloudflare's cf-connecting-ip first: it is set at the edge and
+ * cannot be chosen by the caller, while the first hop of x-forwarded-for is whatever the caller sent (so a limit keyed
+ * on it alone could be dodged by sending a new one each time).
+ */
 function callerOf(req) {
-  const f = (req && req.headers.get('x-forwarded-for')) || '';
-  return f.split(',')[0].trim() || (req && req.headers.get('cf-connecting-ip')) || 'unknown';
+  const h = (name) => String((req && req.headers.get(name)) || '').trim();
+  return h('cf-connecting-ip') || h('x-real-ip') || h('x-forwarded-for').split(',')[0].trim() || 'unknown';
 }
 
 /** At most LOOKUPS_PER_HOUR lookups an hour from one address: a Response when over, else null. */

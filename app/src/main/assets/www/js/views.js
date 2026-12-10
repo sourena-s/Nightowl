@@ -672,20 +672,6 @@
     }), ms === undefined ? 600 : ms);
   }
 
-  function openTagsSheet() {
-    var tags = S.tagCounts();
-    if (!tags.length) {
-      D.dialog({ title: 'No keywords yet', body: 'Give a reference your own keywords when you edit it. They then appear here, so you can browse your library by them.', cancel: 'Close' });
-      return;
-    }
-    var entry;
-    var list = h('div.actions');
-    tags.forEach(function (t) {
-      list.appendChild(h('button.action', { type: 'button', onclick: guard(function () { entry.close(); setQuery('keyword:"' + t.tag + '"'); }) },
-        h('span.action-text', h('span.action-label', t.tag)), h('span.action-count', String(t.count))));
-    });
-    entry = D.sheet({ title: 'Your keywords' }, list);
-  }
 
 
 
@@ -731,23 +717,6 @@
     lib.body.scrollTop = keep;
   }
 
-  function loadMore() {
-    if (lib.busy) return;
-    lib.busy = true;
-    try {
-      var res = S.list({ q: libQuery(), filter: lib.filter, sort: lib.sort, limit: lib.pageSize, offset: lib.loaded });
-      appendRows(res.rows);
-      lib.loaded += res.rows.length;
-      lib.total = res.total;
-      if (!res.rows.length) lib.total = lib.loaded;
-      if (lib.loaded >= lib.total) {
-        D.clear(lib.end);
-        lib.end.appendChild(h('p', 'End of list'));
-      }
-    } finally {
-      lib.busy = false;
-    }
-  }
 
   function emptyLibrary() {
     return h('div.empty',
@@ -2402,7 +2371,7 @@
       body.appendChild(tool('export', 'For EndNote', 'EndNote tagged (.enw): in EndNote, File, Import', function () { exportLibrary('enw'); }));
       body.appendChild(tool('export', 'As RIS', 'For Mendeley, Papers, Paperpile and most others (.ris)', function () { exportLibrary('ris'); }));
       body.appendChild(tool('export', 'As BibTeX', 'For LaTeX, Overleaf and JabRef (.bib)', function () { exportLibrary('bib'); }));
-      body.appendChild(tool('shelf', 'Export Tesseract profile', 'What you read and its logic, Concepts, keywords, notes and every paper, without PDFs, in one small .zip. Open it with Import Tesseract profile.', function () {
+      body.appendChild(tool('person', 'Export Tesseract profile', 'What you read and its logic, Concepts, keywords, notes and every paper, without PDFs, in one small .zip. Open it with Import Tesseract profile.', function () {
         if (!bridge.saveProfile) { D.toast('Update the app to export a profile'); return; }
         bridge.saveProfile('tesseract-profile-' + U.isoDay(Date.now()) + '.zip', S.profileExport());
       }));
@@ -2417,13 +2386,13 @@
       if (hasDataFolder()) {
         var df = dataFolder();
         body.appendChild(h('h2.form-section', 'Where Tesseract saves'));
-        body.appendChild(tool('shelf', df.granted ? 'Saved in ' + folderName() : 'Save a copy in a folder',
+        body.appendChild(tool('folder', df.granted ? 'Saved in ' + folderName() : 'Save a copy in a folder',
           (df.granted ? 'The library file (tesseract-library.json) and its PDFs (in pdf/) are written there as you go. Tap to choose another folder.'
             : 'So the library and its PDFs stay if the app is deleted. Choose a folder (Download/Tesseract unless you pick another); Android asks once.'),
           function () { chooseSaveFolder(); }));
       }
       var at = Number(S.getMeta('account_backup_at', '0'));
-      body.appendChild(tool('import', 'Copy on your Tesseract account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved a few seconds after each change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
+      body.appendChild(tool('restore', 'Copy on your Tesseract account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved a few seconds after each change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
         restoreFromAccount));
       var stray = [];
       try {
@@ -2441,7 +2410,7 @@
       if (!WEB) body.appendChild(tool('import', 'Downloads', 'PDFs are saved in ' + folderInfo().label, openDownloadSettings));
       body.appendChild(tool('sparkle', 'AI models and services', T.configured() ? 'On: ' + T.chain().map(function (p) { return p.name; }).join(', ') : 'Keywords and summaries with a free AI service', openTagSetup));
       var keepOn = keysKeptOn();
-      body.appendChild(tool('shelf', 'Keep AI keys on my Tesseract account: ' + (keepOn ? 'on' : 'off'),
+      body.appendChild(tool('tesseract', 'Keep AI keys on my Tesseract account: ' + (keepOn ? 'on' : 'off'),
         keepOn ? 'Your keys are stored on the server, encrypted with the server\u2019s key, and come back after a reinstall. Tap to stop (the stored copy is removed).'
           : 'Off: your AI keys stay on this ' + (WEB ? 'browser' : 'phone') + ' only. Tap to keep an encrypted copy on your account, so a reinstall does not ask for them again.',
         function () {
@@ -2450,7 +2419,7 @@
         }));
       var THEMES = [['night', 'Night'], ['day', 'Day'], ['system', 'As the ' + (WEB ? 'computer' : 'phone') + ' is set']];
       var ti = Math.max(0, THEMES.map(function (t) { return t[0]; }).indexOf(theme));
-      body.appendChild(tool('sparkle', 'Appearance: ' + THEMES[ti][1], 'Tap to switch: night, day, or as the ' + (WEB ? 'computer' : 'phone') + ' is set', function () {
+      body.appendChild(tool('moon', 'Appearance: ' + THEMES[ti][1], 'Tap to switch: night, day, or as the ' + (WEB ? 'computer' : 'phone') + ' is set', function () {
         S.setMeta('theme', THEMES[(ti + 1) % THEMES.length][0]);
         applyTheme();
         render();
@@ -2955,20 +2924,6 @@
         }) }, 'Search online'))));
   }
 
-  // =====================================================================
-  // New: papers from followed authors and searches
-  // =====================================================================
-
-  /** The topics the public library is sorted by. */
-  function publicTopics() {
-    try { var t = JSON.parse(S.getMeta('public_topics', '[]')); return Array.isArray(t) ? t.filter(function (x) { return typeof x === 'string'; }) : []; } catch (e) { return []; }
-  }
-
-  /**
-   * The public library: a bookcase of what comes to you from others, the papers shared by authors you follow and the
-   * new papers of authors and searches you read. One shelf per topic you choose (a paper goes on every topic its
-   * title or abstract mentions); whatever matches no topic goes on one shelf of its own.
-   */
   // =====================================================================
   // A paper someone brought in (Public library, a message thread): a box that opens to a preview with Add to library
   // =====================================================================
@@ -3712,12 +3667,6 @@
       var entry = D.sheet({ title: 'Journal list' }, h('div.sheet-pad.jl-pad', h('div.jl-pick', fieldSel, subSel), note, list, h('div.jl-foot', addBtn)));
     }
 
-    function editTopics() {
-      keywordSheet('Your topics', publicTopics(), tagSuggestions(), 'Save', function (list) {
-        S.setMeta('public_topics', JSON.stringify(U.uniq(list.map(function (t) { return t.trim(); }).filter(function (t) { return t.length > 1; }))));
-        render();
-      }, 'Each topic becomes a shelf. Papers from authors you follow or read go on every shelf whose topic their title or abstract mentions; the rest go on one shelf of their own.');
-    }
 
     function hiddenKeys() { try { var k = JSON.parse(S.getMeta('public_hidden', '[]')); return Array.isArray(k) ? k : []; } catch (e) { return []; } }
     function hide(key) {
@@ -3949,8 +3898,10 @@
         }), 260);
         Array.prototype.forEach.call(pager.children, function (d, j) { d.classList.toggle('is-on', j === i); });
       }, { passive: true });
-      cloud.appendChild(h('div.feed-filters', h('div.filter-secs', pages)));
+      // the page dots above the chips, so the swipe is seen before the chips
       cloud.appendChild(pager);
+      cloud.appendChild(h('div.feed-filters', h('div.filter-secs', pages)));
+      fitPages(pages);
       // drawn again on the page shown, at once and without animating there (else a tap shows Concepts for a moment,
       // then a fast swipe back); again a moment later if it was not laid out yet (the tab hidden)
       var startAt = feedPage;
@@ -4161,7 +4112,6 @@
       var has = chipsOn(x, activeAt);
       return picked.some(function (k) { return has.indexOf(k) >= 0; });
     }
-    function inTime(x) { return !within || whenOf(x.at) >= Date.now() - within * 86400000; }
     // one page filters at a time: the chips of every other page show off. headMemo: the chips switched off by a page's
     // square, to bring back ({ keys, at })
     var headMemo = null;
@@ -4232,14 +4182,6 @@
       body.scrollTop = scroll;
     }
 
-    function openFollows() {
-      var follows = S.follows();
-      if (!follows.length) { D.toast('You do not follow anything yet.'); return; }
-      D.actionSheet('Following', follows.map(function (f) {
-        return { icon: f.kind === 'author' ? 'person' : f.kind === 'journal' ? 'file' : 'search', label: f.kind === 'author' ? displayName(f.label) : f.label,
-          hint: f.keywords.length ? 'Only: ' + f.keywords.join(', ') : 'All new papers', action: guard(function () { manageFollow(f); }) };
-      }));
-    }
 
     function manageFollow(f) {
       var who = f.kind === 'author' ? displayName(f.label) : f.kind === 'journal' ? f.label : '\u201c' + f.label + '\u201d';
@@ -4306,23 +4248,8 @@
   }
 
   // =====================================================================
-  // Folders: tags as directories
+  // Dates and label colours
   // =====================================================================
-
-  // ---------------------------------------------------------------- the bookcase: one shelf per tag
-
-  // Quiet, muted bindings with light lettering (each at least 5:1 contrast); a journal always gets the same colour.
-  var SHELF_BOOKS = 40;
-
-
-  function firstSurname(r) {
-    var names = r.authors.length ? r.authors : r.editors;
-    if (!names.length) return '';
-    var p = M.nameParts(names[0]);
-    return p.literal ? names[0] : p.family;
-  }
-
-  var PILE = 4;   // books lying flat, stacked this high
 
   /**
    * How long ago a paper was published, from its date (YYYY, YYYY-MM or YYYY-MM-DD): "today", "7 days ago", then
@@ -4343,38 +4270,8 @@
     return years === 1 ? '1 year ago' : years + ' years ago';
   }
 
-  /**
-   * A book lying flat: a plain rectangle, the title from the top left (two lines at most), the first author and the
-   * year in the bottom right corner. when: shown instead of the year (the public library says how long ago a paper
-   * was published). fresh: not seen yet.
-   */
-  function spine(r, onclick, fresh, when) {
-    var title = r.title || 'Untitled';
-    var author = firstSurname(r);
-    var meta = [author, when || (r.year ? String(r.year) : '')].filter(function (x) { return x; }).join(' \u00b7 ');
-    return h('button.book', { type: 'button', onclick: onclick, title: title,
-      'class': (fresh ? 'is-fresh ' : '') + (r.starred ? 'is-starred' : ''),
-      'aria-label': title + (author ? ', ' + author : '') + (when ? ', ' + when : r.year ? ', ' + r.year : '') },
-      h('span.book-title', title),
-      meta ? h('span.book-meta', meta) : null);
-  }
 
-  /** One shelf: its label above piles of books. Returns { node, books } (books: the scrolling row). */
-  function bookShelf(label, count, onPlate) {
-    var books = h('div.shelf-books', { role: 'list', 'aria-label': label });
-    var plate = h('button.plate', { type: 'button', onclick: onPlate ? guard(onPlate) : null, disabled: !onPlate },
-      h('span.plate-name', label), count === null || count === undefined ? null : h('span.plate-count', String(count)));
-    return { node: h('div.shelf', books, h('div.plank', plate)), books: books };
-  }
 
-  /** Puts spines into piles of PILE, first item on top of the first pile. */
-  function pileUp(host, items, make) {
-    var pile = null;
-    items.forEach(function (it, i) {
-      if (i % PILE === 0) { pile = h('div.pile'); host.appendChild(pile); }
-      pile.appendChild(make(it));
-    });
-  }
 
   // ---- label colours: each label keeps the colour it was first given, the next unused one in turn
   var LABEL_COLOURS = ['#3fb2a8', '#e0a63e', '#d56a86', '#9d83e6', '#56a3de', '#76b86f', '#e3804f', '#b8c64e', '#c96cc4', '#8fa1b6', '#e06b6b', '#5cc2d6'];
@@ -4692,67 +4589,6 @@
     return v === 'everyone' ? 'Shared with everyone on Tesseract' : v === 'followers' ? 'Shared with your followers' : 'Off: only you';
   }
 
-  /** Choosing a paper's labels: the labels in use (tap to add or remove) and a field for new ones. */
-  function chooseTags(id) {
-    var r = S.get(id);
-    if (!r) return;
-    var chosen = {}, order = [];
-    (r.tags || []).forEach(function (t) { var k = U.fold(t); if (k && !chosen[k]) { chosen[k] = t; order.push(k); } });
-    var list = h('div.label-cloud.picker-cloud');
-    var input = h('input.input', { type: 'text', placeholder: 'New keyword', 'aria-label': 'New keyword', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'done' });
-    function draw() {
-      D.clear(list);
-      var all = S.tagCounts().map(function (t) { return t.tag; });
-      order.forEach(function (k) { if (!all.some(function (t) { return U.fold(t) === k; })) all.push(chosen[k]); });
-      if (!all.length) list.appendChild(h('p.note-line', 'No keywords yet. Type the first ones below.'));
-      all.forEach(function (t) {
-        var k = U.fold(t), on = !!chosen[k];
-        list.appendChild(h('button.label-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(t),
-          onclick: function () { if (on) { delete chosen[k]; order.splice(order.indexOf(k), 1); } else { chosen[k] = t; order.push(k); } draw(); } }, t));
-      });
-    }
-    function addTyped() {
-      var t = input.value.replace(/\s+/g, ' ').trim();
-      if (t) { var k = U.fold(t); if (!chosen[k]) { chosen[k] = t; order.push(k); } }
-      input.value = '';
-      draw();
-      input.focus();
-    }
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addTyped(); } });
-    // the wand: AI picks from your tags and/or proposes new ones, from the title and abstract; you still save
-    var aiNote = h('p.picker-ai-note');
-    var aiBtn = h('button.btn.btn-outline.btn-small.picker-ai', { type: 'button', onclick: guard(function () {
-      if (!T.configured()) { entry.close(); openTagSetup(); return; }
-      chooseAi('Keywords from AI', 'Ask', null, wandGo);
-    }) }, icon('wand', 16), 'Label with AI');
-    function wandGo() {
-      aiBtn.disabled = true;
-      aiNote.textContent = 'Asking ' + aiNames() + '\u2026';
-      T.suggest(S.get(id) || r, guard(function (err, tags) {
-        aiBtn.disabled = false;
-        if (err) { aiNote.textContent = err.message || 'The AI did not answer.'; return; }
-        var added = 0;
-        tags.forEach(function (t) { var k = U.fold(t); if (k && !chosen[k]) { chosen[k] = t; order.push(k); added++; } });
-        aiNote.textContent = added ? 'The AI switched on ' + plural(added, 'keyword') + '. Tap any to change it, then Save.' : 'The AI suggests the keywords already chosen.';
-        draw();
-      }));
-    }
-    var entry = D.sheet({ title: 'Keywords' }, h('div.sheet-pad',
-      h('p.sheet-note', r.title || 'Untitled'),
-      list,
-      h('div.picker-new', input, h('button.btn.btn-outline.tag-plus', { type: 'button', 'aria-label': 'Add this keyword', onclick: addTyped }, icon('plus', 20))),
-      h('div.picker-ai-row', aiBtn, aiNote),
-      h('div.sheet-buttons',
-        h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
-        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
-          addTyped();
-          patchRef(id, function (fresh) { fresh.tags = order.map(function (k) { return chosen[k]; }); });
-          entry.close();
-          refreshPrivate();
-          D.toast(order.length ? 'Keywords saved' : 'Keywords removed');
-        }) }, 'Save'))));
-    draw();
-  }
 
   /** A paper's note: read it, then edit or delete it. */
   function openNote(id, after) {
@@ -4803,11 +4639,6 @@
     } });
   }
 
-  /** A paper's small label tags, in their colours. */
-  function labelTags(tags) {
-    if (!tags || !tags.length) return null;
-    return h('span.pcard-tags', tags.map(function (t) { return h('span.ltag', { style: '--c:' + labelColour(t) }, t); }));
-  }
 
   /**
    * A paper's preview, shown inside its box when tapped: all authors, where it appeared, the abstract and keywords, and
@@ -4989,6 +4820,33 @@
   // publication-date windows of the slider: days, tick, and how it reads in a sentence (0: any time)
   /** The time slider of both libraries: all on the left, ever more recent to the right, its ticks under it. onSet(i) */
   /**
+   * The topic pages (Concepts, Keywords, Journals, Authors) as high as the page shown, so a page with few chips leaves
+   * no empty band above the papers. While they are swiped, the height goes between those of the two pages in view, so
+   * the papers under them follow the finger. A page whose chips change (drawn again) is measured again.
+   */
+  function fitPages(pages) {
+    function fit() {
+      var kids = pages.children;
+      if (!kids.length || !pages.clientWidth) return;   // not laid out (the tab hidden): measured when it is
+      var x0 = kids[0].offsetLeft, at = pages.scrollLeft, i = 0;
+      while (i < kids.length - 1 && kids[i + 1].offsetLeft - x0 <= at) i++;
+      var a = kids[i].offsetHeight, next = kids[Math.min(kids.length - 1, i + 1)];
+      var span = next.offsetLeft - kids[i].offsetLeft;
+      var t = span > 0 ? Math.max(0, Math.min(1, (at - (kids[i].offsetLeft - x0)) / span)) : 0;
+      var hgt = Math.round(a + (next.offsetHeight - a) * t);
+      if (hgt > 0 && pages.style.height !== hgt + 'px') pages.style.height = hgt + 'px';
+    }
+    pages.addEventListener('scroll', fit, { passive: true });
+    if (root.ResizeObserver) {
+      var watch = new root.ResizeObserver(function () { if (!pages.isConnected) { watch.disconnect(); return; } fit(); });   // drawn anew: let go of the old pages
+      // the pages only (their chips, or the phone turned): the strip itself changes height here, which is not watched
+      Array.prototype.forEach.call(pages.children, function (k) { watch.observe(k); });
+    }
+    root.setTimeout(fit, 0);
+    return fit;
+  }
+
+  /**
    * A sideways swipe on the papers' area, but not on a paper itself (its card swipes on its own): the next topic page
    * (dir 1, swiped left) or the one before (dir -1). The tap that ends such a swipe does nothing.
    */
@@ -5161,6 +5019,7 @@
     var kwPages = h('div.kw-pages', PAGES.map(function (pg, i) {
       return h('div.kw-page' + (i ? '.kw-page' + (i + 1) : '.kw-page1'), h('div.filter-sec.is-open', heads[i], h('div.filter-body', pg[2])));
     }));
+    fitPages(kwPages);
     var libPage = 0, pageTimer = null;   // the page shown, which also decides the shelves: Concepts to begin with
     var pager = h('div.lib-pager', { 'aria-hidden': 'true' }, PAGES.map(function () { return h('span'); }));
     function paintPager() {
@@ -5175,10 +5034,10 @@
       }
     }, { passive: true });
     var pagedOnce = false;
-    // how recent: under the chips, where the papers begin
+    // the page dots above the chips; how recent under them, where the papers begin
     var slider = spanSlider(span, function (i) { setSpan(i); });
     var labelsBox = h('div.labels-top.filter-panel.lib-top',
-      h('div.labels-inner', h('div.feed-filters', h('div.filter-secs', kwPages)), pager, slider.node));
+      h('div.labels-inner', pager, h('div.feed-filters', h('div.filter-secs', kwPages)), slider.node));
     var body = h('div.view-body.paper-list', { role: 'list' });
     var el = h('section.view.view-folders', top.node, labelsBox, fold.node, body);
     var view = { el: el, body: body, canMove: true };

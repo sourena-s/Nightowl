@@ -85,8 +85,18 @@ final class Downloads {
                 && c.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
+    /** A file name for the copy: no folders in it (the page gives it), no characters folders refuse, and .pdf at the end. */
+    static String safeName(String name) {
+        String n = name == null ? "" : name.replaceAll("[\\\\/:*?\"<>|\\u0000-\\u001f]+", " ").replaceAll("\\s+", " ").trim();
+        n = n.replaceAll("^[.\\s]+", "");
+        if (n.length() > 150) n = n.substring(0, 150).trim();
+        if (n.isEmpty()) n = "article";
+        return n.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf") ? n : n + ".pdf";
+    }
+
     /** Copies the file into the save folder. Returns null on success, otherwise why it failed. */
     static String saveCopy(Context c, File pdf, String name) {
+        name = safeName(name);
         ContentResolver cr = c.getContentResolver();
         OutputStream out = null;
         Uri pending = null;
