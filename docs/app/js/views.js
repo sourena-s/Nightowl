@@ -243,33 +243,58 @@
     var canvas = h('canvas.pull-cube', { width: String(size * dpr), height: String(size * dpr), 'aria-hidden': 'true' });
     canvas.style.width = canvas.style.height = size + 'px';
     var ctx = canvas.getContext && canvas.getContext('2d');
-    var V = [], E = [], i, j;
-    for (i = 0; i < 16; i++) V.push([i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1, i & 8 ? 1 : -1]);
-    for (i = 0; i < 16; i++) for (j = i + 1; j < 16; j++) { var d = i ^ j; if (!(d & (d - 1))) E.push([i, j]); }
+    // the 16 corners, numbered as the app's tesseract numbers them (x, y, z, w as bits, w the lowest)
+    var V = [], i;
+    for (i = 0; i < 16; i++) V.push([i & 8 ? 1 : -1, i & 4 ? 1 : -1, i & 2 ? 1 : -1, i & 1 ? 1 : -1]);
     var frame = null, angle = 0, last = 0;
+    // seen as the photo placeholder and the app icon are (tools/icon/make_icons.py): turned 20 degrees in x-z and -24 in
+    // y-z, then in perspective. Turning by a in x-w and y-z first: a quarter turn brings back the same picture, so a
+    // pull starts and ends on that view and the turning passes through it every quarter turn
+    var XZ = 20 * Math.PI / 180, YZ = -24 * Math.PI / 180, cxz = Math.cos(XZ), sxz = Math.sin(XZ), cyz = Math.cos(YZ), syz = Math.sin(YZ);
+    function project(a) {
+      var ca = Math.cos(a), sa = Math.sin(a);
+      return V.map(function (v) {
+        var x = v[0] * ca - v[3] * sa, w = v[0] * sa + v[3] * ca;
+        var y = v[1] * ca - v[2] * sa, z = v[1] * sa + v[2] * ca;
+        var x2 = x * cxz - z * sxz, z2 = x * sxz + z * cxz;
+        var y3 = y * cyz - z2 * syz, z3 = y * syz + z2 * cyz;
+        var k = 1 / (2.2 - w), X = x2 * k, Y = y3 * k, Z = z3 * k, k3 = 1 / (3.4 - Z);
+        return [X * k3, Y * k3, w];
+      });
+    }
+    // placed and sized by the view at rest, the same for every frame
+    var rest = project(0), xs = rest.map(function (p) { return p[0]; }), ys = rest.map(function (p) { return p[1]; });
+    var mx = (Math.max.apply(null, xs) + Math.min.apply(null, xs)) / 2, my = (Math.max.apply(null, ys) + Math.min.apply(null, ys)) / 2;
+    // sized halfway between the view at rest and the widest moment of the quarter turn (where the fourth dimension
+    // stretches it most): large at rest, the stretched moments only a little cut at the edges
+    var reach = 0, restReach = 0;
+    rest.forEach(function (p) { restReach = Math.max(restReach, Math.abs(p[0] - mx), Math.abs(p[1] - my)); });
+    for (var t = 0; t <= 24; t++) project(t / 24 * Math.PI / 2).forEach(function (p) { reach = Math.max(reach, Math.abs(p[0] - mx), Math.abs(p[1] - my)); });
+    var span = restReach + reach;
     function draw(a) {
       if (!ctx) return;
       angle = a;
-      var W = size * dpr, c = W / 2, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(a + 0.5), sb = Math.sin(a + 0.5);
-      var cc = Math.cos(0.45), sc = Math.sin(0.45);
-      // turned in the x-w plane (the 4th dimension) and in y-z by the same angle: a quarter turn in both brings back the
-      // same picture (a cube in a cube), so the turning repeats and a pull starts and ends on it
-      var P = V.map(function (v) {
-        var x = v[0] * ca - v[3] * sa, w = v[0] * sa + v[3] * ca;
-        var y = v[1] * cb - v[2] * sb, z = v[1] * sb + v[2] * cb;
-        var y2 = y * cc - z * sc, z2 = y * sc + z * cc;             // seen a little from above
-        var k4 = 1 / (2.6 - w), x3 = x * k4, y3 = y2 * k4, z3 = z2 * k4;
-        var k3 = 1 / (2.4 - z3);
-        return [c + x3 * k3 * W * 0.9, c + y3 * k3 * W * 0.9, w];
-      });
+      var W = size * dpr, c = W / 2, f = W * 0.94 / span;
+      var P = project(a).map(function (p) { return [c + (p[0] - mx) * f, c + (p[1] - my) * f, p[2]]; });
       ctx.clearRect(0, 0, W, W);
-      ctx.lineCap = 'round';
-      E.forEach(function (e) {
-        var p = P[e[0]], q = P[e[1]];
-        ctx.globalAlpha = 0.45 + 0.55 * (p[2] + q[2] + 2) / 4;   // the nearer cube brighter
-        ctx.strokeStyle = getPull();
-        ctx.lineWidth = 1.5 * dpr;
-        ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+      ctx.fillStyle = getPull();
+      // the edges as bands meeting in sharp corners (as the app's icons), the nearer cube brighter
+      var bands = D.tesseractBands(P.map(function (p) { return [p[0], p[1]]; }), 0.8 * dpr);
+      // the nearer cube brighter: shapes of the same shade are filled together, so where they overlap (an edge's end in
+      // its corner's joint) the shade stays even
+      var levels = {};
+      function shade(w) { return Math.round((0.45 + 0.55 * (w + 1) / 2) * 12) / 12; }
+      ['links', 'back', 'inner', 'outer'].forEach(function (part) {
+        bands[part].forEach(function (bd) {
+          var lv = bd.ends ? shade((P[bd.ends[0]][2] + P[bd.ends[1]][2]) / 2) : shade(P[bd.corner][2]);
+          (levels[lv] = levels[lv] || []).push(bd);
+        });
+      });
+      Object.keys(levels).sort().forEach(function (lv) {
+        ctx.globalAlpha = Number(lv);
+        ctx.beginPath();
+        levels[lv].forEach(function (bd) { ctx.moveTo(bd[0][0], bd[0][1]); for (var n = 1; n < bd.length; n++) ctx.lineTo(bd[n][0], bd[n][1]); ctx.closePath(); });
+        ctx.fill('nonzero');
       });
       ctx.globalAlpha = 1;
     }
@@ -4589,8 +4614,7 @@
     // still showing one that was taken off the menu: listed, so you can see whose it is
     if (visit && !picks.some(function (x) { return x.id === visit.id; })) items.push(row(visit.name + '\u2019s library', 'Read only, without their notes', true, function () {}));
     items.push(h('button.dropdown-item.dropdown-add', { type: 'button', role: 'menuitem', onclick: guard(function () { entry.close(); pickLibraries(); }) },
-      h('span.dropdown-check', icon('plus', 16)), h('span.action-text', h('span.action-label', 'Add libraries'),
-        h('span.action-hint', 'Of people you follow who open theirs'))));
+      h('span.dropdown-check', icon('plus', 16)), h('span.action-text', h('span.action-label', 'Add libraries of people you follow'))));
     entry = D.dropdown(anchor, items);
   }
 

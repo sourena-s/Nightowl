@@ -157,8 +157,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .brand-row { display: flex; align-items: center; padding: 0 4px 0 16px; min-height: 48px; }
 .brand { flex: 1 1 auto; display: flex; align-items: center; }
 .brand-name { margin-left: 10px; font-family: var(--serif); font-style: italic; font-size: 23px; letter-spacing: 0.005em; }
-.tesseract-mark path { fill: none; stroke: var(--amber); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.tesseract-face path { fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
+.tesseract-mark path { fill: var(--amber); stroke: none; }
+.tesseract-face path { fill: currentColor; stroke: none; opacity: 0.75; }
 
 .search { position: relative; margin: 4px 16px 0; }
 .search > .icon { position: absolute; left: 13px; top: 13px; color: var(--text-3); pointer-events: none; }
@@ -1817,14 +1817,15 @@ body.is-visiting .view-feed.is-pinned { pointer-events: none; opacity: 0.4; }
 .library-picks .check-row { display: flex; width: 100%; min-height: 44px; text-align: left; font-size: 15px; }
 .library-picks .check-text { display: flex; flex-direction: column; }
 .library-picks .check-sub { font-size: 12.5px; color: var(--text-3); }
-/* the tesseract standing in for a photo: no frame around it; its outer cube bright yellow, its inner cube bright green,
-   the edges joining them grey */
+/* the tesseract standing in for a photo: no frame around it */
 .profile-photo.is-mine.is-placeholder, .person-row.is-member .avatar.is-placeholder { box-shadow: none; }
-:root { --bright-green: #3ee86f; }
-html[data-theme="day"] { --bright-green: #12a33e; }
-.tesseract-face .t-outer { stroke: var(--bright); opacity: 1; }
-.tesseract-face .t-inner { stroke: var(--bright-green); opacity: 1; }
-.tesseract-face .t-links { stroke: #ffffff; opacity: 1; }
-html[data-theme="day"] .tesseract-face .t-links { stroke: #3a3a40; }
+/* both cubes bright yellow; the outer cube's three edges behind the inner one, and the joining lines, white */
+.tesseract-face .t-outer, .tesseract-face .t-inner { fill: var(--bright); opacity: 1; }
+.tesseract-face .t-back, .tesseract-face .t-links { fill: #ffffff; opacity: 1; }
+html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesseract-face .t-links { fill: #3a3a40; }
 .profile-photo.is-placeholder .avatar.is-placeholder, .profile-photo .avatar.is-placeholder { background: transparent; }
 .is-visit .star-pick:not(.lib-pick) { display: none; }   /* their stars are not shared: nothing to filter by */
+/* your profile: whom your Private library is shared with, under its switch */
+.share-with { display: flex; gap: 8px; margin: -2px 0 10px; }
+.share-with-choice { flex: 1 1 0; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text-2); font-size: 14px; cursor: pointer; }
+.share-with-choice.is-on { border-color: var(--bright); color: var(--bright); background: color-mix(in srgb, var(--bright) 10%, transparent); font-weight: 600; }

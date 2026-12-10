@@ -12,12 +12,105 @@
   }
 
   /** h('button.primary#save', { type: 'button', onclick: fn }, 'Save') */
-  // the tesseract (a 4D cube seen in perspective): 32 edges, as made by tools/icon/make_icons.py, in a 100-unit box:
-  // the outer cube's 12, the inner cube's 12, and the 8 joining them
-  var TESSERACT_OUTER = 'M-9.7 -50L-48.9 -38.8M-9.7 -50L-7.2 0.1M-9.7 -50L48.9 -47M-48.9 -38.8L-37.3 30.9M-48.9 -38.8L40 -30.9M-7.2 0.1L-37.3 30.9M-7.2 0.1L42.2 8.9M-37.3 30.9L32 50M48.9 -47L40 -30.9M48.9 -47L42.2 8.9M40 -30.9L32 50M42.2 8.9L32 50';
-  var TESSERACT_INNER = 'M0.2 -26.3L-10.4 -18.6M0.2 -26.3L0.7 -5.1M0.2 -26.3L23.2 -23.8M-10.4 -18.6L-9.1 5.4M-10.4 -18.6L16.1 -15.2M0.7 -5.1L-9.1 5.4M0.7 -5.1L22.1 -1.6M-9.1 5.4L15.4 10.1M23.2 -23.8L16.1 -15.2M23.2 -23.8L22.1 -1.6M16.1 -15.2L15.4 10.1M22.1 -1.6L15.4 10.1';
-  var TESSERACT_LINKS = 'M0.2 -26.3L-9.7 -50M-10.4 -18.6L-48.9 -38.8M0.7 -5.1L-7.2 0.1M-9.1 5.4L-37.3 30.9M23.2 -23.8L48.9 -47M16.1 -15.2L40 -30.9M22.1 -1.6L42.2 8.9M15.4 10.1L32 50';
+  // ---- the tesseract (a 4D cube seen in perspective), as tools/icon/make_icons.py makes it for the app's icons: its 16
+  // corners (tools/icon/tesseract.json, within -0.5..0.5), numbered by their four coordinates as bits (the lowest is the
+  // fourth dimension: odd corners make the outer cube); 5 is the outer cube's far corner
+  var T_POINTS = [[0.0023, -0.2627], [-0.0965, -0.5], [-0.1044, -0.1863], [-0.4895, -0.3878], [0.0069, -0.0505], [-0.0722, 0.0015], [-0.0909, 0.0541], [-0.3734, 0.309], [0.2323, -0.2376], [0.4895, -0.4697], [0.1609, -0.1515], [0.4004, -0.3087], [0.2214, -0.0159], [0.4221, 0.0891], [0.1538, 0.1009], [0.32, 0.5]];
+  var T_FAR = 5;
+  // its 32 edges: corners whose numbers differ in one bit
+  var T_EDGES = (function () {
+    var out = [];
+    for (var a = 0; a < 16; a++) for (var b = a + 1; b < 16; b++) { var d = a ^ b; if (!(d & (d - 1))) out.push([a, b]); }
+    return out;
+  })();
+  /** An edge's part: 'links' (joining the cubes), 'back' (the outer cube's 3 at its far corner), 'outer' or 'inner'. */
+  function tesseractPart(a, b) {
+    if ((a ^ b) === 1) return 'links';
+    if (a & 1) return a === T_FAR || b === T_FAR ? 'back' : 'outer';
+    return 'inner';
+  }
+  /** A corner's part: the colour of the joint where its edges meet. */
+  function cornerPart(v) { return v & 1 ? (v === T_FAR ? 'back' : 'outer') : 'inner'; }
+  /**
+   * The edges as filled bands of width 2 * hw that meet in sharp corners, as lines drawn with mitred joins: at each
+   * corner the edges there are sorted by direction, each two neighbours meet where their outlines cross (bevelled only
+   * when that point would be very far out), and the joint between them is filled. Every edge is drawn once, ending
+   * exactly at its neighbours. P: the 16 corners on the page. Returns { part: [polygon, ...] } with each polygon's
+   * corners (band.ends: the two corners an edge joins; joint.corner: the corner of a joint).
+   */
+  /** The polygon turning one way (positive area): overlapping shapes filled together then add up, never cancel. */
+  function sameTurn(poly) {
+    var area = 0;
+    for (var i = 0; i < poly.length; i++) { var p = poly[i], q = poly[(i + 1) % poly.length]; area += p[0] * q[1] - q[0] * p[1]; }
+    if (area >= 0) return poly;
+    var r = poly.slice().reverse();
+    if (poly.ends) r.ends = poly.ends;
+    if (poly.corner !== undefined) r.corner = poly.corner;
+    return r;
+  }
+  function tesseractBands(P, hw) {
+    var LIMIT = 4;   // a mitre at most 4 half-widths out, else bevelled
+    var out = { outer: [], back: [], inner: [], links: [] };
+    var ends = {};   // 'v>u': [left point, right point] where edge v-u leaves corner v
+    for (var v = 0; v < 16; v++) {
+      var around = [];
+      T_EDGES.forEach(function (e) {
+        if (e[0] !== v && e[1] !== v) return;
+        var u = e[0] === v ? e[1] : e[0];
+        var dx = P[u][0] - P[v][0], dy = P[u][1] - P[v][1], l = Math.sqrt(dx * dx + dy * dy);
+        if (l < 1e-9) return;
+        around.push({ u: u, d: [dx / l, dy / l], t: Math.atan2(dy, dx) });
+      });
+      around.sort(function (a, b) { return a.t - b.t; });
+      var c = P[v], n = around.length, joint = [];
+      var left = [], right = [];
+      for (var i = 0; i < n; i++) {
+        var A = around[i], B = around[(i + 1) % n];
+        // A's left side (offset +normal) and B's right side (offset -normal), as lines: where do they cross?
+        var nA = [-A.d[1], A.d[0]], nB = [-B.d[1], B.d[0]];
+        var pA = [c[0] + nA[0] * hw, c[1] + nA[1] * hw], pB = [c[0] - nB[0] * hw, c[1] - nB[1] * hw];
+        var det = A.d[0] * (-B.d[1]) - A.d[1] * (-B.d[0]);
+        var m = null;
+        if (n > 1 && Math.abs(det) > 1e-6) {
+          var rx = pB[0] - pA[0], ry = pB[1] - pA[1];
+          var t = (rx * (-B.d[1]) - ry * (-B.d[0])) / det;
+          m = [pA[0] + A.d[0] * t, pA[1] + A.d[1] * t];
+          var mx = m[0] - c[0], my = m[1] - c[1];
+          if (mx * mx + my * my > LIMIT * LIMIT * hw * hw) m = null;
+        }
+        if (m) { left[i] = m; right[(i + 1) % n] = m; joint.push(m); }
+        else { left[i] = pA; right[(i + 1) % n] = pB; joint.push(pA, pB); }
+      }
+      for (var k = 0; k < n; k++) ends[v + '>' + around[k].u] = [left[k], right[k]];
+      // the joint as triangles fanned out from the corner: no gap, however its points are placed
+      for (var j = 0; j < joint.length; j++) {
+        var tri = sameTurn([c, joint[j], joint[(j + 1) % joint.length]]);
+        tri.corner = v;
+        out[cornerPart(v)].push(tri);
+      }
+    }
+    T_EDGES.forEach(function (e) {
+      var a = ends[e[0] + '>' + e[1]], b = ends[e[1] + '>' + e[0]];
+      if (!a || !b) return;
+      // from a's left, along that side to b's right (the same side seen from b), then b's left, back to a's right
+      var band = sameTurn([a[0], b[1], b[0], a[1]]);
+      band.ends = e;
+      out[tesseractPart(e[0], e[1])].push(band);
+    });
+    return out;
+  }
+  /** Bands as an SVG path, the corners placed by at(x, y). */
+  function bandsPath(list) {
+    return list.map(function (b) { return 'M' + b.map(function (p) { return p[0].toFixed(2) + ' ' + p[1].toFixed(2); }).join('L') + 'Z'; }).join('');
+  }
+  function tesseractPaths(scale, cx, cy, hw) {
+    var P = T_POINTS.map(function (p) { return [cx + p[0] * scale, cy + p[1] * scale]; });
+    var bands = tesseractBands(P, hw), out = {};
+    Object.keys(bands).forEach(function (k) { out[k] = bandsPath(bands[k]); });
+    return out;
+  }
   /** The tesseract as an SVG of `size` pixels, in the class given (its colour comes from the class). */
+  var TESS_FACE_PATHS = null;
   function tesseract(size, cls) {
     var svg = doc.createElementNS(SVG, 'svg');
     svg.setAttribute('viewBox', '-56 -56 112 112');
@@ -25,11 +118,13 @@
     svg.setAttribute('height', size);
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('class', cls || 'tesseract-mark');
-    // three parts, so a style can colour them apart: the outer cube, the inner cube, and the edges joining them
-    [['t-links', TESSERACT_LINKS], ['t-outer', TESSERACT_OUTER], ['t-inner', TESSERACT_INNER]].forEach(function (part) {
+    // four parts, filled, so a style can colour them apart: the outer cube (its front, its 3 back edges), the inner
+    // cube, and the edges joining them (in a 100-unit box, the edges 3.2 wide)
+    var parts = TESS_FACE_PATHS || (TESS_FACE_PATHS = tesseractPaths(100, 0, 0, 1.6));
+    [['t-links', 'links'], ['t-back', 'back'], ['t-outer', 'outer'], ['t-inner', 'inner']].forEach(function (part) {
       var path = doc.createElementNS(SVG, 'path');
       path.setAttribute('class', part[0]);
-      path.setAttribute('d', part[1]);
+      path.setAttribute('d', parts[part[1]]);
       svg.appendChild(path);
     });
     return svg;
@@ -111,9 +206,8 @@
     link: [['path', { d: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1' }]],
     help: [['circle', { cx: 12, cy: 12, r: 8.5 }], ['path', { d: 'M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.6' }], ['circle', { cx: 12, cy: 16.6, r: 0.6, fill: 'currentColor' }]],
     shelf: [['path', { d: 'M5 4.5v15M9 4.5v15M13 5l4.5 14.5M4 19.5h16' }]],
-    // the app's tesseract (tools/icon/make_icons.py: the inner cube clear of the outer one's edges), in thin lines
-    // so the inner cube shows at tab size: My network
-    tesseract: [['path', { d: 'M12.0 6.5L10.0 1.5M12.0 6.5L9.8 8.1M12.0 6.5L12.1 10.9M12.0 6.5L16.9 7.0M10.0 1.5L1.7 3.9M10.0 1.5L10.5 12.0M10.0 1.5L22.3 2.1M9.8 8.1L1.7 3.9M9.8 8.1L10.1 13.1M9.8 8.1L15.4 8.8M1.7 3.9L4.2 18.5M1.7 3.9L20.4 5.5M12.1 10.9L10.5 12.0M12.1 10.9L10.1 13.1M12.1 10.9L16.6 11.7M10.5 12.0L4.2 18.5M10.5 12.0L20.9 13.9M10.1 13.1L4.2 18.5M10.1 13.1L15.2 14.1M4.2 18.5L18.7 22.5M16.9 7.0L22.3 2.1M16.9 7.0L15.4 8.8M16.9 7.0L16.6 11.7M22.3 2.1L20.4 5.5M22.3 2.1L20.9 13.9M15.4 8.8L20.4 5.5M15.4 8.8L15.2 14.1M20.4 5.5L18.7 22.5M16.6 11.7L20.9 13.9M16.6 11.7L15.2 14.1M20.9 13.9L18.7 22.5M15.2 14.1L18.7 22.5', 'stroke-width': '1' }]],
+    // the app's tesseract, its edges as thin sharp-cornered bands (filled, not stroked): My network
+    tesseract: (function () { var t = tesseractPaths(21, 12, 12, 0.5); return [['path', { d: t.links + t.back + t.outer + t.inner, fill: 'currentColor', stroke: 'none' }]]; })(),
     // rows in two groups, each with a line on its left: the papers in boxes, or one by one
     groups: [['path', { d: 'M4 4.5v6M4 13.5v6' }], ['path', { d: 'M7.5 5.5h12.5M7.5 9.5h8M7.5 14.5h12.5M7.5 18.5h8' }]],
     moon: [['path', { d: 'M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z' }]],
@@ -379,7 +473,7 @@
   TESS.dom = {
     hooks: hooks, overlayCount: overlayCount,
     h: h, clear: clear, icon: icon, mark: mark, placeholder: placeholder, tesseract: tesseract, avatar: avatar, iconButton: iconButton,
-    sheet: sheet, dropdown: dropdown, actionSheet: actionSheet, dialog: dialog, photoViewer: photoViewer, busy: busy, toast: toast,
+    tesseractBands: tesseractBands, sheet: sheet, dropdown: dropdown, actionSheet: actionSheet, dialog: dialog, photoViewer: photoViewer, busy: busy, toast: toast,
     closeTopOverlay: closeTopOverlay, hasOverlay: function () { return overlays.length > 0; }
   };
 })(window);
