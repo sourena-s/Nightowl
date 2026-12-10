@@ -1,11 +1,13 @@
-# Makes every app and web icon: a tesseract (4D cube) in bold amber lines on black.
+# Makes every app and web icon: a tesseract (4D cube) in glowing glass lines on black, cyan turning to violet, the inner
+# cube's edges half as wide.
 #   python3 tools/icon/make_icons.py .
 # The same 16 points and 32 edges are written to tools/icon/tesseract.json (the app's own mark uses them).
 import itertools, json, math, sys
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 out = sys.argv[1] if len(sys.argv) > 1 else '.'
 AMBER, NIGHT = (243, 182, 63, 255), (0, 0, 0, 255)
+CYAN, VIOLET = (48, 208, 255), (160, 80, 255)   # the glass: cyan at the top left, violet at the bottom right
 
 
 def tesseract():
@@ -31,16 +33,20 @@ def tesseract():
 
 
 PTS, EDGES = tesseract()
+# the inner cube (4th coordinate -1, the even corners): its 12 edges are half as wide
+INNER = [(a, b) for a, b in EDGES if a % 2 == 0 and b % 2 == 0]
+OUTER = [e for e in EDGES if e not in INNER]
 
 
-def bands(P, hw, limit=4):
+def bands(P, hw, limit=4, edges=None):
     """The edges as filled bands of width 2 * hw meeting in sharp corners, as lines drawn with mitred joins (as js/dom.js
     tesseractBands): at each corner the edges are sorted by direction, each two neighbours meet where their outlines
     cross (bevelled when that point is more than `limit` half-widths out), and the joint between them is filled."""
+    edges = EDGES if edges is None else edges
     polys, ends = [], {}
     for v in range(16):
         around = []
-        for a, b in EDGES:
+        for a, b in edges:
             if v not in (a, b):
                 continue
             u = b if a == v else a
@@ -75,23 +81,43 @@ def bands(P, hw, limit=4):
         # the joint as triangles fanned out from the corner: no gap, however its points are placed
         for i in range(len(joint)):
             polys.append([c, joint[i], joint[(i + 1) % len(joint)]])
-    for a, b in EDGES:
+    for a, b in edges:
         if (a, b) in ends and (b, a) in ends:
             (la, ra), (lb, rb) = ends[(a, b)], ends[(b, a)]
             polys.append([la, rb, lb, ra])
     return polys
 
 
-def draw(px, size, bg, line=AMBER, width=0.028):
-    """The tesseract filling `size` of a px-square image (supersampled for smooth edges), its corners sharp."""
+def draw(px, size, bg, width=0.028):
+    """The tesseract filling `size` of a px-square image (supersampled for smooth edges), its corners sharp: a soft glow
+    in the colour of the glass, the glass itself, and a bright line down its middle."""
     k = 4
-    im = Image.new('RGBA', (px * k, px * k), bg)
-    d = ImageDraw.Draw(im)
-    sc = px * k * size
-    o = px * k / 2
+    n = px * k
+    sc, o = n * size, n / 2
     P = [(o + x * sc, o + y * sc) for x, y in PTS]
-    for poly in bands(P, px * k * width / 2):
-        d.polygon(poly, fill=line)
+    def mask(scale):
+        m = Image.new('L', (n, n), 0)
+        d = ImageDraw.Draw(m)
+        for group, w in ((OUTER, 1.0), (INNER, 0.5)):
+            for poly in bands(P, n * width / 2 * w * scale, edges=group):
+                d.polygon(poly, fill=255)
+        return m
+    # the colour across the shape, cyan to violet along the diagonal
+    grad = Image.linear_gradient('L').rotate(45, resample=Image.BICUBIC, expand=True)
+    off = (grad.size[0] - 256) // 2
+    grad = grad.crop((off, off, off + 256, off + 256)).resize((n, n), Image.BICUBIC)
+    colour = Image.composite(Image.new('RGB', (n, n), VIOLET), Image.new('RGB', (n, n), CYAN), grad)
+    white = Image.new('RGB', (n, n), (255, 255, 255))
+    def layer(rgb, alpha):
+        im = rgb.convert('RGBA'); im.putalpha(alpha); return im
+    body = mask(1.0)
+    glow = mask(2.4).filter(ImageFilter.GaussianBlur(n * width * 0.9))
+    halo = glow.point(lambda v: int(v * 0.42))
+    core = mask(0.2).filter(ImageFilter.GaussianBlur(n * width * 0.06))
+    im = Image.new('RGBA', (n, n), bg)
+    im = Image.alpha_composite(im, layer(colour, halo))                                   # the glow around the glass
+    im = Image.alpha_composite(im, layer(colour, body.point(lambda v: int(v * 0.78))))     # the glass
+    im = Image.alpha_composite(im, layer(Image.blend(colour, white, 0.55), core))          # its bright middle
     return im.resize((px, px), Image.LANCZOS)
 
 
@@ -112,9 +138,14 @@ for n in (192, 512):
     rounded(draw(n, 0.72, NIGHT, width=0.036), n // 5).save(out + '/web/icons/icon-%d.png' % n, optimize=True)
 # iOS rounds the corners itself and fills transparency with black: square
 draw(180, 0.7, NIGHT, width=0.04).save(out + '/web/icons/icon-180.png', optimize=True)
+# Android shapes the web icon itself (circle, squircle...): square to the edges, the shape inside the 80% safe circle
+for n in (192, 512):
+    draw(n, 0.56, NIGHT, width=0.032).convert('RGB').save(out + '/web/icons/icon-%d-maskable.png' % n, optimize=True)
 
 # the themed (monochrome) Android icon: the same lines as a vector, tinted by the system
-paths = ''.join('M' + 'L'.join('%.2f,%.2f' % q for q in poly) + 'Z' for poly in bands([(54 + x * 60, 54 + y * 60) for x, y in PTS], 1.8))
+mono = [(54 + x * 60, 54 + y * 60) for x, y in PTS]
+paths = ''.join('M' + 'L'.join('%.2f,%.2f' % q for q in poly) + 'Z'
+                for poly in bands(mono, 1.8, edges=OUTER) + bands(mono, 0.9, edges=INNER))
 with open(res + 'drawable/ic_launcher_monochrome.xml', 'w') as f:
     f.write('<?xml version="1.0" encoding="utf-8"?>\n<!-- For themed icons (Android 13+): the tesseract, tinted by the system. Made by tools/icon/make_icons.py. -->\n'
             '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="108dp"\n    android:height="108dp"\n'
