@@ -349,10 +349,13 @@
         case 'set_profile': {
           var ch = a.changes || {}, mine = net.members[me];
           if (ch.orcid && !/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(ch.orcid)) return [400, { code: 'P0001', message: 'An ORCID looks like 0000-0002-1825-0097' }];
+          if (ch.library_share && ch.library_share !== 'off' && ('network_off' in ch ? ch.network_off : mine.network_off)) return [400, { code: 'P0001', message: 'Switch your network on first' }];
           ['messages_on', 'orcid', 'scholar', 'photo', 'bio', 'keywords', 'affiliation', 'library_share'].forEach(function (k) { if (k in ch) mine[k] = k === 'messages_on' ? !!ch[k] : (ch[k] || null); });
-          if ('network_off' in ch) { mine.network_off = !!ch.network_off; mine.messages_on = !mine.network_off; }   // as the server: the network switch carries messages
+          if ('network_off' in ch) { mine.network_off = !!ch.network_off; mine.messages_on = !mine.network_off; if (mine.network_off) mine.library_share = 'off'; }   // as the server: the network switch carries messages, and sharing
           net.profileChanges = (net.profileChanges || []).concat([ch]);
-          return [200, personRow(me)];
+          var answer = personRow(me);
+          if (net.oldProfile) { delete answer.library_share; delete mine.library_share; }   // a server from before sharing
+          return [200, answer];
         }
         case 'set_reading_shares':
           net.follows.forEach(function (f) { if (f[0] === me && f[1] === a.who) f[3] = a.wanted !== false; });

@@ -111,8 +111,29 @@ function oa(id, title, date) {
   await page.locator('.share-with-choice', { hasText: 'Everyone' }).click(); await wait(600);
   ok(await page.evaluate(() => TESS.people.libraryShare()) === 'everyone', 'or with everyone');
   await page.screenshot({ path: '/tmp/profile-share.png' });
-  await page.locator('.view-network .setting', { hasText: 'Share my private library' }).locator('.switch').click(); await wait(600);
-  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'off', 'and off again');
+  ok(!(await page.evaluate(() => (document.getElementById('toasts') || {}).textContent || '')), 'no message pops up when switching');
+  // kept: leave the tab and come back
+  await page.click('.tab[data-root=folders]'); await wait(400);
+  await page.click('.tab[data-root=network]'); await wait(800);
+  const sw2 = () => page.locator('.view-network .setting', { hasText: 'Share my private library' }).locator('.switch');
+  ok(await sw2().getAttribute('aria-checked') === 'true' && await page.locator('.share-with-choice.is-on').textContent() === 'Everyone on Tesseract', 'left and came back: still shared with everyone');
+  // deactivating the network stops sharing (and the switch cannot be turned on meanwhile)
+  const net = () => page.locator('.view-network .setting', { hasText: 'Deactivate network' }).locator('.switch');
+  await net().click(); await wait(700);
+  ok(await net().getAttribute('aria-checked') === 'true', 'network deactivated');
+  ok(await sw2().getAttribute('aria-checked') === 'false' && await sw2().isDisabled(), 'library sharing off with it, and cannot be switched on');
+  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'off', 'and saved off');
+  await page.click('.tab[data-root=folders]'); await wait(400);
+  await page.click('.tab[data-root=network]'); await wait(800);
+  ok(await net().getAttribute('aria-checked') === 'true' && await sw2().getAttribute('aria-checked') === 'false', 'left and came back: both kept');
+  await net().click(); await wait(700);
+  ok(await net().getAttribute('aria-checked') === 'false' && !(await sw2().isDisabled()), 'network on again: sharing can be switched on again');
+  // a server that does not know the setting yet: the switch goes back, and says why
+  await page.evaluate(() => { window.Android.__net.oldProfile = true; });
+  await sw2().click(); await wait(700);
+  ok(/Not saved/.test(await page.textContent('.overlay-dialog').catch(() => '')) && await sw2().getAttribute('aria-checked') === 'false', 'not saved by the server: back off, and it says so');
+  await page.keyboard.press('Escape'); await wait(200);
+  await page.evaluate(() => { window.Android.__net.oldProfile = false; });
   await page.click('.tab[data-root=folders]'); await wait(500);
 
   // ---- sharing your library: in the menu, off at first
@@ -138,7 +159,7 @@ function oa(id, title, date) {
   }
   await tap(80);
   ok(!(await page.$('.dropdown')), 'a short tap does not open the menu');
-  ok(/Hold to switch library/.test(await page.evaluate(() => (document.getElementById('toasts') || {}).textContent || '')), 'it says to hold');
+  ok(!/Hold to switch library/.test(await page.evaluate(() => (document.getElementById('toasts') || {}).textContent || '')), 'and no hint pops up');
   await tap(700);
   ok(await page.$('.dropdown'), 'held: the menu drops down');
   let items = await page.$$eval('.dropdown .dropdown-item .action-label', (n) => n.map((x) => x.textContent));
@@ -193,6 +214,29 @@ function oa(id, title, date) {
   const mine = await page.$$eval('.view-folders .view-body .pcard-title', (n) => n.map((x) => x.textContent));
   ok(mine.some((t) => /My own paper/.test(t)) && !mine.some((t) => /sleep spindles/.test(t)), 'my own papers again (with the one I swiped in)');
   ok(await page.evaluate(() => TESS.store.stats().count) === 4 && await page.evaluate(() => TESS.store.all({}).filter((r) => /^Owen paper/.test(r.title)).map((r) => r.title).join('|')) === 'Owen paper on glial scars', 'of his, only the paper I swiped in my library');
+
+  // ---- Search: send my reading logic and keywords; Keywords and concepts ticked at the bottom
+  await page.evaluate(() => TESS.store.setConcepts([{ name: 'Rest', words: ['Spindles', 'Memory'] }]));
+  await page.click('.tab[data-root=library]'); await wait(400);
+  await page.click('.view-library .ribbon-menu'); await wait(300);
+  ok(await page.locator('.sheet .action', { hasText: 'Send my reading logic and keywords to a follower' }).count() === 1, 'the Search menu: Send my reading logic and keywords to a follower');
+  await page.locator('.sheet .action', { hasText: 'Send my reading logic and keywords to a follower' }).click(); await wait(600);
+  const last = await page.$$eval('.rl .rl-sec', (n) => n.length ? n[n.length - 1].textContent : '');
+  ok(/^Keywords and concepts/.test(last), 'the last tick, at the bottom: Keywords and concepts (' + last + ')');
+  ok(await page.$eval('.rl-extra', (x) => x.getAttribute('aria-checked')) === 'true', 'ticked');
+  await page.click('.frame .btn-primary, .view .btn-primary.btn-block'); await wait(400);
+  await page.fill('.sheet input.search-input', 'Owen'); await wait(800);
+  await page.locator('.sheet .person-row', { hasText: 'Owen Owner' }).click(); await wait(700);
+  const sent = await page.evaluate(() => { const m = window.Android.__net.messages.filter((x) => x.list).pop(); return m && m.list; });
+  const lib = sent && (sent.journals || []).filter((j) => j.kind === 'library')[0];
+  ok(lib && lib.keywords.indexOf('Spindles') >= 0 && lib.concepts.some((c) => c.name === 'Rest'), 'sent with my keywords and Concepts');
+  // and received: the tick at the bottom, and taken
+  await page.evaluate((list) => { const net = window.Android.__net; net.messages.push({ id: 999, sender: '11111111-2222-3333-4444-555555555555', recipient: net.session.user, body: 'Sent you their reading list', list: { people: [], journals: [{ kind: 'library', label: 'Keywords and concepts', keywords: ['Glymphatics', 'Spindles'], concepts: [{ name: 'Fluid', words: ['Glymphatics'] }] }] }, at: new Date().toISOString(), read: false }); });
+  await page.evaluate(() => TESS.people.openThread({ id: '11111111-2222-3333-4444-555555555555', name: 'Owen Owner', messages_on: true })); await wait(900);
+  await page.locator('button', { hasText: 'See and import' }).last().click(); await wait(500);
+  ok(/Keywords and concepts/.test(await page.$eval('.rl-extra', (x) => x.textContent)), 'received: Keywords and concepts at the bottom');
+  await page.locator('.btn-primary.btn-block', { hasText: /Read this one|Read these/ }).last().click(); await wait(500);
+  ok(await page.evaluate(() => TESS.store.tagCounts().some((t) => t.tag === 'Glymphatics') && TESS.store.concepts().some((c) => c.name === 'Fluid')), 'their keyword and Concept are mine now');
 
   ok(!app.errors.length, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();

@@ -87,6 +87,11 @@ select public.t_eq(public.set_profile('{"affiliation": ""}') ->> 'affiliation', 
 select public.t_eq(public.set_profile('{"library_share": "followers"}') ->> 'library_share', 'followers', 'library shared with followers');
 select public.t_err($$select public.set_profile('{"library_share": "world"}')$$, 'no one, your followers or everyone', 'only off, followers or everyone');
 select public.t_eq(public.set_profile('{"library_share": "off"}') ->> 'library_share', 'off', 'and off again');
+select public.t_eq(public.set_profile('{"library_share": "everyone"}') ->> 'library_share', 'everyone', 'shared with everyone');
+select public.t_eq(public.set_profile('{"network_off": true}') ->> 'library_share', 'off', 'deactivating the network stops sharing the library');
+select public.t_err($$select public.set_profile('{"library_share": "followers"}')$$, 'Switch your network on first', 'no sharing while the network is off');
+select public.t_eq(public.set_profile('{"network_off": false}') ->> 'library_share', 'off', 'switched on again: the library stays private until shared again');
+select public.set_profile('{"messages_on": false}');   -- as before these checks (switching the network on turned messages on)
 select public.t_eq(public.me() ->> 'scholar', 'AbC_12-xyZ09', 'other fields untouched');
 select public.t_err($$update public.members set messages_on = true$$, 'permission denied', 'profile only changes through set_profile');
 

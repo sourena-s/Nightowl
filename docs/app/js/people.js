@@ -1142,7 +1142,7 @@
       if (err || !fresh) return;
       var was = member();
       setMember(fresh);
-      if (!was || !!was.messages_on !== !!fresh.messages_on) renderHome(home);
+      if (!was || !!was.messages_on !== !!fresh.messages_on || !!was.network_off !== !!fresh.network_off || (was.library_share || 'off') !== (fresh.library_share || 'off')) renderHome(home);
     }));
   }
 
@@ -1630,8 +1630,10 @@
   function readingPicker(opts) {
     var sections = [], all = [];
     var go = h('button.btn.btn-primary.btn-block', { type: 'button' });
+    var extra = opts.extra ? { on: true } : null;
     function sync() {
-      var n = all.filter(function (x) { return x.on; }).length;
+      var n = all.filter(function (x) { return x.on; }).length + (extra && extra.on ? 1 : 0);
+      if (extra) { extra.node.classList.toggle('is-on', extra.on); extra.node.setAttribute('aria-checked', extra.on ? 'true' : 'false'); }
       go.disabled = !n;
       go.textContent = opts.confirm(n);
       sections.forEach(function (sec) {
@@ -1680,9 +1682,15 @@
     if (opts.lead) main.appendChild(h('p.join-text.rl-lead', opts.lead));
     if (opts.list.people.length) main.appendChild(section('People', opts.list.people.slice(), function (it) { return it.kind === 'member' ? 'person' : 'scholar'; }));
     if (opts.list.journals.length) main.appendChild(section('Journals', opts.list.journals.slice(), function () { return 'tome'; }));
+    // last, on a line of its own: the keywords and Concepts
+    if (extra) {
+      extra.node = h('button.rl-head.rl-extra', { type: 'button', role: 'checkbox', onclick: ui.guard(function () { extra.on = !extra.on; sync(); }) },
+        h('span.pick-box', h('span.check', icon('check', 16))), h('span.rl-title', opts.extra.label), opts.extra.sub ? h('span.rl-count', opts.extra.sub) : null);
+      main.appendChild(h('div.rl-sec', extra.node));
+    }
     var v = ui.frame(opts.title, null, [main], go);
     go.addEventListener('click', ui.guard(function () {
-      var picked = { people: [], journals: [] };
+      var picked = { people: [], journals: [], extra: !!(extra && extra.on) };
       all.forEach(function (x) { if (x.on) picked[x.item.kind === 'journal' ? 'journals' : 'people'].push(x.item); });
       opts.onConfirm(picked, v);
     }));
@@ -1691,17 +1699,32 @@
     return v;
   }
 
+  // your keywords and Concepts, sent with a reading list as one more entry of its journals (kind 'library'), so the
+  // server takes it as it is; versions of the app from before skip it
+  var LIBRARY_KIND = 'library';
+  function myKeywords() {
+    return { kind: LIBRARY_KIND, label: 'Keywords and concepts', keywords: S.tagCounts().map(function (t) { return t.tag; }).slice(0, 500),
+      concepts: S.concepts().slice(0, 100).map(function (c) { return { name: c.name, words: (c.words || []).slice(0, 60) }; }) };
+  }
+  function keywordsLine(lib) {
+    var k = (lib.keywords || []).length, c = (lib.concepts || []).length;
+    return plural(k, 'keyword') + ', ' + plural(c, 'Concept');
+  }
+
   function openSendReading() {
     if (!myMessagesOn()) { D.toast('Turn on your messages in your profile first. Reading lists are sent as a message.'); return; }
     myReading(function (list) {
-      if (!list.people.length && !list.journals.length) { D.toast('You do not read anyone or any journal yet.'); return; }
+      var lib = myKeywords();
+      if (!list.people.length && !list.journals.length && !lib.keywords.length && !lib.concepts.length) { D.toast('You do not read anyone or any journal yet, and have no keywords.'); return; }
       readingPicker({
-        title: 'Send your reading list', list: list,
-        lead: 'Everything you read, ticked. Untick what to keep to yourself, then choose who gets it. They tick what to take.',
+        title: 'Send your reading logic and keywords', list: list,
+        lead: 'Everything you read, ticked, and at the bottom your keywords and Concepts. Untick what to keep to yourself, then choose who gets it. They tick what to take.',
+        extra: lib.keywords.length || lib.concepts.length ? { label: 'Keywords and concepts', sub: keywordsLine(lib) } : null,
         confirm: function (n) { return n ? 'Choose who gets ' + (n === 1 ? 'it' : 'these ' + n) : 'Tick something to send'; },
         onConfirm: function (picked, v) {
-          choosePerson('Send your reading list to', 'reading lists', function (p) {
-            C.rpc('send_reading_list', { recipient: p.id, list: picked }, ui.guard(function (err) {
+          var send = { people: picked.people, journals: picked.journals.concat(picked.extra ? [lib] : []) };
+          choosePerson('Send your reading logic to', 'reading lists', function (p) {
+            C.rpc('send_reading_list', { recipient: p.id, list: send }, ui.guard(function (err) {
               if (err) { fail(err); return; }
               if (ui.top() === v) ui.pop();
               D.toast('Reading list sent to ' + p.name);
@@ -1719,8 +1742,10 @@
     myReading(function (mine) {
       var members = mine.people.filter(function (x) { return x.kind === 'member'; }).map(function (x) { return x.id; });
       var me = C.state().user;
+      var lib = (list.journals || []).filter(function (it) { return it && it.kind === LIBRARY_KIND; })[0] || null;
       readingPicker({
-        title: 'Reading list from ' + from.name, list: { people: list.people || [], journals: list.journals || [] },
+        title: 'Reading list from ' + from.name, list: { people: list.people || [], journals: (list.journals || []).filter(function (it) { return !(it && it.kind === LIBRARY_KIND); }) },
+        extra: lib ? { label: 'Keywords and concepts', sub: keywordsLine(lib) } : null,
         lead: 'Untick anything you do not want to read. Journals come with ' + from.name + '\u2019s keyword groups.',
         have: function (it) {
           if (it.kind === 'member') return it.id === me ? 'That is you' : members.indexOf(it.id) >= 0 ? 'Already following' : '';
@@ -1739,6 +1764,20 @@
               names.push(U.fold(c.name)); more = true;
             });
           });
+          var kwAdded = 0;
+          // their keywords and Concepts, ticked: those you lack are added (yours are kept when the name is taken)
+          if (lib && picked.extra) {
+            var have = S.tagCounts().map(function (t) { return U.fold(t.tag); });
+            (lib.keywords || []).slice(0, 500).forEach(function (k) {
+              k = String(k || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+              if (k.length > 1 && have.indexOf(U.fold(k)) < 0) { S.addTag(k); have.push(U.fold(k)); kwAdded++; }
+            });
+            (lib.concepts || []).slice(0, 100).forEach(function (c) {
+              if (!c || !c.name || names.indexOf(U.fold(c.name)) >= 0) return;
+              cs.push({ name: String(c.name).slice(0, 80), words: (Array.isArray(c.words) ? c.words : []).slice(0, 60).map(String) });
+              names.push(U.fold(c.name)); more = true; kwAdded++;
+            });
+          }
           if (more) S.setConcepts(cs);
           picked.people.concat(picked.journals).forEach(function (it) {
             if (it.kind === 'member') { C.follow(it.id, true, function () {}); added++; return; }
@@ -1757,7 +1796,7 @@
           ui.bridge().scheduleFeed(true);
           ui.feedNow('after you changed what you read');
           ui.pop();
-          D.toast(added === 1 ? 'Reading 1 more' : 'Reading ' + added + ' more');
+          D.toast([added ? (added === 1 ? 'Reading 1 more' : 'Reading ' + added + ' more') : '', kwAdded ? plural(kwAdded, 'new keyword or Concept', 'new keywords and Concepts') : ''].filter(Boolean).join('; ') || 'Nothing new to take');
           if (isRoot()) render();
         }
       });
@@ -1859,12 +1898,28 @@
     return /^[A-Za-z0-9_-]{6,20}$/.test(v) ? v : '';
   }
 
-  function saveProfile(changes, done) {
+  function saveProfile(changes, done, failed) {
     C.rpc('set_profile', { changes: changes }, ui.guard(function (err, fresh) {
-      if (err) { fail(err); return; }
+      if (err) { if (failed) failed(); fail(err); return; }
       if (fresh) setMember(fresh);
       if (done) done(fresh);
     }));
+  }
+
+  /**
+   * A profile switch saved on the server: it flips at once (no message); the server's answer is what it then shows.
+   * When the answer lacks the setting (a server not yet updated), it goes back and says so.
+   */
+  function saveSwitch(changes, key, want, p, paint) {
+    saveProfile(changes, function (fresh) {
+      if (!fresh || !Object.prototype.hasOwnProperty.call(fresh, key)) {
+        paint();
+        D.dialog({ title: 'Not saved', cancel: 'Close', body: 'The Tesseract server does not have this setting yet, so it could not be saved. It works once the server is updated.' });
+        return;
+      }
+      for (var k in fresh) if (Object.prototype.hasOwnProperty.call(fresh, k)) p[k] = fresh[k];
+      paint();
+    }, function () { paint(); });
   }
 
   /** A member's profile on a page of its own; with host, drawn into it (your own, on the Profile subtab). */
@@ -1934,14 +1989,12 @@
         var off = !!p.network_off;
         var sw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': off ? 'true' : 'false', 'aria-label': 'Deactivate network', 'class': off ? 'is-on' : '',
           onclick: ui.guard(function () {
-            sw.disabled = true;
-            saveProfile({ network_off: !off }, function (fresh) {
-              p.network_off = fresh ? !!fresh.network_off : !off;
-              p.messages_on = fresh ? !!fresh.messages_on : off;
-              D.toast(p.network_off ? 'Your network is off' : 'Your network is on');
-              paint();
-            });
+            // flipped at once; deactivating also stops sharing the library (the server does the same)
+            sw.classList.toggle('is-on', !off); sw.setAttribute('aria-checked', !off ? 'true' : 'false'); sw.disabled = true;
+            if (!off && libSw) { libSw.classList.remove('is-on'); libSw.setAttribute('aria-checked', 'false'); }
+            saveSwitch(!off ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', !off, p, paint);
           }) }, h('span.switch-knob'));
+        var libSw = null;
         head.appendChild(h('div.setting',
           h('span.setting-text', h('span.setting-title', 'Deactivate network'),
             h('button.inline-link.setting-what', { type: 'button', onclick: ui.guard(function () {
@@ -1950,24 +2003,19 @@
             }) }, 'What\u2019s this?')),
           sw));
         // sharing your Private library: off at first; on, with your followers (the start) or everyone on Tesseract
-        var share = p.library_share || 'off', sharing = share !== 'off';
-        var libSw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': sharing ? 'true' : 'false', 'aria-label': 'Share my private library', 'class': sharing ? 'is-on' : '',
-          onclick: ui.guard(function () {
-            libSw.disabled = true;
+        // sharing needs the network on: with it deactivated the switch is off and cannot be turned on
+        var share = off ? 'off' : (p.library_share || 'off'), sharing = share !== 'off';
+        libSw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': sharing ? 'true' : 'false', 'aria-label': 'Share my private library', 'class': sharing ? 'is-on' : '',
+          disabled: off, onclick: ui.guard(function () {
+            libSw.classList.toggle('is-on', !sharing); libSw.setAttribute('aria-checked', !sharing ? 'true' : 'false'); libSw.disabled = true;
             setShare(sharing ? 'off' : 'followers');
           }) }, h('span.switch-knob'));
-        function setShare(value) {
-          saveProfile({ library_share: value }, function (fresh) {
-            p.library_share = fresh && fresh.library_share ? fresh.library_share : value;
-            D.toast(value === 'off' ? 'Your library is private' : value === 'everyone' ? 'Your library is shared with everyone on Tesseract' : 'Your library is shared with your followers');
-            paint();
-          });
-        }
+        function setShare(value) { saveSwitch({ library_share: value }, 'library_share', value, p, paint); }
         head.appendChild(h('div.setting',
           h('span.setting-text', h('span.setting-title', 'Share my private library'),
             h('button.inline-link.setting-what', { type: 'button', onclick: ui.guard(function () {
               D.dialog({ title: 'Share my private library', cancel: 'Close',
-                body: 'People you follow can then look through your Private library from theirs: with your followers, or with everyone on Tesseract. They see your papers, sorted under their own keywords, from the copy on your account; never your notes, stars or PDFs, and they cannot change anything. Off until you switch it on.' });
+                body: 'People you follow can then look through your Private library from theirs: with your followers, or with everyone on Tesseract. They see your papers, sorted under their own keywords, from the copy on your account; never your notes, stars or PDFs, and they cannot change anything. Off until you switch it on, and off whenever your network is deactivated.' });
             }) }, 'What\u2019s this?')),
           libSw));
         if (sharing) head.appendChild(h('div.share-with', { role: 'radiogroup', 'aria-label': 'Shared with' },
