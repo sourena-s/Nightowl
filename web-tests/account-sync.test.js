@@ -141,6 +141,7 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   await page.locator('.view-folders .lib-span-tick', { hasText: '2 y' }).evaluate((b) => b.click()); await wait(500);
   ok(await only([/memory only/], [/spindles only/, /by Berg/]), 'last 2 years: only the 2026 paper');
   ok(await isOn(3, 'Neuron'), 'Neuron on');
+  ok(await part(3, 'Sleep'), 'Sleep still chosen, dashed: none of its papers in the time');
   await page.locator('.view-folders .lib-span-tick', { hasText: 'All' }).evaluate((b) => b.click()); await wait(500);
   ok(await all3() && await isOn(3, 'Neuron') && await isOn(3, 'Sleep'), 'All again: Neuron and Sleep still the choice, every paper');
   await head(3);
@@ -152,9 +153,18 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   await toPage(2);
   ok(await part(2, 'Memory') && !(await isOn(2, 'Spindles')), 'Keywords: Memory (one paper in the time, one older) dashed, Spindles off');
   await tap(2, 'Memory');
-  ok(await isOn(2, 'Memory') && !(await part(2, 'Memory')) && await only([/memory only/], [/by Berg/, /spindles only/]), 'Memory tapped: on alone, its paper in the time');
+  ok(await only([/memory only/], [/by Berg/, /spindles only/]), 'Memory tapped: chosen alone, its paper in the time');
+  ok(await part(2, 'Memory'), 'but dashed: its older paper is outside the time');
+  await tap(2, 'Spindles');
+  ok(await part(2, 'Spindles') && await part(2, 'Memory'), 'Spindles chosen too: dashed as well (no paper of it in the time)');
+  await tap(2, 'Memory');
+  ok(!(await isOn(2, 'Memory')) && !(await part(2, 'Memory')), 'Memory tapped again: off (dashed and off, never solid in this time)');
+  await tap(2, 'Spindles');
+  ok(await part(2, 'Memory') && await only([/memory only/], [/by Berg/, /spindles only/]), 'none chosen: the timeline\u2019s view again, Memory dashed');
+  await tap(2, 'Memory');
   await page.locator('.view-folders .lib-span-tick', { hasText: 'All' }).evaluate((b) => b.click()); await wait(500);
   ok(await only([/memory only/, /by Berg/], [/spindles only/]), 'All again: every Memory paper');
+  ok(await isOn(2, 'Memory') && !(await part(2, 'Memory')), 'and Memory solid');
   await head(2);
 
   ok(!app.errors.length, 'no errors: ' + app.errors.join(' | '));

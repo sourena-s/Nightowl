@@ -3889,6 +3889,7 @@
               // on or off (one in part: on); on another page's view, that view becomes the choice first
               // only the timeline chose: this chip alone
               var fresh = !picked.length;
+              if (activeAt === i) on = picked.indexOf(src.key) >= 0;   // chosen, solid or dashed
               adopt();
               if (activeAt !== i) { picked = []; activeAt = i; }
               picked = picked.filter(function (k) { return k !== src.key; });
@@ -4173,8 +4174,17 @@
       };
     }
     function shows(i) { return (picked.length > 0 || within > 0) && activeAt !== i && !!disp[i]; }
-    function isOn(k, i) { return shows(i) ? disp[i].on.indexOf(k) >= 0 : activeAt === i && picked.indexOf(k) >= 0; }
-    function isPart(k, i) { return shows(i) && disp[i].part.indexOf(k) >= 0; }
+    // the page whose chips filter: a chosen chip is solid while every paper of it is in view, else dashed (the timeline
+    // leaves some out)
+    function whole(k, i) { return !disp[i] || disp[i].on.indexOf(k) >= 0; }
+    function isOn(k, i) {
+      if (activeAt === i) return picked.indexOf(k) >= 0 && whole(k, i);
+      return shows(i) && disp[i].on.indexOf(k) >= 0;
+    }
+    function isPart(k, i) {
+      if (activeAt === i) return picked.indexOf(k) >= 0 && !whole(k, i);
+      return shows(i) && disp[i].part.indexOf(k) >= 0;
+    }
     /**
      * Something chosen on the page shown (a chip, the timeline) while another page filters: this page's view becomes
      * the choice, its chips in part fully on, and the other page's filter goes.
@@ -4189,7 +4199,7 @@
     function draw(items, waiting, keepScroll) {
       lastItems = items; lastWaiting = waiting;
       // the page shown, if another one filters: how the papers in view (this search and time) fall on its chips
-      if ((picked.length || within) && activeAt !== shownPage()) {
+      if (picked.length || within) {
         // against every paper here (this search), at any time
         var base = items.slice();
         if (feedQuery) base = filtered(base);
@@ -5275,8 +5285,17 @@
     function restricted() { return path.length > 0 || !!since() || starsOnly > 0; }
     /** A page's view stands for something while something chooses among the papers, other than its own chips. */
     function shows(i) { return restricted() && activePage() !== i && !!disp[i]; }
-    function isOn(k, i) { return shows(i) ? disp[i].on.indexOf(k) >= 0 : path.indexOf(k) >= 0; }
-    function isPart(k, i) { return shows(i) && disp[i].part.indexOf(k) >= 0; }
+    // the page whose chips filter: a chosen chip is solid while every paper of it is in view, else dashed (the timeline
+    // or the stars leave some out)
+    function whole(k, i) { return !disp[i] || disp[i].on.indexOf(k) >= 0; }
+    function isOn(k, i) {
+      if (activePage() === i) return path.indexOf(k) >= 0 && whole(k, i);
+      return shows(i) && disp[i].on.indexOf(k) >= 0;
+    }
+    function isPart(k, i) {
+      if (activePage() === i) return path.indexOf(k) >= 0 && !whole(k, i);
+      return shows(i) && disp[i].part.indexOf(k) >= 0;
+    }
     /**
      * Something chosen on the page shown (a chip, the timeline, the stars) while another page filters: this page's view
      * becomes the choice, its chips in part fully on, and the other page's filter goes.
@@ -5291,7 +5310,8 @@
     function toggleKey(key) {
       // only the timeline or the stars chose: this chip alone
       if (!path.length) { headMemo = null; go([key]); return; }
-      var wasOn = isOn(key, pageOf(key));
+      // on the page that filters: chosen (solid or dashed) or not
+      var wasOn = activePage() === pageOf(key) ? path.indexOf(key) >= 0 : isOn(key, pageOf(key));
       adopt();
       var next = path.filter(function (k) { return k !== key && pageOf(k) === pageOf(key); });
       if (!wasOn) next.push(key);
@@ -5607,7 +5627,7 @@
       // a paper stays if it has one of the chips switched on
       var inside = starred.filter(keeps);
       // the page shown, unless its own chips filter: how the papers in view fall on its chips, against all their papers
-      disp[libPage] = restricted() && activePage() !== libPage ? viewOf(libPage, ix.list, inside) : null;
+      disp[libPage] = restricted() ? viewOf(libPage, ix.list, inside) : null;
       drawLabels(ix, inside);
       if (!inside.length) {
         body.appendChild(h('p.case-status.search-note', folderQuery ? 'Nothing matches \u201c' + folderQuery + '\u201d' + (path.length || SPANS[span][0] ? ' here.' : ', not even in the abstracts.')
