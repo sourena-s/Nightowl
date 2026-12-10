@@ -67,7 +67,7 @@
   function fn(action, args, cb) {
     var body = { action: action };
     for (var k in (args || {})) if (Object.prototype.hasOwnProperty.call(args, k)) body[k] = args[k];
-    call('POST', 'functions/v1/nightowl', body, true, cb);
+    call('POST', 'functions/v1/tesseract', body, true, cb);
   }
 
   /** Before sign-up, no sign-in: author_papers { email }, paper_contacts { query }. */

@@ -75,8 +75,8 @@ the variable `ENDORSE_PAGE` (below) to its address.
 | Secret | `NCBI_API_KEY` | optional: an NCBI key allows more PubMed lookups per second |
 | Variable | `SUPABASE_PROJECT_REF` | the project reference |
 | Variable | `MAIL_FROM` | the verified Brevo sender address |
-| Variable | `NIGHTOWL_SUPABASE_URL` | `https://<project reference>.supabase.co` |
-| Variable | `NIGHTOWL_SUPABASE_KEY` | the publishable key |
+| Variable | `TESSERACT_SUPABASE_URL` | `https://<project reference>.supabase.co` (the old name `NIGHTOWL_SUPABASE_URL` still works) |
+| Variable | `TESSERACT_SUPABASE_KEY` | the publishable key (the old name `NIGHTOWL_SUPABASE_KEY` still works) |
 | Variable | `ENDORSE_PAGE` | optional: the approval page address, if not the default |
 
 ## 5. Deploy

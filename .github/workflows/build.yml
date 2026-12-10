@@ -37,9 +37,10 @@ jobs:
 
       - name: Connect the app to the network
         # Repository variables (Settings > Secrets and variables > Actions > Variables). The publishable key is public by design.
+        # TESSERACT_SUPABASE_*; the NIGHTOWL_SUPABASE_* names from before the rename are used while the new ones are not set.
         env:
-          URL: ${{ vars.NIGHTOWL_SUPABASE_URL }}
-          KEY: ${{ vars.NIGHTOWL_SUPABASE_KEY }}
+          URL: ${{ vars.TESSERACT_SUPABASE_URL || vars.NIGHTOWL_SUPABASE_URL }}
+          KEY: ${{ vars.TESSERACT_SUPABASE_KEY || vars.NIGHTOWL_SUPABASE_KEY }}
         run: |
           if [ -n "$URL" ] && [ -n "$KEY" ]; then
             node -e 'require("fs").writeFileSync("app/src/main/assets/www/cloud.json", JSON.stringify({ url: process.env.URL, key: process.env.KEY }, null, 2) + "\n")'

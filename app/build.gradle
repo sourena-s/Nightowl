@@ -6,11 +6,11 @@ plugins {
 def buildNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer
 
 android {
-    namespace 'io.github.sourena_s.nightowl'
+    namespace 'io.github.sourena_s.tesseract'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'io.github.sourena_s.nightowl'
+        applicationId 'io.github.sourena_s.tesseract'
         minSdk 24
         // 34 on purpose: targeting 35 would force edge-to-edge layout, which the page does not handle yet.
         targetSdk 34
@@ -24,7 +24,7 @@ android {
         // updating phones that have the app from before. See README, "The signing key".
         shared {
             def privateStore = System.getenv('TESSERACT_KEYSTORE_FILE')
-            storeFile file(privateStore ?: 'nightowl.keystore')
+            storeFile file(privateStore ?: 'tesseract.keystore')
             storePassword privateStore ? System.getenv('TESSERACT_KEYSTORE_PASSWORD') : 'nightowl'
             keyAlias privateStore ? (System.getenv('TESSERACT_KEY_ALIAS') ?: 'tesseract') : 'nightowl'
             keyPassword privateStore ? (System.getenv('TESSERACT_KEY_PASSWORD') ?: System.getenv('TESSERACT_KEYSTORE_PASSWORD')) : 'nightowl'

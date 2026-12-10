@@ -1,4 +1,4 @@
-package io.github.sourena_s.nightowl;
+package io.github.sourena_s.tesseract;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -31,7 +31,7 @@ final class Cloud {
     private static final String CHANNEL = "people";
     private static final int MAX_BYTES = 2 * 1024 * 1024;
     // Only these parts of the project can be reached from the app.
-    private static final String[] PATHS = { "auth/v1/otp", "rest/v1/rpc/", "rest/v1/follows", "rest/v1/blocks", "functions/v1/nightowl", "functions/v1/endorse" };
+    private static final String[] PATHS = { "auth/v1/otp", "rest/v1/rpc/", "rest/v1/follows", "rest/v1/blocks", "functions/v1/tesseract", "functions/v1/endorse" };
 
     private Cloud() {
     }

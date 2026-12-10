@@ -4,37 +4,35 @@ Tesseract is a reference manager: an Android WebView app (`app/`), the same app 
 the app's files) and an optional network on Supabase (`supabase/`). The README describes features, setup and the
 server to-do list. Owner: Sourena Soheili-Nezhad (GitHub `sourena-s`).
 
-## First job in this session: deploy the server
+## Deploying the server
 
-The server is behind the app. *Deploy the network* (`.github/workflows/network.yml`) has never deployed: the
-repository lacks `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` (secrets) and `SUPABASE_PROJECT_REF` (variable), so
-it skips every step and still shows success. Every migration after `20261206160000_share_note.sql` and this week's
-changes to the `nightowl` function are missing on the server. In the app this shows as switches that do not keep
-their setting (*Not saved*), shared libraries that do not open, and so on.
+Deployed by hand on 10 December 2026 (every migration through `20261210300000`, functions `nightowl` and `endorse`).
+*Deploy the network* (`.github/workflows/network.yml`) still skips every step and shows success: the repository lacks
+`SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD` (secrets) and `SUPABASE_PROJECT_REF` (variable). Until the owner adds
+them, deploy by hand (this computer is signed in and linked to the project):
 
-On this computer:
-
-1. `supabase --version` (install the Supabase CLI if missing), `supabase login`, then
-   `supabase link --project-ref <reference>` (ask the owner for the reference and the database password if the
-   project is not linked yet).
-2. `supabase migration list` and compare with `supabase/migrations`. Then `supabase db push --include-all`.
-   Before pushing, read each pending migration. They redefine functions (`set_profile`, `person_row` and others) and
-   must run in order. If one fails, stop and report it; do not edit a migration that is already on the server.
-3. `supabase functions deploy nightowl` and `supabase functions deploy endorse --no-verify-jwt`. The function is
-   named `nightowl` (see `supabase/config.toml`; the app calls `functions/v1/nightowl`), not `tesseract`.
+1. `supabase migration list --remote` and compare with `supabase/migrations`. Without `--remote` (or `--linked`) the
+   CLI looks at the local stack, not the server.
+2. Read each pending migration, then `supabase db push --remote --include-all`. They redefine functions
+   (`set_profile`, `person_row` and others) and must run in order. If one fails, stop and report it; do not edit a
+   migration that is already on the server.
+3. `supabase functions deploy tesseract --remote`, `supabase functions deploy nightowl --remote` (the same function,
+   for older apps) and `supabase functions deploy endorse --no-verify-jwt --remote`. The CLI asks the owner before
+   deploying to production.
 4. Do not change the secret `KEYS_SECRET`: kept AI keys would stop opening.
-5. Check the deploy: `supabase migration list` shows every migration as applied. Then tick the items in the README's
-   *To do on the server* and push that change.
-6. Optionally, ask the owner whether to add the three deploy settings to the repository so future pushes deploy on
-   their own (`gh secret set`, `gh variable set`). Never print or commit their values.
+5. Tick the items in the README's *To do on the server*.
 
 ## Working rules (the owner's standing instructions)
 
 - Commit and push without asking, unless there is a real question for the owner first.
 - For app changes: branch, test, push, open a PR, merge it, wait for the *Build APK* run, then give the release link
   (`https://github.com/sourena-s/Tesseract/releases/latest`).
-- Keep names from before the rename: package `io.github.sourena_s.nightowl`, function `nightowl`, variables
-  `NIGHTOWL_SUPABASE_*`, browser storage names, `eagle-library.json`. Changing them breaks updates and data.
+- The old names (Eagle, Nightowl) were renamed to Tesseract on 10 December 2026: package
+  `io.github.sourena_s.tesseract`, function `tesseract`, variables `TESSERACT_SUPABASE_*`, `tesseract.db`, browser
+  storage `tesseract`. What remains of the old names is there on purpose: the `nightowl` function (an alias for older
+  apps), the fallbacks that read `NIGHTOWL_SUPABASE_*`, `nightowl.db`, `own_uri_eagle` and the old browser storage, the
+  old library files and folders (`eagle-library.json`, `Download/Nightowl`, ...) that are still read, migrations
+  already on the server, and the alias and passwords inside `app/tesseract.keystore`. Do not remove those fallbacks.
 - Keywords and Concepts start with a capital letter. Text in the app is short and plain.
 
 ## Code map
@@ -44,7 +42,7 @@ On this computer:
   `python3 tools/ascii_js.py` (special characters as `\uXXXX`).
 - After changing app files, run `python3 tools/build_web.py` to rebuild `docs/app` (the tests check it).
 - `supabase/migrations`: one new migration per server change; a changed SQL function is redefined in full there.
-- `supabase/functions/nightowl`, `_shared/core.mjs`: the server function.
+- `supabase/functions/tesseract` (and its alias `nightowl`), `_shared/core.mjs`: the server function.
 - `web-tests/mock-bridge.js`: stands in for the Java layer and the server in browser tests. Keep it in step with
   server changes.
 

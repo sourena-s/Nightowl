@@ -53,6 +53,8 @@ jobs:
       - name: Server functions
         if: steps.ready.outputs.go == 'true'
         run: |
+          supabase functions deploy tesseract --project-ref "$PROJECT_REF"
+          # the same function under its name from before the rename, for older copies of the app
           supabase functions deploy nightowl --project-ref "$PROJECT_REF"
           supabase functions deploy endorse --no-verify-jwt --project-ref "$PROJECT_REF"
 

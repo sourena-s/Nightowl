@@ -1,7 +1,11 @@
 # Supabase CLI settings for deploying Tesseract's server side (see docs/SOCIAL_SETUP.md).
-project_id = "nightowl"
+project_id = "tesseract"
+
+[functions.tesseract]
+verify_jwt = true
 
 [functions.nightowl]
+# the same function under its name from before the rename, for copies of the app that still call it
 verify_jwt = true
 
 [functions.endorse]

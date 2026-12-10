@@ -158,7 +158,7 @@ function services(opts = {}) {
   return { deps: { fetch, env, now: () => clock }, tables, mails, calls, deleted, setClock: (d) => { clock = d; } };
 }
 
-const call = (s, token, body) => app(new Request('https://x/functions/v1/nightowl', {
+const call = (s, token, body) => app(new Request('https://x/functions/v1/tesseract', {
   method: 'POST', headers: token ? { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } : {}, body: JSON.stringify(body),
 }), s.deps).then(async (r) => ({ status: r.status, body: await r.json() }));
 

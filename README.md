@@ -24,7 +24,7 @@ Needs Android 7.0 or newer.
 - **Author search**: the *Author* chip under the search box matches author names only. Online, it lists the people with that name; add keywords to keep only those with at least one paper mentioning any of them, then open a person to see those papers.
 - **Author pages**: on a reference, each author is a link to that exact person's OpenAlex profile (identified through the paper, so namesakes are excluded), with their papers newest first and boxes to tick the ones to add.
 - **PDF download**: *Find PDF online* fetches a free, legal copy, trying the publisher's own free PDF first (Unpaywall with your email, then Crossref's publisher links), then PubMed Central, then preprint servers. Downloaded PDFs are attached and a copy goes to `Download/Tesseract`, or a folder you choose once in Library tools.
-- **Kept safe**: the library (papers, keywords, notes, what you read, Concepts and settings) goes to the copy on your Tesseract account a few seconds after each change and at once when the app is put away, and to `Download/Tesseract` with its PDFs, where it outlives the app. Android's own Google backup keeps only the sign-in and AI keys, not the library, so a fresh install starts empty until you bring the library back. Where it is saved is its own setting (Library tools, *Where Tesseract saves*): `Download/Tesseract` unless you choose another folder, which gets `eagle-library.json` and a `pdf` folder; a phone that kept it in `Download/Nightowl` before the rename keeps that folder until you choose another. A folder that already holds a library file is brought in before Tesseract writes there.
+- **Kept safe**: the library (papers, keywords, notes, what you read, Concepts and settings) goes to the copy on your Tesseract account a few seconds after each change and at once when the app is put away, and to `Download/Tesseract` with its PDFs, where it outlives the app. Android's own Google backup keeps only the sign-in and AI keys, not the library, so a fresh install starts empty until you bring the library back. Where it is saved is its own setting (Library tools, *Where Tesseract saves*): `Download/Tesseract` unless you choose another folder, which gets `tesseract-library.json` and a `pdf` folder; a phone that kept it in `Download/Nightowl` before the rename keeps that folder until you choose another. A folder that already holds a library file is brought in before Tesseract writes there.
 - **Import**: *Import a library file* takes a backup `.zip` or any library `.json` (`tesseract-library.json`, or one saved under the app's earlier names) from any folder, the picker opening at `Download/Tesseract`. *Import PDFs from a folder* takes the PDFs from any folder for papers without one, matched by file name; the picker opens at the `pdf` folder next to the library file imported last (else `Download/Tesseract/pdf`), and importing a `.json` whose papers had PDFs offers it at once. Nothing is overwritten.
 - **PDFs**: attach one to each reference. A PDF shared to the app is checked for its DOI (embedded metadata, link
   targets, first-page text) and matched to a reference you have, or looked up after you confirm the match.
@@ -91,7 +91,7 @@ The app works without it; these steps switch on accounts, following, sharing and
 1. **Supabase project** (free): create one, keep the database password, note the project reference and the publishable key.
 2. **Repository settings** (*Settings > Secrets and variables > Actions*):
    - secrets `SUPABASE_ACCESS_TOKEN` (from supabase.com/dashboard/account/tokens) and `SUPABASE_DB_PASSWORD`;
-   - variables `SUPABASE_PROJECT_REF`, `NIGHTOWL_SUPABASE_URL` (`https://<reference>.supabase.co`) and `NIGHTOWL_SUPABASE_KEY` (the publishable key).
+   - variables `SUPABASE_PROJECT_REF`, `TESSERACT_SUPABASE_URL` (`https://<reference>.supabase.co`) and `TESSERACT_SUPABASE_KEY` (the publishable key). The names from before the rename, `NIGHTOWL_SUPABASE_*`, are still used while the new ones are not set.
 3. **Deploy**: *Actions > Deploy the network > Run workflow*. This creates the tables and rules and deploys the two server functions. Then build the app again (*Actions > Build APK*).
 4. **Email for sign-in codes**: Supabase's own email reaches only your Supabase team, so connect a free email service as custom SMTP
    (*Authentication > Emails > SMTP Settings*), and edit the **Magic Link** template to show the code: `{{ .Token }}`.
@@ -103,16 +103,16 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-**Not deployed yet (10 December 2026).** The *Deploy the network* workflow has never deployed: without the secrets
+**Deployed by hand on 10 December 2026** (all migrations through `20261210300000`, both functions). The *Deploy the network* workflow has still never deployed: without the secrets
 `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` and the variable `SUPABASE_PROJECT_REF` it skips every step but
-still shows success. So everything below that says "applied by *Deploy the network*" is not on the server, and the
-app's newest features fail or say *Not saved* until it is. Deploy by hand from a computer with the Supabase CLI,
+still shows success. Until they are added, each server change must be deployed by hand from a computer with the Supabase CLI,
 signed in (`supabase login`) and linked (`supabase link --project-ref <reference>`):
 
 ```
 supabase migration list                    # which migrations the server has
 supabase db push --include-all             # the missing ones, in order
-supabase functions deploy nightowl
+supabase functions deploy tesseract
+supabase functions deploy nightowl         # the same function under its old name, for older apps
 supabase functions deploy endorse --no-verify-jwt
 ```
 
@@ -125,7 +125,7 @@ Migrations added since the last deploy (6 December): `20261208120000_backup_ofte
 `20261210300000_share_needs_network` (sharing off while the network is deactivated). The function `nightowl` changed
 too (terms, invites, profile bio, `open_library`).
 
-- [ ] Deploy the migrations and both functions (above).
+- [x] Deploy the migrations and both functions (above).
 - [ ] On a phone: Deactivate network and *Share my private library* keep their setting after leaving the tab; a
       follower can add your library with the **+** and open it.
 
@@ -135,11 +135,23 @@ New with the Tesseract version (8 December 2026):
       `auth/v1/token?grant_type=password`, set with `PUT auth/v1/user`). In the Supabase dashboard, Authentication,
       Providers, Email: keep email sign-in on and set the minimum password length to 8 (the app asks for 8). If
       *Secure password change* is on, changing the password later from the profile may ask for a fresh sign-in by code.
-- [x] **Names kept from before the rename to Tesseract** (9 December), so updates install over the old app and no data
+- [x] **Names kept from before the rename to Tesseract** (9 December; renamed on 10 December, see below), so updates install over the old app and no data
       moves: the server function `nightowl`, the Android package `io.github.sourena_s.nightowl`, the repository
       variables `NIGHTOWL_SUPABASE_*`, the browser's storage names, and the repository is now `sourena-s/Tesseract` (its pages,
       linked from emails, are `sourena-s.github.io/Tesseract`; GitHub does not redirect the old `/eagle/` pages). Library files and folders from before
       (`eagle-library.json`, `nightowl-library.json`, `Download/Eagle`, `Download/Nightowl`) are still read.
+- [ ] **The last old names renamed** (10 December): the Android package is now `io.github.sourena_s.tesseract`, the
+      server function `tesseract` (the app calls `functions/v1/tesseract`), the repository variables
+      `TESSERACT_SUPABASE_*`, the database `tesseract.db`, the browser's storage `tesseract`. To finish:
+      - deploy the function `tesseract` (`supabase functions deploy tesseract`); keep `nightowl` deployed until no
+        phone runs an older version, then delete it (`supabase functions delete nightowl`);
+      - set the variables `TESSERACT_SUPABASE_URL` and `TESSERACT_SUPABASE_KEY` (same values), then delete the
+        `NIGHTOWL_SUPABASE_*` ones;
+      - **phones reinstall once**: Android sees the new package as a new app, so it installs beside the old one. Open
+        it, allow `Download/Tesseract` (or sign in: the copy on your account comes back), check the library, then
+        uninstall the old Tesseract. Best released together with the new signing key (*Later*), so it is one reinstall;
+      - the browser version moves its library and keys to the new storage names by itself on first load;
+      - the Supabase project is still called `nightowl` in the dashboard (Project settings, General, to rename).
 - [ ] **Deploy the functions again** so their emails say Tesseract (sign-in codes, invites, endorsements).
 - [ ] **Terms of Use and Privacy Notice** (`docs/terms.html`, version `2026-12-09`, published at
       `sourena-s.github.io/Tesseract/terms.html`): accepted with a tick before the sign-up code is sent, recorded on the
@@ -200,10 +212,10 @@ Done before:
 
 ### To do on the server: hardening (9 December 2026)
 
-- [ ] **Database**: `20261209100000_hardening.sql` (members readable only through the functions, photos fetched once
+- [x] **Database**: `20261209100000_hardening.sql` (members readable only through the functions, photos fetched once
       per person, member search index, the account copy saved only over the copy the device saw and the day-old copy
       kept, limits and a cache for lookups before sign-up). Applied by *Deploy the network*.
-- [ ] **Functions**: deploy `nightowl` and `endorse` again (sign-up needs a session from an emailed code; same
+- [x] **Functions**: deploy `nightowl` and `endorse` again (sign-up needs a session from an emailed code; same
       institution for co-author requests; single-use codes; invites; lookup limits; plain error messages).
 - [ ] **Supabase dashboard, Authentication, Providers, Email: turn "Confirm email" on.** With it off, anyone can sign up
       with a password for another person's address and the account counts as confirmed. The function now refuses to

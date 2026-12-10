@@ -1,5 +1,5 @@
 // Server side of Tesseract membership. Two entry points:
-//   app(req, deps)     - the "nightowl" function the app calls with the member's sign-in token
+//   app(req, deps)     - the "tesseract" function (also deployed as "nightowl" for older apps) the app calls with the member's sign-in token
 //   endorse(req, deps) - the "endorse" function the approve/decline web page calls (no sign-in); it also answers the
 //                        app's lookups before sign-up (papers by a corresponding author's email, a paper's contact authors)
 // deps: { fetch, env, now?: () => Date }. env holds SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY,

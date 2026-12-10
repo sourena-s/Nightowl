@@ -1,4 +1,4 @@
-package io.github.sourena_s.nightowl;
+package io.github.sourena_s.tesseract;
 
 import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
@@ -17,7 +17,9 @@ import java.util.regex.Pattern;
  */
 final class Library {
 
-    static final String DATABASE = "nightowl.db";
+    static final String DATABASE = "tesseract.db";
+    // the database under the name it had before the rename: moved to DATABASE when first opened
+    static final String OLD_DATABASE = "nightowl.db";
     private static final Pattern SAFE_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,120}");
 
     private static Library instance;
@@ -38,11 +40,24 @@ final class Library {
 
     synchronized SQLiteDatabase db() {
         if (db == null || !db.isOpen()) {
+            moveOldDatabase();
             db = app.openOrCreateDatabase(DATABASE, Context.MODE_PRIVATE, null);
             // readers (the page) no longer wait for the background check's writes, and writes are cheaper
             try { db.enableWriteAheadLogging(); } catch (RuntimeException ignored) { /* stays in rollback mode */ }
         }
         return db;
+    }
+
+    /** Renames nightowl.db (and its -wal, -shm and -journal files) to tesseract.db, once, when only the old one exists. */
+    private void moveOldDatabase() {
+        java.io.File now = app.getDatabasePath(DATABASE);
+        java.io.File old = app.getDatabasePath(OLD_DATABASE);
+        if (now.exists() || !old.exists()) return;
+        for (String end : new String[] { "-wal", "-shm", "-journal" }) {
+            java.io.File o = new java.io.File(old.getPath() + end);
+            if (o.exists() && !o.renameTo(new java.io.File(now.getPath() + end))) return;
+        }
+        old.renameTo(now);
     }
 
     synchronized void closeDb() {

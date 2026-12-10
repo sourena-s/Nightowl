@@ -1,4 +1,4 @@
-package io.github.sourena_s.nightowl;
+package io.github.sourena_s.tesseract;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -39,7 +39,9 @@ final class DataFolder {
     static final String PDF_DIR = "pdf";
     private static final String PREFS = "datafolder";
     private static final String KEY_TREE = "tree";
-    private static final String KEY_OWN = "own_uri_eagle";
+    private static final String KEY_OWN = "own_uri";
+    // the same setting under the name it had before the rename (still read)
+    private static final String OLD_KEY_OWN = "own_uri_eagle";
 
     private DataFolder() { }
 
@@ -265,7 +267,7 @@ final class DataFolder {
                 out = cr.openOutputStream(doc, "wt");
             } else if (Build.VERSION.SDK_INT >= 29) {
                 // not allowed yet: our own file, through MediaStore
-                String own = prefs(c).getString(KEY_OWN, "");
+                String own = prefs(c).getString(KEY_OWN, prefs(c).getString(OLD_KEY_OWN, ""));
                 if (!own.isEmpty()) {
                     try { out = cr.openOutputStream(Uri.parse(own), "wt"); } catch (Exception gone) { out = null; }
                 }

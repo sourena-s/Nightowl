@@ -1,4 +1,4 @@
-package io.github.sourena_s.nightowl;
+package io.github.sourena_s.tesseract;
 
 import android.app.job.JobInfo;
 import android.app.job.JobParameters;

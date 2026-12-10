@@ -11,8 +11,10 @@
   'use strict';
 
   var doc = root.document;
-  var DB_NAME = 'nightowl', DB_STORE = 'files', DB_KEY = 'library.sqlite';
-  var LS = 'nightowl.';
+  var DB_NAME = 'tesseract', DB_STORE = 'files', DB_KEY = 'library.sqlite';
+  var LS = 'tesseract.';
+  // the names this storage had before the rename: brought over once, then removed
+  var OLD_DB_NAME = 'nightowl', OLD_LS = 'nightowl.';
   var VERSION = 'web';
 
   // ---------------------------------------------------------------- small helpers
@@ -22,14 +24,77 @@
   function lsGet(k) { try { return root.localStorage.getItem(LS + k) || ''; } catch (e) { return ''; } }
   function lsSet(k, v) { try { if (v === null || v === undefined || v === '') root.localStorage.removeItem(LS + k); else root.localStorage.setItem(LS + k, String(v)); } catch (e) { /* private mode */ } }
 
-  function idb() {
+  // settings and keys kept under the old prefix move to the new one (a value already under the new one wins)
+  (function moveOldSettings() {
+    try {
+      var ls = root.localStorage, old = [], i;
+      for (i = 0; i < ls.length; i++) { var k = ls.key(i); if (k && k.indexOf(OLD_LS) === 0) old.push(k); }
+      old.forEach(function (k) {
+        var nk = LS + k.slice(OLD_LS.length);
+        if (ls.getItem(nk) === null) ls.setItem(nk, ls.getItem(k));
+        ls.removeItem(k);
+      });
+    } catch (e) { /* private mode */ }
+  })();
+
+  /** { db, made }: made when the database did not exist. With create false, null when it does not exist (it is not made). */
+  function openDb(name, create) {
     return new Promise(function (resolve, reject) {
-      if (!root.indexedDB) { reject(new Error('no IndexedDB')); return; }
-      var req = root.indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = function () { req.result.createObjectStore(DB_STORE); };
-      req.onsuccess = function () { resolve(req.result); };
-      req.onerror = function () { reject(req.error); };
+      var req = root.indexedDB.open(name, 1), made = false;
+      req.onupgradeneeded = function () {
+        made = true;
+        if (create) req.result.createObjectStore(DB_STORE); else req.transaction.abort();
+      };
+      req.onsuccess = function () { resolve({ db: req.result, made: made }); };
+      req.onerror = function () { if (!create && made) resolve(null); else reject(req.error); };
     });
+  }
+  /** Copies every entry of one database's store into another's; true when all were written. */
+  function copyAll(from, to) {
+    return new Promise(function (resolve) {
+      var pairs = [], r;
+      try { r = from.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).openCursor(); } catch (e) { resolve(false); return; }
+      r.onerror = function () { resolve(false); };
+      r.onsuccess = function () {
+        var c = r.result;
+        if (c) { pairs.push([c.key, c.value]); c.continue(); return; }
+        var tx;
+        try { tx = to.transaction(DB_STORE, 'readwrite'); } catch (e) { resolve(false); return; }
+        pairs.forEach(function (p) { tx.objectStore(DB_STORE).put(p[1], p[0]); });
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { resolve(false); };
+      };
+    });
+  }
+
+  // One connection. The first time the database is made, the library kept under the old name is brought over and the
+  // old database removed; if that copy fails, the old database is used this time and the copy is tried again next time.
+  var opened = null;
+  function idb() {
+    if (!root.indexedDB) return Promise.reject(new Error('no IndexedDB'));
+    if (!opened) {
+      opened = openDb(DB_NAME, true).then(function (n) {
+        if (!n.made) return n.db;
+        return openDb(OLD_DB_NAME, false).then(function (o) {
+          if (!o) return n.db;
+          return copyAll(o.db, n.db).then(function (copied) {
+            if (copied) {
+              o.db.close();
+              try { root.indexedDB.deleteDatabase(OLD_DB_NAME); } catch (e) { /* stays */ }
+              return n.db;
+            }
+            n.db.close();
+            try { root.indexedDB.deleteDatabase(DB_NAME); } catch (e) { /* stays */ }
+            return o.db;
+          });
+        }, function () { return n.db; });
+      }).then(function (d) {
+        d.onclose = d.onversionchange = function () { try { d.close(); } catch (e) { /* closed */ } opened = null; };
+        return d;
+      });
+      opened.catch(function () { opened = null; });
+    }
+    return opened;
   }
   /** { ok, value }: ok false when the browser's storage could not be read (not the same as an empty library). */
   function idbGet(key) {
@@ -219,7 +284,7 @@
     }
 
     // ---- the Tesseract network (as Cloud.java)
-    var CLOUD_PATHS = ['auth/v1/otp', 'rest/v1/rpc/', 'rest/v1/follows', 'rest/v1/blocks', 'functions/v1/nightowl', 'functions/v1/endorse'];
+    var CLOUD_PATHS = ['auth/v1/otp', 'rest/v1/rpc/', 'rest/v1/follows', 'rest/v1/blocks', 'functions/v1/tesseract', 'functions/v1/endorse'];
     function cloudState() {
       return { configured: !!(cloudCfg.url && cloudCfg.key), signedIn: !!lsGet('cloud_refresh'), email: lsGet('cloud_email'), user: lsGet('cloud_user'), lastEmail: lsGet('cloud_last_email') };
     }

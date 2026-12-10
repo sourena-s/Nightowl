@@ -1,4 +1,4 @@
-package io.github.sourena_s.nightowl;
+package io.github.sourena_s.tesseract;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;

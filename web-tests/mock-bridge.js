@@ -301,7 +301,7 @@
         return lr || [400, { error: 'action' }];
       }
       if (auth && !me) return [401, { error: 'signin', message: 'Sign in again.' }];
-      if (path === 'functions/v1/nightowl') {
+      if (path === 'functions/v1/tesseract') {
         if (body.action === 'save_keys') { net.keys = body.keys; return [200, { saved: Object.keys(body.keys).length }]; }
         if (body.action === 'get_keys') return [200, { keys: net.keys || {} }];
         var f = (root.__netFn && root.__netFn[body.action]) || (net.fn && net.fn[body.action]);
