@@ -111,7 +111,7 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   ok(!(await isOn(2, 'Memory')) && await all3(), 'tapped again: off, every paper back');
   // the small square at the right of a page's name: a cross while its chips are on; tapped, they go off (empty
   // square); tapped again, the same chips back; not after a chip tapped; hidden when nothing is on or to bring back
-  const sq = (pg) => page.$eval('.view-folders .kw-page' + pg + ' .kw-head .filter-box', (b) => b.hidden ? 'hidden' : b.classList.contains('is-on') ? 'cross' : 'empty');
+  const sq = (pg) => page.$eval('.view-folders .kw-page' + pg + ' .kw-head .filter-box', (b) => b.hidden || b.classList.contains('is-idle') ? 'hidden' : b.classList.contains('is-on') ? 'cross' : 'empty');
   const head = async (pg) => { await page.locator('.view-folders .kw-page' + pg + ' .kw-head .filter-box').evaluate((b) => b.click()); await wait(400); };
   ok(await sq(2) === 'hidden', 'no chip on: no square');
   await tap(2, 'Memory');

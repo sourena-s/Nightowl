@@ -170,7 +170,7 @@ function oa(id, title, date, extra) {
   const fchip = (pg, n) => page.locator('.view-feed .feed-pages > :nth-child(' + pg + ') .label-chip', { hasText: n }).first();
   const fOn = (pg, n) => fchip(pg, n).evaluate((c) => c.classList.contains('is-on'));
   const fPage = async (pg) => { await page.evaluate((i) => { const p = document.querySelector('.view-feed .feed-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = p.children[i].offsetLeft - p.children[0].offsetLeft; p.dispatchEvent(new Event('scroll')); }, pg - 1); await wait(700); };
-  const fSq = (pg) => page.$eval('.view-feed .feed-pages > :nth-child(' + pg + ') .filter-head .filter-box', (b) => b.hidden ? 'hidden' : b.classList.contains('is-on') ? 'cross' : 'empty');
+  const fSq = (pg) => page.$eval('.view-feed .feed-pages > :nth-child(' + pg + ') .filter-head .filter-box', (b) => b.hidden || b.classList.contains('is-idle') ? 'hidden' : b.classList.contains('is-on') ? 'cross' : 'empty');
   const fHead = async (pg) => { await page.locator('.view-feed .feed-pages > :nth-child(' + pg + ') .filter-head .filter-box').evaluate((b) => b.click()); await wait(400); };
   const dashed = () => page.$$eval('.view-feed .label-chip', (n) => n.filter((c) => getComputedStyle(c).borderTopStyle === 'dashed').length);
   const cards = () => page.$$eval('.view-feed .view-body > .pcard', (n) => n.length);
