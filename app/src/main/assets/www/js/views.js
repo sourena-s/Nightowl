@@ -3213,6 +3213,7 @@
         return;
       }
       // Public library: saved at once with the stars it reached, then its panel (to change them, or write the note)
+      if (s0.dx > 0 && s0.level > 0 && card.classList.contains('is-open')) card.classList.remove('is-open');   // the abstract closes
       if (s0.dx > 0 && ctx.starsBySwipe && !card.querySelector('.pcard-panel') && s0.level > 0) { ctx.add(x, s0.level, card); togglePanel(card, x, ctx); return; }
       if (s0.dx > 0 && ctx.panel && s0.level > 0) { togglePanel(card, x, ctx); return; }
       if (s0.dx > 0 && !ctx.panel && s0.level > 0) ctx.add(x, s0.level, card);
@@ -3343,22 +3344,15 @@
       root.setTimeout(keepInView, 350);   // after the keyboard has come up
       if (root.visualViewport) { var once = function () { root.visualViewport.removeEventListener('resize', once); root.setTimeout(keepInView, 60); }; root.visualViewport.addEventListener('resize', once); }
     });
-    var noteTools = h('div.pv-note-icons.panel-note-tools',
-      D.iconButton('close', 'Delete note', guard(function () {
-        if (!note.value.trim() && !lastSaved.trim()) return;
-        note.value = '';
-        if (timer) root.clearTimeout(timer);
-        saveNote();
-        D.toast('Note deleted');
-      }), 'pv-note-delete'),
-      D.iconButton('check', 'Save note', guard(function () {
-        if (timer) root.clearTimeout(timer);
-        saveNote();
-        note.blur();
-        D.toast(note.value.trim() ? 'Note saved' : 'No note');
-      }), 'pv-note-save'));
+    // the pen: the paper's form (in the Public library, its copy in your Private library, saved by the swipe)
+    var pen = h('button.panel-edit', { type: 'button', 'aria-label': 'Edit this paper', title: 'Edit', onclick: guard(function () {
+      var id = mineId();
+      if (id === null) { ctx.add(x, stars(), card); id = mineId(); }
+      if (id !== null) { closePanel(card); openEdit(id); }
+    }) }, icon('pencil', 18));
     var panel = quiet(h('div.pcard-panel',
-      starRow,
+      h('div.panel-top', starRow, pen),
+      note, noteState,
       h('div.panel-buttons',
         h('button.btn.btn-outline.panel-send', { type: 'button', onclick: guard(function () {
           if (needNetwork(false)) return;
@@ -3380,8 +3374,7 @@
             confirm: 'Share', cancel: 'Not now',
             onConfirm: guard(function () { S.setMeta('public_share_told', '1'); go(); })
           });
-        }) }, icon('dish', 16), 'Share publicly')),
-      note, noteTools, noteState));
+        }) }, icon('dish', 16), 'Share publicly'))));
     panel.flush = function () { if (timer) { root.clearTimeout(timer); guard(saveNote)(); } };
     drawStars();
     var head = card.querySelector('.pcard-head');
@@ -3397,7 +3390,7 @@
   function markDoomed(card, on) {
     card.classList.toggle('is-doomed', on);
     var hd = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-doomline');
-    if (on && !line && hd) hd.appendChild(h('span.pcard-doomline', 'This paper will be removed from your library. Swipe either way to keep it.'));
+    if (on && !line && hd) hd.appendChild(h('span.pcard-doomline', 'This paper will be deleted. Swipe again to override.'));
     if (!on && line) line.parentNode.removeChild(line);
   }
   function removeDoomed() {
@@ -3424,25 +3417,6 @@
     var head = card.querySelector('.pcard-head'), old = card.querySelector('.pcard-copied');
     if (old) old.parentNode.removeChild(old);
     if (head) head.appendChild(h('span.pcard-copied', icon('check', 12), 'In your Private library', starsNode(priority || 0, '.copied-stars')));
-    if (x) feedNoteCorner(card, x);
-  }
-  /**
-   * A Public library paper that is in your Private library: its note, written right here (Write a note, as in the
-   * Private library), then a bright yellow quill in the title box's lower right corner to read or change it.
-   */
-  function feedNoteCorner(card, x) {
-    var old = card.querySelector('.feed-note-corner');
-    if (old) old.parentNode.removeChild(old);
-    var head = card.querySelector('.pcard-head');
-    if (!head || !x || !x.copied) return;
-    var id = x.have;
-    if (id === undefined || id === null) { id = S.checkDuplicates([x.ref])[0]; x.have = id; }
-    var r = id === null || id === undefined ? null : S.get(id);
-    if (!r) return;
-    function after() { feedNoteCorner(card, x); }
-    if (r.notes) return;   // a saved note shows in the open paper, under its title's box
-    head.appendChild(h('span.pcard-corner.feed-note-corner',
-      quiet(h('button.ltag.ltag-add.pcard-note-add', { type: 'button', onclick: guard(function () { editNote(id, after); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note')))));
   }
 
   /** Adds a Public library paper to the Private library (or changes its priority there). Returns its id. */
@@ -4843,25 +4817,6 @@
   }
 
 
-  /** A paper's note: read it, then edit or delete it. */
-  function openNote(id, after) {
-    var r = S.get(id);
-    if (!r || !r.notes) return;
-    var entry = D.sheet({ title: 'Your note' }, h('div.sheet-pad',
-      h('p.sheet-note', r.title || 'Untitled'),
-      h('div.note-read.selectable', String(r.notes).split(/\n/).map(function (l) { return h('p', l); })),
-      h('div.sheet-buttons',
-        h('button.btn.btn-quiet.is-danger', { type: 'button', onclick: guard(function () {
-          D.dialog({ title: 'Delete this note?', body: 'The note is removed; the paper stays.', confirm: 'Delete', danger: true, onConfirm: guard(function () {
-            patchRef(id, function (fresh) { fresh.notes = ''; });
-            entry.close();
-            refreshPrivate();
-            if (after) after();
-            D.toast('Note deleted');
-          }) });
-        }) }, 'Delete'),
-        h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { entry.close(); editNote(id, after); }) }, 'Edit'))));
-  }
 
   /** The note editor: a paper's own note, and the note sent along with a paper. opts: title, value, sub, max, save, onSave(text). */
   function noteSheet(opts) {
@@ -4881,16 +4836,6 @@
     return entry;
   }
 
-  function editNote(id, after) {
-    var r = S.get(id);
-    if (!r) return;
-    noteSheet({ title: 'Your note', sub: r.title || '', value: r.notes || '', onSave: function (text) {
-      patchRef(id, function (fresh) { fresh.notes = text; });
-      refreshPrivate();
-      if (after) after();
-      D.toast(text ? 'Note saved' : 'Note removed');
-    } });
-  }
 
 
   /**

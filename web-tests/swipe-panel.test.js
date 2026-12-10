@@ -51,7 +51,9 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await card('Owl sight').locator('.panel-note').fill('Compare with the barn owl.'); await wait(900);
   ok((await ref('10.7777/owl')).notes === 'Compare with the barn owl.', 'the note is kept as it is typed');
   ok(!(await page.$eval('.view-folders', (v) => v.classList.contains('has-filter-open'))), 'writing the note: the chips on top fold away');
-  ok(await card('Owl sight').locator('.panel-note-tools .pv-note-save').isVisible() && await card('Owl sight').locator('.panel-note-tools .pv-note-delete').isVisible(), 'under the note: save (tick) and delete (cross)');
+  ok(!(await card('Owl sight').locator('.pv-note-save, .pv-note-delete').count()), 'no save or delete buttons: kept as typed');
+  ok(await card('Owl sight').evaluate((c) => { const n = c.querySelector('.panel-note').getBoundingClientRect(), b = c.querySelector('.panel-send').getBoundingClientRect(); return b.top > n.bottom; }), 'Send and Share under the note');
+  ok(await card('Owl sight').locator('.panel-edit').isVisible(), 'a pen in the panel');
   ok(!(await card('Owl sight').locator('.pcard-stars').isVisible()), 'the panel open: the small stars under the title hide');
   await card('Owl sight').locator('.panel-share').click(); await wait(400);
   ok(/followers/.test(await page.textContent('.overlay-dialog')), 'Share publicly from the Private library asks about a note');
@@ -67,7 +69,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
 
   // ---- left: marked, faint, kept by swiping right; removed when leaving
   await swipe('Tau seeds', -160);
-  ok(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed')) && /This paper will be removed from your library. Swipe either way to keep it./.test(await card('Tau seeds').textContent()), 'swiped left: faint, with the line');
+  ok(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed')) && /This paper will be deleted\. Swipe again to override\./.test(await card('Tau seeds').textContent()), 'swiped left: faint, with the line');
   await swipe('Tau seeds', -160);
   ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed'))) && await card('Tau seeds').locator('.pcard-panel').count() === 0, 'swiped left again: kept (neutral)');
   await swipe('Tau seeds', -160);
@@ -94,6 +96,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(await card('Microglia drive', fv).locator('.panel-star.is-on').count() === 2, 'the panel shows them, to change');
   await card('Microglia drive', fv).locator('.panel-star').nth(2).click(); await wait(300);
   ok((await ref('10.1234/w1')).priority === 3, 'three stars tapped: changed');
+  ok(await card('Microglia drive', fv).locator('.panel-edit').isVisible(), 'the Public library panel has the pen too');
   await card('Microglia drive', fv).locator('.panel-note').fill('For the journal club.'); await wait(900);
   ok((await ref('10.1234/w1')).notes === 'For the journal club.', 'the note is kept as it is typed');
   // the first public share from here: said first that it is kept a week
@@ -127,6 +130,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   for (let i = 1; i <= 10; i++) await page.mouse.move(ab.x + 20 + 16 * i, ab.y + 5);
   await page.mouse.up(); await wait(450);
   ok(await card('Owl sight').locator('.pcard-panel').count() === 1, 'swiped on the open abstract: the panel');
+  ok(!(await card('Owl sight').evaluate((c) => c.classList.contains('is-open'))), 'and the abstract closes');
   await card('Owl sight').locator('.pcard-title').click(); await wait(300);   // closed again
   await card('Sleep and clearance').scrollIntoViewIfNeeded(); await wait(200);
   const hb2 = await card('Sleep and clearance').locator('.pcard-head').boundingBox();
