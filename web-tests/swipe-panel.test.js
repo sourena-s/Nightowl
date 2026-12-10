@@ -73,10 +73,24 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await card('Owl sight').locator('.pcard-title').click(); await wait(400);
   ok(await card('Owl sight').evaluate((c) => c.classList.contains('is-open')), 'tapped again: it opens as usual');
   await card('Owl sight').locator('.pcard-title').click(); await wait(400);
-  // ---- swiped left while open: only closes, nothing marked
+  // ---- open: no swiping (left or right); the tick closes it; no "Saved" while writing
   await swipe('Owl sight', 160);
   await swipe('Owl sight', -160);
-  ok(await card('Owl sight').locator('.pcard-panel').count() === 0 && !(await card('Owl sight').evaluate((c) => c.classList.contains('is-doomed'))), 'swiped left while open: closed, not marked');
+  ok(await card('Owl sight').locator('.pcard-panel').count() === 1 && !(await card('Owl sight').evaluate((c) => c.classList.contains('is-doomed'))), 'open: a swipe to the left does nothing');
+  await swipe('Owl sight', 160);
+  ok(await card('Owl sight').locator('.pcard-panel').count() === 1, 'open: a swipe to the right does nothing');
+  await card('Owl sight').locator('.panel-note').fill('Compare with the barn owl.'); await wait(900);
+  ok(!/Saved/.test(await card('Owl sight').textContent()), 'no Saved while writing');
+  await card('Owl sight').locator('.panel-note-x').click(); await wait(300);
+  ok((await ref('10.7777/owl')).notes === '' && await card('Owl sight').locator('.panel-note').inputValue() === '' && !(await card('Owl sight').locator('.panel-note-x').isVisible()), 'the cross over the box: the note removed');
+  await card('Owl sight').locator('.panel-note').fill('Compare with the barn owl.'); await wait(900);
+  ok(await card('Owl sight').evaluate((c) => { const a = c.querySelector('.panel-other').getBoundingClientRect(), b = c.querySelector('.panel-done').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && b.left > a.left; }), 'the tick beside Send to third-party app');
+  await card('Owl sight').locator('.panel-done').click(); await wait(300);
+  ok(await card('Owl sight').locator('.pcard-panel').count() === 0 && (await ref('10.7777/owl')).notes === 'Compare with the barn owl.', 'the tick: closed, the note kept');
+  // a tap outside the papers closes it too
+  await swipe('Owl sight', 160);
+  await page.mouse.click(5, 5); await wait(300);
+  ok(await card('Owl sight').locator('.pcard-panel').count() === 0, 'a tap elsewhere on the screen: closed');
   // ---- the pen, and back: the panel open again, at the same scroll
   await page.evaluate(() => { const v = document.querySelector('.view-folders .view-body'); v.style.maxHeight = '420px'; });
   await swipe('Sleep and clearance', 160);
@@ -87,18 +101,15 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(/Edit reference/.test(await page.textContent('.view:not(.is-hidden)')), 'the panel\u2019s pen opens the form');
   await page.locator('.view:not(.is-hidden) .bar .icon-btn').first().click(); await wait(600);
   ok(await card('Sleep and clearance').locator('.pcard-panel').count() === 1, 'back from the form: the panel is open again');
+  ok(!(await card('Sleep and clearance').evaluate((c) => c.classList.contains('is-open'))), 'and its abstract closed');
   ok(await page.evaluate(() => document.querySelector('.view-folders .view-body').scrollTop) === top0, 'at the same scroll');
-  await swipe('Sleep and clearance', 160);
+  await card('Sleep and clearance').locator('.panel-done').click(); await wait(300);
 
   // ---- another paper tapped: the panel closes (and nothing opens); swiped right again: closes
   await swipe('Owl sight', 160);
   await card('Tau seeds').locator('.pcard-title').click(); await wait(400);
   ok(await page.locator(view + ' .pcard-panel').count() === 0, 'another paper tapped: the panel closes');
   ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-open'))), 'and that paper does not open');
-  await swipe('Sleep and clearance', 160);
-  ok(await card('Sleep and clearance').locator('.pcard-panel').count() === 1, 'opened on another paper');
-  await swipe('Sleep and clearance', 160);
-  ok(await card('Sleep and clearance').locator('.pcard-panel').count() === 0, 'swiped right again: closed');
 
   // ---- left: marked, faint, kept by swiping right; removed when leaving
   await swipe('Tau seeds', -160);
@@ -130,6 +141,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await card('Microglia drive', fv).locator('.panel-star').nth(2).click(); await wait(300);
   ok((await ref('10.1234/w1')).priority === 3, 'three stars tapped: changed');
   ok(await card('Microglia drive', fv).locator('.panel-edit').isVisible(), 'the Public library panel has the pen too');
+  ok(await card('Microglia drive', fv).evaluate((c) => /57, 226, 122|31, 157, 79/.test(getComputedStyle(c).borderTopColor)), 'Public library: the border is green');
   await card('Microglia drive', fv).locator('.panel-note').fill('For the journal club.'); await wait(900);
   ok((await ref('10.1234/w1')).notes === 'For the journal club.', 'the note is kept as it is typed');
   // the first public share from here: said first that it is kept a week
@@ -140,6 +152,12 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(sh.length === 1 && sh[0].note === 'For the journal club.' && sh[0].stars === undefined, 'shared publicly with the note, no stars');
   await card('Microglia drive', fv).locator('.panel-share').click(); await wait(500);
   ok(!(await page.$('.overlay-dialog')), 'the next time, no question');
+  // its pen: the form of the paper's record in your Private library
+  await card('Microglia drive', fv).locator('.panel-edit').click(); await wait(500);
+  ok(/Edit reference/.test(await page.textContent('.view:not(.is-hidden)')) && await page.evaluate(() => { const r = TESS.store.all({}).find((x) => x.doi === '10.1234/w1'); return [...document.querySelectorAll('.view:not(.is-hidden) textarea')].some((t) => t.value === r.notes); }), 'the pen: the form of your own record (with its note)');
+  await page.locator('.view:not(.is-hidden) .bar .icon-btn').first().click(); await wait(600);
+  ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 1, 'back: the panel open again');
+  await card('Microglia drive', fv).locator('.panel-done').click(); await wait(300);
   // held a week: swiped left in the Private library, it is not marked
   await page.click('.tab[data-root=folders]'); await wait(700);
   await swipe('Microglia drive', -160);

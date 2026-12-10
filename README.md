@@ -44,7 +44,7 @@ Needs Android 7.0 or newer.
 - **Shared Private libraries** (network): *Share my private library* on your profile (off when you sign up; off for
   followers, or for everyone) lets others open your Private library, without your notes, stars or PDFs. Deactivating
   your network switches sharing off. Hold the library button at the top right to switch to a library you added with
-  its **+** (*Add libraries of people you follow*); their papers are sorted under your own keywords and Concepts, and
+  its **+** (*View libraries of people you follow*); their papers are sorted under your own keywords and Concepts, and
   swiping right adds one to yours.
 - **Notes on Public library papers**: after a right swipe, *Write a note*; a paper with a note keeps a yellow quill.
 - **Profile**: a short bio, keyword chips and an institute taken from one of your papers.

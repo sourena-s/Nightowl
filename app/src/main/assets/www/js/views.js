@@ -3239,6 +3239,7 @@
       if (e.button !== 0 || e.target.closest('.swipe-under')) return;
       if (!e.target.closest('.pcard-head') && !e.target.closest('.pcard-panel') && !(card.classList.contains('is-open') && e.target.closest('.pcard-fold'))) return;
       if (e.target.closest('button, a, input, textarea, select') || ctx.off && ctx.off()) return;
+      if (panelCard) return;   // a panel open: no swiping (its tick, or a tap elsewhere, closes it)
       st = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, dx: 0, level: 0 };
     });
     card.addEventListener('pointermove', function (e) {
@@ -3278,28 +3279,36 @@
     if (pn) { if (pn.flush) pn.flush(); pn.parentNode.removeChild(pn); }
     var pen = card.querySelector('.panel-edit');
     if (pen) pen.parentNode.removeChild(pen);
-    card.classList.remove('has-panel');
+    card.classList.remove('has-panel', 'has-pub-panel');
     if (panelCard === card) panelCard = null;
   }
   // another paper tapped: closed when the tap ends (closing it as the finger comes down would move the papers under it,
   // and a hold there would not start); another paper swiped: closed as the swipe starts (swipeable)
   // A tap on a paper (outside the panel's own stars, pen, note and buttons) only closes the panel, its note kept: no
   // abstract opens, no PDF is looked for.
+  var downAt = null;
+  root.document.addEventListener('pointerdown', function (e) { downAt = { x: e.clientX, y: e.clientY }; }, true);
   root.document.addEventListener('click', function (e) {
     if (!panelCard) return;
+    // a drag (a swipe, which does nothing while the panel is open), not a tap: the panel stays, nothing opens
+    if (downAt && Math.abs(e.clientX - downAt.x) + Math.abs(e.clientY - downAt.y) > 16 && e.target.closest && e.target.closest('.pcard') && !e.target.closest('.pcard-panel')) {
+      e.stopPropagation(); e.preventDefault(); return;
+    }
+    if (!root.document.body.contains(panelCard)) { panelCard = null; return; }
     var c = e.target.closest ? e.target.closest('.pcard') : null;
-    if (!c) return;
     if (c === panelCard && e.target.closest('.pcard-panel, .panel-edit')) return;
-    if (c.swipedAt && Date.now() - c.swipedAt < 400) return;   // the click that ends a swipe (the paper ignores it)
+    if (c && c.swipedAt && Date.now() - c.swipedAt < 400) return;   // the click that ends a swipe (the paper ignores it)
+    if (e.target.closest && e.target.closest('.overlay, .sheet, #toasts')) return;   // a dialog over it (from its buttons)
     closePanel(panelCard);
-    e.stopPropagation();
-    e.preventDefault();
+    if (c) { e.stopPropagation(); e.preventDefault(); }   // a paper tapped: nothing opens
   }, true);
 
   function panelKey(x) { return x.ref ? shareKey(x.ref) || 't:' + (x.ref.title || '') : 'id:' + x.id; }
   function togglePanel(card, x, ctx) {
     if (card.querySelector('.pcard-panel')) { closePanel(card); return; }
     if (panelCard) closePanel(panelCard);
+    // the panel open: the abstract never is
+    if (card.classList.contains('is-open')) { card.classList.remove('is-open'); card.setAttribute('aria-expanded', 'false'); placeCorner(card); }
     var pub = !!x.ref;                   // a Public library paper carries its reference
     var ref = pub ? x.ref : x;
     function mineId() {
@@ -3336,7 +3345,6 @@
     var id0 = mineId(), mine0 = id0 === null ? null : S.get(id0);
     var note = h('textarea.input.panel-note', { rows: '3', 'aria-label': 'Your note', placeholder: pub && id0 === null ? 'Write a note (saves the paper with it)' : 'Your note on this paper' });
     note.value = mine0 && mine0.notes ? mine0.notes : '';
-    var noteState = h('span.panel-note-state');
     var timer = null, lastSaved = note.value;
     function saveNote() {
       timer = null;
@@ -3353,13 +3361,21 @@
       patchRef(id, function (fresh) { fresh.notes = text; });
       lastSaved = text;
       if (!pub) x.hasNote = !!text.trim();
-      noteState.textContent = text.trim() ? 'Saved' : 'Note removed';
       refreshLibrary(false);
       // the open paper shows the note as it now is
       var area = card.querySelector('.pv-note-area');
       if (!pub && area && card.classList.contains('is-open')) { D.clear(area); area.className = 'pv-note-area'; if (text.trim()) noteInline(card, id, 'show'); }
     }
-    note.addEventListener('input', function () { noteState.textContent = ''; if (timer) root.clearTimeout(timer); timer = root.setTimeout(guard(saveNote), 500); });
+    // the cross over the box's right corner: the note removed
+    var noteX = h('button.panel-note-x', { type: 'button', 'aria-label': 'Remove the note', title: 'Remove the note', onclick: guard(function () {
+      note.value = '';
+      if (timer) root.clearTimeout(timer);
+      saveNote();
+      noteX.hidden = true;
+    }) }, icon('close', 14));
+    noteX.hidden = !note.value.trim();
+    note.addEventListener('input', function () { noteX.hidden = !note.value.trim(); });
+    note.addEventListener('input', function () { if (timer) root.clearTimeout(timer); timer = root.setTimeout(guard(saveNote), 500); });
     note.addEventListener('blur', function () { if (timer) { root.clearTimeout(timer); guard(saveNote)(); } });
     function currentNote() { return note.value.replace(/\s+/g, ' ').trim(); }
     // writing: the chips on top fold away, and the paper moves up so the box stays above the keyboard
@@ -3371,7 +3387,8 @@
       if (root.visualViewport) { var once = function () { root.visualViewport.removeEventListener('resize', once); root.setTimeout(keepInView, 60); }; root.visualViewport.addEventListener('resize', once); }
     });
     // the pen: the paper's form (in the Public library, its copy in your Private library, saved by the swipe)
-    var pen = h('button.panel-edit', { type: 'button', 'aria-label': 'Edit this paper', title: 'Edit', onclick: guard(function () {
+    var pen = h('button.panel-edit', { type: 'button', 'aria-label': 'Edit this paper', title: 'Edit', onclick: guard(function (e) {
+      if (e) e.stopPropagation();   // on the paper's head: the paper itself does not open
       var id = mineId();
       if (id === null) { ctx.add(x, stars(), card); id = mineId(); }
       if (id === null) return;
@@ -3389,7 +3406,8 @@
     }) }, icon('pencil', 15));
     var panel = quiet(h('div.pcard-panel',
       h('div.panel-top', starRow),
-      note, noteState,
+      h('div.panel-note-bar', noteX),
+      note,
       h('div.panel-buttons',
         h('button.btn.btn-outline.panel-send', { type: 'button', onclick: guard(function () {
           if (needNetwork(false)) return;
@@ -3415,7 +3433,9 @@
         h('button.btn.btn-outline.panel-other', { type: 'button', onclick: guard(function () {
           bridge.shareText(ref.title || 'A paper', shareMessage(ref));
           if (WEB && !root.navigator.share) D.toast('Copied: paste it into any app');
-        }) }, icon('share', 16), 'Send to third-party app'))));
+        }) }, icon('share', 16), 'Send to third-party app'),
+        // done: the note kept, the panel closed
+        h('button.btn.btn-outline.panel-done', { type: 'button', 'aria-label': 'Done', title: 'Done', onclick: guard(function () { closePanel(card); }) }, icon('check', 18)))));
     panel.flush = function () { if (timer) { root.clearTimeout(timer); guard(saveNote)(); } };
     drawStars();
     var head = card.querySelector('.pcard-head');
@@ -3428,6 +3448,7 @@
     else if (last) last.parentNode.insertBefore(pen, last.nextSibling);
     else (head.querySelector('.pcard-meta') || head.querySelector('.pcard-title')).appendChild(pen);
     card.classList.add('has-panel');
+    card.classList.toggle('has-pub-panel', pub);
     panelCard = card;
   }
 
@@ -4758,7 +4779,7 @@
     // still showing one that was taken off the menu: listed, so you can see whose it is
     if (visit && !picks.some(function (x) { return x.id === visit.id; })) items.push(row(visit.name + '\u2019s library', 'Read only, without their notes', true, function () {}));
     items.push(h('button.dropdown-item.dropdown-add', { type: 'button', role: 'menuitem', onclick: guard(function () { entry.close(); pickLibraries(); }) },
-      h('span.dropdown-check', icon('plus', 16)), h('span.action-text', h('span.action-label', 'Add libraries of people you follow'))));
+      h('span.dropdown-check', icon('plus', 16)), h('span.action-text', h('span.action-label', 'View libraries of people you follow'))));
     entry = D.dropdown(anchor, items);
   }
 
