@@ -685,7 +685,7 @@
     var bar = h('div.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), lib.input, lib.clear),
       D.iconButton('menu', 'Search menu', guard(function () {
         D.actionSheet('Search', [
-          TESS.people && TESS.people.sendReading ? { icon: 'envelope', label: 'Send my reading logic to a follower', hint: 'The authors and journals you read, with their keywords, as a message',
+          TESS.people && TESS.people.sendReading ? { icon: 'envelope', label: 'Send my reading logic and keywords to a follower', hint: 'The authors and journals you read, and your keywords and Concepts, as a message',
             action: guard(function () { if (needNetwork(false)) return; TESS.people.sendReading(); }) } : null,
           { icon: 'more', label: 'Library tools', hint: 'Export, back up, import and more', action: guard(openTools) }
         ]);
@@ -4677,7 +4677,7 @@
     btn.addEventListener('click', guard(function (e) {
       e.stopPropagation();
       if (opened) { opened = false; return; }
-      if (touch && e.detail !== 0) { touch = false; D.toast(hint); return; }   // a short tap: how to open it
+      if (touch && e.detail !== 0) { touch = false; if (hint) D.toast(hint); return; }   // a short tap: nothing (or the hint given)
       open();   // a mouse, or the keyboard (detail 0)
     }));
   }
@@ -5103,10 +5103,10 @@
     fold.node.insertBefore(starPick, fold.node.firstChild);
     // the right end of the line: whose library this is (My library, or someone's shared with you); tap to choose
     var mineHere = !(visit && S === visit.store);
-    var libPick = h('button.star-pick.lib-pick', { type: 'button', 'class': mineHere ? '' : 'is-on', 'aria-haspopup': 'menu', title: 'Hold to switch library',
+    var libPick = h('button.star-pick.lib-pick', { type: 'button', 'class': mineHere ? '' : 'is-on', 'aria-haspopup': 'menu',
       'aria-label': (mineHere ? 'My library' : visit.name + '\u2019s library') + '; tap to choose a library' }, mineHere ? 'My library' : firstName(visit.name) + '\u2019s library');
     fold.node.insertBefore(libPick, fold.node.firstChild);
-    holdToOpen(libPick, function () { openLibraries(libPick); }, 'Hold to switch library');
+    holdToOpen(libPick, function () { openLibraries(libPick); });
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () {
       span = SPAN_ALL; S.setMeta('library_span_days', '0'); slider.paint(SPAN_ALL); go([]);
     }), 'labels-clear');
