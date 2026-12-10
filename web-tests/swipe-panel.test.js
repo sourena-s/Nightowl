@@ -59,9 +59,42 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(/followers/.test(await page.textContent('.overlay-dialog')), 'Share publicly from the Private library asks about a note');
   while (await page.$('.overlay')) { await page.keyboard.press('Escape'); await wait(200); }
 
-  // ---- another paper tapped: the panel closes; swiped right again: closes
+  // ---- Send to third-party app: the phone's share, with the paper and how to join
+  if (!(await card('Owl sight').locator('.pcard-panel').count())) await swipe('Owl sight', 160);
+  ok(await card('Owl sight').locator('.panel-other').isVisible(), 'a third button, Send to third-party app');
+  await card('Owl sight').locator('.panel-other').click(); await wait(300);
+  const shared = await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'shareText').pop());
+  ok(shared && /Owl sight in low light/.test(shared[2]) && /Join it/.test(shared[2]), 'it shares the paper with how to join');
+  // ---- tapped while open: only closes (no abstract), the note kept
+  await card('Owl sight').locator('.panel-note').fill('Compare with the barn owl. Again.');
+  await card('Owl sight').locator('.pcard-title').click(); await wait(400);
+  ok(await card('Owl sight').locator('.pcard-panel').count() === 0 && !(await card('Owl sight').evaluate((c) => c.classList.contains('is-open'))), 'tapped: the panel closes, no abstract');
+  ok((await ref('10.7777/owl')).notes === 'Compare with the barn owl. Again.', 'tapped: the note is saved');
+  await card('Owl sight').locator('.pcard-title').click(); await wait(400);
+  ok(await card('Owl sight').evaluate((c) => c.classList.contains('is-open')), 'tapped again: it opens as usual');
+  await card('Owl sight').locator('.pcard-title').click(); await wait(400);
+  // ---- swiped left while open: only closes, nothing marked
+  await swipe('Owl sight', 160);
+  await swipe('Owl sight', -160);
+  ok(await card('Owl sight').locator('.pcard-panel').count() === 0 && !(await card('Owl sight').evaluate((c) => c.classList.contains('is-doomed'))), 'swiped left while open: closed, not marked');
+  // ---- the pen, and back: the panel open again, at the same scroll
+  await page.evaluate(() => { const v = document.querySelector('.view-folders .view-body'); v.style.maxHeight = '420px'; });
+  await swipe('Sleep and clearance', 160);
+  await page.evaluate(() => { const v = document.querySelector('.view-folders .view-body'); v.scrollTop = v.scrollHeight; });
+  const top0 = await page.evaluate(() => document.querySelector('.view-folders .view-body').scrollTop);
+  ok(top0 > 0, 'the list is scrolled (' + top0 + ')');
+  await card('Sleep and clearance').locator('.panel-edit').click(); await wait(500);
+  ok(/Edit reference/.test(await page.textContent('.view:not(.is-hidden)')), 'the panel\u2019s pen opens the form');
+  await page.locator('.view:not(.is-hidden) .bar .icon-btn').first().click(); await wait(600);
+  ok(await card('Sleep and clearance').locator('.pcard-panel').count() === 1, 'back from the form: the panel is open again');
+  ok(await page.evaluate(() => document.querySelector('.view-folders .view-body').scrollTop) === top0, 'at the same scroll');
+  await swipe('Sleep and clearance', 160);
+
+  // ---- another paper tapped: the panel closes (and nothing opens); swiped right again: closes
+  await swipe('Owl sight', 160);
   await card('Tau seeds').locator('.pcard-title').click(); await wait(400);
   ok(await page.locator(view + ' .pcard-panel').count() === 0, 'another paper tapped: the panel closes');
+  ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-open'))), 'and that paper does not open');
   await swipe('Sleep and clearance', 160);
   ok(await card('Sleep and clearance').locator('.pcard-panel').count() === 1, 'opened on another paper');
   await swipe('Sleep and clearance', 160);

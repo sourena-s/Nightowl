@@ -2222,7 +2222,7 @@
   var CONTAINER_LABEL = { article: 'Journal', preprint: 'Preprint server or journal', chapter: 'Book title', conference: 'Conference or proceedings', web: 'Website', misc: 'Published in' };
   var PUBLISHER_LABEL = { thesis: 'University', report: 'Institution' };
 
-  function openEdit(id, preset) {
+  function openEdit(id, preset, after) {
     var existing = id !== null ? S.get(id) : null;
     if (id !== null && !existing) { D.toast('That reference no longer exists.'); return; }
     var r = existing || M.normalizeRef(preset || {});
@@ -2273,11 +2273,15 @@
         if (!open) return;
         // in place, under the chip: its keywords, each with a tick box
         var drop = h('div.concept-drop', { style: '--c:' + labelColour(c.name) + '; flex: 0 0 100%;' });
-        c.words.slice().sort(function (a, b) { return U.fold(a) < U.fold(b) ? -1 : 1; }).forEach(function (w) {
+        // the keywords most papers have first, each with how many papers have it
+        var count = {};
+        S.tagCounts().forEach(function (t) { count[U.fold(t.tag)] = t.count; });
+        function n(w) { return count[U.fold(w)] || 0; }
+        c.words.slice().sort(function (a, b) { return n(b) - n(a) || (U.fold(a) < U.fold(b) ? -1 : 1); }).forEach(function (w) {
           var box = h('input', { type: 'checkbox', checked: hasTag(w) ? 'checked' : null });
           box.checked = hasTag(w);
           box.addEventListener('change', function () { setTags(box.checked ? tagList.concat([w]) : tagList.filter(function (x) { return !same(x, w); })); });
-          drop.appendChild(h('label', box, h('span', w)));
+          drop.appendChild(h('label', box, h('span', w), h('span.concept-drop-n', String(n(w)))));
         });
         conceptCloud.appendChild(drop);
       });
@@ -2380,6 +2384,7 @@
 
     var view = frame(existing ? 'Edit reference' : 'New reference', null, form,
       h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(save) }, existing ? 'Save changes' : 'Add to library'));
+    if (after) view.onClose = after;   // saved or left: back where it was opened from
     view.onBack = function () {
       if (!dirty) return false;
       D.dialog({ title: 'Discard your changes?', confirm: 'Discard', cancel: 'Keep editing', danger: true, body: 'What you typed will be lost.',
@@ -3151,6 +3156,7 @@
       h('span.swipe-add', h('span.swipe-stars'), h('span.swipe-word')), h('span.swipe-low', h('span.swipe-low-word')));
     card.insertBefore(under, card.firstChild);
     card.classList.add('is-swipeable');
+    card.swipeOf = { x: x, ctx: ctx };   // to open its panel again (after the pen's form)
     var st = null;
     function step() { return Math.max(48, card.clientWidth * 0.16); }
     function levelOf(dx) { var t = step(); return dx >= 3 * t ? 3 : dx >= 2 * t ? 2 : dx >= t ? 1 : 0; }
@@ -3182,6 +3188,14 @@
         // the outline says, as it goes, what letting go now does: green, it is added
         card.classList.toggle('arm-ok', n > 0);
         card.classList.remove('arm-low');
+      } else if (card.querySelector('.pcard-panel')) {
+        // the panel open: a swipe to the left only closes it
+        var armedC = -dx >= step();
+        st.level = armedC ? -1 : 0;
+        under.querySelector('.swipe-low-word').textContent = armedC ? 'Close' : '';
+        under.classList.toggle('is-armed', armedC);
+        card.classList.toggle('arm-ok', armedC);
+        card.classList.remove('arm-low');
       } else {
         var armedL = -dx >= step();
         st.level = armedL ? -1 : 0;
@@ -3203,6 +3217,8 @@
       if (!commit || !s0.on) return;
       card.swipedAt = Date.now();
       var low = ctx.isLow(x), doomed = ctx.isDoomed ? ctx.isDoomed(x) : false;
+      // the panel open: a swipe to the left only closes it (nothing marked, nothing removed)
+      if (s0.dx < 0 && card.querySelector('.pcard-panel')) { if (s0.level === -1) closePanel(card); return; }
       // marked to be removed: a swipe either way only takes that back (no panel)
       if (doomed && s0.level !== 0) { ctx.undoom(x, card); return; }
       if (s0.dx > 0 && low && s0.dx >= step()) { ctx.setLow(x, false, card); return; }
@@ -3241,7 +3257,7 @@
         card.classList.add('is-swiping');
         try { card.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
       }
-      if (ctx.noLeft && dx < 0) dx = 0;
+      if (ctx.noLeft && dx < 0 && !card.querySelector('.pcard-panel')) dx = 0;
       st.dx = dx;
       if (e.cancelable) e.preventDefault();
       show(dx);
@@ -3260,17 +3276,27 @@
     if (!card) return;
     var pn = card.querySelector('.pcard-panel');
     if (pn) { if (pn.flush) pn.flush(); pn.parentNode.removeChild(pn); }
+    var pen = card.querySelector('.panel-edit');
+    if (pen) pen.parentNode.removeChild(pen);
     card.classList.remove('has-panel');
     if (panelCard === card) panelCard = null;
   }
   // another paper tapped: closed when the tap ends (closing it as the finger comes down would move the papers under it,
   // and a hold there would not start); another paper swiped: closed as the swipe starts (swipeable)
+  // A tap on a paper (outside the panel's own stars, pen, note and buttons) only closes the panel, its note kept: no
+  // abstract opens, no PDF is looked for.
   root.document.addEventListener('click', function (e) {
     if (!panelCard) return;
     var c = e.target.closest ? e.target.closest('.pcard') : null;
-    if (c && c !== panelCard) closePanel(panelCard);
+    if (!c) return;
+    if (c === panelCard && e.target.closest('.pcard-panel, .panel-edit')) return;
+    if (c.swipedAt && Date.now() - c.swipedAt < 400) return;   // the click that ends a swipe (the paper ignores it)
+    closePanel(panelCard);
+    e.stopPropagation();
+    e.preventDefault();
   }, true);
 
+  function panelKey(x) { return x.ref ? shareKey(x.ref) || 't:' + (x.ref.title || '') : 'id:' + x.id; }
   function togglePanel(card, x, ctx) {
     if (card.querySelector('.pcard-panel')) { closePanel(card); return; }
     if (panelCard) closePanel(panelCard);
@@ -3348,10 +3374,21 @@
     var pen = h('button.panel-edit', { type: 'button', 'aria-label': 'Edit this paper', title: 'Edit', onclick: guard(function () {
       var id = mineId();
       if (id === null) { ctx.add(x, stars(), card); id = mineId(); }
-      if (id !== null) { closePanel(card); openEdit(id); }
-    }) }, icon('pencil', 18));
+      if (id === null) return;
+      // back from the form: the same paper's panel open again, at the same scroll
+      var v = card.closest('.view'), sc = card.closest('.view-body'), top0 = sc ? sc.scrollTop : 0, key = panelKey(x);
+      closePanel(card);
+      openEdit(id, null, function () {
+        root.setTimeout(guard(function () {
+          var again = v ? Array.prototype.filter.call(v.querySelectorAll('.pcard'), function (c) { return c.swipeOf && panelKey(c.swipeOf.x) === key; })[0] : null;
+          if (again && !again.querySelector('.pcard-panel')) togglePanel(again, again.swipeOf.x, again.swipeOf.ctx);
+          var sc2 = v ? v.querySelector('.view-body') : null;
+          if (sc2) sc2.scrollTop = top0;
+        }), 0);
+      });
+    }) }, icon('pencil', 15));
     var panel = quiet(h('div.pcard-panel',
-      h('div.panel-top', starRow, pen),
+      h('div.panel-top', starRow),
       note, noteState,
       h('div.panel-buttons',
         h('button.btn.btn-outline.panel-send', { type: 'button', onclick: guard(function () {
@@ -3374,11 +3411,22 @@
             confirm: 'Share', cancel: 'Not now',
             onConfirm: guard(function () { S.setMeta('public_share_told', '1'); go(); })
           });
-        }) }, icon('dish', 16), 'Share publicly'))));
+        }) }, icon('dish', 16), 'Share publicly'),
+        h('button.btn.btn-outline.panel-other', { type: 'button', onclick: guard(function () {
+          bridge.shareText(ref.title || 'A paper', shareMessage(ref));
+          if (WEB && !root.navigator.share) D.toast('Copied: paste it into any app');
+        }) }, icon('share', 16), 'Send to third-party app'))));
     panel.flush = function () { if (timer) { root.clearTimeout(timer); guard(saveNote)(); } };
     drawStars();
     var head = card.querySelector('.pcard-head');
     card.insertBefore(panel, head.nextSibling);
+    // the pen: right after the paper's last keyword, as tall as the keywords
+    // (a Public library paper: after "Copied to your Private library")
+    var chips = head.querySelectorAll('.pcard-tags > .ltag:not(.ltag-add)'), last = chips.length ? chips[chips.length - 1] : null;
+    var copied = head.querySelector('.pcard-copied');
+    if (pub && copied) copied.appendChild(pen);
+    else if (last) last.parentNode.insertBefore(pen, last.nextSibling);
+    else (head.querySelector('.pcard-meta') || head.querySelector('.pcard-title')).appendChild(pen);
     card.classList.add('has-panel');
     panelCard = card;
   }
@@ -3415,8 +3463,9 @@
   function markCopied(card, priority, x) {
     card.classList.add('is-copied');
     var head = card.querySelector('.pcard-head'), old = card.querySelector('.pcard-copied');
+    var pen = old ? old.querySelector('.panel-edit') : null;   // the panel open: its pen stays on the line
     if (old) old.parentNode.removeChild(old);
-    if (head) head.appendChild(h('span.pcard-copied', icon('check', 12), 'In your Private library', starsNode(priority || 0, '.copied-stars')));
+    if (head) head.appendChild(h('span.pcard-copied', icon('check', 12), 'Copied to your Private library', starsNode(priority || 0, '.copied-stars'), pen));
   }
 
   /** Adds a Public library paper to the Private library (or changes its priority there). Returns its id. */
@@ -4294,11 +4343,9 @@
     var boxCtx = { scroller: body, onChange: function () { render(); }, remove: function (x) { removeItem(x); },
       swipe: true, saveWords: true, isLow: isLow, setLow: setLow, panel: true, starsBySwipe: true,
       add: function (x, n, card) {
-        var had = x.have !== undefined && x.have !== null ? x.have : S.checkDuplicates([x.ref])[0];
         addFromPublic(x, n);
         copiedNow[keyOf(x)] = 1;
         markCopied(card, n, x);
-        D.toast((had !== null && had !== undefined ? 'Priority in your Private library: ' : 'Added to your Private library: ') + PRIORITY[n].toLowerCase());
       } };
     function feedCard(x) { return paperBox(x, boxCtx); }
 
@@ -5536,7 +5583,6 @@
         var id = copyToMine(r.id, level);
         if (id === null) return;
         markCopied(card, level);
-        D.toast('In your Private library, ' + PRIORITY[level].toLowerCase());
       }
     };
     // a Private library paper: tap to open, hold to choose several (to delete them); swiped right, its panel (stars,
@@ -5546,7 +5592,7 @@
       off: function () { return picking(view); },
       isLow: function () { return false; },
       isDoomed: function (r) { return !!doomed[r.id]; },
-      undoom: function (r, card) { delete doomed[r.id]; markDoomed(card, false); D.toast('Kept in your library'); },
+      undoom: function (r, card) { delete doomed[r.id]; markDoomed(card, false); },
       left: function (r, card) {
         var until = heldUntil(r);
         if (until) { D.toast(heldText(until)); return; }
