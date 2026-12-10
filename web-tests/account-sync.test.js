@@ -98,6 +98,28 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   await page.locator('.view-folders .kw-page2 .kw-head').evaluate((b) => b.click()); await wait(400);
   ok(/memory only/.test(await shown()) && /spindles only/.test(await shown()), 'tapped again: all on');
 
+  // the other pages' chips follow once their page is shown: a journal switched off switches off a keyword whose
+  // papers are all in it (Spindles: both in Sleep), not one with a paper still shown (Memory: Neuron); switched on
+  // again, it comes back on
+  await page.evaluate(() => { const M = TESS.model; TESS.store.importRefs([
+    M.normalizeRef({ type: 'article', title: 'A paper by Berg in Sleep', doi: '10.4444/b1', year: 2021, journal: 'Sleep', authors: ['Berg, K.'], tags: ['Spindles', 'Memory'] })]); });
+  await page.click('.tab[data-root=network]'); await wait(300); await page.click('.tab[data-root=folders]'); await wait(600);
+  const chip = (pg, n) => page.locator('.view-folders .kw-page' + pg + ' .label-chip', { hasText: n }).first();
+  const isOn = (pg, n) => chip(pg, n).evaluate((c) => c.classList.contains('is-on'));
+  const toPage = async (pg) => { await page.evaluate((i) => { const p = document.querySelector('.view-folders .kw-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = p.children[i].offsetLeft - p.children[0].offsetLeft; p.dispatchEvent(new Event('scroll')); }, pg - 1); await wait(700); };
+  await toPage(3);
+  await chip(3, 'Sleep').evaluate((c) => c.click()); await wait(400);
+  ok(/memory only/.test(await shown()) && !/by Berg|spindles only/.test(await shown()), 'journal Sleep off: its papers hidden');
+  ok(await isOn(2, 'Spindles'), 'Keywords not shown yet: left as they were (worked out on the swipe)');
+  await toPage(2);
+  ok(!(await isOn(2, 'Spindles')), 'swiped to Keywords: Spindles (every paper in Sleep) follows, off');
+  ok(await isOn(2, 'Memory'), 'Memory (a paper in Neuron still shown) stays on');
+  await toPage(3);
+  await chip(3, 'Sleep').evaluate((c) => c.click()); await wait(400);
+  await toPage(2);
+  ok(await isOn(2, 'Spindles'), 'Sleep on again: Spindles follows, on');
+  ok(/by Berg/.test(await shown()) && /spindles only/.test(await shown()) && /memory only/.test(await shown()), 'and every paper is back');
+
   ok(!app.errors.length, 'no errors: ' + app.errors.join(' | '));
   await app.browser.close();
   console.log('account-sync: ' + passed + ' passed, ' + failed + ' failed');

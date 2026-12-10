@@ -148,6 +148,27 @@ function oa(id, title, date, extra) {
   }));
   ok(jump === 'kept', 'tapping a page name after Concepts: the page stays, no jump (' + jump + ')');
 
+  // ---- the other pages' chips follow once their page is shown: the author switched off hides every paper with the
+  // Concept Sleep (only in the long title), so on Concepts, Sleep follows, off; the author on again, Sleep on again
+  await page.evaluate(() => TESS.store.setConcepts([{ name: 'Sleep', words: ['sleep'] }]));
+  await page.click('.tab[data-root=folders]'); await wait(300); await page.click('.tab[data-root=feed]'); await wait(800);
+  await page.evaluate(() => { const f = document.querySelector('.view-feed .filter-fold, .view-feed .fold-toggle'); if (f && !document.querySelector('.view-feed .feed-pages')) f.click(); });
+  await wait(300);
+  const fchip = (pg, n) => page.locator('.view-feed .feed-pages > :nth-child(' + pg + ') .label-chip', { hasText: n }).first();
+  const fOn = (pg, n) => fchip(pg, n).evaluate((c) => c.classList.contains('is-on'));
+  const fPage = async (pg) => { await page.evaluate((i) => { const p = document.querySelector('.view-feed .feed-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = p.children[i].offsetLeft - p.children[0].offsetLeft; p.dispatchEvent(new Event('scroll')); }, pg - 1); await wait(700); };
+  ok(await fOn(1, 'Sleep'), 'Public library: the Concept Sleep, on');
+  await fPage(4);
+  await fchip(4, 'Muller').evaluate((c) => c.click()); await wait(400);
+  ok(await fOn(1, 'Sleep'), 'Concepts not shown yet: left as it was');
+  await fPage(1);
+  ok(!(await fOn(1, 'Sleep')), 'swiped to Concepts: Sleep (every paper by the author switched off) follows, off');
+  await fPage(4);
+  await fchip(4, 'Muller').evaluate((c) => c.click()); await wait(400);
+  await fPage(1);
+  ok(await fOn(1, 'Sleep'), 'the author on again: Sleep follows, on');
+  ok(/microglia/.test(await page.textContent('.view-feed .view-body')), 'and its paper is back');
+
   // ---- the boxes button: a new icon, also in the Private library
   ok(await page.$('.view-feed .feed-boxes'), 'the boxes button in the Public library');
   await page.click('.tab[data-root=folders]'); await wait(600);
