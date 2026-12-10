@@ -12,8 +12,11 @@
   }
 
   /** h('button.primary#save', { type: 'button', onclick: fn }, 'Save') */
-  // the tesseract (a 4D cube seen in perspective): 32 edges, as made by tools/icon/make_icons.py, in a 100-unit box
-  var TESSERACT = 'M0.2 -26.3L-9.7 -50M0.2 -26.3L-10.4 -18.6M0.2 -26.3L0.7 -5.1M0.2 -26.3L23.2 -23.8M-9.7 -50L-48.9 -38.8M-9.7 -50L-7.2 0.1M-9.7 -50L48.9 -47M-10.4 -18.6L-48.9 -38.8M-10.4 -18.6L-9.1 5.4M-10.4 -18.6L16.1 -15.2M-48.9 -38.8L-37.3 30.9M-48.9 -38.8L40 -30.9M0.7 -5.1L-7.2 0.1M0.7 -5.1L-9.1 5.4M0.7 -5.1L22.1 -1.6M-7.2 0.1L-37.3 30.9M-7.2 0.1L42.2 8.9M-9.1 5.4L-37.3 30.9M-9.1 5.4L15.4 10.1M-37.3 30.9L32 50M23.2 -23.8L48.9 -47M23.2 -23.8L16.1 -15.2M23.2 -23.8L22.1 -1.6M48.9 -47L40 -30.9M48.9 -47L42.2 8.9M16.1 -15.2L40 -30.9M16.1 -15.2L15.4 10.1M40 -30.9L32 50M22.1 -1.6L42.2 8.9M22.1 -1.6L15.4 10.1M42.2 8.9L32 50M15.4 10.1L32 50';
+  // the tesseract (a 4D cube seen in perspective): 32 edges, as made by tools/icon/make_icons.py, in a 100-unit box:
+  // the outer cube's 12, the inner cube's 12, and the 8 joining them
+  var TESSERACT_OUTER = 'M-9.7 -50L-48.9 -38.8M-9.7 -50L-7.2 0.1M-9.7 -50L48.9 -47M-48.9 -38.8L-37.3 30.9M-48.9 -38.8L40 -30.9M-7.2 0.1L-37.3 30.9M-7.2 0.1L42.2 8.9M-37.3 30.9L32 50M48.9 -47L40 -30.9M48.9 -47L42.2 8.9M40 -30.9L32 50M42.2 8.9L32 50';
+  var TESSERACT_INNER = 'M0.2 -26.3L-10.4 -18.6M0.2 -26.3L0.7 -5.1M0.2 -26.3L23.2 -23.8M-10.4 -18.6L-9.1 5.4M-10.4 -18.6L16.1 -15.2M0.7 -5.1L-9.1 5.4M0.7 -5.1L22.1 -1.6M-9.1 5.4L15.4 10.1M23.2 -23.8L16.1 -15.2M23.2 -23.8L22.1 -1.6M16.1 -15.2L15.4 10.1M22.1 -1.6L15.4 10.1';
+  var TESSERACT_LINKS = 'M0.2 -26.3L-9.7 -50M-10.4 -18.6L-48.9 -38.8M0.7 -5.1L-7.2 0.1M-9.1 5.4L-37.3 30.9M23.2 -23.8L48.9 -47M16.1 -15.2L40 -30.9M22.1 -1.6L42.2 8.9M15.4 10.1L32 50';
   /** The tesseract as an SVG of `size` pixels, in the class given (its colour comes from the class). */
   function tesseract(size, cls) {
     var svg = doc.createElementNS(SVG, 'svg');
@@ -22,9 +25,13 @@
     svg.setAttribute('height', size);
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('class', cls || 'tesseract-mark');
-    var path = doc.createElementNS(SVG, 'path');
-    path.setAttribute('d', TESSERACT);
-    svg.appendChild(path);
+    // three parts, so a style can colour them apart: the outer cube, the inner cube, and the edges joining them
+    [['t-links', TESSERACT_LINKS], ['t-outer', TESSERACT_OUTER], ['t-inner', TESSERACT_INNER]].forEach(function (part) {
+      var path = doc.createElementNS(SVG, 'path');
+      path.setAttribute('class', part[0]);
+      path.setAttribute('d', part[1]);
+      svg.appendChild(path);
+    });
     return svg;
   }
   /** The placeholder portrait: the tesseract, quiet. */
@@ -45,6 +52,7 @@
       img.width = size; img.height = height || size;
       box.appendChild(img);
     } else {
+      box.classList.add('is-placeholder');   // no photo: the tesseract alone, without a frame
       box.appendChild(placeholder(Math.round(size * 0.7)));
     }
     return box;

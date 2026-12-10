@@ -86,11 +86,15 @@ function oa(id, title, date) {
   // ---- photos: mine in a bright yellow rounded square; members in my lists likewise (and the app learns I am a member)
   await page.click('.tab[data-root=network]'); await wait(1000);
   while (await page.$('.overlay-dialog')) { await page.keyboard.press('Escape'); await wait(200); }
-  ok(await page.$eval('.profile-photo.is-mine', (x) => /255, 214, 10/.test(getComputedStyle(x).boxShadow) && parseFloat(getComputedStyle(x).borderRadius) >= 10), 'my photo: a bright yellow rounded square');
+  ok(await page.$eval('.profile-photo.is-mine', (x) => getComputedStyle(x).boxShadow === 'none'), 'no photo: no frame around the tesseract');
+  ok(await page.$eval('.profile-photo.is-mine .tesseract-face', (x) => getComputedStyle(x.querySelector('.t-outer')).stroke === 'rgb(255, 214, 10)' && getComputedStyle(x.querySelector('.t-inner')).stroke === 'rgb(62, 232, 111)'
+    && getComputedStyle(x.querySelector('.t-links')).stroke === 'rgb(255, 255, 255)' && x.querySelector('.t-outer').getAttribute('d').split('M').length - 1 === 12 && x.querySelector('.t-links').getAttribute('d').split('M').length - 1 === 8),
+    'the outer cube bright yellow, the inner bright green, the 8 edges joining them white');
+  await page.evaluate(() => { const m = JSON.parse(TESS.store.getMeta('people_member', '{}')); m.photo = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ=='; TESS.store.setMeta('people_member', JSON.stringify(m)); });
   await page.screenshot({ path: '/tmp/profile-photo.png', clip: { x: 0, y: 0, width: 400, height: 420 } });
   await page.locator('.view-network .net-tabs button', { hasText: /Follow/ }).first().click().catch(() => {}); await wait(800);
   const av = await page.$('.person-row.is-member .avatar');
-  ok(av && await av.evaluate((x) => parseFloat(getComputedStyle(x).borderRadius) >= 8 && /255, 214, 10/.test(getComputedStyle(x).boxShadow)), 'members in my lists: the same rounded yellow square');
+  ok(av && await av.evaluate((x) => x.classList.contains('is-placeholder') && getComputedStyle(x).boxShadow === 'none'), 'members without a photo: no frame either');
   await page.screenshot({ path: '/tmp/followers.png' });
   ok(!(await page.$('.library-badge')), 'no library badge to add libraries from profiles');
   await page.click('.tab[data-root=folders]'); await wait(500);

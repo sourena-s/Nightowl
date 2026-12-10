@@ -1906,7 +1906,7 @@
     function paint() {
       D.clear(head);
       var pic = face(p, 120, Math.round(120 * PHOTO_RATIO));   // a rounded square
-      head.appendChild(mine ? h('button.profile-photo.is-mine', { type: 'button', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16)))
+      head.appendChild(mine ? h('button.profile-photo.is-mine', { type: 'button', 'class': p.photo ? '' : 'is-placeholder', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16)))
         : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
         : h('div.profile-photo', pic));
       head.appendChild(h('h2.profile-name', p.name));
