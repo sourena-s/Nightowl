@@ -322,6 +322,8 @@
         db.run('BEGIN');
         try {
         (j.results || []).forEach(function (o) {
+          // a review or an author response published with its own DOI is not a paper: it never comes
+          if (root.TESS.logic.reviewPiece(o.display_name, o.type, o.doi)) return;
           var doi = String(o.doi || '').replace(/^https?:\/\/(dx\.)?doi\.org\//, '').toLowerCase();
           var id = String(o.id || '').replace(/^.*\//, '');
           // the abstract in its own word order, so keywords of several words are found in it too
@@ -361,6 +363,7 @@
       return getJson(url).then(function (j) {
         var added = 0;
         ((j.resultList || {}).result || []).forEach(function (o) {
+          if (root.TESS.logic.reviewPiece(o.title, '', o.doi)) return;   // a review, not a paper
           var doi = String(o.doi || '').toLowerCase(), pmid = o.pmid || '';
           var key = doi ? 'doi:' + doi : pmid ? 'pmid:' + pmid : 'id:' + (o.source || '') + (o.id || '');
           var text = (o.title || '') + ' ' + (o.abstractText || ''), want = wanted(plan, text);

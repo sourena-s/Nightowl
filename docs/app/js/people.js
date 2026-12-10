@@ -204,7 +204,7 @@
       h('header.bar.ribbon', h('div.search.people-search.ribbon-search', icon('search', 20), finder.input, finder.clear),
         D.iconButton('menu', 'Account', ui.guard(openAccount), 'ribbon-menu')),
       body);
-    view = { el: el, body: body, main: main, onShow: function () { render(); }, onReselect: function () { render(); }, onEnter: function () { section = 'shared'; },
+    view = { el: el, body: body, main: main, onShow: function () { render(); }, onReselect: function () { render(); }, onEnter: function () { section = 'profile'; },
       onHide: function () { shownFollowers = []; },
       onBack: function () { if (finder.input.value) { setSearch(''); return true; } return false; } };
     if (C.state().signedIn && member()) C.schedule(true);
@@ -215,7 +215,7 @@
     return view;
   }
 
-  var section = 'shared';   // My network opens on what you shared
+  var section = 'profile';   // My network opens on your profile
 
   /**
    * The reading logic (privately, on this phone), in the Search tab: kind 'journal' or 'author'. First the keywords for
@@ -1909,7 +1909,17 @@
         : p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
         : h('div.profile-photo', pic));
       head.appendChild(h('h2.profile-name', p.name));
-      if (p.affiliation) head.appendChild(h('p.profile-sub', p.affiliation));
+      if (p.affiliation) head.appendChild(mine ? h('button.profile-sub.profile-inst', { type: 'button', 'aria-label': 'Change your institute', onclick: ui.guard(pickInstitute) }, p.affiliation)
+        : h('p.profile-sub', p.affiliation));
+      else if (mine) head.appendChild(h('button.inline-link.profile-add', { type: 'button', onclick: ui.guard(pickInstitute) }, '+ Add your institute from one of your papers'));
+      if (p.bio) head.appendChild(mine ? h('button.profile-bio', { type: 'button', 'aria-label': 'Change your bio', onclick: ui.guard(editBio) }, p.bio) : h('p.profile-bio', p.bio));
+      else if (mine) head.appendChild(h('button.inline-link.profile-add', { type: 'button', onclick: ui.guard(editBio) }, '+ Write a short bio'));
+      var kws = (p.keywords || []).filter(Boolean);
+      if (kws.length || mine) {
+        var kwRow = h('div.profile-keywords', kws.map(function (k) { return h('span.ltag', { style: '--c:' + (ui.labelColour ? ui.labelColour(k) : '#8a8b93') }, U.capital(k)); }));
+        if (mine) kwRow.appendChild(h('button.ltag.ltag-add', { type: 'button', onclick: ui.guard(editKeywords) }, kws.length ? 'Change' : '+ Your research keywords'));
+        head.appendChild(kwRow);
+      }
       head.appendChild(h('p.profile-sub', verifiedLine(p)));
       var links = h('div.profile-links');
       if (p.orcid) links.appendChild(link('ORCID', p.orcid, 'https://orcid.org/' + p.orcid));
@@ -1933,7 +1943,10 @@
           }) }, h('span.switch-knob'));
         head.appendChild(h('div.setting',
           h('span.setting-text', h('span.setting-title', 'Deactivate network'),
-            h('span.setting-sub', 'Other users cannot find your Tesseract profile, follow you or send you messages. Like any other scientist, they can still find your name through your publication record and read your papers. The people who already follow you, and those you follow, stay connected, but nobody can message you. You cannot share new papers with your followers, and the papers the people you follow share publicly no longer come to you.')),
+            h('button.inline-link.setting-what', { type: 'button', onclick: ui.guard(function () {
+              D.dialog({ title: 'Deactivate network', cancel: 'Close',
+                body: 'Other users cannot find your Tesseract profile, follow you or send you messages. Like any other scientist, they can still find your name through your publication record and read your papers. The people who already follow you, and those you follow, stay connected, but nobody can message you. You cannot share new papers with your followers, and the papers the people you follow share publicly no longer come to you.' });
+            }) }, 'What\u2019s this?')),
           sw));
         // joined before the network switch, with messages never switched on: one tap to switch them on
         if (!off && !p.messages_on) head.appendChild(h('p.note-line.flush', 'Your messages are off. ',
@@ -1960,6 +1973,107 @@
       head.appendChild(h('p.note-line.flush.profile-explain', 'Follow: they see it, and you get the papers they share. Read: private; their new papers come to your Public library.'));
       if (!myMessagesOn()) head.appendChild(h('p.note-line.flush', 'Your messages are off. ', h('button.inline-link', { type: 'button', onclick: ui.guard(openOwnProfile) }, 'Turn them on in your profile.')));
       else if (!p.messages_on) head.appendChild(h('p.note-line.flush', p.name + ' does not take messages.'));
+    }
+
+    /** A short bio, 300 characters at most, shown under your name. */
+    function editBio() {
+      var MAX = 300;
+      var area = h('textarea.input.bio-input', { rows: 4, maxlength: String(MAX), 'aria-label': 'Your bio', placeholder: 'What you work on, in a sentence or two' });
+      area.value = p.bio || '';
+      var left = h('p.note-line.flush.bio-left');
+      function count() { left.textContent = (MAX - area.value.length) + ' characters left'; }
+      area.addEventListener('input', count); count();
+      D.dialog({ title: 'Your bio', body: [area, left], confirm: 'Save', onConfirm: ui.guard(function () {
+        saveProfile({ bio: area.value.replace(/\s+/g, ' ').trim().slice(0, MAX) }, function () { v.refresh(); });
+      }) });
+      root.setTimeout(function () { area.focus(); }, 50);
+    }
+
+    /** Up to 8 research keywords: chosen from the keywords of your Private library, or typed. */
+    function editKeywords() {
+      var MAX = 8;
+      var chosen = (p.keywords || []).map(U.capital);
+      var mineTags = S.tagCounts().slice().sort(function (a, b) { return b.count - a.count; }).map(function (t) { return U.capital(t.tag); });
+      var box = h('div.chip-wrap.kw-choose');
+      var note = h('p.sheet-note.flush');
+      var input = h('input.input', { type: 'text', placeholder: 'Another keyword', 'aria-label': 'Another keyword', enterkeyhint: 'done' });
+      function has(k) { return chosen.some(function (c) { return U.fold(c) === U.fold(k); }); }
+      function toggle(k) {
+        if (has(k)) chosen = chosen.filter(function (c) { return U.fold(c) !== U.fold(k); });
+        else if (chosen.length < MAX) chosen.push(k);
+        else D.toast('At most ' + MAX + ' keywords');
+        paint();
+      }
+      function paint() {
+        D.clear(box);
+        var all = chosen.concat(mineTags.filter(function (t) { return !has(t); }).slice(0, 40));
+        all.forEach(function (k) {
+          var on = has(k);
+          box.appendChild(h('button.chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', onclick: function () { toggle(k); } }, (on ? '\u2713 ' : '') + k));
+        });
+        note.textContent = chosen.length + ' of ' + MAX + ' chosen' + (mineTags.length ? '; from your Private library\u2019s keywords, or type one' : '; type them below');
+      }
+      input.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        var k = U.capital(input.value.replace(/\s+/g, ' ').trim()).slice(0, 60);
+        if (k.length > 1 && !has(k)) toggle(k);
+        input.value = '';
+      });
+      paint();
+      var entry = D.sheet({ title: 'Your research keywords' }, h('div.sheet-pad', note, box, input,
+        h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(function () {
+          var typed = U.capital(input.value.replace(/\s+/g, ' ').trim()).slice(0, 60);
+          if (typed.length > 1 && !has(typed) && chosen.length < MAX) chosen.push(typed);
+          entry.close();
+          saveProfile({ keywords: chosen }, function () { v.refresh(); });
+        }) }, 'Save')));
+    }
+
+    /**
+     * Your institute, from one of your papers: those you joined with, and those in your Private library with your family
+     * name among the authors; or any PMID or DOI. The server reads PubMed and takes your affiliation on that paper.
+     */
+    function pickInstitute() {
+      var words = String(p.name || '').trim().split(/\s+/), family = U.fold(words[words.length - 1] || '').replace(/[^a-z]/g, '');
+      var papers = [], seen = {};
+      function add(ref, label) {
+        var key = ref.pmid ? 'p' + ref.pmid : ref.doi ? 'd' + String(ref.doi).toLowerCase() : '';
+        if (!key || seen[key]) return;
+        seen[key] = 1;
+        papers.push({ paper: ref.pmid ? String(ref.pmid) : ref.doi, title: label || ref.title || ('PMID ' + ref.pmid), sub: [ref.journal, ref.year].filter(Boolean).join(', ') });
+      }
+      var M = TESS.model;
+      if (family) S.list({ q: 'author:"' + words[words.length - 1].replace(/"/g, '') + '"', limit: 200 }).rows.forEach(function (row) {
+        var r = S.get(row.id);
+        if (r && (r.authors || []).some(function (a) { return U.fold(M.nameParts(a).family).replace(/[^a-z]/g, '') === family; })) add(r);
+      });
+      (p.pmids || []).forEach(function (id) { add({ pmid: id }); });
+      var input = h('input.input', { type: 'text', placeholder: 'PMID or DOI of one of your papers', 'aria-label': 'PMID or DOI', autocapitalize: 'none', spellcheck: 'false' });
+      var list = h('div.actions', { role: 'list' });
+      var entry;
+      function take(paper) {
+        if (!paper) return;
+        entry.close();
+        D.toast('Reading the paper in PubMed\u2026');
+        C.fn('affiliation_from_paper', { paper: paper }, ui.guard(function (err, res) {
+          if (err) { D.dialog({ title: 'No institute found', body: err.message, cancel: 'Close' }); return; }
+          p.affiliation = res.affiliation;
+          var m = member(); if (m) { m.affiliation = res.affiliation; setMember(m); }
+          D.toast('Your institute: ' + res.affiliation);
+          v.refresh(); paint();
+        }));
+      }
+      papers.slice(0, 30).forEach(function (x) {
+        list.appendChild(h('button.action', { type: 'button', role: 'listitem', onclick: ui.guard(function () { take(x.paper); }) },
+          h('span.action-text', h('span.action-label', x.title), x.sub ? h('span.action-hint', x.sub) : null)));
+      });
+      var items = [h('p.sheet-note.flush', 'Choose one of your papers: your institute is taken from your affiliation on it in PubMed.'), input,
+        h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(function () { take(input.value.trim()); }) }, 'Use this paper'), list];
+      if (p.affiliation) items.push(h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () {
+        entry.close();
+        saveProfile({ affiliation: '' }, function () { p.affiliation = null; v.refresh(); paint(); });
+      }) }, 'Remove your institute'));
+      entry = D.sheet({ title: 'Your institute' }, h('div.sheet-pad', items));
     }
 
     function photoMenu() {
@@ -2502,5 +2616,6 @@
   }
 
   TESS.people = { build: build, sendReading: function () { openSendReading(); }, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
+    myName: function () { var m = member(); return (m && m.name) || ''; },
     openMember: openMember, canShare: canShare, sharePaper: sharePaper, askShare: askShare, askSend: askSend, dropReceived: function (id, cb) { C.rpc('drop_received', { send_id: id }, ui.guard(function (err) { cb(err); })); }, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
 })(window);

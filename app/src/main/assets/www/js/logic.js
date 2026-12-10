@@ -214,5 +214,14 @@
     return String(text || '').replace(/[A-Za-z]+/g, function (w) { return oneWord(w, to); });
   }
 
-  TESS.logic = { spellAs: spellAs, canon: canon, canonWords: canonWords, canonWord: canonWord, compile: compile, search: search, spellings: spellings, britWord: britWord, abstractText: abstractText, hasPhrase: hasPhrase };
+  // Not papers: the peer reviews, author responses, decision letters and assessments some journals publish with their own
+  // DOIs (eLife's are 10.7554/eLife.83769.sa1 and so on); their "abstract" is the whole review. type and doi as OpenAlex.
+  var REVIEW_TITLE = /^\s*(author response|authors?'? response|response to (the )?reviewers?|reviewer #?\s*\d|review #?\s*\d|referee report|peer review( report)?|review report|decision letter|editor'?s? evaluation|elife('?s)? assessment|joint public review|public review|recommendations for the authors|consolidated (peer )?reviews?)\b/i;
+  function reviewPiece(title, type, doi) {
+    if (/^(peer-review|paratext)$/.test(String(type || ''))) return true;
+    if (/^10\.7554\/elife\.\d+(\.\d+)?\.sa\d+$/i.test(String(doi || '').replace(/^https?:\/\/(dx\.)?doi\.org\//i, ''))) return true;
+    return REVIEW_TITLE.test(String(title || ''));
+  }
+
+  TESS.logic = { reviewPiece: reviewPiece, spellAs: spellAs, canon: canon, canonWords: canonWords, canonWord: canonWord, compile: compile, search: search, spellings: spellings, britWord: britWord, abstractText: abstractText, hasPhrase: hasPhrase };
 })(typeof window !== 'undefined' ? window : this);

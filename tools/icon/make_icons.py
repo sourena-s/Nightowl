@@ -1,4 +1,4 @@
-# Makes every app and web icon: a tesseract (4D cube) in thin amber lines on black.
+# Makes every app and web icon: a tesseract (4D cube) in bold amber lines on black.
 #   python3 tools/icon/make_icons.py .
 # The same 16 points and 32 edges are written to tools/icon/tesseract.json (the app's own mark uses them).
 import itertools, json, math, sys
@@ -33,7 +33,7 @@ def tesseract():
 PTS, EDGES = tesseract()
 
 
-def draw(px, size, bg, line=AMBER, width=0.016, dot=0.024):
+def draw(px, size, bg, line=AMBER, width=0.028, dot=0.04):
     """The tesseract filling `size` of a px-square image (supersampled for smooth lines)."""
     k = 4
     im = Image.new('RGBA', (px * k, px * k), bg)
@@ -62,11 +62,11 @@ for d, k in (('mdpi', 1), ('hdpi', 1.5), ('xhdpi', 2), ('xxhdpi', 3), ('xxxhdpi'
     # adaptive foreground: 108 units, the shape inside the 66-unit safe circle
     draw(int(108 * k), 0.56, (0, 0, 0, 0)).save(res + 'mipmap-%s/ic_launcher_foreground.png' % d, optimize=True)
     n = int(48 * k)
-    rounded(draw(n, 0.74, NIGHT, width=0.026, dot=0.034), n // 5).save(res + 'mipmap-%s/ic_launcher.png' % d, optimize=True)
+    rounded(draw(n, 0.74, NIGHT, width=0.04, dot=0.056), n // 5).save(res + 'mipmap-%s/ic_launcher.png' % d, optimize=True)
 for n in (192, 512):
-    rounded(draw(n, 0.72, NIGHT, width=0.02, dot=0.028), n // 5).save(out + '/web/icons/icon-%d.png' % n, optimize=True)
+    rounded(draw(n, 0.72, NIGHT, width=0.036, dot=0.05), n // 5).save(out + '/web/icons/icon-%d.png' % n, optimize=True)
 # iOS rounds the corners itself and fills transparency with black: square
-draw(180, 0.7, NIGHT, width=0.022, dot=0.03).save(out + '/web/icons/icon-180.png', optimize=True)
+draw(180, 0.7, NIGHT, width=0.04, dot=0.054).save(out + '/web/icons/icon-180.png', optimize=True)
 
 # the themed (monochrome) Android icon: the same lines as a vector, tinted by the system
 paths = ''.join('M%.2f,%.2fL%.2f,%.2f' % (54 + PTS[a][0] * 60, 54 + PTS[a][1] * 60, 54 + PTS[b][0] * 60, 54 + PTS[b][1] * 60) for a, b in EDGES)
@@ -74,7 +74,7 @@ with open(res + 'drawable/ic_launcher_monochrome.xml', 'w') as f:
     f.write('<?xml version="1.0" encoding="utf-8"?>\n<!-- For themed icons (Android 13+): the tesseract, tinted by the system. Made by tools/icon/make_icons.py. -->\n'
             '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="108dp"\n    android:height="108dp"\n'
             '    android:viewportWidth="108"\n    android:viewportHeight="108">\n'
-            '    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"\n'
+            '    <path android:strokeColor="#FFFFFF" android:strokeWidth="3.6" android:strokeLineCap="round" android:strokeLineJoin="round"\n'
             '        android:pathData="%s" />\n</vector>\n' % paths)
 with open(out + '/tools/icon/tesseract.json', 'w') as f:
     json.dump({'points': [[round(x, 4), round(y, 4)] for x, y in PTS], 'edges': EDGES}, f)

@@ -13,15 +13,15 @@ function eq(actual, expected, label) {
   console.log('FAIL  ' + label + '\n   expected ' + e + '\n   actual   ' + a);
 }
 
-eq(T.parseTags('["deep learning", "Neural networks", "deep learning", "review"]', ['neural networks']), ['deep learning', 'neural networks', 'review'], 'JSON array; library spelling wins; duplicates dropped');
-eq(T.parseTags('```json\n["a b", "C-d"]\n```', []), ['a b', 'C-d'], 'code fence');
-eq(T.parseTags('Here are the tags: ["x-ray", "mice"] hope it helps', []), ['x-ray', 'mice'], 'array inside prose');
-eq(T.parseTags('{"tags": ["one tag", "two"]}', []), ['one tag', 'two'], 'object wrapper');
-eq(T.parseTags('- genomics\n- 2. single cell\n* RNA-seq', []), ['genomics', 'single cell', 'RNA-seq'], 'bullet list fallback');
-eq(T.parseTags('[1, null, "", "x", "ok tag", {"tag":"from object"}]', []), ['ok tag', 'from object'], 'junk entries skipped');
+eq(T.parseTags('["deep learning", "Neural networks", "deep learning", "review"]', ['neural networks']), ['Deep learning', 'Neural networks', 'Review'], 'JSON array; library spelling wins; duplicates dropped');
+eq(T.parseTags('```json\n["a b", "C-d"]\n```', []), ['A b', 'C-d'], 'code fence');
+eq(T.parseTags('Here are the tags: ["x-ray", "mice"] hope it helps', []), ['X-ray', 'Mice'], 'array inside prose');
+eq(T.parseTags('{"tags": ["one tag", "two"]}', []), ['One tag', 'Two'], 'object wrapper');
+eq(T.parseTags('- genomics\n- 2. single cell\n* RNA-seq', []), ['Genomics', 'Single cell', 'RNA-seq'], 'bullet list fallback');
+eq(T.parseTags('[1, null, "", "x", "ok tag", {"tag":"from object"}]', []), ['Ok tag', 'From object'], 'junk entries skipped');
 eq(T.parseTags(JSON.stringify(Array.from({ length: 30 }, function (_, i) { return 'tag ' + i; })), []).length, 20, 'capped at 20');
 eq(T.parseTags('', []), [], 'empty answer');
-eq(T.parseTags('["' + new Array(60).join('x') + '", "fine"]', []), ['fine'], 'over-long entries skipped');
+eq(T.parseTags('["' + new Array(60).join('x') + '", "fine"]', []), ['Fine'], 'over-long entries skipped');
 eq(T.extractText(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: '["a"' }, { text: ',"b"]' }] } }] })), '["a","b"]', 'text parts joined, thoughts skipped');
 eq(T.extractText('{"candidates":[]}'), '', 'no candidates');
 eq(T.explain({ status: 429, body: '{}' }).indexOf('quota') > 0, true, '429 explained');

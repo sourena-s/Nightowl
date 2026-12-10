@@ -13,9 +13,9 @@
    * How the keywords should be, shown to the researcher before the AI is asked (they can revise it): it goes into every
    * request, in front of the fixed answer format Tesseract reads back.
    */
-  var DEFAULT_GUIDE = 'Write every keyword as 1 to 3 words, in lower case unless it is an acronym or a proper name, in British English ' +
+  var DEFAULT_GUIDE = 'Write every keyword and Concept as 1 to 3 words, starting with a capital letter (acronyms as written: MRI, mRNA), in British English ' +
     'spelling (tumour, ageing, haemorrhage), with no stray punctuation and hyphens only where English needs them.\n' +
-    'Fix the capitals of keywords that break this: microglia, not Microglia; MRI, not mri; Alzheimer\'s disease, not alzheimers disease.\n' +
+    'Fix the capitals of keywords that break this: Microglia, not microglia; MRI, not mri; Alzheimer\'s disease, not alzheimers disease.\n' +
     'Merge keywords that mean the same: synonyms, other spellings, abbreviations, singular and plural.\n' +
     'Delete keywords that say nothing about a topic, such as misc, temp, test, new or untitled.\n' +
     'Give each paper keywords that cover the disease or condition studied (its type and, where it matters, its subtype), the methods ' +
@@ -148,7 +148,7 @@
         var k = key(w);
         if (!k || k.length < 3 || seen[k] || STATUS[k]) return;
         seen[k] = true;
-        if (!kw[k]) { kw[k] = { name: String(w).trim().toLowerCase(), refs: [] }; kwOrder.push(k); }
+        if (!kw[k]) { kw[k] = { name: U.capital(String(w).trim().toLowerCase()), refs: [] }; kwOrder.push(k); }
         kw[k].refs.push(r);
       });
     });

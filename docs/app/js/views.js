@@ -94,7 +94,7 @@
         h('span.tab-icon', icon(ic, 22), name === 'feed' || name === 'network' ? h('span.tab-badge', { hidden: true, 'data-for': name }) : null), h('span.tab-label', label));
     }
     tabbar = h('nav.tabbar', { role: 'tablist' }, tab('folders', 'shelf', 'Private library'), tab('feed', 'hall', 'Public library'),
-      tab('library', 'search', 'Search'), roots.network ? tab('network', 'network', 'My network') : null);
+      tab('library', 'search', 'Search'), roots.network ? tab('network', 'tesseract', 'My network') : null);
     doc.getElementById('app').appendChild(tabbar);
   }
 
@@ -273,6 +273,9 @@
    * Makes a paper's node choosable: hold to start choosing (with it), tap while choosing to add or remove it.
    * While choosing, hold a chosen book (or keep holding after it was chosen) and drag to carry every chosen paper to another shelf.
    */
+  /** Text selected on the page (to copy): a tap that ends a selection does not open or close a paper. */
+  function textChosen() { var sel = root.getSelection && root.getSelection(); return !!(sel && String(sel).trim()); }
+  function selecting(node, view) { return node.classList.contains('is-open') && !picking(view); }
   function choosable(node, id, view, open, shelf) {
     var timer = null, dragTimer = null, from = null, held = false, armed = false, moved = false;
     node.setAttribute('data-ref', String(id));
@@ -284,6 +287,8 @@
       held = false; armed = false; moved = false;
       from = [e.clientX, e.clientY];
       cancel(); cancelArm();
+      // an open paper: holding selects its text to copy (the phone's own selection), it does not choose the paper
+      if (selecting(node, view)) return;
       if (picking(view)) {
         if (view.canMove && pick.ids[id]) dragTimer = root.setTimeout(guard(function () { dragTimer = null; armed = true; buzz(); }), DRAG_HOLD_MS);
         return;
@@ -310,6 +315,7 @@
     node.addEventListener('pointerleave', function () { cancel(); cancelArm(); });
     // a computer has no long press: a right-click starts choosing, or chooses one more
     node.addEventListener('contextmenu', guard(function (e) {
+      if (selecting(node, view)) return;
       e.preventDefault();
       if (held) return;   // a touch screen's long press also sends this
       cancel(); cancelArm();
@@ -317,6 +323,7 @@
     }));
     node.addEventListener('click', guard(function () {
       if (held) { held = false; return; }   // the click that ends the hold
+      if (textChosen()) return;             // text was selected to copy: the paper stays as it is
       if (node.swipedAt && Date.now() - node.swipedAt < 500) return;   // the click that ends a swipe
       if (moved) { moved = false; return; } // the click that ends a drag
       if (picking(view)) { togglePick(id, shelf); return; }
@@ -466,9 +473,29 @@
   }
 
   /** Share (publicly, to your followers) and Send privately (to one person, in your messages), each with a short note if you like. */
+  // where people get Tesseract: the Android app (the newest release) and the web version
+  var GET_ANDROID = 'https://github.com/sourena-s/eagle/releases/latest';
+  var GET_WEB = 'https://sourena-s.github.io/eagle/app/';
+  /** A paper as a message for any app (WhatsApp, email...): who shares it, the paper and its link, and how to join. */
+  function shareMessage(r) {
+    var name = TESS.people && TESS.people.myName ? TESS.people.myName() : '';
+    var a = r.authors || [];
+    var who = a.length ? M.nameParts(a[0]).family + (a.length > 1 ? ' et al.' : '') : '';
+    var src = [who + (r.year ? ' (' + r.year + ')' : ''), r.journal ? M.cleanJournal(r.journal) : ''].filter(Boolean).join(', ');
+    var url = M.bestUrl(r);
+    return [(name || 'Someone') + ' shared this paper with you from their Tesseract library:', '',
+      r.title || 'Untitled', src, url, '',
+      'Tesseract is a free reference manager with a network for scholars. Join it:',
+      'Android: ' + GET_ANDROID, 'Web: ' + GET_WEB].filter(function (l, i, all) { return l || all[i - 1]; }).join('\n');
+  }
   function shareActions(refs, before) {
-    if (!TESS.people) return [];
-    return [
+    var other = refs.length === 1 ? { icon: 'share', label: 'Share with another app', hint: 'WhatsApp, email and others, with the paper\u2019s link',
+      action: guard(function () {
+        bridge.shareText(refs[0].title || 'A paper', shareMessage(refs[0]));
+        if (WEB && !root.navigator.share) D.toast('Copied: paste it into any app');
+      }) } : null;
+    if (!TESS.people) return other ? [other] : [];
+    return [other,
       { icon: 'dish', label: 'Share publicly', hint: 'In your followers\u2019 Public library, with a short note if you like', action: guard(function () { if (needNetwork(true)) return; if (before) before(); TESS.people.askShare(refs); }) },
       { icon: 'envelope', label: 'Send privately', hint: 'To one person, in your messages with them, with a short note if you like', action: guard(function () { if (needNetwork(false)) return; if (before) before(); TESS.people.askSend(refs); }) }
     ];
@@ -959,7 +986,9 @@
   function readSheet(opts) {
     var entry, st = { papers: opts.papers || 'all', shares: opts.shares };
     var choices = [['all', 'Any author position'], ['senior', 'First, last or corresponding author']];
-    var readAll = opts.readAll === undefined ? !(opts.keywords && opts.keywords.length) : !!opts.readAll;
+    // a new read starts with the global keywords for all authors (when there are some), notification off and any author
+    // position; with no keywords at all it reads every paper (otherwise nothing would come)
+    var readAll = opts.readAll === undefined ? !(opts.keywords && opts.keywords.length) && !S.authorGroups().groups.length : !!opts.readAll;
     var useGlobal = opts.global === undefined ? true : !!opts.global;
     var notify = !!opts.notify;   // a notification for each new paper: off unless asked for
     var groupsNow = (opts.keywords || []).length;
@@ -3040,6 +3069,7 @@
     }
     card.addEventListener('click', guard(function (e) {
       if (card.swipedAt && Date.now() - card.swipedAt < 400) { e.preventDefault(); return; }
+      if (textChosen()) return;   // held to select text: the paper stays as it is
       toggleFeedPreview(card, x, ctx);
     }));
     if (ctx.swipe) swipeable(card, x, ctx);
@@ -3390,12 +3420,13 @@
     var fold = foldHandle(function () { filterOpen = !filterOpen; drawLabels(lastItems); });
     var refreshBtn = D.iconButton('refresh', 'Check for new papers now', guard(function () {
       if (refreshing) return;
+      copiedNow = {};   // a refresh, like the next visit, moves the papers copied to the Private library down
       refreshing = true; render(); feedNow('when you asked');   // the icon turns until the papers are in
     }), 'feed-refresh');
     var clearBtn = D.iconButton('close', 'Switch the filters off', guard(function () { picked = []; within = 0; draw(lastItems, lastWaiting); body.scrollTop = 0; }), 'labels-clear');
     // beside refresh: the papers one by one, or in boxes by the filter page shown
     var boxView = S.getMeta('public_boxes', '') === '1', pageTimer = null;
-    var boxBtn = D.iconButton('shelf', 'Show the papers in boxes', guard(function () {
+    var boxBtn = D.iconButton('groups', 'Show the papers in boxes', guard(function () {
       boxView = !boxView; S.setMeta('public_boxes', boxView ? '1' : ''); draw(lastItems, lastWaiting); body.scrollTop = 0;
     }), 'feed-boxes');
     var top = ribbon('Search the Public library', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu',
@@ -3427,15 +3458,17 @@
     var shown = PAGE;          // papers drawn; scrolling to the end draws the next 100
     var loadingMore = false;   // older papers being fetched
     var noMore = false;        // the sources had nothing older last time
-    // near the end of the list: draw the next 100, or fetch 100 older ones
+    // near the end of the list: draw the next 100 already here; older papers are fetched only with Load more
     body.addEventListener('scroll', function () {
       if (body.scrollTop + body.clientHeight < body.scrollHeight - 600) return;
-      if (lastShownAll === false) { shown += PAGE; draw(lastItems, lastWaiting, true); return; }
+      if (lastShownAll === false) { shown += PAGE; draw(lastItems, lastWaiting, true); }
+    });
+    function loadOlder() {
       if (loadingMore || noMore || feedQuery || !bridge.feedMore) return;
       loadingMore = true;
       draw(lastItems, lastWaiting, true);
       bridge.feedMore();
-    });
+    }
     var lastShownAll = true;
 
     function openMenu() {
@@ -3611,6 +3644,8 @@
         byLabel[f.label] = { f: f, all: all, rule: TESS.logic.compile(lines, cs) };
       });
       return pairVersions(refs.filter(function (r, i) {
+        // a review or an author response fetched before this check existed: dropped, as if never come
+        if (!r._item.copied && TESS.logic.reviewPiece(r.title, r.type, r.doi)) { S.setFeedState(r._item.key, 2); return false; }
         if (dups[i] === null || r._item.copied) return true;   // copied to the Private library from here: it stays, marked
         S.setFeedState(r._item.key, 2);
         return false;
@@ -3837,7 +3872,7 @@
       var out = [];
       (x.sources || []).forEach(function (src) {
         (src.matched || []).forEach(function (g) {
-          String(g).split(',').forEach(function (w) { w = w.trim(); if (w && out.map(U.fold).indexOf(U.fold(w)) < 0) out.push(w); });
+          String(g).split(',').forEach(function (w) { w = U.capital(w.trim()); if (w && out.map(U.fold).indexOf(U.fold(w)) < 0) out.push(w); });
         });
       });
       return out;
@@ -3880,13 +3915,13 @@
       gs.forEach(function (g) { body.appendChild(feedBox(g.name, page + '|' + g.key, g.items, false)); });
       if (none.length) body.appendChild(feedBox('Uncategorized', page + '|\u0000none', none, true));
     }
-    function feedBox(name, key, items, uncategorised) {
+    function feedBox(name, key, items, uncategorised, colour) {
       items = items.slice().sort(function (a, b) { return pubKey(b.ref).localeCompare(pubKey(a.ref)); });
       var open = !!openBoxes[key], CITES = 8, allCites = false, page = feedPage < 0 ? 0 : feedPage;
       var list = h('div.shelf-papers'), cites = h('div.shelf-cites', { role: 'list' });
       var head = h('button.shelf-head', { type: 'button', onclick: guard(function () { open = !open; openBoxes[key] = open; paint(); }) },
         h('span.shelf-name', name), h('span.shelf-count', String(items.length)), h('span.shelf-arrow', icon('down', 16)));
-      var box = h('section.shelf-box.feed-box', { style: '--c:' + (uncategorised ? '#8a8b93' : labelColour(name)), 'class': uncategorised ? 'is-uncategorised' : '' }, head, cites, list);
+      var box = h('section.shelf-box.feed-box', { style: '--c:' + (colour || (uncategorised ? '#8a8b93' : labelColour(name))), 'class': uncategorised ? 'is-uncategorised' : '' }, head, cites, list);
       function cite(x) {
         var r = x.ref || {}, a = r.authors || [];
         var who = a.length ? M.nameParts(a[0]).family : (r.title || 'Untitled');
@@ -4028,9 +4063,10 @@
       }
       var lowPart = list.filter(function (x) { var k = keyOf(x); return low[k] && !lowNow[k]; });
       list = list.filter(function (x) { var k = keyOf(x); return !(low[k] && !lowNow[k]); });
-      // copied to the Private library: it stays where it is during this visit, then goes last (above low priority)
+      // copied to the Private library: it stays where it is during this visit (or until a refresh), then goes to the
+      // green group at the bottom, above the out-of-scope ones
       var done = list.filter(function (x) { return x.copied && !copiedNow[keyOf(x)]; });
-      if (done.length) list = list.filter(function (x) { return !(x.copied && !copiedNow[keyOf(x)]); }).concat(done);
+      if (done.length) list = list.filter(function (x) { return !(x.copied && !copiedNow[keyOf(x)]); });
       var fresh = list.filter(function (x) { return x.fresh; }).length;
       if (fresh && !feedQuery) body.appendChild(newBanner(fresh));
       if (boxView && !feedQuery) {
@@ -4039,21 +4075,25 @@
         drawBoxes(list);
       } else {
         lastShownAll = list.length <= shown;
-        var movedLine = false;
         list.slice(0, shown).forEach(function (x, i) {
           if (fresh && i === fresh && !feedQuery) body.appendChild(h('div.fresh-end', { 'aria-hidden': 'true' }));
-          // copied before this visit: after a green line, above the out-of-scope ones
-          if (!movedLine && done.indexOf(x) >= 0) { movedLine = true; body.appendChild(h('div.moved-line', icon('check', 14), h('span', 'Moved to Private library'))); }
           body.appendChild(feedCard(x));
         });
+      }
+      if (lastShownAll) {
+        if (loadingMore) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding older papers\u2026')));
+        else if (noMore && !feedQuery) body.appendChild(h('p.case-status.search-note.caught-up', icon('check', 14), 'You\u2019re all caught up'));
+        else if (!feedQuery && bridge.feedMore) body.appendChild(h('button.btn.btn-quiet.btn-block.feed-load-more', { type: 'button', onclick: guard(loadOlder) }, 'Load more'));
+      }
+      if (done.length && lastShownAll) {
+        // copied to the Private library before this visit: after a green line, a green box, folded to author et al. rows
+        body.appendChild(h('div.moved-part', feedBox('Moved to Private library', '\u0000moved', done.slice(0, 300), false, '#3fae6a')));
       }
       var part = null;
       if (lowPart.length && lastShownAll) {
         // out of scope: after the orange line, a grey box, folded to first author et al. (year) rows, opened to the papers
         part = h('div.low-part', feedBox('Out of scope', '\u0000low', lowPart.slice(0, 300), true));
       }
-      if (loadingMore) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding older papers\u2026')));
-      else if (lastShownAll && noMore && !feedQuery) body.appendChild(h('p.case-status.search-note', 'No older papers.'));
       if (part) body.appendChild(part);
       body.scrollTop = scroll;
     }
@@ -4626,6 +4666,17 @@
     }), 'labels-clear');
     var shown = 0, flatIds = [];
     var folderQuery = '';
+    // as in the Public library, beside the search: the papers in boxes (the start), or one by one, newest first
+    var boxView = S.getMeta('private_flat', '') !== '1';
+    var boxBtn = D.iconButton('groups', 'Show the papers one by one', guard(function () {
+      boxView = !boxView; S.setMeta('private_flat', boxView ? '' : '1'); paintBoxBtn(); render(); body.scrollTop = 0;
+    }), 'feed-boxes');
+    function paintBoxBtn() {
+      boxBtn.classList.toggle('is-on', boxView);
+      boxBtn.setAttribute('aria-pressed', boxView ? 'true' : 'false');
+      boxBtn.setAttribute('aria-label', boxView ? 'Show the papers one by one' : 'Show the papers in boxes');
+    }
+    paintBoxBtn();
     var top = ribbon('Search the Private library', function (q) { folderQuery = q; render(); body.scrollTop = 0; }, function () {
       D.actionSheet('Private library', [
         { icon: 'import', label: 'Import papers', hint: 'Paste links or DOIs, or read a folder of PDFs', action: guard(openImportPapers) },
@@ -4633,7 +4684,7 @@
         { icon: 'sparkle', label: 'AI models and services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up yet', action: guard(openTagSetup) },
         { icon: 'more', label: 'Import, back up and more', action: guard(openTools) }
       ]);
-    }, 'Private library menu', [clearBtn]);
+    }, 'Private library menu', [boxBtn, clearBtn]);
     // four pages side by side, swiped between: Concepts, Keywords, Journals, then the
     // authors you read or follow. Each page's name switches off what is chosen on it. The time strip sits under them.
     var cloudC = h('div.label-cloud', { role: 'group', 'aria-label': 'Concepts' });
@@ -4985,9 +5036,14 @@
         return;
       }
       if (res.inAbstract) body.appendChild(h('p.case-status.search-note', 'Found in the abstracts'));
-      // searching: one list, as found
-      if (folderQuery) {
+      // searching: one list, as found; one by one: newest published first
+      if (folderQuery || !boxView) {
         flatIds = inside.map(function (p) { return p.id; });
+        if (!folderQuery) {
+          var at = {}, when = {};
+          inside.forEach(function (p, i) { at[p.id] = i; when[p.id] = String(p.date || ''); });
+          flatIds.sort(function (a, b) { return when[b].localeCompare(when[a]) || at[a] - at[b]; });
+        }
         body.appendChild(more);
         flatPage();
         if (root.IntersectionObserver) {

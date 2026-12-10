@@ -174,8 +174,18 @@
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   }
 
+  /**
+   * A keyword or Concept starting with a capital letter: "microglia" -> "Microglia", "tau, sleep" -> "Tau, Sleep",
+   * "@memory" -> "@Memory". Acronyms in mixed case keep theirs (mRNA, fMRI, iPSC, eQTL: the second letter is a capital).
+   */
+  function capital(text) {
+    return String(text === null || text === undefined ? '' : text).replace(/(^|,\s*|@)([a-z\u00e0-\u00f6\u00f8-\u00fe])(?![A-Z])/g, function (all, before, c) {
+      return before + c.toUpperCase();
+    });
+  }
+
   TESS.util = {
-    fold: fold, titleKey: titleKey, clean: clean, cleanLine: cleanLine, stripTags: stripTags, decodeEntities: decodeEntities,
+    capital: capital, fold: fold, titleKey: titleKey, clean: clean, cleanLine: cleanLine, stripTags: stripTags, decodeEntities: decodeEntities,
     cleanDoi: cleanDoi, extractYear: extractYear, uniq: uniq, cleanPages: cleanPages, cleanDate: cleanDate,
     formatBytes: formatBytes, formatDay: formatDay, isoDay: isoDay, MONTHS: MONTHS, pad2: pad2
   };

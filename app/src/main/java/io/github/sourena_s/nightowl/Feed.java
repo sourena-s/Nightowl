@@ -344,6 +344,7 @@ final class Feed {
         int added = 0;
         for (int i = 0; i < list.length(); i++) {
             JSONObject o = list.getJSONObject(i);
+            if (reviewPiece(o.optString("title", ""), "", o.optString("doi", ""))) continue;   // a review, not a paper
             String doi = o.optString("doi", "").toLowerCase(Locale.ROOT);
             String pmid = o.optString("pmid", "");
             String key = !doi.isEmpty() ? "doi:" + doi : !pmid.isEmpty() ? "pmid:" + pmid : "id:" + o.optString("source", "") + o.optString("id", "");
@@ -414,6 +415,8 @@ final class Feed {
         try {
         for (int i = 0; i < list.length(); i++) {
             JSONObject o = list.getJSONObject(i);
+            // a review or an author response published with its own DOI is not a paper: it never comes
+            if (reviewPiece(o.optString("display_name", ""), o.optString("type", ""), o.optString("doi", ""))) continue;
             String doi = o.optString("doi", "").replaceFirst("^https?://(dx\\.)?doi\\.org/", "").toLowerCase(Locale.ROOT);
             String id = o.optString("id", "").replaceFirst("^.*/", "");
             String k = (doi.isEmpty() || "null".equals(doi)) ? "oa:" + id : "doi:" + doi;
@@ -468,6 +471,17 @@ final class Feed {
     }
 
     /** An OpenAlex abstract (an index of word positions) back to its text, in order. */
+    // as js/logic.js reviewPiece: peer reviews, author responses, decision letters, assessments (eLife's .sa1, .sa2...)
+    private static final java.util.regex.Pattern REVIEW_TITLE = java.util.regex.Pattern.compile(
+        "^\\s*(author response|authors?'? response|response to (the )?reviewers?|reviewer #?\\s*\\d|review #?\\s*\\d|referee report|peer review( report)?|review report|decision letter|editor'?s? evaluation|elife('?s)? assessment|joint public review|public review|recommendations for the authors|consolidated (peer )?reviews?)\\b",
+        java.util.regex.Pattern.CASE_INSENSITIVE);
+    static boolean reviewPiece(String title, String type, String doi) {
+        if ("peer-review".equals(type) || "paratext".equals(type)) return true;
+        String d = doi == null ? "" : doi.replaceFirst("(?i)^https?://(dx\\.)?doi\\.org/", "");
+        if (d.matches("(?i)^10\\.7554/elife\\.\\d+(\\.\\d+)?\\.sa\\d+$")) return true;
+        return title != null && REVIEW_TITLE.matcher(title).find();
+    }
+
     static String abstractText(JSONObject inv) {
         if (inv == null) return "";
         java.util.TreeMap<Integer, String> at = new java.util.TreeMap<Integer, String>();

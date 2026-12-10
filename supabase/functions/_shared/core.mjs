@@ -152,6 +152,7 @@ export async function app(req, deps) {
       case 'invite_coauthors': return await inviteCoauthors(rest, user, input, deps);
       case 'developer_invite': return await developerInvite(rest, user, input, deps);
       case 'accept_terms': return await acceptTerms(rest, user, input, deps, req);
+      case 'affiliation_from_paper': return await affiliationFromPaper(rest, user, input, deps);
       case 'save_keys': return await saveKeys(rest, user, input, deps);
       case 'get_keys': return await getKeys(rest, user, deps);
       case 'delete_account': return await deleteAccount(user, deps);
@@ -556,6 +557,40 @@ async function developerInvite(rest, user, input, deps) {
     results.push({ email, ok: true });
   }
   return json({ sent: results.filter((r) => r.ok).length, results });
+}
+
+/** The family name, as letters only: "Soheili-Nezhad" -> "soheilinezhad". */
+function familyKey(s) {
+  return fold(String(s || '')).replace(/[^a-z]/g, '');
+}
+
+/**
+ * Your institute on your profile, taken from one of your papers (PMID or DOI): the affiliation PubMed gives you on it.
+ * You are the author with your email address, else the one with your family name (and first initial, when several share it).
+ */
+async function affiliationFromPaper(rest, user, input, deps) {
+  const me = (await rest('members?select=name&id=eq.' + user.id))[0];
+  if (!me) return fail('not_member', 'Join the network first', 403);
+  const paper = await findPaper(deps.fetch, input.paper, deps.env.NCBI_API_KEY);
+  if (!paper) return fail('not_found', 'That paper was not found in PubMed. Use its PMID or DOI.', 404);
+  const people = paper.authors.filter((a) => !a.collective);
+  const words = String(me.name || '').trim().split(/\s+/);
+  const family = familyKey(words[words.length - 1]), initial = fold(words[0] || '').charAt(0);
+  let author = people.find((a) => a.emails.includes(user.email));
+  if (!author) {
+    const same = people.filter((a) => family && (familyKey(a.last) === family || familyKey(a.name).endsWith(family)));
+    author = same.length > 1 ? same.find((a) => fold(a.name).charAt(0) === initial) || same[0] : same[0];
+  }
+  if (!author) return fail('not_author', 'Your name (' + me.name + ') is not among this paper\u2019s authors.', 404);
+  const aff = author.affiliations.find((x) => x.toLowerCase().includes(user.email)) || author.affiliations.find((x) => emailsInText(x).length) || author.affiliations[0] || '';
+  const affiliation = cleanAffiliation(aff);
+  if (!affiliation) return fail('no_affiliation', 'PubMed gives no institute for you on this paper; try another one.', 404);
+  await rest('members?id=eq.' + user.id, { method: 'PATCH', prefer: 'return=minimal', body: { affiliation } });
+  return json({ affiliation, paper: paperSummary(paper) });
+}
+
+function emailsInText(s) {
+  return String(s || '').match(/[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/gi) || [];
 }
 
 /** Whether this account has accepted the Terms version in force. */
