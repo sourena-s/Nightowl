@@ -740,6 +740,8 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
   border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); color: color-mix(in srgb, var(--c) 80%, white); background: color-mix(in srgb, var(--c) 10%, transparent); }
 .label-chip.is-on { background: var(--c); border-color: var(--c); color: #111; font-weight: 600; }
 .label-chip.is-untagged { border-style: dashed; }
+/* a filter chip with some of its papers shown, not all: as on, with a dashed border */
+.lib-top .label-chip.is-part, .feed-filters .label-chip.is-part { border-style: dashed; }
 .label-chip.label-clear { --c: #9a9aa3; background: none; border-color: transparent; }
 .label-chip.is-drop { outline: 2px solid #fff; outline-offset: 1px; }
 .paper-list { flex: 1 1 auto; padding: 10px 10px 16px; }
@@ -1272,6 +1274,12 @@ html[data-theme="day"] .pcard-copied { color: #1a7f45; }
 .filter-panel .filter-head.is-toggle { min-height: 0; padding: 4px 2px 3px; }
 .filter-panel .filter-head.is-toggle .filter-title { color: var(--amber); font-size: 13px; font-weight: 600; }
 .filter-panel .filter-head.is-toggle:active .filter-title { opacity: .6; }
+/* a page name that does something when tapped: a small outlined label at its right saying what (Clear, Restore) */
+.filter-panel .filter-head.is-toggle .filter-title { flex: none; }
+.filter-panel .filter-head.is-toggle .head-act { margin-left: 8px; padding: 0 7px; border: 1px solid color-mix(in srgb, var(--amber) 55%, transparent);
+  border-radius: 9px; color: var(--amber); font-size: 11.5px; font-weight: 500; line-height: 16px; }
+.filter-panel .filter-head.is-toggle .head-act[hidden] { display: none; }
+.filter-panel .filter-head.is-toggle:active .head-act { opacity: .6; }
 /* Subtabs in Search and My network: drawn as the index tabs of a card file */
 .segment.net-tabs, .segment.search-tabs { border: 0; border-radius: 0; overflow: visible; gap: 2px; align-items: flex-end; border-bottom: 1px solid var(--line); margin-left: 12px; margin-right: 12px; padding: 0 4px; }
 .segment.net-tabs button, .segment.search-tabs button { flex: 0 1 auto; min-height: 32px; padding: 5px 12px 4px; font-size: 13.5px; border: 1px solid var(--line); border-bottom: 0; border-radius: 7px 7px 0 0; background: transparent; color: var(--text-3); margin-bottom: -1px; position: relative; }

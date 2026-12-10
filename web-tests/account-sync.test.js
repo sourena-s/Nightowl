@@ -78,47 +78,74 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   ok(dois.indexOf('10.9999/cited.1') < 0, 'not the DOI it cites');
   ok(!/No DOI/.test(await page.textContent('body')), 'no No DOI window');
 
-  // the Private library's chips work as the Public library's: all on at first, a tap hides that chip's papers, and
-  // a page's name switches all of its chips off, then all on again
+  // the Private library's chips: all off at first and every paper shown; a tap shows only that chip's papers (and those
+  // of the chips switched on with it); a page's name switches all of its chips on, then all off again
   await page.evaluate(() => { const M = TESS.model; TESS.store.importRefs([
-    M.normalizeRef({ type: 'article', title: 'A paper on memory only', doi: '10.4444/m1', year: 2023, journal: 'Neuron', authors: ['Muller, A.'], tags: ['Memory'] }),
-    M.normalizeRef({ type: 'article', title: 'A paper on spindles only', doi: '10.4444/m2', year: 2022, journal: 'Sleep', authors: ['Muller, A.'], tags: ['Spindles'] })]); });
+    M.normalizeRef({ type: 'article', title: 'A paper on memory only', doi: '10.4444/m1', year: 2026, journal: 'Neuron', authors: ['Muller, A.'], tags: ['Memory'] }),
+    M.normalizeRef({ type: 'article', title: 'A paper on spindles only', doi: '10.4444/m2', year: 2022, journal: 'Sleep', authors: ['Muller, A.'], tags: ['Spindles'] }),
+    M.normalizeRef({ type: 'article', title: 'A paper by Berg in Sleep', doi: '10.4444/b1', year: 2021, journal: 'Sleep', authors: ['Berg, K.'], tags: ['Spindles', 'Memory'] })]); });
   // the shared paper's page is open: back to the libraries
   for (let i = 0; i < 3 && !(await page.isVisible('.tab[data-root=folders]')); i++) { await page.locator('button[aria-label=Back]:visible').first().click().catch(() => {}); await wait(400); }
-  await page.click('.tab[data-root=folders]'); await wait(600);
-  if (await page.$('.view-folders .feed-boxes[data-icon=groups]')) { await page.click('.view-folders .feed-boxes'); await wait(500); }   // one by one
-  const kwChip = (n) => page.locator('.view-folders .kw-page2 .label-chip', { hasText: n });
-  const shown = async () => (await page.textContent('.view-folders .view-body')) || '';
-  ok(await kwChip('Memory').evaluate((c) => c.classList.contains('is-on')) && await kwChip('Spindles').evaluate((c) => c.classList.contains('is-on')), 'Private library: every chip on at first');
-  await kwChip('Memory').evaluate((c) => c.click()); await wait(400);
-  ok(!/memory only/.test(await shown()) && /spindles only/.test(await shown()), 'a chip tapped: its papers hidden, the rest stay');
-  ok(!(await kwChip('Memory').evaluate((c) => c.classList.contains('is-on'))), 'and the chip is off');
-  await page.locator('.view-folders .kw-page2 .kw-head').evaluate((b) => b.click()); await wait(400);
-  ok(!/memory only|spindles only/.test(await shown()), 'Keywords tapped: all its chips off');
-  await page.locator('.view-folders .kw-page2 .kw-head').evaluate((b) => b.click()); await wait(400);
-  ok(/memory only/.test(await shown()) && /spindles only/.test(await shown()), 'tapped again: all on');
-
-  // the other pages' chips follow once their page is shown: a journal switched off switches off a keyword whose
-  // papers are all in it (Spindles: both in Sleep), not one with a paper still shown (Memory: Neuron); switched on
-  // again, it comes back on
-  await page.evaluate(() => { const M = TESS.model; TESS.store.importRefs([
-    M.normalizeRef({ type: 'article', title: 'A paper by Berg in Sleep', doi: '10.4444/b1', year: 2021, journal: 'Sleep', authors: ['Berg, K.'], tags: ['Spindles', 'Memory'] })]); });
   await page.click('.tab[data-root=network]'); await wait(300); await page.click('.tab[data-root=folders]'); await wait(600);
+  if (await page.$('.view-folders .feed-boxes[data-icon=groups]')) { await page.click('.view-folders .feed-boxes'); await wait(500); }   // one by one
+  const shown = async () => (await page.textContent('.view-folders .view-body')) || '';
   const chip = (pg, n) => page.locator('.view-folders .kw-page' + pg + ' .label-chip', { hasText: n }).first();
   const isOn = (pg, n) => chip(pg, n).evaluate((c) => c.classList.contains('is-on'));
+  const tap = async (pg, n) => { await chip(pg, n).evaluate((c) => c.click()); await wait(400); };
   const toPage = async (pg) => { await page.evaluate((i) => { const p = document.querySelector('.view-folders .kw-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = p.children[i].offsetLeft - p.children[0].offsetLeft; p.dispatchEvent(new Event('scroll')); }, pg - 1); await wait(700); };
+  const all3 = async () => { const t = await shown(); return /memory only/.test(t) && /spindles only/.test(t) && /by Berg/.test(t); };
+  ok(!(await isOn(2, 'Memory')) && !(await isOn(2, 'Spindles')), 'Private library: every chip off at first');
+  ok(await all3(), 'and every paper shown');
+  ok(await page.$eval('.view-folders .lib-span-tick.is-on', (b) => b.textContent) === 'All', 'the timeline at All');
+  await tap(2, 'Memory');
+  ok(await isOn(2, 'Memory'), 'a chip tapped: on');
+  ok(/memory only/.test(await shown()) && /by Berg/.test(await shown()) && !/spindles only/.test(await shown()), 'only its papers');
+  await tap(2, 'Memory');
+  ok(!(await isOn(2, 'Memory')) && await all3(), 'tapped again: off, every paper back');
+  // the page's name: all its chips off (nothing filtered by it); again, the same chips back; not after a chip tapped
+  const head = async (pg) => { await page.locator('.view-folders .kw-page' + pg + ' .kw-head').evaluate((b) => b.click()); await wait(400); };
+  await tap(2, 'Memory');
+  const act = (pg) => page.$eval('.view-folders .kw-page' + pg + ' .kw-head', (b) => { const a = b.querySelector('.head-act'); return a && !a.hidden ? a.textContent : ''; });
+  ok(await act(2) === 'Clear', 'a chip on: the page name says Clear');
+  await head(2);
+  ok(!(await isOn(2, 'Memory')) && await all3(), 'Keywords tapped: all its chips off, every paper');
+  ok(await act(2) === 'Restore', 'then it says Restore');
+  await head(2);
+  ok(await isOn(2, 'Memory') && !(await isOn(2, 'Spindles')) && !/spindles only/.test(await shown()), 'tapped again: Memory back on, as before');
+  await head(2);
+  await tap(2, 'Spindles'); await tap(2, 'Spindles');
+  await head(2);
+  ok(!(await isOn(2, 'Memory')) && !(await isOn(2, 'Spindles')) && await all3(), 'a chip tapped in between: the name leaves all off');
+  ok(await act(2) === '', 'and says nothing');
+  ok(!(await page.isVisible('.view-folders .labels-clear')), 'no X beside the search');
+
+  // the other pages' chips follow once their page is shown: Sleep on shows every Spindles paper, so Spindles shows
+  // on; Memory (a paper in Neuron too) stays as chosen, off
   await toPage(3);
-  await chip(3, 'Sleep').evaluate((c) => c.click()); await wait(400);
-  ok(/memory only/.test(await shown()) && !/by Berg|spindles only/.test(await shown()), 'journal Sleep off: its papers hidden');
-  ok(await isOn(2, 'Spindles'), 'Keywords not shown yet: left as they were (worked out on the swipe)');
+  await tap(3, 'Sleep');
+  ok(!/memory only/.test(await shown()) && /spindles only/.test(await shown()) && /by Berg/.test(await shown()), 'journal Sleep on: only its papers');
   await toPage(2);
-  ok(!(await isOn(2, 'Spindles')), 'swiped to Keywords: Spindles (every paper in Sleep) follows, off');
-  ok(await isOn(2, 'Memory'), 'Memory (a paper in Neuron still shown) stays on');
+  const part = (pg, n) => chip(pg, n).evaluate((c) => c.classList.contains('is-part') && getComputedStyle(c).borderTopStyle === 'dashed');
+  ok(await isOn(2, 'Spindles') && !(await part(2, 'Spindles')), 'swiped to Keywords: Spindles (every paper in Sleep) follows, on');
+  ok(await part(2, 'Memory') && await isOn(2, 'Memory'), 'Memory (one of its papers shown, one not): on, with a dashed border');
+  await tap(2, 'Memory');
+  ok(await isOn(2, 'Memory') && !(await part(2, 'Memory')), 'tapped: Memory on, solid');
+  ok(/spindles only/.test(await shown()) && /by Berg/.test(await shown()), 'still the papers in Sleep');
+  await head(2);
   await toPage(3);
-  await chip(3, 'Sleep').evaluate((c) => c.click()); await wait(400);
+  await tap(3, 'Sleep');
+  ok(await all3(), 'Sleep off again: every paper');
   await toPage(2);
-  ok(await isOn(2, 'Spindles'), 'Sleep on again: Spindles follows, on');
-  ok(/by Berg/.test(await shown()) && /spindles only/.test(await shown()) && /memory only/.test(await shown()), 'and every paper is back');
+  ok(!(await isOn(2, 'Spindles')), 'swiped to Keywords: Spindles follows, off again');
+
+  // the timeline too: the last 2 years show only the 2026 paper, so on Journals, Neuron shows on and Sleep off
+  await page.locator('.view-folders .lib-span-tick', { hasText: '2 y' }).evaluate((b) => b.click()); await wait(500);
+  ok(/memory only/.test(await shown()) && !/spindles only|by Berg/.test(await shown()), 'last 2 years: only the 2026 paper');
+  await toPage(3);
+  const sleepOn = await page.$$eval('.view-folders .kw-page3 .label-chip', (cs) => cs.some((c) => /Sleep/.test(c.textContent) && c.classList.contains('is-on')));
+  ok(await isOn(3, 'Neuron') && !sleepOn, 'swiped to Journals: Neuron (its paper in the time) on, Sleep off');
+  await page.locator('.view-folders .lib-span-tick', { hasText: 'All' }).evaluate((b) => b.click()); await wait(500);
+  ok(!(await isOn(3, 'Neuron')) && await all3(), 'All again: Neuron follows, off; every paper');
 
   ok(!app.errors.length, 'no errors: ' + app.errors.join(' | '));
   await app.browser.close();
