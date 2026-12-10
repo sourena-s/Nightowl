@@ -1371,9 +1371,13 @@
     }
     function messages(host) {
       var self = member();
-      // messages are switched on and off in Profile; off, only a line saying so
+      // off: a line saying so; the network is switched on in Profile, messages here
       if (!(self && self.messages_on)) host.appendChild(h('p.note-line', self && self.network_off ? 'Your network is off: nobody can message you, and you cannot send. ' : 'Your messages are off: nobody can message you, and you cannot send. ',
-        h('button.inline-link', { type: 'button', onclick: ui.guard(function () { section = 'profile'; tabs(); show(); }) }, self && self.network_off ? 'Switch it on in Profile.' : 'Switch them on in Profile.')));
+        self && self.network_off
+          ? h('button.inline-link', { type: 'button', onclick: ui.guard(function () { section = 'profile'; tabs(); show(); }) }, 'Switch it on in Profile.')
+          : h('button.inline-link', { type: 'button', onclick: ui.guard(function () {
+            saveProfile({ messages_on: true }, function () { var m = member(); if (m) { m.messages_on = true; setMember(m); } D.toast('Messages are on'); show(); });
+          }) }, 'Switch them on.')));
       var convHost = h('div', { role: 'list' });
       host.appendChild(convHost);
       convHost.appendChild(h('p.note-line', 'Loading\u2026'));
@@ -2092,12 +2096,6 @@
       if (editing === 'orcid' || editing === 'scholar') head.appendChild(editPad);
 
       if (mine) {
-        var off = !!p.network_off;
-        // joined before the network switch, with messages never switched on: one tap to switch them on
-        if (!off && !p.messages_on) head.appendChild(h('p.note-line.flush', 'Your messages are off. ',
-          h('button.inline-link', { type: 'button', onclick: ui.guard(function () {
-            saveProfile({ messages_on: true }, function (fresh) { p.messages_on = fresh ? !!fresh.messages_on : true; D.toast('Messages are on'); paint(); });
-          }) }, 'Switch them on')));
         head.appendChild(emailsBox());
         return;
       }
@@ -2112,7 +2110,9 @@
       var msgBtn = h('button.btn.btn-outline', { type: 'button', disabled: !canMessage, onclick: ui.guard(function () { openThread(p); }) }, 'Message');
       head.appendChild(h('div.profile-actions', followBtn, readBtn, msgBtn));
       head.appendChild(h('p.note-line.flush.profile-explain', 'Follow: they see it, and you get the papers they share. Read: private; their new papers come to your Public library.'));
-      if (!myMessagesOn()) head.appendChild(h('p.note-line.flush', 'Your messages are off. ', h('button.inline-link', { type: 'button', onclick: ui.guard(openOwnProfile) }, 'Turn them on in your profile.')));
+      if (!myMessagesOn()) head.appendChild(h('p.note-line.flush', 'Your messages are off. ', h('button.inline-link', { type: 'button', onclick: ui.guard(function () {
+        saveProfile({ messages_on: true }, function () { var m = member(); if (m) { m.messages_on = true; setMember(m); } D.toast('Messages are on'); paint(); });
+      }) }, 'Switch them on.')));
       else if (!p.messages_on) head.appendChild(h('p.note-line.flush', p.name + ' does not take messages.'));
     }
 
