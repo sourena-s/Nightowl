@@ -50,6 +50,9 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok((await ref('10.7777/owl')).priority === 2, 'two stars tapped: the paper has two stars');
   await card('Owl sight').locator('.panel-note').fill('Compare with the barn owl.'); await wait(900);
   ok((await ref('10.7777/owl')).notes === 'Compare with the barn owl.', 'the note is kept as it is typed');
+  ok(!(await page.$eval('.view-folders', (v) => v.classList.contains('has-filter-open'))), 'writing the note: the chips on top fold away');
+  ok(await card('Owl sight').locator('.panel-note-tools .pv-note-save').isVisible() && await card('Owl sight').locator('.panel-note-tools .pv-note-delete').isVisible(), 'under the note: save (tick) and delete (cross)');
+  ok(!(await card('Owl sight').locator('.pcard-stars').isVisible()), 'the panel open: the small stars under the title hide');
   await card('Owl sight').locator('.panel-share').click(); await wait(400);
   ok(/followers/.test(await page.textContent('.overlay-dialog')), 'Share publicly from the Private library asks about a note');
   while (await page.$('.overlay')) { await page.keyboard.press('Escape'); await wait(200); }
@@ -64,7 +67,10 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
 
   // ---- left: marked, faint, kept by swiping right; removed when leaving
   await swipe('Tau seeds', -160);
-  ok(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed')) && /Swipe right to keep it/.test(await card('Tau seeds').textContent()), 'swiped left: faint, with the line');
+  ok(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed')) && /This paper will be removed from your library. Swipe either way to keep it./.test(await card('Tau seeds').textContent()), 'swiped left: faint, with the line');
+  await swipe('Tau seeds', -160);
+  ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed'))) && await card('Tau seeds').locator('.pcard-panel').count() === 0, 'swiped left again: kept (neutral)');
+  await swipe('Tau seeds', -160);
   ok(!(await page.$('.overlay-dialog')) && await ref('10.7777/tau'), 'no question asked, still in the library for now');
   await swipe('Tau seeds', 160);
   ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed'))) && await card('Tau seeds').locator('.pcard-panel').count() === 0, 'swiped right: kept (no panel)');
@@ -109,11 +115,24 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await page.click('.tab[data-root=folders]'); await wait(700);
   const hb = await card('Sleep and clearance').locator('.pcard-head').boundingBox();
   await page.mouse.move(hb.x + 30, hb.y + 15); await page.mouse.down(); await wait(700); await page.mouse.up(); await wait(400);
-  ok(await page.$('.view-folders.is-picking') && !(await page.$('.ltag-tool')), 'held: chosen to delete, no Edit there');
-  ok(/Delete/.test(await page.textContent('.pick-bar')), 'the bar deletes the chosen papers');
+  ok(await page.$('.view-folders.is-picking') && /Delete/.test(await page.textContent('.pick-bar')), 'held: chosen, the bar deletes the chosen papers');
+  ok(await card('Sleep and clearance').locator('.pcard-edit').isVisible(), 'and a pen on the held paper');
   await page.click('.pick-bar .icon-btn'); await wait(300);
+  // the open paper: no pen, no quill; its note shows by itself; a swipe on the abstract works
   await card('Owl sight').locator('.pcard-title').click(); await wait(500);
-  await card('Owl sight').locator('.pcard-edit').click(); await wait(500);
+  ok(!(await card('Owl sight').locator('.pcard-edit').isVisible()) && !(await card('Owl sight').locator('.pcard-quill').count()), 'open paper: no pen, no quill');
+  ok(/Compare with the barn owl/.test(await card('Owl sight').locator('.pv-note-area').textContent()), 'its note shows under the title box');
+  const ab = await card('Owl sight').locator('.pv-abstract, .pcard-preview p').last().boundingBox();
+  await page.mouse.move(ab.x + 20, ab.y + 5); await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(ab.x + 20 + 16 * i, ab.y + 5);
+  await page.mouse.up(); await wait(450);
+  ok(await card('Owl sight').locator('.pcard-panel').count() === 1, 'swiped on the open abstract: the panel');
+  await card('Owl sight').locator('.pcard-title').click(); await wait(300);   // closed again
+  await card('Sleep and clearance').scrollIntoViewIfNeeded(); await wait(200);
+  const hb2 = await card('Sleep and clearance').locator('.pcard-head').boundingBox();
+  await page.mouse.move(hb2.x + 30, hb2.y + 15); await page.mouse.down(); await wait(700); await page.mouse.up(); await wait(400);
+  ok(await page.$('.view-folders.is-picking'), 'held again: choosing');
+  await card('Sleep and clearance').locator('.pcard-edit').click({ timeout: 3000 }); await wait(500);
   ok(/Edit reference/.test(await page.textContent('.view:not(.is-hidden)')), 'the pen opens the form');
 
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));

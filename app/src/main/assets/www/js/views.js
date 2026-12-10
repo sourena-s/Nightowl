@@ -290,6 +290,7 @@
     function buzz() { if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* no vibration */ } } }
     node.addEventListener('pointerdown', function (e) {
       held = false; armed = false; moved = false;
+      if (e.inPreview) { from = null; cancel(); cancelArm(); return; }   // in the open paper's text: not a hold
       from = [e.clientX, e.clientY];
       cancel(); cancelArm();
       // an open paper: holding selects its text to copy (the phone's own selection), it does not choose the paper
@@ -3182,13 +3183,13 @@
         card.classList.toggle('arm-ok', n > 0);
         card.classList.remove('arm-low');
       } else {
-        var armedL = -dx >= step() && !doomed;
+        var armedL = -dx >= step();
         st.level = armedL ? -1 : 0;
-        under.querySelector('.swipe-low-word').textContent = doomed ? 'Swipe right to keep it' : low ? 'Back in scope' : ctx.leftWord || 'Out of scope';
+        under.querySelector('.swipe-low-word').textContent = doomed ? 'Keep it' : low ? 'Back in scope' : ctx.leftWord || 'Out of scope';
         under.classList.toggle('is-armed', armedL);
-        // bright red: letting go marks it low priority, or to be removed (green: no longer low priority)
-        card.classList.toggle('arm-low', armedL && !low);
-        card.classList.toggle('arm-ok', armedL && low);
+        // bright red: letting go marks it low priority, or to be removed (green: no longer low priority, or kept)
+        card.classList.toggle('arm-low', armedL && !low && !doomed);
+        card.classList.toggle('arm-ok', armedL && (low || doomed));
       }
     }
     function end(commit) {
@@ -3202,7 +3203,8 @@
       if (!commit || !s0.on) return;
       card.swipedAt = Date.now();
       var low = ctx.isLow(x), doomed = ctx.isDoomed ? ctx.isDoomed(x) : false;
-      if (s0.dx > 0 && doomed && s0.level > 0) { ctx.undoom(x, card); return; }
+      // marked to be removed: a swipe either way only takes that back (no panel)
+      if (doomed && s0.level !== 0) { ctx.undoom(x, card); return; }
       if (s0.dx > 0 && low && s0.dx >= step()) { ctx.setLow(x, false, card); return; }
       if (s0.dx < 0 && s0.level === -1) {
         if (card.classList.contains('is-open')) card.classList.remove('is-open');   // swiped away: the open paper closes
@@ -3218,7 +3220,7 @@
     // a swipe starts on the paper's head or, when it is open, anywhere on it (not on its buttons, links or fields)
     card.addEventListener('pointerdown', function (e) {
       if (e.button !== 0 || e.target.closest('.swipe-under')) return;
-      if (!e.target.closest('.pcard-head') && !(card.classList.contains('is-open') && e.target.closest('.pcard-fold'))) return;
+      if (!e.target.closest('.pcard-head') && !e.target.closest('.pcard-panel') && !(card.classList.contains('is-open') && e.target.closest('.pcard-fold'))) return;
       if (e.target.closest('button, a, input, textarea, select') || ctx.off && ctx.off()) return;
       st = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, dx: 0, level: 0 };
     });
@@ -3260,7 +3262,9 @@
     card.classList.remove('has-panel');
     if (panelCard === card) panelCard = null;
   }
-  root.document.addEventListener('pointerdown', function (e) {
+  // another paper tapped: closed when the tap ends (closing it as the finger comes down would move the papers under it,
+  // and a hold there would not start); another paper swiped: closed as the swipe starts (swipeable)
+  root.document.addEventListener('click', function (e) {
     if (!panelCard) return;
     var c = e.target.closest ? e.target.closest('.pcard') : null;
     if (c && c !== panelCard) closePanel(panelCard);
@@ -3324,10 +3328,35 @@
       if (!pub) x.hasNote = !!text.trim();
       noteState.textContent = text.trim() ? 'Saved' : 'Note removed';
       refreshLibrary(false);
+      // the open paper shows the note as it now is
+      var area = card.querySelector('.pv-note-area');
+      if (!pub && area && card.classList.contains('is-open')) { D.clear(area); area.className = 'pv-note-area'; if (text.trim()) noteInline(card, id, 'show'); }
     }
     note.addEventListener('input', function () { noteState.textContent = ''; if (timer) root.clearTimeout(timer); timer = root.setTimeout(guard(saveNote), 500); });
     note.addEventListener('blur', function () { if (timer) { root.clearTimeout(timer); guard(saveNote)(); } });
     function currentNote() { return note.value.replace(/\s+/g, ' ').trim(); }
+    // writing: the chips on top fold away, and the paper moves up so the box stays above the keyboard
+    function keepInView() { try { note.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { note.scrollIntoView(); } }
+    note.addEventListener('focus', function () {
+      var v = card.closest('.view'), r0 = v ? Object.keys(roots).map(function (k) { return roots[k]; }).filter(function (rv) { return rv && rv.el === v; })[0] : null;
+      if (r0 && r0.foldFilters) r0.foldFilters();
+      root.setTimeout(keepInView, 350);   // after the keyboard has come up
+      if (root.visualViewport) { var once = function () { root.visualViewport.removeEventListener('resize', once); root.setTimeout(keepInView, 60); }; root.visualViewport.addEventListener('resize', once); }
+    });
+    var noteTools = h('div.pv-note-icons.panel-note-tools',
+      D.iconButton('close', 'Delete note', guard(function () {
+        if (!note.value.trim() && !lastSaved.trim()) return;
+        note.value = '';
+        if (timer) root.clearTimeout(timer);
+        saveNote();
+        D.toast('Note deleted');
+      }), 'pv-note-delete'),
+      D.iconButton('check', 'Save note', guard(function () {
+        if (timer) root.clearTimeout(timer);
+        saveNote();
+        note.blur();
+        D.toast(note.value.trim() ? 'Note saved' : 'No note');
+      }), 'pv-note-save'));
     var panel = quiet(h('div.pcard-panel',
       starRow,
       h('div.panel-buttons',
@@ -3352,7 +3381,7 @@
             onConfirm: guard(function () { S.setMeta('public_share_told', '1'); go(); })
           });
         }) }, icon('dish', 16), 'Share publicly')),
-      note, noteState));
+      note, noteTools, noteState));
     panel.flush = function () { if (timer) { root.clearTimeout(timer); guard(saveNote)(); } };
     drawStars();
     var head = card.querySelector('.pcard-head');
@@ -3368,7 +3397,7 @@
   function markDoomed(card, on) {
     card.classList.toggle('is-doomed', on);
     var hd = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-doomline');
-    if (on && !line && hd) hd.appendChild(h('span.pcard-doomline', 'Removed from your library when you leave it. Swipe right to keep it.'));
+    if (on && !line && hd) hd.appendChild(h('span.pcard-doomline', 'This paper will be removed from your library. Swipe either way to keep it.'));
     if (!on && line) line.parentNode.removeChild(line);
   }
   function removeDoomed() {
@@ -3411,9 +3440,9 @@
     var r = id === null || id === undefined ? null : S.get(id);
     if (!r) return;
     function after() { feedNoteCorner(card, x); }
-    head.appendChild(h('span.pcard-corner.feed-note-corner', r.notes
-      ? quiet(h('button.pcard-quill', { type: 'button', 'aria-label': 'Your note', title: 'Your note', onclick: guard(function () { openNote(id, after); }) }, icon('quill', 18)))
-      : quiet(h('button.ltag.ltag-add.pcard-note-add', { type: 'button', onclick: guard(function () { editNote(id, after); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note')))));
+    if (r.notes) return;   // a saved note shows in the open paper, under its title's box
+    head.appendChild(h('span.pcard-corner.feed-note-corner',
+      quiet(h('button.ltag.ltag-add.pcard-note-add', { type: 'button', onclick: guard(function () { editNote(id, after); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note')))));
   }
 
   /** Adds a Public library paper to the Private library (or changes its priority there). Returns its id. */
@@ -3599,6 +3628,10 @@
         share.by.affiliation ? ', ' + share.by.affiliation : ''));
     }
     if (share && share.note) box.appendChild(h('blockquote.sender-note.selectable', share.note));
+    // your own note, when the paper is in your Private library with one: first, under the title's box
+    var mineHave = x.have !== undefined ? x.have : S.checkDuplicates([r])[0];
+    var mineRef = mineHave === null || mineHave === undefined ? null : S.get(mineHave);
+    if (mineRef && mineRef.notes) box.insertBefore(h('div.pv-note-area.is-showing', h('div.pv-note-text.selectable', String(mineRef.notes).split(/\n/).map(function (l) { return h('p', l || '\u00a0'); }))), box.firstChild);
     if (r.abstract) {
       var absNode = abstractNode(r.abstract);
       // tapping the abstract closes the paper again
@@ -4437,6 +4470,7 @@
     // a visit shows what is stored; the sources are asked again only after six hours (or a change to what you read),
     // which the check itself decides follow by follow; the refresh button asks all of them now
     view.onShow = guard(function () { render(); if (S.follows().length) bridge.checkFeed(false); });
+    view.foldFilters = function () { if (filterOpen) { filterOpen = false; drawLabels(lastItems); } };
     view.onHide = function () {
       S.setFeedState(null, 1, 0);
       S.setMeta('feed_updates', '[]');
@@ -4882,7 +4916,8 @@
     }, 0);
     // taps inside the preview (reading, selecting text, the buttons) leave the box open
     box.addEventListener('click', function (e) { e.stopPropagation(); });
-    box.addEventListener('pointerdown', function (e) { e.stopPropagation(); });   // holding to select text is not holding the paper
+    // holding to select text is not holding the paper (marked, not stopped: a swipe still starts here)
+    box.addEventListener('pointerdown', function (e) { e.inPreview = true; });
     return box;
   }
 
@@ -4921,7 +4956,27 @@
       if (open && !wrap.firstChild.firstChild) wrap.firstChild.appendChild(cardPreview(id));
       card.classList.toggle('is-open', open);
       card.setAttribute('aria-expanded', open ? 'true' : 'false');
+      // a saved note shows by itself, under the title's box
+      var area = card.querySelector('.pv-note-area');
+      if (open && area && !area.firstChild) { var nr = S.get(id); if (nr && nr.notes) noteInline(card, id, 'show'); }
+      placeCorner(card);
     });
+  }
+
+  /**
+   * The PDF button on the journal and year's row when it fits there beside them (a closed paper), else at the end of the
+   * keywords' row (on the next row when it does not fit there either). An open paper keeps it with the keywords.
+   */
+  function placeCorner(card) {
+    var corner = card.querySelector('.pcard-corner'), meta = card.querySelector('.pcard-meta'), tags = card.querySelector('.pcard-tags');
+    if (!corner || !meta || !tags || !card.isConnected) return;
+    if (corner.parentNode !== tags) tags.appendChild(corner);
+    meta.classList.remove('has-corner');
+    if (card.classList.contains('is-open') || corner.classList.contains('is-quiet') || !corner.offsetWidth) return;
+    var range = root.document.createRange();
+    range.selectNodeContents(meta);
+    var used = range.getBoundingClientRect().width, room = meta.clientWidth;
+    if (used + corner.offsetWidth + 12 <= room) { meta.appendChild(corner); meta.classList.add('has-corner'); }
   }
 
   /** The note inside an open paper, under its header: shown as faint yellow text, or written in a box right there. */
@@ -5015,15 +5070,14 @@
         solidStars(r.priority),
         h('span.pcard-tags',
           (r.tags || []).map(function (t) { return h('span.ltag', { style: '--c:' + labelColour(t) }, t); }),
-        // the PDF and the note: at the end of the keywords' row when they fit there (else on the next row); on the open
-        // paper a row of their own, with a pen on its left (Edit: holding an open paper selects its text, so this is the
-        // way to the paper's form there); Write a note and Find PDF only on the open paper
-        h('span.pcard-corner', { 'class': r.hasNote || r.pdf || pdfJobs[r.id] ? '' : 'is-quiet' },
-          quiet(h('button.pcard-edit.when-open', { type: 'button', 'aria-label': 'Edit this paper', title: 'Edit', onclick: guard(function () { endPick(); openEdit(r.id); }) }, icon('pencil', 16))),
+        // while choosing (the paper held): a pen, to edit it
+        h('span.pick-tools',
+          quiet(h('button.pcard-edit', { type: 'button', 'aria-label': 'Edit this paper', title: 'Edit', onclick: guard(function () { endPick(); openEdit(r.id); }) }, icon('pencil', 16)))),
+        // the PDF (and Write a note on the open paper): on the journal and year's row when it fits there (placeCorner),
+        // else at the end of the keywords' row, else on the next row. A saved note shows by itself when the paper opens.
+        h('span.pcard-corner', { 'class': r.pdf || pdfJobs[r.id] ? '' : 'is-quiet' },
           pdfTag(r),
-          r.hasNote
-            ? quiet(h('button.pcard-quill', { type: 'button', 'aria-label': 'Your note', title: 'Your note', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'show'); }) }, icon('quill', 18)))
-            : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'edit'); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note')))))),
+          r.hasNote ? null : quiet(h('button.ltag.ltag-add.pcard-note-add.when-open', { type: 'button', onclick: guard(function (e) { noteInline(e.currentTarget, r.id, 'edit'); }) }, icon('quill', 13), h('span.note-write-text', 'Write a note')))))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
   }
 
@@ -5258,6 +5312,8 @@
     var el = h('section.view.view-folders', top.node, labelsBox, fold.node, body);
     // held papers are chosen to be deleted together (not dragged onto a label); leaving, papers swiped left are removed
     var view = { el: el, body: body, canMove: false, onHide: guard(removeDoomed) };
+    // a note being written: the chips fold away (for now; the setting stays)
+    view.foldFilters = function () { if (filterOpen) { filterOpen = false; paintFilter(); } };
     // swiping the shelves sideways goes to the next (or previous) topic page, and the shelves follow
     topicSwipe(body, function (dir) {
       var i = Math.max(0, Math.min(PAGES.length - 1, libPage + dir));
@@ -5568,6 +5624,7 @@
         onclick: guard(function (e) { e.stopPropagation(); bridge.openUrl(pre); }) }, 'Preprint version'));
       swipeable(card, r, swipeCtx);
       if (!visiting && doomed[r.id]) markDoomed(card, true);
+      root.requestAnimationFrame(function () { placeCorner(card); });
       // their paper that is in your library already: green, as a Public library paper you have
       if (visiting) { var mineId = mineOf(r.id); if (mineId !== null) markCopied(card, OWN.get(mineId).priority || 0); }
       return choosable(card, r.id, view, function () { togglePreview(card, r.id); }, shelf);

@@ -1884,11 +1884,9 @@ html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesserac
    papers come up under a page with few chips */
 .kw-pages { align-items: flex-start; }
 
-/* the open paper's pen, on the left of its PDF row: Edit */
-.pcard-corner > .pcard-edit { margin-right: auto; display: none; align-items: center; justify-content: center; width: 28px; height: 22px; padding: 0; border: 0; background: none; color: var(--text-2); cursor: pointer; }
-.pcard.is-open .pcard-corner > .pcard-edit { display: inline-flex; }
-.is-picking .pcard-corner > .pcard-edit { display: none; }
-.pcard-edit:active { color: var(--text); }
+/* while choosing (a paper held): a pen on the chosen paper, to edit it */
+.pick-tools .pcard-edit { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: none; color: var(--text); cursor: pointer; }
+.pick-tools .pcard-edit:active { background: var(--raised); }
 
 /* the paper's form: Concepts, a line, then the keywords in no Concept; a Concept tapped opens its keywords under it */
 .edit-concepts { margin: 8px 0 0; }
@@ -1907,7 +1905,6 @@ html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesserac
    the open paper keeps them on a row of their own, with the pen (Edit) on its left */
 .pcard-tags > .pcard-corner { margin: 0 0 0 auto; display: inline-flex; align-items: center; gap: 14px; align-self: center; }
 .pcard-tags > .pcard-corner.is-quiet { display: none; }
-.pcard.is-open .pcard-tags > .pcard-corner { flex: 0 0 100%; display: flex; justify-content: flex-end; margin: 6px 0 0; }
 .is-picking .pcard-tags > .pcard-corner { display: none; }
 
 /* a paper's panel (swiped right): its stars to tap, Send privately and Share publicly, its note kept as typed; the
@@ -1931,3 +1928,14 @@ html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesserac
 .pcard.is-doomed .pcard-title, .pcard.is-doomed .pcard-meta, .pcard.is-doomed .pcard-tags, .pcard.is-doomed .pcard-stars { opacity: .42; }
 .pcard-doomline { display: block; flex: 0 0 100%; margin-top: 5px; font-size: 12.5px; color: #ff8a8a; }
 html[data-theme="day"] .pcard-doomline { color: #b3261e; }
+
+/* the PDF button up on the journal and year's row when it fits there (placeCorner) */
+.pcard-meta.has-corner { display: flex; align-items: center; gap: 6px; }
+.pcard-meta.has-corner > .pcard-corner { margin-left: auto; display: inline-flex; flex: none; }
+/* the panel open: its big stars stand for the paper's stars, so the small ones under the title hide */
+.pcard.has-panel .pcard-stars, .pcard.has-panel .copied-stars { display: none; }
+/* under the panel's note: delete (red cross) and save (green tick) */
+.panel-note-tools { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+.panel-note-tools .pv-note-save { color: #3fae6a; }
+.panel-note-tools .pv-note-delete { color: #e05a5a; }
+.panel-note-state:empty { display: none; }

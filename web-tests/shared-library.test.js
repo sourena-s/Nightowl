@@ -73,21 +73,21 @@ function oa(id, title, date) {
   ok(!/My note/.test(await page.textContent('.sheet')), 'no "My note" label');
   await page.fill('.sheet textarea', 'Read before the lab meeting');
   await page.locator('.sheet button', { hasText: 'Save note' }).click(); await wait(400);
-  ok(await card.locator('.feed-note-corner .pcard-quill').isVisible(), 'then the quill, in the corner');
-  ok(await card.locator('.feed-note-corner .pcard-quill').evaluate((x) => getComputedStyle(x).color) === 'rgb(255, 214, 10)', 'bright yellow');
-  await card.locator('.pcard-quill').click(); await wait(300);
-  ok(/Read before the lab meeting/.test(await page.textContent('.sheet')), 'tapped: the note to read (and edit)');
-  await page.keyboard.press('Escape'); await wait(200);
+  // no quill: the saved note shows in the open paper, under its title box
+  ok(!(await card.locator('.pcard-quill').count()) && !(await card.locator('.feed-note-corner').count()), 'saved: no quill, no Write a note');
+  await card.locator('.pcard-title').click(); await wait(400);
+  ok(/Read before the lab meeting/.test(await card.locator('.pv-note-area').textContent()), 'opened: the note shows, first');
+  await card.locator('.pcard-title').click(); await wait(300);
   ok(await page.evaluate(() => TESS.store.list({ q: 'glymphatic' }).rows.length === 1 && TESS.store.get(TESS.store.list({ q: 'glymphatic' }).rows[0].id).notes === 'Read before the lab meeting'), 'kept with the paper in the Private library');
 
-  // ---- the Private library: the quill alone, in the corner, whether the paper is open or not
+  // ---- the Private library: no quill; the note shows when the paper opens
   await page.click('.tab[data-root=folders]'); await wait(500);
   await page.click('.view-folders .feed-boxes'); await wait(400);   // one by one
   const pc = page.locator('.view-folders .pcard', { hasText: 'glymphatic' });
-  ok(await pc.locator('.pcard-quill').isVisible(), 'the quill on the closed paper');
+  ok(!(await pc.locator('.pcard-quill').count()), 'no quill on the closed paper');
   ok(!/My note/.test(await pc.textContent()), 'no "My note" label');
   await pc.locator('.pcard-head').click(); await wait(400);
-  ok(await pc.locator('.pcard-head .pcard-quill').isVisible(), 'and on the open one, in the title box (not the abstract)');
+  ok(/Read before the lab meeting/.test(await pc.locator('.pv-note-area').textContent()), 'opened: the note, under the title box');
   await page.click('.view-folders .feed-boxes'); await wait(300);
 
   // ---- photos: mine in a bright yellow rounded square; members in my lists likewise (and the app learns I am a member)
