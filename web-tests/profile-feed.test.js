@@ -42,6 +42,8 @@ function oa(id, title, date, extra) {
 
   // ---- the network switch: a short label, no description and no window
   ok(/^Tesseract network is (active|deactivated)$/.test(await page.textContent('.view-network .net-toggle .net-label')), 'the network switch says whether it is active');
+  ok(await page.$eval('.view-network .net-toggle', (b) => b.firstElementChild.classList.contains('net-label') && b.lastElementChild.classList.contains('switch-track')), 'the switch comes after its label');
+  ok(await page.$eval('.view-network .net-toggle', (b) => b.querySelector('.net-label').getBoundingClientRect().right <= b.querySelector('.switch-track').getBoundingClientRect().left), 'and is drawn after it');
   ok(!/publication record/.test(await page.textContent('.view-network .profile')), 'no description on the page');
   ok(await page.$eval('.view-network .net-toggle + .net-what', (b) => b.textContent) === 'What\u2019s this?', "What's this? under the switch");
   await page.click('.view-network .net-what'); await wait(300);

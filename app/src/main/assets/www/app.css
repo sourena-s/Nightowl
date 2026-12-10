@@ -1881,13 +1881,14 @@ html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesserac
 .profile-photo .avatar.is-placeholder:has(.net-cube) { overflow: visible; }
 .profile-photo .net-cube { position: relative; }
 /* your profile: Account security, a line that opens your personal email and the password under it */
+/* Account security: only a label; tapped, its options open in a dialog */
 .profile-security { display: flex; align-items: center; gap: 6px; margin: 10px 0 2px; padding: 4px 0; background: none; border: 0; color: var(--text-2); font: 500 13.5px/1.3 var(--sans); cursor: pointer; }
-.profile-security .icon, .profile-security svg { transition: transform .15s; }
-.profile-security[aria-expanded="true"] svg { transform: rotate(180deg); }
-.profile-security-body { padding-left: 12px; border-left: 1px solid var(--line); }
-@media (prefers-reduced-motion: reduce) { .profile-security svg { transition: none; } }
+.profile-security:active { color: var(--text); }
+.security-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 4px; }
+.security-body .inline-edit { align-self: stretch; }
 /* under the network switch: a small What's this? */
-.net-what { display: block; margin: -2px 0 4px 38px; font-size: 12.5px; color: var(--text-3); }
+/* under the label, which comes before the switch */
+.net-what { display: block; margin: -2px 0 4px 0; font-size: 12.5px; color: var(--text-3); }
 
 /* the topic pages: each page as high as its own chips (fitPages sets the strip's height to the page shown), so the
    papers come up under a page with few chips */
