@@ -265,16 +265,16 @@
     // placed and sized by the view at rest, the same for every frame
     var rest = project(0), xs = rest.map(function (p) { return p[0]; }), ys = rest.map(function (p) { return p[1]; });
     var mx = (Math.max.apply(null, xs) + Math.min.apply(null, xs)) / 2, my = (Math.max.apply(null, ys) + Math.min.apply(null, ys)) / 2;
-    // sized halfway between the view at rest and the widest moment of the quarter turn (where the fourth dimension
-    // stretches it most): large at rest, the stretched moments only a little cut at the edges
-    var reach = 0, restReach = 0;
-    rest.forEach(function (p) { restReach = Math.max(restReach, Math.abs(p[0] - mx), Math.abs(p[1] - my)); });
-    for (var t = 0; t <= 24; t++) project(t / 24 * Math.PI / 2).forEach(function (p) { reach = Math.max(reach, Math.abs(p[0] - mx), Math.abs(p[1] - my)); });
-    var span = restReach + reach;
+    // sized by the widest moment of the quarter turn (where the fourth dimension stretches it most), so that no moment
+    // of the turning crosses the edges of its space
+    var reach = 0;
+    for (var t = 0; t <= 48; t++) project(t / 48 * Math.PI / 2).forEach(function (p) { reach = Math.max(reach, Math.abs(p[0] - mx), Math.abs(p[1] - my)); });
+    var span = 2 * reach;
     function draw(a) {
       if (!ctx) return;
       angle = a;
-      var W = size * dpr, c = W / 2, f = W * 0.94 / span;
+      // room at each edge for a sharp corner, which reaches up to 4 half-widths (0.8 each) past its point
+      var W = size * dpr, c = W / 2, f = (W - 2 * (4 * 0.8 + 1) * dpr) / span;
       var P = project(a).map(function (p) { return [c + (p[0] - mx) * f, c + (p[1] - my) * f, p[2]]; });
       ctx.clearRect(0, 0, W, W);
       ctx.fillStyle = getPull();
@@ -3150,9 +3150,10 @@
     if (ctx.isLow && ctx.isLow(x)) markLow(card, true);
     var rk = TESS.records && TESS.records.known(r);
     if (retractedRef(r) || (rk && rk.retracted)) markRetracted(card, true);
-    if (r._pair || (TESS.records && TESS.records.isPreprint(r))) {
+    // a journal paper with a preprint beside it: the purple mark (a preprint itself shows its server as its journal)
+    if (r._pair && !(TESS.records && TESS.records.isPreprint(r))) {
       var mline = card.querySelector('.pcard-meta');
-      if (mline) mline.appendChild(h('span.badge-preprint', r._pair ? 'Preprint + journal' : 'Preprint'));
+      if (mline) mline.appendChild(h('span.badge-preprint', 'Preprint version'));
     }
     card.addEventListener('click', guard(function (e) {
       if (card.swipedAt && Date.now() - card.swipedAt < 400) { e.preventDefault(); return; }
@@ -3457,8 +3458,8 @@
     var preprint = pre ? { doi: r.doi, journal: r.journal, pdf: thisPdf, url: M.bestUrl(r) } : o;
     function go(url) { return guard(function (e) { e.stopPropagation(); bridge.openUrl(url); }); }
     return h('div.pv-versions',
-      h('p.pv-versions-line', h('span.badge-preprint', 'Preprint'), pre
-        ? ' This preprint has been published' + (journal.journal ? ' in ' : '') : ' Also out as a preprint' + (preprint.journal ? ' on ' : ''),
+      h('p.pv-versions-line', pre ? null : h('span.badge-preprint', 'Preprint version'), pre
+        ? 'This preprint has been published' + (journal.journal ? ' in ' : '') : ' Also out as a preprint' + (preprint.journal ? ' on ' : ''),
         h('i', pre ? (journal.journal || '') : (M.cleanJournal ? M.cleanJournal(preprint.journal || '') : preprint.journal || '')), '.'),
       h('div.pv-versions-buttons',
         journal.pdf ? h('button.btn.btn-outline.btn-small', { type: 'button', onclick: go(journal.pdf) }, icon('file', 12), 'Journal PDF') : null,
@@ -3532,9 +3533,9 @@
       copiedNow = {};   // a refresh, like the next visit, moves the papers copied to the Private library down
       refreshing = true; render(); feedNow('when you asked');
     }
-    var PULL_AT = 64, PULL_MAX = 96, PULL_REST = 46;
+    var PULL_AT = 64, PULL_MAX = 96, PULL_REST = 50;
     var pullLabel = h('span.pull-label');
-    var cube = tesseractSpinner(40);
+    var cube = tesseractSpinner(44);
     var pullStrip = h('div.pull-refresh', { 'aria-live': 'polite' }, cube.node, pullLabel);
     var pullBusy = false;
     function paintPull(px, state) {
@@ -5477,10 +5478,11 @@
     }
     function privateCard(r, shelf) {
       var card = paperCard(r);
-      var pre = preprintUrl(r);
+      // a journal paper with a preprint: the purple mark opens it (a preprint itself shows its server as its journal)
+      var pre = TESS.records && TESS.records.isPreprint(r) ? '' : preprintUrl(r);
       var meta = card.querySelector('.pcard-meta');
-      if (pre && meta) meta.appendChild(h('button.badge-preprint.is-link', { type: 'button', 'aria-label': 'Open the preprint',
-        onclick: guard(function (e) { e.stopPropagation(); bridge.openUrl(pre); }) }, 'Preprint'));
+      if (pre && meta) meta.appendChild(h('button.badge-preprint.is-link', { type: 'button', 'aria-label': 'Open the preprint version',
+        onclick: guard(function (e) { e.stopPropagation(); bridge.openUrl(pre); }) }, 'Preprint version'));
       swipeable(card, r, swipeCtx);
       // their paper that is in your library already: green, as a Public library paper you have
       if (visiting) { var mineId = mineOf(r.id); if (mineId !== null) markCopied(card, OWN.get(mineId).priority || 0); }

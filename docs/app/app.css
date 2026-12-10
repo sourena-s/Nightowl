@@ -1136,6 +1136,7 @@ p.kw-or { margin: 4px 0; }
 .kw-brace { color: var(--text-3); font-size: 15px; line-height: 1; }
 .kw-and, .kw-or { font-size: 14px; color: var(--text-2); }
 .join-again { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+.join-copyright { margin-top: 18px; text-align: center; font-size: 13px; color: var(--text-3); }
 /* the note in edit mode: delete and save as icons under the box */
 .pv-note-icons { display: flex; justify-content: flex-end; gap: 4px; margin-top: 6px; }
 .pv-note-icons .icon-btn { width: 40px; height: 40px; }
@@ -1770,7 +1771,7 @@ button.profile-bio, button.profile-inst { cursor: pointer; }
 .pull-refresh { --pull: #ffd60a; display: flex; align-items: flex-end; justify-content: center; gap: 10px; height: 0; overflow: hidden;
   flex: none; color: var(--pull); font-size: 14px; font-weight: 600; padding-bottom: 0; }
 /* the tesseract sits low in the space, near the first papers (the list's own 10 px keep them apart) */
-.view-feed .pull-refresh .pull-label { line-height: 40px; }
+.view-feed .pull-refresh .pull-label { line-height: 44px; }
 .view-feed .pull-refresh:not([style*="height: 0px"]) { margin-bottom: -6px; }
 html[data-theme="day"] .pull-refresh { --pull: #d9a400; }
 .pull-refresh.is-settling { transition: height 0.25s ease; }

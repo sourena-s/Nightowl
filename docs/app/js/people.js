@@ -54,10 +54,11 @@
     view.main.appendChild(h('div.join',
       h('h2.join-title', 'Terms of Use and Privacy Notice'),
       h('p.join-text', 'To use the Tesseract network, accept the Terms of Use and the Privacy Notice (version ' + TERMS_VERSION + '). ' +
-        'In short: Tesseract is free and provided as is, without warranty; you keep the rights to your content and share only what you may; ' +
-        'the app is \u00a9 Sourena Soheili-Nezhad; your data is used only to run the network, never sold. Your library on this device works without an account.'),
+        'In short: Tesseract is free and provided as is, without warranty; you keep the rights to your content and share only what you may. ' +
+        'Your library on this device works without an account.'),
       tick.node, go,
-      h('div.join-again', h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(signOut) }, 'Not now: sign out'))));
+      h('div.join-again', h('button.btn.btn-quiet', { type: 'button', onclick: ui.guard(signOut) }, 'Not now: sign out')),
+      h('p.join-copyright', 'Copyright \u00a9 Sourena Soheili-Nezhad')));
   }
   var termsAsked = false;
   /** A member whose accepted version is not the one in force (or not known here) is asked once per run. */
@@ -902,11 +903,17 @@
     setJoinPlan(null);
     C.schedule(true);
     S.setMeta('people_seen', '');
-    poll();   // sets the starting point for "new" followers and messages
-    render();
-    D.dialog({ title: 'Welcome, ' + m.name, cancel: 'Start',
-      body: 'You are verified as ' + (m.route === 'endorsed' ? 'a coauthor.' : 'a corresponding author.') +
-        ' Find colleagues by name and follow them. Your network is off until you switch it on in Profile: until then nobody can find you on Tesseract.' });
+    // the whole profile from the account (the check above gives only name and papers): the network switch, library
+    // sharing and messages as they were set, on this device or another, before anything shows them
+    profileFresh = true;
+    C.rpc('me', {}, ui.guard(function (err, fresh) {
+      if (!err && fresh) { setMember(fresh); m = fresh; }
+      poll();   // sets the starting point for "new" followers and messages
+      render();
+      D.dialog({ title: 'Welcome, ' + m.name, cancel: 'Start',
+        body: 'You are verified as ' + (m.route === 'endorsed' ? 'a coauthor.' : 'a corresponding author.') + ' Find colleagues by name and follow them. ' +
+          (m.network_off === false ? 'Your Tesseract network is active.' : 'Your network is off until you switch it on in Profile: until then nobody can find you on Tesseract.') });
+    }));
   }
 
   function renderVerify(st) {
@@ -1368,9 +1375,21 @@
 
   /** Background check while the app is open: updates the badge. */
   var timelineAt = 0;
+  // once a run, the profile is fetched from the account: a copy kept here (or brought back with a library backup) may
+  // be older than the network switch and library sharing set on another device
+  var profileFresh = false;
   function poll() {
     // nothing is asked while the app or page is hidden; it asks again as soon as it is shown
     if (!view || root.document.hidden || !C.state().signedIn || !member()) return;
+    if (!profileFresh) {
+      profileFresh = true;
+      C.rpc('me', {}, ui.guard(function (err, fresh) {
+        if (err || !fresh) { profileFresh = false; return; }   // tried again with the next poll
+        var was = member();
+        setMember(fresh);
+        if (isRoot() && was && (!!was.network_off !== !!fresh.network_off || (was.library_share || 'off') !== (fresh.library_share || 'off') || !!was.messages_on !== !!fresh.messages_on)) render();
+      }));
+    }
     var since = S.getMeta('people_seen', '');
     C.rpc('inbox', { since: since || null }, ui.guard(function (err, res) {
       if (err) { signedOutBy(err); return; }
