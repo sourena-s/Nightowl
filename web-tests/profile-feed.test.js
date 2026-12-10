@@ -40,11 +40,9 @@ function oa(id, title, date, extra) {
   while (await page.$('.overlay-dialog')) { await page.keyboard.press('Escape'); await wait(200); }
   ok(await page.$eval('.net-tabs .is-on', (b) => b.getAttribute('data-section')) === 'profile', 'My network opens on Profile');
 
-  // ---- Deactivate: the description only in a dialog
-  ok(!/publication record/.test(await page.textContent('.view-network .setting')), 'the long description is not on the page');
-  await page.click('.setting-what'); await wait(300);
-  ok(/publication record/.test(await page.textContent('.overlay-dialog')), "What's this? explains it in a dialog");
-  await page.keyboard.press('Escape'); await wait(300);
+  // ---- the network switch: a short label, no description and no window
+  ok(/^Tesseract network is (active|deactivated)$/.test(await page.textContent('.view-network .setting .setting-title')), 'the network switch says whether it is active');
+  ok(!/publication record/.test(await page.textContent('.view-network .profile')) && !(await page.$('.setting-what')), "no description and no What's this?");
 
   // ---- bio
   await page.locator('button', { hasText: 'Write a short bio' }).click(); await wait(300);

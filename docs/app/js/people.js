@@ -1985,22 +1985,21 @@
       if (links.firstChild) head.appendChild(links);
 
       if (mine) {
-        // the network switch: on, others cannot find this profile, follow it or message you; connections stay
+        // the network switch: on, the network is active; off (as after sign-up), others cannot find this profile,
+        // follow it or message you; connections stay
         var off = !!p.network_off;
-        var sw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': off ? 'true' : 'false', 'aria-label': 'Deactivate network', 'class': off ? 'is-on' : '',
+        var netTitle = h('span.setting-title', off ? 'Tesseract network is deactivated' : 'Tesseract network is active');
+        var sw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': off ? 'false' : 'true', 'aria-label': 'Tesseract network', 'class': off ? '' : 'is-on',
           onclick: ui.guard(function () {
             // flipped at once; deactivating also stops sharing the library (the server does the same)
-            sw.classList.toggle('is-on', !off); sw.setAttribute('aria-checked', !off ? 'true' : 'false'); sw.disabled = true;
+            sw.classList.toggle('is-on', off); sw.setAttribute('aria-checked', off ? 'true' : 'false'); sw.disabled = true;
+            netTitle.textContent = off ? 'Tesseract network is active' : 'Tesseract network is deactivated';
             if (!off && libSw) { libSw.classList.remove('is-on'); libSw.setAttribute('aria-checked', 'false'); }
             saveSwitch(!off ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', !off, p, paint);
           }) }, h('span.switch-knob'));
         var libSw = null;
         head.appendChild(h('div.setting',
-          h('span.setting-text', h('span.setting-title', 'Deactivate network'),
-            h('button.inline-link.setting-what', { type: 'button', onclick: ui.guard(function () {
-              D.dialog({ title: 'Deactivate network', cancel: 'Close',
-                body: 'Other users cannot find your Tesseract profile, follow you or send you messages. Like any other scientist, they can still find your name through your publication record and read your papers. The people who already follow you, and those you follow, stay connected, but nobody can message you. You cannot share new papers with your followers, and the papers the people you follow share publicly no longer come to you.' });
-            }) }, 'What\u2019s this?')),
+          h('span.setting-text', netTitle),
           sw));
         // sharing your Private library: off at first; on, with your followers (the start) or everyone on Tesseract
         // sharing needs the network on: with it deactivated the switch is off and cannot be turned on
@@ -2012,11 +2011,7 @@
           }) }, h('span.switch-knob'));
         function setShare(value) { saveSwitch({ library_share: value }, 'library_share', value, p, paint); }
         head.appendChild(h('div.setting',
-          h('span.setting-text', h('span.setting-title', 'Share my private library'),
-            h('button.inline-link.setting-what', { type: 'button', onclick: ui.guard(function () {
-              D.dialog({ title: 'Share my private library', cancel: 'Close',
-                body: 'People you follow can then look through your Private library from theirs: with your followers, or with everyone on Tesseract. They see your papers, sorted under their own keywords, from the copy on your account; never your notes, stars or PDFs, and they cannot change anything. Off until you switch it on, and off whenever your network is deactivated.' });
-            }) }, 'What\u2019s this?')),
+          h('span.setting-text', h('span.setting-title', 'Share my private library')),
           libSw));
         if (sharing) head.appendChild(h('div.share-with', { role: 'radiogroup', 'aria-label': 'Shared with' },
           [['followers', 'Your followers'], ['everyone', 'Everyone on Tesseract']].map(function (c) {
