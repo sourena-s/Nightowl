@@ -4878,13 +4878,15 @@
    */
   function filterBox(onTap) {
     var b = h('button.filter-box', { type: 'button', role: 'checkbox', onclick: onTap });
+    // the cross shows from the start (dim while none of the page's chips is on); the restore arrow once they were switched off
     b.paint = function (state, title) {
-      b.hidden = !state;
+      b.hidden = false;
       D.clear(b);
-      if (state) b.appendChild(icon(state === 'on' ? 'close' : 'restore', 16));
+      b.appendChild(icon(state === 'off' ? 'restore' : 'close', 16));
       b.classList.toggle('is-on', state === 'on');
+      b.classList.toggle('is-idle', !state);
       b.setAttribute('aria-checked', state === 'on' ? 'true' : 'false');
-      b.setAttribute('aria-label', title + (state === 'on' ? ': switch its chips off' : ': switch the same chips on again'));
+      b.setAttribute('aria-label', title + (state === 'on' ? ': switch its chips off' : state === 'off' ? ': switch the same chips on again' : ': no chips on'));
     };
     return b;
   }

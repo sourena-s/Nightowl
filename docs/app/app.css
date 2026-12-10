@@ -1284,6 +1284,8 @@ html[data-theme="day"] .pcard-copied { color: #1a7f45; }
 .filter-box { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -4px 2px -4px auto; padding: 0;
   border: 0; background: transparent; color: var(--text-2); cursor: pointer; }
 .filter-box[hidden] { display: none; }
+/* the cross from the start: dim while none of the page's chips is on */
+.filter-box.is-idle { opacity: .45; }
 .filter-box svg { display: block; width: 16px; height: 16px; }
 .filter-box::before { content: ''; position: absolute; inset: -10px; }
 .filter-box:active { opacity: .6; }
