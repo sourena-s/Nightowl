@@ -62,6 +62,18 @@ const DEV = `window.__netFn = {
   ok(!app.errors.length, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();
 
+  // the start screen for someone not on the network yet
+  app = await openApp({ cloud: { code: '123456', members: {} } });
+  page = app.page;
+  await page.click('.tab[data-root=network]'); await wait(800);
+  while (await page.$('.overlay-dialog')) { await page.keyboard.press('Escape'); await wait(200); }
+  const intro = await page.textContent('.view-network .join');
+  ok(/new publications on the authors, journals and topics you follow/.test(intro), 'without an account: authors, journals and topics');
+  ok(await page.$eval('.join-stress', (x) => x.textContent === 'There is no public posting.' && getComputedStyle(x).fontWeight >= 700 && /underline/.test(getComputedStyle(x).textDecorationLine)), 'no public posting: bold and underlined');
+  ok(/corresponding author of a published paper sign up directly/.test(intro) && /corresponding author of one of those papers, at their institute, confirms them/.test(intro), 'who can join');
+  await page.screenshot({ path: '/tmp/join-start.png' });
+  await app.browser.close();
+
   // signing up: the code is sent only after the terms are ticked
   app = await openApp({ cloud: { code: '123456', members: {} }, cloudScript: 'history.replaceState(null, "", location.pathname + "#invite=ana.k%40gmail.com");' });
   page = app.page;
