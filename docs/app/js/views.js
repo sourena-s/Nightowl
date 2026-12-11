@@ -2893,6 +2893,7 @@
       if (!refs.length) { body.appendChild(h('p.sheet-note.reading-empty', 'Add papers to your library to see your reading network.')); return; }
       var reading = S.follows().filter(function (f) { return f.kind === 'author'; }).map(function (f) { return f.label; });
       var lib = R.authors(refs, reading), K = R.keywords(refs, mine());
+      lastLib = lib;
       var deep = mode === 'deep' && deepScan;
       var A = deep ? R.authors(deepScan.refs, [], { readIds: deepScan.readIds, anchors: deepScan.anchors, inst: deepScan.inst, graphRead: 30, graphSuggest: 24 }) : lib;
       where = deep ? ' since ' + deepScan.from : ' in your library';
@@ -2950,7 +2951,7 @@
       return h('button.tool', { type: 'button', onclick: guard(action) },
         icon(ic), h('span.tool-text', h('span.tool-label', label), hint ? h('span.tool-hint', hint) : null));
     }
-    var where = ' in your library';
+    var where = ' in your library', lastLib = null;
     // the author is found online through one of their papers here, so namesakes are left out (a deep scan knows them)
     function openAuthorFrom(p) {
       if (p.oaId) { openPerson({ id: p.oaId, name: displayName(p.name), orcid: '', institution: p.inst || '', works: 0, topics: [] }, null); return; }
@@ -2960,7 +2961,7 @@
      * Deep scan: the most connected authors in your library and the authors you read, their papers of the last years
      * from OpenAlex with all their co-authors, and the graph from those instead of your library alone.
      */
-    function askDeepScan(lib) {
+    function askDeepScan(lib, subset) {
       var st = { n: 20, years: 10 };
       function choices(key, list, label) {
         var row = h('div.chip-wrap.flush');
@@ -2970,25 +2971,42 @@
         return row;
       }
       var reads = S.follows().filter(function (f) { return f.kind === 'author' && /author\.id:(A\d+)/.test(f.oa); });
-      var entry = D.sheet({ title: 'Deep scan' }, h('div.sheet-pad',
-        h('p.sheet-note.flush', 'The most connected authors in your library' + (reads.length ? ' and the ' + plural(reads.length, 'author') + ' you read' : '') +
+      // a network chosen above the graph: only its authors (at most 50, those with most papers first)
+      if (subset) subset = subset.slice().sort(function (a, b) { return (b.read ? 1 : 0) - (a.read ? 1 : 0) || b.papers - a.papers; }).slice(0, 50);
+      var entry = D.sheet({ title: subset ? 'Deep scan this network' : 'Deep scan' }, h('div.sheet-pad',
+        subset ? h('p.sheet-note.flush', 'Only the ' + plural(subset.length, 'author') + ' of this network: ' +
+          subset.slice(0, 6).map(function (d) { return displayName(d.name); }).join(', ') + (subset.length > 6 ? ' and ' + (subset.length - 6) + ' more' : '') +
+          '. All their papers of the last years and everyone they wrote them with, from OpenAlex.')
+        : h('p.sheet-note.flush', 'The most connected authors in your library' + (reads.length ? ' and the ' + plural(reads.length, 'author') + ' you read' : '') +
           ': all their papers of the last years and everyone they wrote them with, from OpenAlex. The graph is then drawn from those papers.'),
-        h('p.read-label.sheet-note.flush', 'Authors'), choices('n', [10, 20, 30, 50], function (v) { return String(v); }),
+        subset ? null : h('p.read-label.sheet-note.flush', 'Authors'), subset ? null : choices('n', [10, 20, 30, 50], function (v) { return String(v); }),
         h('p.read-label.sheet-note.flush', 'Years'), choices('years', [5, 10, 20], function (v) { return 'Last ' + v; }),
         h('p.sheet-note.flush', 'With many authors this takes a few minutes. A free OpenAlex key (AI services) raises the daily allowance.'),
         h('div.sheet-buttons',
           h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
-          h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { entry.close(); runDeepScan(lib, reads, st.n, st.years); }) }, 'Scan'))));
+          h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { entry.close(); runDeepScan(lib, reads, st.n, st.years, subset); }) }, 'Scan'))));
     }
-    function runDeepScan(lib, reads, n, years) {
+    function runDeepScan(lib, reads, n, years, subset) {
       var from = new Date().getFullYear() - years + 1;
-      // who: the authors you read (their OpenAlex ids are known), then the most connected in your library
-      var todo = reads.map(function (f) { return { name: f.label, id: /author\.id:(A\d+)/.exec(f.oa)[1], read: true }; });
-      var readKeys = {};
-      lib.read.forEach(function (p) { readKeys[p.key] = true; });
-      lib.top.filter(function (p) { return !readKeys[p.key] && p.degree > 0; }).slice(0, n).forEach(function (p) {
-        todo.push({ name: p.name, ref: p.ids.length ? S.get(p.ids[0]) : null });
-      });
+      var idOf = function (f) { return /author\.id:(A\d+)/.exec(f.oa)[1]; };
+      var todo = [];
+      if (subset) {
+        // a network's authors: by their OpenAlex id when known (a deep scan, or an author you read), else through a paper
+        var readById = {};
+        reads.forEach(function (f) { readById[R.personKey(R.libraryName(f.label))] = idOf(f); });
+        subset.forEach(function (d) {
+          var id = d.oaId || (d.read && readById[d.key]) || '';
+          todo.push({ name: d.name, id: id, ref: !id && d.ids && d.ids.length ? S.get(d.ids[0]) : null });
+        });
+      } else {
+        // who: the authors you read (their OpenAlex ids are known), then the most connected in your library
+        todo = reads.map(function (f) { return { name: f.label, id: idOf(f), read: true }; });
+        var readKeys = {};
+        lib.read.forEach(function (p) { readKeys[p.key] = true; });
+        lib.top.filter(function (p) { return !readKeys[p.key] && p.degree > 0; }).slice(0, n).forEach(function (p) {
+          todo.push({ name: p.name, ref: p.ids.length ? S.get(p.ids[0]) : null });
+        });
+      }
       var works = {}, inst = {}, anchors = [], missed = 0, stopped = false, finished = false;
       var line = h('p.rg-scan-line', 'Starting\u2026'), fill = h('span.rg-scan-fill'), counter = h('p.rg-scan-count', '');
       var entry = D.sheet({ title: 'Deep scan', onClose: function () { if (!finished) stopped = true; } }, h('div.sheet-pad',
@@ -3044,44 +3062,57 @@
     /** The graph, one unconnected piece at a time (chosen above it, largest first); two fingers zoom and pan it. */
     function drawGraph(g) {
       var wrap = h('div.reading-graph-wrap');
-      if (!g.parts.length) { wrap.appendChild(h('p.sheet-note', 'Nothing to draw yet.')); return wrap; }
-      if (partAt >= g.parts.length) partAt = 0;
+      // the networks: pieces of linked authors (authors linked to nobody are left out)
+      var nets = g.parts.filter(function (p) { return !p.alone; });
+      var lone = g.parts.filter(function (p) { return p.alone; }).reduce(function (m, p) { return m + p.nodes.length; }, 0);
+      if (!nets.length) { wrap.appendChild(h('p.sheet-note', 'No authors here wrote together yet.')); return wrap; }
+      if (partAt >= nets.length) partAt = 0;
       var chips = [];
-      if (g.parts.length > 1) {
-        wrap.appendChild(h('p.rg-parts-note', plural(g.parts.length, 'unconnected piece') + ', largest first'));
-        wrap.appendChild(h('div.rg-parts', { role: 'tablist' }, g.parts.map(function (p, i) {
-          var c = h('button.rg-part', { type: 'button', role: 'tab', onclick: guard(function () { partAt = i; show(); }) },
-            p.alone ? 'Unlinked ' + p.nodes.length : plural(p.nodes.length, 'author'));
+      if (nets.length > 1 || lone) {
+        wrap.appendChild(h('p.rg-parts-note', (nets.length > 1 ? plural(nets.length, 'network') + ', largest first' : '1 network') +
+          (lone ? '; ' + plural(lone, 'author') + ' linked to nobody left out' : '')));
+      }
+      if (nets.length > 1) {
+        wrap.appendChild(h('div.rg-parts', { role: 'tablist' }, nets.map(function (p, i) {
+          var c = h('button.rg-part', { type: 'button', role: 'tab', onclick: guard(function () { partAt = i; show(); }) }, plural(p.nodes.length, 'author'));
           chips.push(c);
           return c;
         })));
       }
+      var rescan = h('button.btn.btn-quiet.rg-rescan', { type: 'button', onclick: guard(function () { askDeepScan(lastLib, nets[partAt].nodes); }) });
       var box = h('div.reading-graph');
       var fitBtn = h('button.rg-fit', { type: 'button', hidden: true }, 'Fit');
       wrap.appendChild(h('div.reading-graph-frame', box, fitBtn, h('span.rg-hint', 'Two fingers: zoom and move')));
+      wrap.appendChild(rescan);
       var svg = null, vb = null, fit = null, lastGesture = 0, sel = null;
       function r1(v) { return Math.round(v * 10) / 10; }
+      var nodeEls = [], linkEls = [];
       function setVB(v) {
         vb = v;
         svg.setAttribute('viewBox', [v.x, v.y, v.w, v.w].map(r1).join(' '));
+        // zoomed in or out, dots, labels and lines keep their size on the screen
+        var z = v.w / fit.w;
+        nodeEls.forEach(function (n) { n.el.setAttribute('transform', 'translate(' + n.d.x + ' ' + n.d.y + ') scale(' + z.toFixed(4) + ')'); });
+        linkEls.forEach(function (l) { l.el.setAttribute('stroke-width', (l.w * z).toFixed(2)); });
         fitBtn.hidden = Math.abs(v.w - fit.w) < 0.5 && Math.abs(v.x - fit.x) < 0.5 && Math.abs(v.y - fit.y) < 0.5;
       }
       fitBtn.addEventListener('click', guard(function () { setVB({ x: fit.x, y: fit.y, w: fit.w }); }));
       function show() {
         chips.forEach(function (c, i) { c.setAttribute('aria-selected', i === partAt ? 'true' : 'false'); });
-        var part = g.parts[partAt], at = {};
+        var part = nets[partAt], at = {};
         D.clear(box);
-        sel = null;
+        sel = null; nodeEls = []; linkEls = [];
+        rescan.textContent = 'Deep scan this network (' + plural(part.nodes.length, 'author') + ')';
         var pad = 10, bw = part.box.x1 - part.box.x0, bh = part.box.y1 - part.box.y0, side = Math.max(bw + 2 * pad, bh + 2 * pad, 340);   // at least a phone's width: labels stay small
         fit = { x: part.box.x0 + bw / 2 - side / 2, y: part.box.y0 + bh / 2 - side / 2, w: side };
         svg = svgEl('svg', { role: 'img', 'aria-label': 'Reading network graph', preserveAspectRatio: 'xMidYMid meet' });
-        setVB({ x: fit.x, y: fit.y, w: fit.w });
         part.nodes.forEach(function (d) { at[d.key] = d; });
         // a link's colour: how many papers the two wrote together (5 steps of one orange, as in the legend)
         part.links.forEach(function (l) {
           var a = at[l.a], b = at[l.b];
-          svg.appendChild(svgEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'rg-link rg-e' + linkStep(l.n, g.most),
-            'stroke-width': r1(1.2 + 1.2 * (l.n - 1) / Math.max(1, g.most - 1)) }));
+          var w = r1(1.2 + 1.2 * (l.n - 1) / Math.max(1, g.most - 1));
+          svg.appendChild(svgEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'rg-link rg-e' + linkStep(l.n, g.most), 'stroke-width': w }));
+          linkEls.push({ el: svg.lastChild, w: w });
           var tip = svgEl('title');
           tip.textContent = plural(l.n, 'paper') + ' together';
           svg.lastChild.appendChild(tip);
@@ -3090,9 +3121,9 @@
           // colour: degree centrality (5 steps of one blue); a ring: an author you read; the surname under it
           var gr = svgEl('g', { 'class': 'rg-node rg-step' + d.step + (d.read ? ' is-read' : ' is-new'), tabindex: '0' });
           var rr = d.read ? d.r + R.RING : d.r;
-          if (d.read) gr.appendChild(svgEl('circle', { 'class': 'rg-ring', cx: d.x, cy: d.y, r: r1(d.r + R.RING - 0.8) }));
-          gr.appendChild(svgEl('circle', { 'class': 'rg-dot', cx: d.x, cy: d.y, r: d.r }));
-          var t = svgEl('text', { x: d.x, y: r1(d.y + rr + 1 + R.LABEL * 0.82), 'text-anchor': 'middle' });
+          if (d.read) gr.appendChild(svgEl('circle', { 'class': 'rg-ring', cx: 0, cy: 0, r: r1(d.r + R.RING - 0.8) }));
+          gr.appendChild(svgEl('circle', { 'class': 'rg-dot', cx: 0, cy: 0, r: d.r }));
+          var t = svgEl('text', { x: 0, y: r1(rr + 1 + R.LABEL * 0.82), 'text-anchor': 'middle' });
           t.textContent = d.label;
           gr.appendChild(t);
           var tip = svgEl('title');
@@ -3105,7 +3136,9 @@
             authorCard(d, function () { if (sel === gr) { gr.classList.remove('is-on'); sel = null; } });
           }));
           svg.appendChild(gr);
+          nodeEls.push({ el: gr, d: d });
         });
+        setVB({ x: fit.x, y: fit.y, w: fit.w });
         box.appendChild(svg);
       }
       // two fingers: zoom around the point between them and move with them; one finger scrolls the page as usual
