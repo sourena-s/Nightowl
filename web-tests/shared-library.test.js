@@ -102,7 +102,7 @@ function oa(id, title, date) {
     'grey: both cubes a lighter grey than the outer cube\u2019s 3 edges behind the inner one and the 8 joining lines');
   await page.evaluate(() => { const m = JSON.parse(TESS.store.getMeta('people_member', '{}')); m.photo = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ=='; TESS.store.setMeta('people_member', JSON.stringify(m)); });
   await page.screenshot({ path: '/tmp/profile-photo.png', clip: { x: 0, y: 0, width: 400, height: 420 } });
-  await page.locator('.view-network .net-tabs button', { hasText: /Follow/ }).first().click().catch(() => {}); await wait(800);
+  await page.locator('.view-network .net-tabs button', { hasText: /People/ }).first().click().catch(() => {}); await wait(800);
   const av = await page.$('.person-row.is-member .avatar');
   ok(av && await av.evaluate((x) => x.classList.contains('is-placeholder') && getComputedStyle(x).boxShadow === 'none'), 'members without a photo: no frame either');
   ok(av && await av.evaluate((x) => !!x.querySelector('svg.tesseract-glow')), 'and the tesseract in blue and violet');

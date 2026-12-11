@@ -4703,8 +4703,19 @@
     }
     function drawBoxes(list) {
       var page = feedPage < 0 ? 0 : feedPage, groups = {}, order = [], none = [];
+      // chips chosen on this page: only their boxes (a paper by two chosen authors stands in both)
+      var only = picked.length && activeAt === page ? picked : null;
       list.forEach(function (x) {
         var under = filedUnder(x, page);
+        if (only) {
+          if (page === 2) {   // a journal chosen may be the one you read that brought the paper
+            var names = {};
+            S.follows().forEach(function (f) { if (f.kind === 'journal') names[journalKey(f.label)] = shortJournal(M.cleanJournal(f.label)); });
+            under.forEach(function (u) { names[u.key] = u.name; });
+            under = journalKeys(x).map(function (k) { return { key: k, name: names[k] || k.slice(2) }; });
+          }
+          under = under.filter(function (u) { return only.indexOf(u.key) >= 0; });
+        }
         if (!under.length) { none.push(x); return; }
         under.forEach(function (u) {
           if (!groups[u.key]) { groups[u.key] = { key: u.key, name: u.name, items: [] }; order.push(u.key); }

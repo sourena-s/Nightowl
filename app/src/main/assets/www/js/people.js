@@ -200,6 +200,12 @@
     return '';
   }
 
+  /** Who follows whom, as a small sign at the end of a row in People. */
+  function relSign(p) {
+    var k = p.i_follow && p.follows_me ? 'mutual' : p.i_follow ? 'ifollow' : 'followsme';
+    return h('span.rel-sign.is-' + k, { title: relation(p), 'aria-label': relation(p) }, icon('rel-' + k, 22));
+  }
+
   function personRow(p, extra) {
     var rel = extra ? '' : relation(p);
     return h('button.person-row.has-avatar.is-member', { type: 'button', role: 'listitem', onclick: ui.guard(function () { openMember(p); }) },
@@ -1272,8 +1278,9 @@
     function tabs() {
       D.clear(seg);
       if (section === 'reading') section = 'shared';
+      if (section === 'following' || section === 'followers') section = 'people';
       // only unread messages are counted
-      [['profile', 'Profile'], ['shared', 'Shared'], ['messages', 'Messages'], ['followers', 'Followers'], ['following', 'Following']].forEach(function (t) {
+      [['profile', 'Profile'], ['shared', 'Shared'], ['messages', 'Messages'], ['people', 'People']].forEach(function (t) {
         var n = t[0] === 'messages' ? counts.messages : null;
         seg.appendChild(h('button', { type: 'button', role: 'tab', 'class': section === t[0] ? 'is-on' : '', 'aria-selected': section === t[0] ? 'true' : 'false',
           'data-section': t[0], onclick: ui.guard(function () { section = t[0]; tabs(); show(); }) },
@@ -1386,17 +1393,29 @@
       }, true);
       return card;
     }
-    function people(host, which) {
+    // People: those you follow and those who follow you, in one list. First both ways, then you only, then them only.
+    function people(host) {
       if (!net) { host.appendChild(h('p.note-line', 'Loading\u2026')); return; }
-      var list = net[which];
-      if (!list.length) {
-        host.appendChild(h('p.note-line', which === 'following'
-          ? 'You do not follow anyone yet. Following is public: the author is told, and the papers they share come to your Public library. Find colleagues in Search.'
-          : 'Nobody follows you yet.'));
+      var byId = {}, all = [];
+      function add(p, key) {
+        var x = byId[p.id];
+        if (!x) { x = byId[p.id] = Object.assign({}, p); all.push(x); }
+        x[key] = true;
+      }
+      net.following.forEach(function (p) { add(p, 'i_follow'); });
+      net.followers.forEach(function (p) { add(p, 'follows_me'); });
+      if (!all.length) {
+        host.appendChild(h('p.note-line', 'Nobody here yet. Find colleagues in Search and ask to follow them: the papers they share come to your Public library.'));
         return;
       }
-      var box = h('div', { role: 'list' });
-      list.forEach(function (p) { box.appendChild(personRow(p)); });
+      function rank(p) { return p.i_follow && p.follows_me ? 0 : p.i_follow ? 1 : 2; }
+      all.sort(function (a, b) { return rank(a) - rank(b) || String(a.name || '').localeCompare(String(b.name || '')); });
+      var box = h('div.people-list', { role: 'list' });
+      all.forEach(function (p) {
+        var row = personRow(p);
+        row.insertBefore(relSign(p), null);
+        box.appendChild(row);
+      });
       host.appendChild(box);
     }
     function messages(host) {
@@ -1454,7 +1473,7 @@
       lastNet = net;
       if (!home.isConnected && home.parentNode === null) return;
       tabs();
-      if (section === 'following' || section === 'followers') show();
+      if (section === 'people') show();
     }));
   }
 
@@ -2731,15 +2750,23 @@
     box.appendChild(h('h2.section-title.papers-title', 'Papers'));
     var status = h('div.online-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding their papers\u2026'));
     box.appendChild(status);
-    var pmid = (p.pmids || [])[0];
-    if (!pmid) { D.clear(status); status.appendChild(h('p', 'Their papers could not be found.')); return; }
-    O.resolveAuthor({ pmid: String(pmid) }, p.name, ui.guard(function (res) {
-      if (!res.author) { D.clear(status); status.appendChild(h('p', 'Their papers could not be found in OpenAlex.')); return; }
+    // OpenAlex often splits one person into several records: every paper that verified them names one of them
+    var pmids = (p.pmids || []).slice(0, 8), ids = [], left = pmids.length;
+    if (!left) { O.resolveAuthor(null, p.name, ui.guard(function (res) { found(res.author ? [res.author.id] : []); })); return; }
+    pmids.forEach(function (pmid) {
+      O.resolveAuthor({ pmid: String(pmid) }, p.name, ui.guard(function (res) {
+        if (res.author && res.author.id && ids.indexOf(res.author.id) < 0) ids.push(res.author.id);
+        if (!--left) found(ids);
+      }));
+    });
+    function found(ids) {
+      if (!ids.length) { D.clear(status); status.appendChild(h('p', 'Their papers could not be found in OpenAlex.')); return; }
+      var res = { author: { id: ids.join('|') } };
       O.authorWorks(res.author.id, ui.guard(function (w) {
         D.clear(status);
         var refs = (w && w.results) || [];
         if (!refs.length) { status.appendChild(h('p', w && w.note ? w.note : 'No papers found.')); return; }
-        status.appendChild(h('p', plural(refs.length, 'paper') + ', newest first. Tap one to add it.'));
+        status.appendChild(h('p', plural(refs.length, 'paper') + ', newest first' + (w.note ? ' (' + w.note.replace(/\.$/, '') + ')' : '') + '. Tap one to add it.'));
         refs.forEach(function (r, i) {
           if (i) box.appendChild(h('div.list-divider.flush'));
           box.appendChild(h('button.paper-row', { type: 'button', onclick: ui.guard(function () { ui.chooseOnline(r); }) },
@@ -2747,7 +2774,7 @@
             r._inLibrary !== null && r._inLibrary !== undefined ? h('span.paper-row-have', 'In your library') : null));
         });
       }));
-    }));
+    }
   }
 
   function memberMenu(p) {

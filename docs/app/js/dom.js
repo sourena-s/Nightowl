@@ -348,32 +348,27 @@
     }
     /**
      * Switched on: the turn in 4D (quarters, turnMs; the colour moving to toMix) with the 8 cubes lighting one after
-     * another all through it, every cellMs, carried on at rest for `loops` more rounds; it stops on the inner cube.
-     * During the turn the cube lit is the one that will stand where the sweep is when the turn ends, so nothing jumps.
+     * another all through it, every cellMs. The lighting stops when the turn does, on the inner (small) cube, which
+     * stays lit. During the turn the cube lit is the one that will stand where the sweep is when the turn ends, so
+     * nothing jumps. (loops: no longer used.)
      */
     function turnAndLight(quarters, turnMs, loops, cellMs, toMix, done) {
       if (once !== null) { root.cancelAnimationFrame(once); once = null; }
       stopCells();
       var total = (quarters || 2) * Math.PI / 2, m0 = mix, m1 = toMix === undefined ? mix : toMix;
       var atEnd = cellAt(total), t0 = 0, N = T_CELLS.length;
-      // the sweep runs on until loops more rounds after the turn have passed, ending on the inner cube
-      var turnCells = Math.ceil(turnMs / cellMs), last = turnCells + loops * N;
-      while (last % N !== CELL_INNER) last++;
+      // counted so that the last cube lit before the turn ends is the inner one
+      var lastN = Math.max(0, Math.ceil(turnMs / cellMs) - 1), off = ((CELL_INNER - lastN) % N + N) % N;
       function step(t) {
         if (!t0) t0 = t;
-        var el = t - t0, n = Math.floor(el / cellMs);
+        var el = t - t0;
         if (el < turnMs) {
           var k = el / turnMs, e = 1 - Math.pow(1 - k, 3);
           mix = m0 + (m1 - m0) * Math.min(1, k * 1.4);
-          lit = atEnd[n % N];
+          lit = atEnd[(Math.floor(el / cellMs) + off) % N];
           draw(e * total);
-        } else {
-          mix = m1;
-          lit = n < last ? n % N : CELL_INNER;
-          draw(0);
-        }
-        if (el < turnMs || n < last) cellFrame = root.requestAnimationFrame(step);
-        else { cellFrame = null; lit = CELL_INNER; draw(0); if (done) done(); }
+          cellFrame = root.requestAnimationFrame(step);
+        } else { cellFrame = null; mix = m1; lit = CELL_INNER; draw(0); if (done) done(); }
       }
       cellFrame = root.requestAnimationFrame(step);
     }
@@ -448,9 +443,15 @@
     author: [['path', { d: 'M7.4 16.1C8.6 9 13.6 4.3 20 3.6c-.4 2.4-1.3 4.6-2.6 6.4l-2.3.3 1.2 1.1c-2.2 2.5-5.2 4.2-8.9 4.7z' }], ['path', { d: 'M4 20.5l3.4-4.4' }]],
     journal: [['path', { d: 'M12 6.5C10 5 7 4.5 3 5v14c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z' }], ['path', { d: 'M12 6.5v14' }]],
     // the Search logic tab: the magnifier, and A \u2229 B beside it, a little below the glass
-    searchlogic: [['circle', { cx: 14, cy: 8, r: 6 }], ['path', { d: 'M18.3 12.3l4.2 4.2' }],
-      ['text', { x: 0.3, y: 22, 'font-size': 8.4, 'font-weight': 700, 'font-family': 'system-ui, sans-serif', fill: 'currentColor', stroke: 'none' }, 'A'], ['path', { d: 'M6.6 22v-2.6a2 2 0 0 1 4 0V22', 'stroke-width': 1.5 }],
-      ['text', { x: 11.6, y: 22, 'font-size': 8.4, 'font-weight': 700, 'font-family': 'system-ui, sans-serif', fill: 'currentColor', stroke: 'none' }, 'B']],
+    searchlogic: [['circle', { cx: 15.2, cy: 7.4, r: 5.6 }], ['path', { d: 'M19.2 11.4l3.4 3.4' }],
+      // A, \u2229 and B drawn as lines on one baseline (y 22.4) and one height (y 16.8)
+      ['path', { d: 'M0.6 22.4L2.8 16.8L5 22.4M1.4 20.4h2.8', 'stroke-width': 1.5 }],
+      ['path', { d: 'M6.4 22.4v-3.6a1.8 1.8 0 0 1 3.6 0v3.6', 'stroke-width': 1.5 }],
+      ['path', { d: 'M11.4 22.4v-5.6h2.1a1.4 1.4 0 0 1 0 2.8h-2.1h2.4a1.4 1.4 0 0 1 0 2.8z', 'stroke-width': 1.5 }]],
+    // who follows whom, in People: the lines all run from x 4 to x 20, so the signs line up in a column
+    'rel-mutual': [['path', { d: 'M4 8.5H20M16 4.5l4 4-4 4' }], ['path', { d: 'M20 15.5H4M8 11.5l-4 4 4 4' }]],
+    'rel-ifollow': [['path', { d: 'M4 12H20M16 8l4 4-4 4' }]],
+    'rel-followsme': [['path', { d: 'M20 12H4M8 8l-4 4 4 4' }]],
     back: [['path', { d: 'M19 12H5M11 6l-6 6 6 6' }]],
     close: [['path', { d: 'M6 6l12 12M18 6L6 18' }]],
     more: [['circle', { cx: 12, cy: 5, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 12, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 19, r: 1.4, fill: 'currentColor' }]],

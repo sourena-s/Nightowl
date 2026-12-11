@@ -2109,3 +2109,9 @@ html[data-theme="day"] .pcard .ltag:not(.ltag-add):not(.pcard-note-add), html[da
 .follow-no { border: 2px solid #ff5a52; color: #ff5a52; }
 .conv-last.is-request { color: var(--amber); font-weight: 600; }
 .logic-tree-branch > summary .icon { flex: none; align-self: center; margin-right: -2px; }
+/* People: who follows whom, a sign at the end of each row, in one column */
+.people-list .person-row { display: flex; align-items: center; gap: 14px; }
+.people-list .person-text { flex: 1 1 auto; min-width: 0; }
+.people-list .person-rel { display: none; }
+.rel-sign { flex: 0 0 auto; width: 26px; display: flex; justify-content: center; color: var(--muted, #9a9ba3); }
+.rel-sign.is-mutual { color: var(--text, #eee); }

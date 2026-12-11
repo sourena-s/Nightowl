@@ -25,6 +25,11 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
     // brought by the author you read, published in a journal you do not read
     window.Android.__feedRows = [{ follow: 1, key: 'doi:10.1234/w1', kind: 'openalex', date: '2026-12-08', raw: work('W1', 'Plasma p-tau217 in memory clinics', "Alzheimer's & Dementia") },
       { follow: 1, key: 'doi:10.1234/w2', kind: 'openalex', date: '2026-12-08', raw: work('W2', 'Owls and memory', 'Brain') }];
+    // one paper brought by each of the three authors you read: by the follow's own id
+    S.follows().forEach((f, i) => { window.Android.__feedRows.push({ follow: f.id, key: 'doi:10.1234/x' + i, kind: 'openalex', date: '2026-12-07', raw: work('X' + i, 'Paper of ' + f.label, 'Brain') }); });
+    // Tyto Alba's paper brought by Athene Noctua too (both wrote it): with Alba and Strix chosen, no Noctua box
+    const fs = S.follows(), alba = fs.findIndex((f) => /Alba/.test(f.label)), noctua = fs.find((f) => /Noctua/.test(f.label));
+    window.Android.__feedRows.push({ follow: noctua.id, key: 'doi:10.1234/x' + alba, kind: 'openalex', date: '2026-12-07', raw: work('X' + alba, 'Paper of Tyto Alba', 'Brain') });
     window.Android.checkFeed(true);
   });
   await page.click('.tab[data-root=library]'); await wait(); await page.click('.tab[data-root=folders]'); await wait(800);
@@ -48,6 +53,14 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   await page.locator('.view-feed .feed-pages > :nth-child(3) .label-chip', { hasText: 'Alzheimer' }).evaluate((c) => c.click()); await wait(800);
   const fBody = await page.textContent('.view-feed .view-body');
   ok(/Plasma p-tau217/.test(fBody) && !/Owls and memory/.test(fBody) && !/No papers/.test(fBody), 'chosen: its paper, though an author brought it');
+  // boxes on, two authors chosen: only their two boxes (no box for the third author you read)
+  await page.locator('.view-feed .feed-pages > :nth-child(3) .label-chip', { hasText: 'Alzheimer' }).evaluate((c) => c.click()); await wait(500);
+  await page.click('.view-feed .feed-boxes'); await wait(600);
+  await pageTo('.view-feed', 3); await wait(800);
+  const aChips = await page.$$eval('.view-feed .feed-pages > :nth-child(4) .label-chip', (n) => n.map((x) => x.textContent));
+  for (const who of ['Alba', 'Strix']) { await page.locator('.view-feed .feed-pages > :nth-child(4) .label-chip', { hasText: who }).first().evaluate((c) => c.click()); await wait(600); }
+  const fBoxes = await page.$$eval('.view-feed .view-body .shelf-box .shelf-name', (n) => n.map((x) => x.textContent));
+  ok(fBoxes.length === 2 && fBoxes.some((b) => /Alba/.test(b)) && fBoxes.some((b) => /Strix/.test(b)), 'Public library, two authors chosen: their two boxes only (' + fBoxes + ' of ' + aChips + ')');
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();
   console.log('journal-filter: ' + passed + ' passed, ' + failed + ' failed');
