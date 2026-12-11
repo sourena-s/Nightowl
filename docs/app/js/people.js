@@ -2072,10 +2072,10 @@
       D.clear(head);
       var pic = face(p, 120, Math.round(120 * PHOTO_RATIO));   // a rounded square
       if (mine && !PHOTOS) {
-        // your tesseract, where a photo would be: grey while the network is off, in the app icon's colours while on;
-        // switching turns it once in 4D as the colour comes or goes
+        // your tesseract, where a photo would be: grey while the network is off, in the app icon's colours while on (its
+        // inner cube lit); switching turns it once in 4D as the colour comes or goes
         if (!netSpin) netSpin = D.tesseractSpinner(84, { parts: true, rest: true, cls: '.net-cube', mix: p.network_off ? 0 : 1 });
-        else if (!netTurning) netSpin.setMix(p.network_off ? 0 : 1);
+        if (!netTurning) restSpin();
         var spot = D.avatar('', 120, Math.round(120 * PHOTO_RATIO));
         D.clear(spot); spot.appendChild(netSpin.node);
         head.appendChild(h('div.profile-top', h('div.profile-photo.is-placeholder', spot), netSide()));
@@ -2145,10 +2145,17 @@
           p.network_off = on;
           if (on) p.library_share = 'off';
           paint();
-          // the tesseract above turns once, its colour coming (on) or going (off)
+          // the tesseract above turns once, its colour coming (on) or going (off); switched on, its 8 cubes then light one
+          // after another, ten times round, and it stops on the inner cube, which stays lit
           var still = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-          if (netSpin && !still) { netTurning = true; netSpin.turnOnce(2, 1300, function () { netTurning = false; }, on ? 0 : 1); }
-          else if (netSpin) netSpin.setMix(on ? 0 : 1);
+          if (netSpin && !still) {
+            netTurning = true;
+            netSpin.setLit(null);
+            netSpin.turnOnce(2, 1300, function () {
+              if (p.network_off) { netTurning = false; restSpin(); return; }
+              netSpin.lightCells(10, 45, function () { netTurning = false; restSpin(); });
+            }, on ? 0 : 1);
+          } else restSpin();
           saveSwitch(on ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', on, p, paint, function () {
             p.network_off = was.network_off; p.library_share = was.library_share;
           });
@@ -2161,6 +2168,12 @@
      */
     var emailInfo = null, emailAt = 0;
     var netSpin = null, netTurning = false;   // your tesseract above your name, and whether it is turning
+    // at rest: grey while the network is off; in colour with its inner cube lit while on
+    function restSpin() {
+      if (!netSpin) return;
+      netSpin.setMix(p.network_off ? 0 : 1);
+      netSpin.setLit(p.network_off ? null : netSpin.inner);
+    }
     var secBody = null, secEntry = null;   // Account security's dialog, while it is open: its body
     // a line each: its name, the address, and a small Edit
     function fieldRow(label, value, onclick) {
