@@ -472,7 +472,8 @@ await test('a corresponding author invites co-authors at their own domain; signi
   const mail = s.mails[s.mails.length - 1];
   assert.deepEqual(mail.to, [{ email: 'b.devries@erasmusmc.nl', name: 'Bob de Vries' }]);
   assert.equal(mail.subject, 'Ann Müller invites you to Tesseract');
-  assert.match(mail.textContent, /confirm your address \(b\.devries@erasmusmc\.nl\)/);
+  assert.match(mail.textContent, /^Dear Bob de Vries,\n\nThis is an invite link to join Tesseract, a reference manager to find, read and share new papers with your team\./);
+  assert.match(mail.textContent, /email address as username \(b\.devries@erasmusmc\.nl\) for verification/);
   assert.match(mail.textContent, /\/app\/#invite=b\.devries%40erasmusmc\.nl/, 'the activation link opens Tesseract with the address');
   assert.equal(s.tables.invites[0].inviter_id, 'u-ann');
   // the invited address signs in (as tok-new, renamed to that address) and joins without PubMed
@@ -498,7 +499,8 @@ await test('corresponding authors also invite colleagues who are not co-authors;
   const r = await call(s, 'tok-ann', { action: 'invite_coauthors', invites: [col(1), col(2)] });
   assert.deepEqual(r.body, { sent: 2, emails: ['col1@erasmusmc.nl', 'col2@erasmusmc.nl'], invites_left: 5, failed: 0 }, 'no paper needed for colleagues');
   const mail = s.mails[s.mails.length - 1];
-  assert.match(mail.textContent, /Ann Müller, a corresponding author at your institution \(erasmusmc\.nl\)/);
+  assert.equal(mail.subject, 'Ann Müller invites you to Tesseract');
+  assert.match(mail.textContent, /^Dear Colleague 2,\n\nThis is an invite link to join Tesseract/);
   assert.equal(s.tables.invites[1].pmid, null);
   assert.equal((await call(s, 'tok-ann', { action: 'invite_coauthors', invites: [col(3), col(4), col(5), col(6), col(7), col(8)] })).body.error, 'limit', 'not past seven');
   assert.equal((await call(s, 'tok-ann', { action: 'invite_coauthors', invites: [{ name: 'X', local: 'x', colleague: true }] })).body.error, 'name');
@@ -648,7 +650,8 @@ await test('the developer invites anyone, at any address, without a limit', asyn
   assert.equal(r.body.results.find((x) => x.email === 'not an address').ok, false);
   assert.equal(s.tables.invites.length, 13);
   const mail = s.mails.find((m) => m.to[0].email === 'prof.x@harvard.edu');
-  assert.match(mail.textContent, /the developer of Tesseract/);
+  assert.match(mail.textContent, /^Dear Prof X,\n\nThis is an invite link to join Tesseract/);
+  assert.match(mail.textContent, /username \(prof\.x@harvard\.edu\)/);
   assert.match(mail.textContent, /#invite=prof\.x%40harvard\.edu/);
   // the invited address joins through its invite
   s.deps.fetch = ((f) => async (url, init) => {

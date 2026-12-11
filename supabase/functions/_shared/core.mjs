@@ -692,25 +692,18 @@ export function activationLink(env, email) {
 async function sendInviteMail(deps, m) {
   const link = activationLink(deps.env, m.to);
   const apk = 'https://github.com/sourena-s/Tesseract/releases/latest';
-  const who = m.developer ? m.from + ', the developer of Tesseract, '
-    : m.paper ? m.from + ', corresponding author of\n\n  ' + m.paper.title + ' (PubMed ' + m.paper.pmid + ')\n\n'
-    : m.from + ', a corresponding author at your institution (' + m.domain + '), ';
-  const text = 'Dear ' + m.toName + ',\n\n' + who +
-    'invites you to join Tesseract, a reference manager where researchers follow each other\u2019s new papers and share them.\n\n' +
-    'To activate your account, open this link and confirm your address (' + m.to + ') with the code Tesseract emails you:\n' + link + '\n\n' +
-    m.from + ' has already confirmed you. On Android you can also install the app (' + apk + ') and sign up with this address.\n\n' +
-    'The invite works for ' + INVITE_DAYS + ' days. If you were not expecting it, ignore this email.\n';
-  const html = '<p>Dear ' + esc(m.toName) + ',</p>' + (m.developer
-    ? '<p><b>' + esc(m.from) + '</b>, the developer of Tesseract, '
-    : m.paper
-    ? '<p><b>' + esc(m.from) + '</b>, corresponding author of</p>' +
-      '<p style="margin-left:1em"><i>' + esc(m.paper.title) + '</i><br><a href="https://pubmed.ncbi.nlm.nih.gov/' + m.paper.pmid + '/">PubMed ' + m.paper.pmid + '</a></p><p>'
-    : '<p><b>' + esc(m.from) + '</b>, a corresponding author at your institution (' + esc(m.domain) + '), ') +
-    'invites you to join Tesseract, a reference manager where researchers follow each other\u2019s new papers and share them.</p>' +
+  const text = 'Dear ' + m.toName + ',\n\n' +
+    'This is an invite link to join Tesseract, a reference manager to find, read and share new papers with your team.\n\n' +
+    'Activate your account: ' + link + '\n\n' +
+    'The link opens the Tesseract webpage, which will need your (institutional) email address as username (' + m.to + ') for verification. ' +
+    'On Android you can also install the app (' + apk + ') and sign up with this email address yourself.\n\n' +
+    'If you were not expecting this invite, simply ignore this email. The invite works for ' + INVITE_DAYS + ' days.\n';
+  const html = '<p>Dear ' + esc(m.toName) + ',</p>' +
+    '<p>This is an invite link to join Tesseract, a reference manager to find, read and share new papers with your team.</p>' +
     '<p><a href="' + esc(link) + '" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#F3B63F;color:#1D1604;font-weight:600;text-decoration:none">Activate your account</a></p>' +
-    '<p>The link opens Tesseract with your address (<b>' + esc(m.to) + '</b>) filled in; confirm it with the code Tesseract emails you. ' +
-    esc(m.from) + ' has already confirmed you. On Android you can also <a href="' + esc(apk) + '">install the app</a> and sign up with this address.</p>' +
-    '<p>The invite works for ' + INVITE_DAYS + ' days. If you were not expecting it, ignore this email.</p>';
+    '<p>The link opens the Tesseract webpage, which will need your (institutional) email address as username (<b>' + esc(m.to) + '</b>) for verification. ' +
+    'On Android you can also <a href="' + esc(apk) + '">install the app</a> and sign up with this email address yourself.</p>' +
+    '<p>If you were not expecting this invite, simply ignore this email. The invite works for ' + INVITE_DAYS + ' days.</p>';
   await sendMail(deps, { to: m.to, toName: m.toName, subject: m.from + ' invites you to Tesseract', text, html });
 }
 
