@@ -225,7 +225,7 @@
     var body = h('div.view-body', buildSearch(), main);
     var el = h('section.view.view-network',
       h('header.bar.ribbon', h('div.search.people-search.ribbon-search', icon('search', 20), finder.input, finder.clear),
-        D.iconButton('menu', 'Account', ui.guard(openAccount), 'ribbon-menu')),
+        ui.helpButton ? ui.helpButton() : null, D.iconButton('menu', 'Account', ui.guard(openAccount), 'ribbon-menu')),
       body);
     view = { el: el, body: body, main: main, onShow: function () { render(); }, onReselect: function () { render(); }, onEnter: function () { section = 'profile'; },
       onHide: function () { shownFollowers = []; },

@@ -27,6 +27,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   const base = 'http://127.0.0.1:' + server.address().port + '/app/';
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  await context.addInitScript(() => { window.__noTourOffer = true; });   // no first-start tour offer here
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 503, body: 'offline in the test' }));
   const errors = [];
   async function open(url) {
