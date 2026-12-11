@@ -2887,7 +2887,7 @@
           most ? 'up to ' + most : ''),
         h('span.reading-legend-row', h('span.reading-key'), 'You read', h('span.reading-key.is-new'), A.fallback ? 'Most papers' : 'To read'),
         A.graph.clusters > 1 && A.graph.clusters < A.graph.nodes.length ? h('span.reading-legend-note', plural(A.graph.clusters, 'group') + ' who write together are placed close') : null,
-        h('span.reading-legend-note', 'Tap a name to open the author')));
+        h('span.reading-legend-note', 'Tap an author for their full name and affiliation')));
 
       body.appendChild(h('h2.section-title', A.fallback ? 'Authors with the most papers here' : 'Authors to read'));
       if (A.fallback) body.appendChild(h('p.sheet-note', reading.length ? 'None of the authors you read is in this library yet.' : 'Read an author to see who writes with them.'));
@@ -2922,37 +2922,144 @@
     }
     // the author is found online through one of their papers here, so namesakes are left out
     function openAuthorFrom(p) { openAuthor(p.name, p.ids.length ? S.get(p.ids[0]) : null); }
+    // the piece of the graph shown (kept while the screen is open), and what was found online about each author
+    var partAt = 0, found = {};
+    /** The graph, one unconnected piece at a time (chosen above it, largest first); two fingers zoom and pan it. */
     function drawGraph(g) {
+      var wrap = h('div.reading-graph-wrap');
+      if (!g.parts.length) { wrap.appendChild(h('p.sheet-note', 'Nothing to draw yet.')); return wrap; }
+      if (partAt >= g.parts.length) partAt = 0;
+      var chips = [];
+      if (g.parts.length > 1) {
+        wrap.appendChild(h('p.rg-parts-note', plural(g.parts.length, 'unconnected piece') + ', largest first'));
+        wrap.appendChild(h('div.rg-parts', { role: 'tablist' }, g.parts.map(function (p, i) {
+          var c = h('button.rg-part', { type: 'button', role: 'tab', onclick: guard(function () { partAt = i; show(); }) },
+            p.alone ? 'Unlinked ' + p.nodes.length : plural(p.nodes.length, 'author'));
+          chips.push(c);
+          return c;
+        })));
+      }
       var box = h('div.reading-graph');
-      if (!g.nodes.length) { box.appendChild(h('p.sheet-note', 'Nothing to draw yet.')); return box; }
-      var W = 1000, at = {};
-      var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + W, role: 'img', 'aria-label': 'Reading network graph' });
-      var top = g.nodes.reduce(function (m, d) { return Math.max(m, d.papers); }, 1);
-      g.nodes.forEach(function (d) { at[d.key] = d; d.r = 12 + 18 * Math.sqrt(d.papers / top); });
-      var most = g.links.reduce(function (m, l) { return Math.max(m, l.n); }, 1);
-      g.links.forEach(function (l) {
-        var a = at[l.a], b = at[l.b];
-        svg.appendChild(svgEl('line', { x1: a.x * W, y1: a.y * W, x2: b.x * W, y2: b.y * W, 'class': 'rg-link',
-          'stroke-width': (1.5 + 6 * l.n / most).toFixed(1) }));
+      var fitBtn = h('button.rg-fit', { type: 'button', hidden: true }, 'Fit');
+      wrap.appendChild(h('div.reading-graph-frame', box, fitBtn, h('span.rg-hint', 'Two fingers: zoom and move')));
+      var svg = null, vb = null, fit = null, lastGesture = 0, sel = null;
+      function r1(v) { return Math.round(v * 10) / 10; }
+      function setVB(v) {
+        vb = v;
+        svg.setAttribute('viewBox', [v.x, v.y, v.w, v.w].map(r1).join(' '));
+        fitBtn.hidden = Math.abs(v.w - fit.w) < 0.5 && Math.abs(v.x - fit.x) < 0.5 && Math.abs(v.y - fit.y) < 0.5;
+      }
+      fitBtn.addEventListener('click', guard(function () { setVB({ x: fit.x, y: fit.y, w: fit.w }); }));
+      function show() {
+        chips.forEach(function (c, i) { c.setAttribute('aria-selected', i === partAt ? 'true' : 'false'); });
+        var part = g.parts[partAt], at = {};
+        D.clear(box);
+        sel = null;
+        var pad = 10, bw = part.box.x1 - part.box.x0, bh = part.box.y1 - part.box.y0, side = Math.max(bw + 2 * pad, bh + 2 * pad, 340);   // at least a phone's width: labels stay small
+        fit = { x: part.box.x0 + bw / 2 - side / 2, y: part.box.y0 + bh / 2 - side / 2, w: side };
+        svg = svgEl('svg', { role: 'img', 'aria-label': 'Reading network graph', preserveAspectRatio: 'xMidYMid meet' });
+        setVB({ x: fit.x, y: fit.y, w: fit.w });
+        part.nodes.forEach(function (d) { at[d.key] = d; });
+        var most = part.links.reduce(function (m, l) { return Math.max(m, l.n); }, 1);
+        part.links.forEach(function (l) {
+          var a = at[l.a], b = at[l.b];
+          svg.appendChild(svgEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'rg-link', 'stroke-width': r1(0.8 + 2.4 * l.n / most) }));
+        });
+        part.nodes.forEach(function (d) {
+          // colour: degree centrality (5 steps of one blue); a ring: an author you read; the surname under it
+          var gr = svgEl('g', { 'class': 'rg-node rg-step' + d.step + (d.read ? ' is-read' : ' is-new'), tabindex: '0' });
+          var rr = d.read ? d.r + R.RING : d.r;
+          if (d.read) gr.appendChild(svgEl('circle', { 'class': 'rg-ring', cx: d.x, cy: d.y, r: r1(d.r + R.RING - 0.8) }));
+          gr.appendChild(svgEl('circle', { 'class': 'rg-dot', cx: d.x, cy: d.y, r: d.r }));
+          var t = svgEl('text', { x: d.x, y: r1(d.y + rr + 1 + R.LABEL * 0.82), 'text-anchor': 'middle' });
+          t.textContent = d.label;
+          gr.appendChild(t);
+          var tip = svgEl('title');
+          tip.textContent = displayName(d.name);
+          gr.appendChild(tip);
+          gr.addEventListener('click', guard(function () {
+            if (Date.now() - lastGesture < 400) return;   // the end of a pinch is not a tap
+            if (sel) sel.classList.remove('is-on');
+            sel = gr; gr.classList.add('is-on');
+            authorCard(d, function () { if (sel === gr) { gr.classList.remove('is-on'); sel = null; } });
+          }));
+          svg.appendChild(gr);
+        });
+        box.appendChild(svg);
+      }
+      // two fingers: zoom around the point between them and move with them; one finger scrolls the page as usual
+      var start = null;
+      function mid(t) { return { x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 }; }
+      function dist(t) { return Math.max(1, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)); }
+      function zoomTo(w, from, m0, m1, rect) {
+        w = Math.min(fit.w * 1.6, Math.max(fit.w / 10, w));
+        var px = from.x + (m0.x - rect.left) / rect.width * from.w, py = from.y + (m0.y - rect.top) / rect.height * from.w;
+        setVB({ x: px - (m1.x - rect.left) / rect.width * w, y: py - (m1.y - rect.top) / rect.height * w, w: w });
+      }
+      box.addEventListener('touchstart', function (e) {
+        if (e.touches.length !== 2 || !svg) return;
+        e.preventDefault();
+        start = { d: dist(e.touches), m: mid(e.touches), vb: { x: vb.x, y: vb.y, w: vb.w }, rect: svg.getBoundingClientRect() };
+        lastGesture = Date.now();
+      }, { passive: false });
+      box.addEventListener('touchmove', function (e) {
+        if (!start || e.touches.length !== 2) return;
+        e.preventDefault();
+        zoomTo(start.vb.w * start.d / dist(e.touches), start.vb, start.m, mid(e.touches), start.rect);
+        lastGesture = Date.now();
+      }, { passive: false });
+      function stop(e) { if (start && e.touches.length < 2) { start = null; lastGesture = Date.now(); } }
+      box.addEventListener('touchend', stop);
+      box.addEventListener('touchcancel', stop);
+      // with a mouse: the wheel zooms, dragging moves
+      box.addEventListener('wheel', function (e) {
+        if (!svg) return;
+        e.preventDefault();
+        var rect = svg.getBoundingClientRect(), m = { x: e.clientX, y: e.clientY };
+        zoomTo(vb.w * Math.exp(e.deltaY * 0.0015), vb, m, m, rect);
+      }, { passive: false });
+      var drag = null;
+      box.addEventListener('pointerdown', function (e) {
+        if (e.pointerType !== 'mouse' || !svg) return;
+        drag = { x: e.clientX, y: e.clientY, vb: { x: vb.x, y: vb.y, w: vb.w }, rect: svg.getBoundingClientRect(), moved: false };
       });
-      g.nodes.forEach(function (d) {
-        // colour: degree centrality (5 steps of one blue); a ring: an author you read
-        var gr = svgEl('g', { 'class': 'rg-node rg-step' + d.step + (d.read ? ' is-read' : ' is-new'), tabindex: '0' });
-        if (d.read) gr.appendChild(svgEl('circle', { 'class': 'rg-ring', cx: d.x * W, cy: d.y * W, r: (d.r + 9).toFixed(1) }));
-        gr.appendChild(svgEl('circle', { 'class': 'rg-dot', cx: d.x * W, cy: d.y * W, r: d.r.toFixed(1) }));
-        var t = svgEl('text', { x: d.x * W, y: d.y * W + d.r + (d.read ? 43 : 34), 'text-anchor': 'middle' });
-        t.textContent = M.nameParts(d.name).family;
-        gr.appendChild(t);
-        var tip = svgEl('title');
-        tip.textContent = displayName(d.name) + ': ' + plural(d.degree, 'co-author') + ', ' + plural(d.papers, 'paper') + (d.read ? ' (you read)' : '');
-        gr.appendChild(tip);
-        gr.addEventListener('click', guard(function () {
-          openAuthorFrom(d);
-        }));
-        svg.appendChild(gr);
+      box.addEventListener('pointermove', function (e) {
+        if (!drag) return;
+        var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+        drag.moved = true;
+        setVB({ x: drag.vb.x - dx / drag.rect.width * drag.vb.w, y: drag.vb.y - dy / drag.rect.height * drag.vb.w, w: drag.vb.w });
       });
-      box.appendChild(svg);
-      return box;
+      function endDrag() { if (drag && drag.moved) lastGesture = Date.now(); drag = null; }
+      box.addEventListener('pointerup', endDrag);
+      box.addEventListener('pointerleave', endDrag);
+      show();
+      return wrap;
+    }
+    /** A tapped author: full name, affiliation (from OpenAlex, through one of their papers here) and a way to their page. */
+    function authorCard(d, onClose) {
+      var aff = h('p.rg-card-aff', 'Finding the affiliation\u2026');
+      var open = h('button.btn.btn-primary', { type: 'button' }, 'Open author');
+      var entry = D.sheet({ title: displayName(d.name), onClose: onClose }, h('div.sheet-pad.rg-card',
+        aff,
+        h('p.rg-card-sub', [d.read ? 'You read them' : 'You do not read them yet', plural(d.papers, 'paper') + ' in your library', plural(d.degree, 'co-author')].join(' \u2013 ')),
+        h('div.sheet-buttons', h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Close'), open)));
+      var ref = d.ids && d.ids.length ? S.get(d.ids[0]) : null;
+      function done(res) {
+        found[d.key] = res;
+        var a = res.author;
+        if (a) aff.textContent = a.institution || 'No affiliation on record';
+        else if (res.candidates && res.candidates.length) aff.textContent = 'Several people have this name: ' + res.candidates.slice(0, 2).map(function (c) { return c.institution || '?'; }).join('; ');
+        else aff.textContent = res.error ? 'Affiliation not found: ' + res.error : 'Affiliation not found';
+        aff.classList.toggle('is-unknown', !a || !a.institution);
+      }
+      open.addEventListener('click', guard(function () {
+        entry.close();
+        var res = found[d.key];
+        if (res && res.author) openPerson(res.author, ref); else openAuthor(d.name, ref);
+      }));
+      if (found[d.key]) done(found[d.key]);
+      else O.resolveAuthor(ref, d.name, guard(function (res) { done(res || {}); }));
     }
     function offerKeyword(name, ids, isNew) {
       if (!own()) { D.toast('Go back to your own library first'); return; }

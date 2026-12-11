@@ -25,7 +25,7 @@ eq(a.suggest[0].name, 'Lee, Ann', 'whom to read first: wrote with them twice');
 eq(a.suggest[0].with, ['Smith, John A.'], 'and with whom');
 eq(a.suggest.map(function (p) { return p.name; }).indexOf('Garcia, Maria'), -1, 'nobody who never wrote with an author you read');
 eq(a.graph.nodes.some(function (n) { return n.read; }), true, 'the graph has the author you read');
-eq(a.graph.nodes.every(function (n) { return n.x >= 0 && n.x <= 1 && n.y >= 0 && n.y <= 1; }), true, 'placed inside the square');
+eq(a.graph.parts.length >= 1 && a.graph.parts[0].box.x1 > a.graph.parts[0].box.x0, true, 'pieces, each with its box');
 eq(a.graph.links.filter(function (l) { return l.n === 2; }).length, 1, 'Smith and Lee: two papers together');
 eq(R.authors(refs, ['Somebody Unknown']).fallback, true, 'nobody you read in the library: the most frequent authors');
 
@@ -52,5 +52,21 @@ eq(tg.clusters >= 2, true, 'at least two groups (' + tg.clusters + ')');
 eq(by['Aaa, Xavier'].cluster === by['Baa, Xavier'].cluster && by['Ppp, Xavier'].cluster === by['Qpp, Xavier'].cluster && by['Aaa, Xavier'].cluster !== by['Ppp, Xavier'].cluster, true, 'the two tight groups apart');
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 eq(dist(by['Aaa, Xavier'], by['Baa, Xavier']) < dist(by['Aaa, Xavier'], by['Ppp, Xavier']), true, 'a group sits closer together than to the other group');
+// unconnected pieces, largest first; nobody overlapping anybody
+const apart = [];
+for (let i = 0; i < 6; i++) apart.push({ id: i, authors: ['Reader, Ruth', 'Big' + i + ', Bea'], title: '' });
+for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) apart.push({ id: 100 + i * 10 + j, authors: ['Big' + i + ', Bea', 'Big' + j + ', Bea'], title: '' });
+apart.push({ id: 200, authors: ['Writer, Wil', 'Small, Sam'], title: '' });
+apart.push({ id: 201, authors: ['Lonely, Lou'], title: '' });
+const ap = R.authors(apart, ['Ruth Reader', 'Wil Writer', 'Lou Lonely']).graph;
+eq(ap.parts.map((p) => [p.nodes.length, p.alone]), [[7, false], [2, false], [1, true]], 'pieces: the largest first, those linked to nobody last');
+let overlaps = 0;
+ap.parts.forEach((p) => p.nodes.forEach((x, i) => p.nodes.forEach((y, j) => {
+  if (j <= i) return;
+  const b = R.boxOf(x), c = R.boxOf(y);
+  if (Math.min(b.x1, c.x1) - Math.max(b.x0, c.x0) > 0 && Math.min(b.y1, c.y1) - Math.max(b.y0, c.y0) > 0) overlaps++;
+})));
+eq(overlaps, 0, 'no dot or label overlaps another');
+eq(ap.parts[0].nodes.every((d) => d.label && d.lw > 0 && d.r > 0), true, 'each node has its surname as label');
 console.log('reading: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

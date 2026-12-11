@@ -20,12 +20,15 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
     for (let i = 0; i < 3; i++) S.insert({ type: 'article', title: 'Eagle flight ' + i, doi: '10.1/e' + i, journal: 'Brain', year: 2022, authors: ['Strix, Bubo', 'Aquila, Chrysa', 'Haliaeetus, Albi', 'Pandion, Hali'], tags: [], keywords: [] });
     S.addFollow({ kind: 'author', label: 'Tyto Alba', oa: 'filter=author.id:A2', keywords: [] });
     S.addFollow({ kind: 'author', label: 'Bubo Strix', oa: 'filter=author.id:A3', keywords: [] });
+    // an author you read who wrote with nobody here: an unconnected piece of their own
+    S.insert({ type: 'article', title: 'Kiwi at dawn', doi: '10.1/k', journal: 'Brain', year: 2021, authors: ['Apteryx, Kiwi', 'Mantelli, Ana'], tags: [], keywords: [] });
+    S.addFollow({ kind: 'author', label: 'Kiwi Apteryx', oa: 'filter=author.id:A9', keywords: [] });
   });
   await page.click('.view-folders .ribbon-menu'); await wait();
   ok(await page.locator('.action', { hasText: 'Reading network' }).count() === 1, 'in the three-stripe menu');
   await page.locator('.action', { hasText: 'Reading network' }).click(); await wait(800);
   const text = await page.textContent('.reading');
-  ok(/You read 2 authors; 2 of them are in these papers/.test(text), 'the summary');
+  ok(/You read 3 authors; 3 of them are in these papers/.test(text), 'the summary');
   const nodes = await page.$$eval('.rg-node', (n) => n.map((x) => x.getAttribute('class') + ':' + x.textContent));
   ok(nodes.some((n) => /is-read/.test(n) && /Alba/.test(n)) && nodes.some((n) => /is-read/.test(n) && /Strix/.test(n)) && nodes.some((n) => /is-new/.test(n) && /Aquila/.test(n)), 'the graph: whom you read and whom to read (' + nodes + ')');
   const first = await page.$$eval('.reading .tool-label', (n) => n.map((x) => x.textContent));
@@ -36,9 +39,39 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   ok(first.indexOf('Sleep') >= 0, 'a paper mentions Sleep without having it');
   const steps = await page.$$eval('.rg-node', (n) => n.map((x) => (/rg-step(\d)/.exec(x.getAttribute('class')) || [])[1]));
   ok(steps.every((x) => x !== undefined), 'each author coloured by degree centrality (' + steps + ')');
-  ok(await page.locator('.rg-node.is-read .rg-ring').count() === 2, 'a ring for each author you read');
+  ok(await page.locator('.rg-node.is-read .rg-ring').count() === 2, 'a ring for each author you read (in this piece)');
   ok(await page.locator('.rg-swatch').count() === 5, 'the legend shows the five steps');
+  const parts = await page.$$eval('.rg-part', (n) => n.map((x) => x.textContent + ':' + x.getAttribute('aria-selected')));
+  ok(parts.length === 2 && parts[0] === '8 authors:true' && parts[1] === '2 authors:false', 'the pieces, largest first, the largest shown (' + parts + ')');
+  // no label over another
+  const clash = await page.$$eval('.rg-node text', (n) => { const r = n.map((x) => x.getBoundingClientRect()); let c = 0; r.forEach((a, i) => r.forEach((b, j) => { if (j > i && Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)) c++; })); return c; });
+  ok(clash === 0, 'no label overlaps another (' + clash + ')');
   await page.screenshot({ path: '/tmp/reading.png', fullPage: false });
+  // two fingers apart: zoomed in
+  const before = await page.getAttribute('.reading-graph svg', 'viewBox');
+  const cdp = await page.context().newCDPSession(page);
+  const r = await page.$eval('.reading-graph', (e) => { const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
+  const pts = (d) => [{ x: r.x - d, y: r.y, id: 1 }, { x: r.x + d, y: r.y, id: 2 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(20) });
+  for (const d of [40, 60, 80]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts(d) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await wait(300);
+  const after = await page.getAttribute('.reading-graph svg', 'viewBox');
+  ok(Number(after.split(' ')[2]) < Number(before.split(' ')[2]) * 0.4, 'two fingers zoom in (' + before + ' -> ' + after + ')');
+  ok(await page.isVisible('.rg-fit'), 'Fit shows once zoomed');
+  await page.click('.rg-fit'); await wait(200);
+  ok(await page.getAttribute('.reading-graph svg', 'viewBox') === before, 'Fit puts it back');
+  // the other piece
+  await page.click('.rg-part:nth-child(2)'); await wait(300);
+  const other = await page.$$eval('.rg-node text', (n) => n.map((x) => x.textContent));
+  ok(other.join() === 'Apteryx,Mantelli' || other.sort().join() === 'Apteryx,Mantelli', 'the second piece (' + other + ')');
+  // a tap: full name and affiliation
+  await page.locator('.rg-node', { hasText: 'Apteryx' }).click(); await wait(800);
+  const card = await page.textContent('.sheet');
+  ok(/Kiwi Apteryx/.test(card) && /You read them/.test(card) && /Open author/.test(card), 'tapped: full name and more (' + card.slice(0, 120) + ')');
+  await page.screenshot({ path: '/tmp/reading-card.png', fullPage: false });
+  await page.keyboard.press('Escape'); await wait(300);
+  await page.click('.rg-part:nth-child(1)'); await wait(300);
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'day'));
   await page.screenshot({ path: '/tmp/reading-day.png', fullPage: false });
   await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
