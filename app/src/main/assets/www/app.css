@@ -2074,3 +2074,10 @@ html[data-theme="day"] .pcard .ltag:not(.ltag-add):not(.pcard-note-add), html[da
   background: transparent; color: color-mix(in srgb, var(--c) 75%, black); }
 .pcard .ltag.is-dashed { border: 0; text-decoration: underline dashed color-mix(in srgb, var(--c) 70%, transparent); text-underline-offset: 3px; }
 .pcard-tags { column-gap: 10px; }
+
+/* no page name above the chips (the fold handle shows it): the square that switches them off at the top right */
+.filter-secs .kw-page .filter-sec, .feed-filters .filter-sec { position: relative; }
+.filter-head.kw-head, .filter-panel .filter-head.kw-head { position: absolute; top: 2px; right: 0; z-index: 1; min-height: 0; width: auto; padding: 0; }
+.filter-head.kw-head + .filter-body { padding-right: 30px; }
+/* how recent, now above the chips: a little room under it */
+.labels-inner > .lib-span:first-child { margin-bottom: 6px; }

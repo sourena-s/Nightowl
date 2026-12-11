@@ -4189,7 +4189,7 @@
     // the filters slide open under the search, pushing the papers down, and slide shut again
     var feedSpan = spanSlider(SPAN_ALL, function (i) { if (SPANS[i][0] === within) return; within = SPANS[i][0]; draw(lastItems, lastWaiting); body.scrollTop = 0; });
     // the chips on top, then how recent, just above the papers
-    var labelsBox = h('div.labels-top.filter-panel', h('div.labels-inner', cloud, feedSpan.node, timeRow));
+    var labelsBox = h('div.labels-top.filter-panel', h('div.labels-inner', feedSpan.node, cloud, timeRow));
     var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, fold.node, pullStrip, body);
     var picked = [];       // chips switched on (every chip starts off, and nothing is filtered)
     var feedPage = -1;     // the filter page shown: 0 Concepts, 1 Keywords, 2 Journals, 3 Authors (-1: not chosen yet)
@@ -4566,7 +4566,7 @@
           redraw();
         }));
         box.paint(activeAt === i && picked.length ? 'on' : headMemo && headMemo.at === i ? 'off' : '', title);
-        var head = h('div.filter-head.is-toggle', { 'class': activeAt === i && picked.length ? 'has-on' : '' }, h('span.filter-title', title), box);
+        var head = h('div.filter-head.is-toggle.kw-head', { 'class': activeAt === i && picked.length ? 'has-on' : '' }, box);
         return h('div.filter-sec.is-open', head, h('div.label-cloud.filter-body', chips));
       }
       // every chip starts off (outlined) and nothing is filtered; tapping one switches it on: only its papers, and
@@ -5550,6 +5550,21 @@
       if (hgt > 0 && pages.style.height !== hgt + 'px') pages.style.height = hgt + 'px';
     }
     pages.addEventListener('scroll', fit, { passive: true });
+    var st = null, swipedAt = 0;
+    pages.addEventListener('pointerdown', function (e) { st = e.button === 0 ? { x: e.clientX, y: e.clientY, at: pages.scrollLeft, id: e.pointerId } : null; });
+    pages.addEventListener('pointercancel', function () { st = null; });
+    pages.addEventListener('pointerup', function (e) {
+      if (!st || e.pointerId !== st.id) return;
+      var dx = e.clientX - st.x, dy = e.clientY - st.y, moved = Math.abs(pages.scrollLeft - st.at) > 4;
+      st = null;
+      if (Math.abs(dx) < 40 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+      swipedAt = Date.now();   // a swipe, not a tap on the chip it began on
+      if (moved) return;       // the strip moved by itself
+      var w = pages.clientWidth || 1, i = Math.round(pages.scrollLeft / w) + (dx < 0 ? 1 : -1);
+      i = Math.max(0, Math.min(pages.children.length - 1, i));
+      pages.scrollTo({ left: pages.children[i].offsetLeft - pages.children[0].offsetLeft, behavior: 'smooth' });
+    });
+    pages.addEventListener('click', function (e) { if (Date.now() - swipedAt < 400) { e.preventDefault(); e.stopPropagation(); } }, true);
     if (root.ResizeObserver) {
       var watch = new root.ResizeObserver(function () { if (!pages.isConnected) { watch.disconnect(); return; } fit(); });   // drawn anew: let go of the old pages
       // the pages only (their chips, or the phone turned): the strip itself changes height here, which is not watched
@@ -5698,7 +5713,7 @@
         if (path.length) { headMemo = path.slice(); go([]); }
         else if (headMemo) { var back = headMemo; headMemo = null; go(back); }
       }));
-      var head = h('div.filter-head.is-toggle.kw-head', h('span.filter-title', pg[1]), box);
+      var head = h('div.filter-head.is-toggle.kw-head', box);
       head.box = box;
       return head;
     });
@@ -5720,10 +5735,10 @@
       }
     }, { passive: true });
     var pagedOnce = false;
-    // the page dots above the chips; how recent under them, where the papers begin
+    // how recent on top, then the page dots and the chips
     var slider = spanSlider(span, function (i) { setSpan(i); });
     var labelsBox = h('div.labels-top.filter-panel.lib-top',
-      h('div.labels-inner', pager, h('div.feed-filters', h('div.filter-secs', kwPages)), slider.node));
+      h('div.labels-inner', slider.node, pager, h('div.feed-filters', h('div.filter-secs', kwPages))));
     var body = h('div.view-body.paper-list', { role: 'list' });
     var el = h('section.view.view-folders', top.node, labelsBox, fold.node, body);
     // held papers are chosen to be deleted together (not dragged onto a label); leaving, papers swiped left are removed
