@@ -2765,6 +2765,7 @@
     }
     items.push({ icon: 'file', label: 'Terms of Use and Privacy', hint: 'Version ' + TERMS_VERSION, action: ui.guard(function () { openUrl(TERMS_URL); }) });
     items.push({ icon: 'link', label: 'Network server', hint: 'For testing your own setup', action: ui.guard(openServer) });
+    if (ui.tourItem && ui.tourItem()) items.push(ui.tourItem());
     D.actionSheet('My network', items);
   }
 
