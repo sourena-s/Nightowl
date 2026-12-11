@@ -132,12 +132,13 @@ def lit(v):
     return v % 2 == 0
 
 
-def draw_on(px, size, bg, width=0.032, dim=0.62):
+def draw_on(px, size, bg, width=0.032, dim=0.62, shrink=0.8):
     """The tesseract as the app shows it with the network on (js/dom.js tesseractSpinner, parts, lit inner cube): flat
     lines of one width meeting in sharp corners, cyan at the top left to violet at the bottom right, the inner cube's
     12 edges full and the other 20 edges darker."""
     k = 4
     n = px * k
+    size, width = size * shrink, width * shrink   # the icon's tesseract 20% smaller than it was, lines in proportion
     sc, o = n * size, n / 2
     P = [(o + x * sc, o + y * sc) for x, y in PTS]
     on, off = Image.new('L', (n, n), 0), Image.new('L', (n, n), 0)

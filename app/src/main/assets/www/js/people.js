@@ -2195,14 +2195,14 @@
           if (on) p.library_share = 'off';
           paint();
           // the tesseract above turns once, its colour coming (on) or going (off); switched on, its 8 cubes then light one
-          // after another, ten times round, and it stops on the inner cube, which stays lit
+          // after another, three times round, and it stops on the inner cube, which stays lit
           var still = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
           if (netSpin && !still) {
             netTurning = true;
             netSpin.setLit(null);
             netSpin.turnOnce(2, 1300, function () {
               if (p.network_off) { netTurning = false; restSpin(); return; }
-              netSpin.lightCells(10, 250, function () { netTurning = false; restSpin(); });
+              netSpin.lightCells(3, 83, function () { netTurning = false; restSpin(); });
             }, on ? 0 : 1);
           } else restSpin();
           saveSwitch(on ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', on, p, paint, function () {
