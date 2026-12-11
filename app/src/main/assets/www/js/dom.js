@@ -444,6 +444,9 @@
   var ICONS = {
     search: [['circle', { cx: 11, cy: 11, r: 6.5 }], ['path', { d: 'M20 20l-4.2-4.2' }]],
     plus: [['path', { d: 'M12 5v14M5 12h14' }]],
+    // in the reading logic: an author (a quill) and a journal (an open book)
+    author: [['path', { d: 'M7.4 16.1C8.6 9 13.6 4.3 20 3.6c-.4 2.4-1.3 4.6-2.6 6.4l-2.3.3 1.2 1.1c-2.2 2.5-5.2 4.2-8.9 4.7z' }], ['path', { d: 'M4 20.5l3.4-4.4' }]],
+    journal: [['path', { d: 'M12 6.5C10 5 7 4.5 3 5v14c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z' }], ['path', { d: 'M12 6.5v14' }]],
     // the Search logic tab: the magnifier, and A \u2229 B beside it, a little below the glass
     searchlogic: [['circle', { cx: 14, cy: 8, r: 6 }], ['path', { d: 'M18.3 12.3l4.2 4.2' }],
       ['text', { x: 0.3, y: 22, 'font-size': 8.4, 'font-weight': 700, 'font-family': 'system-ui, sans-serif', fill: 'currentColor', stroke: 'none' }, 'A'], ['path', { d: 'M6.6 22v-2.6a2 2 0 0 1 4 0V22', 'stroke-width': 1.5 }],

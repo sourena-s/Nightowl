@@ -141,6 +141,9 @@ too (terms, invites, profile bio, `open_library`).
 - [ ] **Reading logic open to all (11 December 2026):** push `20261211200000_open_logic` (`members.logic_open`,
       `members.logic`; `person_row` and `set_profile` redefined). Until it is on the server, the switch on your
       profile says *Not saved*.
+- [ ] **Follow requests (11 December 2026):** push `20261211300000_follow_requests` (`follow_requests`,
+      `request_follow`, `answer_follow`; `person_row` redefined; a follow now needs an accepted request). Until it is
+      on the server, Follow still follows at once.
 - [x] **Your name, changed a little (11 December 2026, deployed):** push `20261211100000_edit_name` (`members.paper_name`,
       `name_change_ok`, `set_name`, `my_paper_name`). Until then the pencil by your name says the server cannot change
       names yet.

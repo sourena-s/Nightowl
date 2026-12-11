@@ -107,7 +107,27 @@ select public.t_eq(jsonb_array_length(public.search_members('%')), 0, 'wildcards
 select public.t_eq(jsonb_array_length(public.members_for_pmids('{111,999}')), 1, 'member by paper (excluding self)');
 
 -- follow, follow back
-insert into public.follows (follower, followee) values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002');
+-- following asks first: a request, pending until the other answers
+select public.t_err($$insert into public.follows (follower, followee) values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002')$$, 'row-level', 'no follow without an accepted request');
+select public.t_eq(public.request_follow('bbbbbbbb-0000-0000-0000-000000000002') ->> 'state', 'pending', 'A asks to follow B');
+select public.t_eq((public.member('bbbbbbbb-0000-0000-0000-000000000002') ->> 'follow_pending')::boolean, true, 'A sees the request pending');
+select public.t_eq((public.member('bbbbbbbb-0000-0000-0000-000000000002') ->> 'i_follow')::boolean, false, 'not following yet');
+select public.t_eq(public.follow_requests('bbbbbbbb-0000-0000-0000-000000000002') -> 0 ->> 'mine', 'true', 'in their conversation: A asked');
+select public.t_err($$select public.answer_follow('bbbbbbbb-0000-0000-0000-000000000002', true)$$, 'No request', 'A cannot answer their own request');
+select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
+select public.t_eq(public.follow_requests() -> 0 -> 'person' ->> 'name', 'Ann Müller', 'B sees the request');
+select public.t_eq(public.answer_follow('aaaaaaaa-0000-0000-0000-000000000001', true) ->> 'state', 'accepted', 'B accepts');
+select public.t_err($$select public.answer_follow('aaaaaaaa-0000-0000-0000-000000000001', false)$$, 'No request', 'answered once');
+select public.t_eq((public.follow_requests('aaaaaaaa-0000-0000-0000-000000000001') -> 0 ->> 'accepted')::boolean, true, 'the answer in the conversation');
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.t_eq((public.member('bbbbbbbb-0000-0000-0000-000000000002') ->> 'i_follow')::boolean, true, 'accepted: A follows B');
+select public.t_eq(public.request_follow('bbbbbbbb-0000-0000-0000-000000000002') ->> 'state', 'following', 'asking again: already following');
+select public.t_eq(public.request_follow('cccccccc-0000-0000-0000-000000000003') ->> 'state', 'pending', 'A asks C');
+select public.t_as('cccccccc-0000-0000-0000-000000000003');
+select public.t_eq(public.answer_follow('aaaaaaaa-0000-0000-0000-000000000001', false) ->> 'state', 'declined', 'C declines');
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.t_eq((public.member('cccccccc-0000-0000-0000-000000000003') ->> 'i_follow')::boolean, false, 'declined: not following');
+select public.t_eq((public.member('cccccccc-0000-0000-0000-000000000003') ->> 'follow_pending')::boolean, false, 'and no longer pending');
 select public.t_err($$insert into public.follows values ('bbbbbbbb-0000-0000-0000-000000000002','cccccccc-0000-0000-0000-000000000003')$$, 'row-level', 'cannot follow on behalf of someone else');
 select public.t_err($$select public.send_message('bbbbbbbb-0000-0000-0000-000000000002','hello')$$, 'Turn on messages', 'messages need the switch on, following is not enough');
 
@@ -115,7 +135,10 @@ select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
 select public.t_eq(jsonb_array_length(public.inbox(null) -> 'followers'), 1, 'B sees new follower');
 select public.t_eq((public.inbox(null) -> 'followers' -> 0 ->> 'i_follow')::boolean, false, 'B does not follow A yet');
 select public.t_eq((public.inbox(now() + interval '1 minute') -> 'followers'), '[]'::jsonb, 'inbox since later is empty');
-insert into public.follows (follower, followee) values ('bbbbbbbb-0000-0000-0000-000000000002', 'aaaaaaaa-0000-0000-0000-000000000001');
+select public.request_follow('aaaaaaaa-0000-0000-0000-000000000001');
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.answer_follow('bbbbbbbb-0000-0000-0000-000000000002', true);
+select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
 select public.t_eq((public.member('aaaaaaaa-0000-0000-0000-000000000001') ->> 'follows_me')::boolean, true, 'mutual: A follows B');
 select public.t_eq((public.member('aaaaaaaa-0000-0000-0000-000000000001') ->> 'i_follow')::boolean, true, 'mutual: B follows A');
 
@@ -272,8 +295,9 @@ select public.t_eq((public.thread('aaaaaaaa-0000-0000-0000-000000000001') -> -1 
 select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
 delete from public.follows where follower = 'aaaaaaaa-0000-0000-0000-000000000001' or followee = 'aaaaaaaa-0000-0000-0000-000000000001';
 select public.set_profile('{"messages_on": true}');
-insert into public.follows (follower, followee) values ('aaaaaaaa-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000003');
+select public.request_follow('cccccccc-0000-0000-0000-000000000003');
 select public.t_as('cccccccc-0000-0000-0000-000000000003');
+select public.answer_follow('aaaaaaaa-0000-0000-0000-000000000001', true);
 select public.t_eq((public.set_profile('{"network_off": true}') ->> 'messages_on')::boolean, false, 'network off switches messages off');
 select public.t_eq((public.me() ->> 'network_off')::boolean, true, 'network off is kept');
 select public.t_err($$select public.set_profile('{"messages_on": true}')$$, 'network on first', 'no messages while the network is off');
@@ -288,6 +312,7 @@ select public.t_eq(jsonb_array_length(public.members_for_pmids('{333}')), 0, 'no
 select public.t_eq(public.member('cccccccc-0000-0000-0000-000000000003'), null::jsonb, 'profile not opened directly');
 select public.t_eq(public.photos('{cccccccc-0000-0000-0000-000000000003}'), '{}'::jsonb, 'nor their photo');
 select public.t_err($$insert into public.follows (follower, followee) values ('aaaaaaaa-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000003')$$, 'row-level', 'no new followers');
+select public.t_err($$select public.request_follow('cccccccc-0000-0000-0000-000000000003')$$, 'new followers', 'no follow requests while their network is off');
 select public.t_as('cccccccc-0000-0000-0000-000000000003');
 select public.t_eq((public.set_profile('{"network_off": false}') ->> 'messages_on')::boolean, true, 'network on switches messages on');
 select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');

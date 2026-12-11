@@ -299,6 +299,7 @@
         bio: m.bio || null, keywords: m.keywords || [], library_open: !!m.library_open, library_share: m.library_share || 'off',
         logic_open: !!m.logic_open, logic: id === me || (m.logic_open && !m.network_off) ? (m.logic || null) : null,
         i_follow: follows(me, id), follows_me: follows(id, me),
+        follow_pending: (net.requests || []).some(function (q) { return q.requester === me && q.target === id && !q.answered; }),
         reading_shares: net.follows.some(function (x) { return x[0] === me && x[1] === id && x[3] !== false; }) };
     }
     function fold(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
@@ -476,6 +477,32 @@
             followers: net.follows.filter(function (x) { return x[1] === me && (!a.since || x[2] > a.since); }).map(function (x) { var p = personRow(x[0]); p.at = x[2]; return p; }),
             unread: net.messages.filter(function (x) { return x.recipient === me && !x.read; }).length,
             messages: net.messages.filter(function (x) { return x.recipient === me && !x.read; }).map(function (x) { return { id: x.id, from: x.sender, name: net.members[x.sender].name, body: x.body, at: x.at }; }) }];
+        // follow requests (20261211300000_follow_requests.sql)
+        case 'request_follow': {
+          net.requests = net.requests || [];
+          var tg = a.member_id;
+          if (!isMember(tg) || tg === me) return [400, { message: 'Not someone else' }];
+          if (blockedBetween(me, tg) || net.members[tg].network_off) return [400, { message: 'They do not take new followers' }];
+          if (follows(me, tg)) return [200, { state: 'following' }];
+          net.requests = net.requests.filter(function (q) { return !(q.requester === me && q.target === tg); });
+          net.requests.push({ requester: me, target: tg, at: new Date().toISOString(), answered: null, accepted: null });
+          return [200, { state: 'pending' }];
+        }
+        case 'answer_follow': {
+          net.requests = net.requests || [];
+          var rq = net.requests.filter(function (q) { return q.requester === a.member_id && q.target === me && !q.answered; })[0];
+          if (!rq) return [400, { message: 'No request to answer' }];
+          rq.answered = new Date().toISOString(); rq.accepted = !!a.accept;
+          if (a.accept && !follows(a.member_id, me)) net.follows.push([a.member_id, me, rq.answered, true]);
+          return [200, { state: a.accept ? 'accepted' : 'declined' }];
+        }
+        case 'follow_requests': {
+          return [200, (net.requests || []).filter(function (q) {
+            if (q.requester !== me && q.target !== me) return false;
+            var o = q.requester === me ? q.target : q.requester;
+            return a.other ? a.other === o : true;
+          }).map(function (q) { var o = q.requester === me ? q.target : q.requester; return { mine: q.requester === me, at: q.at, answered: q.answered, accepted: q.accepted, person: personRow(o) }; })];
+        }
         case 'conversations': {
           var seen = {};
           net.messages.slice().reverse().forEach(function (x) {

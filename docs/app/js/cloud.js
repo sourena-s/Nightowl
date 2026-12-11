@@ -113,7 +113,16 @@
   function me() { return state().user || ''; }
 
   /** Read someone; shares: whether their shared papers come to my timeline. */
-  function follow(id, shares, cb) { call('POST', 'rest/v1/follows', { follower: me(), followee: id, shares: shares !== false }, true, cb); }
+  // following asks the other first (a request they accept or decline); an older server: straight in, as before
+  function follow(id, shares, cb) {
+    rpc('request_follow', { member_id: id }, function (err, res) {
+      if (err && /request_follow|PGRST202|Could not find the function|404/i.test(String(err.message || '') + (err.status || ''))) {
+        call('POST', 'rest/v1/follows', { follower: me(), followee: id, shares: shares !== false }, true, function (e2) { cb(e2, e2 ? null : { state: 'following' }); });
+        return;
+      }
+      cb(err, res);
+    });
+  }
   function unfollow(id, cb) { call('DELETE', 'rest/v1/follows?follower=eq.' + me() + '&followee=eq.' + encodeURIComponent(id), null, true, cb); }
   function removeFollower(id, cb) { call('DELETE', 'rest/v1/follows?followee=eq.' + me() + '&follower=eq.' + encodeURIComponent(id), null, true, cb); }
   function block(id, cb) { call('POST', 'rest/v1/blocks', { blocker: me(), blocked: id }, true, cb); }

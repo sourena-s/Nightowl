@@ -2097,3 +2097,15 @@ html[data-theme="day"] .pcard .ltag:not(.ltag-add):not(.pcard-note-add), html[da
 .logic-tree-count { color: var(--text-3); font-size: 12px; }
 .logic-tree-groups { margin: 0 0 4px; padding-left: 14px; color: var(--text-2); font-size: 13px; }
 .logic-tree-words, .logic-tree-none { margin: 0 0 6px; color: var(--text-2); font-size: 13px; line-height: 1.4; }
+/* follow requests in a conversation: a highlighted box; theirs with a green tick and a red cross */
+.msg-follow { align-self: center; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; max-width: 92%; margin: 8px auto; padding: 10px 14px;
+  border: 1.5px solid var(--amber); border-radius: 14px; background: color-mix(in srgb, var(--amber) 10%, transparent); color: var(--text); font-size: 14.5px; }
+.msg-follow.is-answer { border-color: #39e27a; background: color-mix(in srgb, #39e27a 10%, transparent); }
+.msg-follow-text { flex: 1 1 auto; }
+.msg-follow-state { color: var(--text-2); font-size: 13px; font-weight: 600; }
+.msg-follow-buttons { display: flex; gap: 10px; }
+.follow-yes, .follow-no { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: transparent; cursor: pointer; }
+.follow-yes { border: 2px solid #39e27a; color: #39e27a; }
+.follow-no { border: 2px solid #ff5a52; color: #ff5a52; }
+.conv-last.is-request { color: var(--amber); font-weight: 600; }
+.logic-tree-branch > summary .icon { flex: none; align-self: center; margin-right: -2px; }

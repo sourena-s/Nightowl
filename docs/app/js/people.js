@@ -118,6 +118,19 @@
     return box;
   }
 
+  // follow requests: those waiting for your answer (counted in the badge), and all open or recently answered
+  var requests = [];
+  function refreshRequests(done) {
+    if (!C.state().signedIn) return;
+    C.rpc('follow_requests', {}, ui.guard(function (err, list) {
+      if (err || !Array.isArray(list)) return;   // an older server: no requests
+      requests = list;
+      var n = list.filter(function (q) { return !q.mine && !q.answered; }).length;
+      if (n !== (inbox.requests || 0)) { inbox.requests = n; ui.syncTabs(); }
+      if (done) done();
+    }));
+  }
+
   function member() {
     var raw = S.getMeta('people_member', '');
     if (!raw) return null;
@@ -129,7 +142,7 @@
 
   function badge() {
     if (!member()) return 0;
-    return (inbox.unread || 0) + (inbox.followers ? inbox.followers.length : 0);
+    return (inbox.unread || 0) + (inbox.requests || 0);
   }
 
   /** Session ended on the server: back to the sign-in screen. */
@@ -460,7 +473,7 @@
     var reads = S.follows().filter(function (f) { return (f.kind === 'author' || f.kind === 'journal') && has(f.label); });
     group('Reading', reads.map(function (f) {
       return h('button.person-row.has-avatar', { type: 'button', role: 'listitem', onclick: ui.guard(function () { ui.manageFollow(f); }) },
-        f.kind === 'journal' ? h('span.journal-badge', { 'aria-hidden': 'true' }, icon('tome', 24)) : h('span.scholar-badge', { 'aria-hidden': 'true' }, icon('scholar', 26)),
+        f.kind === 'journal' ? h('span.journal-badge', { 'aria-hidden': 'true' }, icon('journal', 24)) : h('span.scholar-badge', { 'aria-hidden': 'true' }, icon('author', 24)),
         h('span.person-text', h('span.person-name', f.kind === 'author' ? ui.displayName(f.label) : f.label), h('span.person-sub', f.kind === 'journal' ? 'Journal you read' : 'Author you read')));
     }));
     group('Papers you shared', (lastShares || []).filter(function (sh) { return has([sh.title, sh.journal, sh.year, sh.note].join(' ')); }).map(function (sh) {
@@ -516,7 +529,7 @@
         list.slice(0, 4).forEach(function (j) {
           jSec.appendChild(resultRow(
             h('button.person-row.has-avatar', { type: 'button', onclick: ui.guard(function () { ui.followSource(j); }) },
-              h('span.journal-badge', { 'aria-hidden': 'true' }, icon('tome', 24)),
+              h('span.journal-badge', { 'aria-hidden': 'true' }, icon('journal', 24)),
               h('span.person-text', h('span.person-name', j.name),
                 h('span.person-sub', [j.publisher, j.works ? j.works.toLocaleString('en') + ' papers' : ''].filter(Boolean).join(', ')))),
             [readToggle(function () { return ui.journalFollowing(j); }, function () { ui.followSource(j); })]));
@@ -558,7 +571,7 @@
         found.syncs.push(rb.sync);
         pubSec.insertBefore(resultRow(
           h('button.person-row.has-avatar', { type: 'button', onclick: ui.guard(function () { ui.openPerson(a, null, kw); }) },
-            h('span.scholar-badge', { 'aria-hidden': 'true' }, icon('scholar', 26)),
+            h('span.scholar-badge', { 'aria-hidden': 'true' }, icon('author', 24)),
             h('span.person-text', h('span.person-name', a.name),
               a.institution ? h('span.person-sub', a.institution) : null,
               h('span.person-sub', [a.matching ? plural(a.matching, 'matching paper') + ' of ' + a.works : plural(a.works, 'paper'), a.topics.slice(0, 2).join(', ')].filter(function (x) { return x; }).join(' \u2013 ')))),
@@ -1247,20 +1260,13 @@
     var pane = h('div.net-pane');
     // the subtabs come first, just under the search box
     home.appendChild(seg);
+    // new followers: no notice here (follow requests and their answers are in the conversations)
     if (fresh.length) {
-      home.appendChild(h('h2.section-title', fresh.length === 1 ? 'New follower' : 'New followers'));
-      fresh.slice().reverse().forEach(function (p) {
-        var back = p.i_follow ? null : h('button.btn.btn-outline.btn-small', { type: 'button', onclick: ui.guard(function (ev) {
-          ev.stopPropagation();
-          follow(p, function () { renderHome(home); });
-        }) }, 'Follow back');
-        home.appendChild(h('div.new-follower', personRow(p, h('span.person-sub', p.i_follow ? 'Followed you back' : 'Followed you')), back));
-      });
       if (inbox.now) { S.setMeta('people_seen', inbox.now); C.seen(inbox.now); }
       inbox.followers = [];
       ui.syncTabs();
     }
-    var counts = { messages: inbox.unread || 0 };
+    var counts = { messages: (inbox.unread || 0) + (inbox.requests || 0) };
     var net = null;
     home.appendChild(pane);
     function tabs() {
@@ -1406,23 +1412,38 @@
       host.appendChild(convHost);
       convHost.appendChild(h('p.note-line', 'Loading\u2026'));
       C.rpc('conversations', {}, ui.guard(function (err, list) {
+        if (err) { D.clear(convHost); if (!signedOutBy(err)) convHost.appendChild(h('p.note-line', err.message)); return; }
+        refreshRequests(function () { drawConvs(list || []); });
+        drawConvs(list || []);
+      }));
+      function drawConvs(list) {
         D.clear(convHost);
-        if (err) { if (!signedOutBy(err)) convHost.appendChild(h('p.note-line', err.message)); return; }
-        if (!list || !list.length) {
+        list = list.slice();
+        // follow requests still open, either way: a row for each person (with the conversation, if there is one)
+        requests.filter(function (q) { return !q.answered; }).forEach(function (q) {
+          var c = list.filter(function (x) { return x.id === q.person.id; })[0];
+          if (!c) { c = Object.assign({}, q.person, { last: '', last_at: q.at, unread: 0 }); list.push(c); }
+          c.request = q;
+          if (String(q.at) > String(c.last_at || '')) c.last_at = q.at;
+        });
+        list.sort(function (a, b) { return String(b.last_at || '').localeCompare(String(a.last_at || '')); });
+        if (!list.length) {
           convHost.appendChild(h('p.note-line', 'No messages yet. You can message any author who has messages switched on: find them in Search, open their page and tap Message.'));
           return;
         }
-        list = list.filter(function (c) { var t = clearedAt(c.id); return !t || String(c.last_at) > t; });
+        list = list.filter(function (c) { var t = clearedAt(c.id); return c.request || !t || String(c.last_at) > t; });
         if (!list.length) { convHost.appendChild(h('p.note-line', 'No messages.')); return; }
         list.forEach(function (c) {
-          convHost.appendChild(h('button.conv-row', { type: 'button', role: 'listitem', 'class': c.unread ? 'is-unread' : '', onclick: ui.guard(function () { openThread(c); }) },
+          var q = c.request, asks = q && !q.mine;
+          var line = asks ? 'Asks to follow you' : q ? 'Follow request pending' : (c.last_mine ? 'You: ' : '') + c.last;
+          convHost.appendChild(h('button.conv-row', { type: 'button', role: 'listitem', 'class': (c.unread || asks ? 'is-unread' : '') + (q ? ' has-request' : ''), onclick: ui.guard(function () { openThread(c); }) },
             face(c, 44),
             h('span.conv-text',
               h('span.conv-top', h('span.conv-name', c.name), h('span.conv-time', when(c.last_at))),
-              h('span.conv-last', (c.last_mine ? 'You: ' : '') + c.last)),
-            c.unread ? h('span.conv-unread', { 'aria-label': plural(c.unread, 'unread message') }, String(c.unread)) : null));
+              h('span.conv-last' + (q ? '.is-request' : ''), line)),
+            c.unread || asks ? h('span.conv-unread', { 'aria-label': asks ? 'A follow request' : plural(c.unread, 'unread message') }, asks ? '1' : String(c.unread)) : null));
         });
-      }));
+      }
     }
     tabs();
     show();
@@ -1460,8 +1481,9 @@
       if (err) { signedOutBy(err); return; }
       if (!res) return;
       if (!since && res.now) { S.setMeta('people_seen', res.now); C.seen(res.now); res.followers = []; }
-      inbox = { unread: res.unread || 0, followers: res.followers || [], now: res.now };
+      inbox = { unread: res.unread || 0, followers: res.followers || [], now: res.now, requests: inbox.requests || 0 };
       ui.syncTabs();
+      refreshRequests();
       // the shared papers' count: every five minutes, or at once when the inbox says something was shared
       if (!(res.shared || res.sent) && Date.now() - timelineAt < 300000) { if (isRoot() && (inbox.followers.length)) render(); return; }
       timelineAt = Date.now();
@@ -1478,14 +1500,18 @@
   // ---------------------------------------------------------------- a member's page
 
   /** Following is public: they are told, and you get the papers they share. */
+  /** Following asks them first: a request in your conversation (pending), which they accept or decline. */
   function follow(p, after) {
-    C.follow(p.id, true, ui.guard(function (err) {
+    if (p.follow_pending) { D.toast('Your request is waiting for ' + p.name + '\u2019s answer'); return; }
+    C.follow(p.id, true, ui.guard(function (err, res) {
       if (err) { fail(err); return; }
-      p.i_follow = true;
-      D.toast(p.follows_me ? 'You follow each other now' : 'Following ' + p.name);
+      if (res && res.state === 'pending') { p.follow_pending = true; D.toast('Follow request sent to ' + p.name); }
+      else { p.i_follow = true; D.toast(p.follows_me ? 'You follow each other now' : 'Following ' + p.name); }
+      refreshRequests();
       after();
     }));
   }
+  function followLabel(p) { return p.i_follow ? 'Following' : p.follow_pending ? 'Requested' : (p.follows_me ? 'Follow back' : 'Follow'); }
 
   function unfollow(p, after) {
     D.actionSheet('Following ' + p.name, [{ icon: 'close', label: 'Unfollow', danger: true, hint: 'You will no longer get the papers they share', action: ui.guard(function () {
@@ -1923,8 +1949,8 @@
     var allJ = (logic.journals || []).filter(function (x) { return x && x.kind === 'all-journals'; })[0];
     var lib = (logic.journals || []).filter(function (x) { return x && x.kind === LIBRARY_KIND; })[0];
     var root0 = h('div.logic-tree');
-    if (people.length || allA) root0.appendChild(branch('Authors', people.length, [allA ? h('details.logic-tree-leaf.is-global', h('summary', h('span.logic-tree-name', 'All authors')), groupsOf(allA)) : null].concat(people.map(leaf))));
-    if (journals.length || allJ) root0.appendChild(branch('Journals', journals.length, [allJ ? h('details.logic-tree-leaf.is-global', h('summary', h('span.logic-tree-name', 'All journals')), groupsOf(allJ)) : null].concat(journals.map(leaf))));
+    if (people.length || allA) root0.appendChild(branch([icon('author', 14), 'Authors'], people.length, [allA ? h('details.logic-tree-leaf.is-global', h('summary', h('span.logic-tree-name', 'All authors')), groupsOf(allA)) : null].concat(people.map(leaf))));
+    if (journals.length || allJ) root0.appendChild(branch([icon('journal', 14), 'Journals'], journals.length, [allJ ? h('details.logic-tree-leaf.is-global', h('summary', h('span.logic-tree-name', 'All journals')), groupsOf(allJ)) : null].concat(journals.map(leaf))));
     if (lib) {
       var kws = (lib.keywords || []).filter(Boolean), cs = (lib.concepts || []).filter(function (c) { return c && c.name; });
       if (cs.length) root0.appendChild(branch('Concepts', cs.length, cs.map(function (c) {
@@ -2275,9 +2301,9 @@
         h('button.btn.btn-outline.btn-small', { type: 'button', onclick: ui.guard(function () { importReading(p.logic, p); }) }, 'See and save')));
       var rel = relation(p);
       if (rel) head.appendChild(h('p.profile-rel', rel));
-      var followBtn = h('button.btn', { type: 'button', 'class': p.i_follow ? 'btn-outline' : 'btn-primary',
+      var followBtn = h('button.btn', { type: 'button', 'class': p.i_follow || p.follow_pending ? 'btn-outline' : 'btn-primary',
         onclick: ui.guard(function () { if (p.i_follow) unfollow(p, paint); else follow(p, paint); }) },
-        p.i_follow ? 'Following' : (p.follows_me ? 'Follow back' : 'Follow'));
+        followLabel(p));
       var reading = !!paperFollowOf(p);
       var readBtn = h('button.btn.btn-outline', { type: 'button', 'class': reading ? 'is-on' : '', onclick: ui.guard(function () { readAuthor(p, paint); }) }, reading ? 'Reading' : 'Read');
       var canMessage = myMessagesOn() && p.messages_on;
@@ -2807,6 +2833,47 @@
       input.style.height = Math.min(input.scrollHeight, 140) + 'px';
     }
     var papers = [];
+    // follow requests between you two: yours (pending until answered), or theirs, to accept (green tick) or decline (red cross)
+    var threadRequests = [];
+    function requestBox(q) {
+      if (q.mine) return h('div.msg-follow.is-mine', h('span.msg-follow-text', 'You asked to follow ' + p.name + '.'),
+        h('span.msg-follow-state', q.answered ? (q.accepted ? 'Accepted' : 'Not accepted') : 'Pending'));
+      var box = h('div.msg-follow', h('span.msg-follow-text', p.name + ' asks to follow you.'));
+      if (!q.answered) {
+        box.appendChild(h('span.msg-follow-buttons',
+          h('button.follow-yes', { type: 'button', 'aria-label': 'Accept', onclick: ui.guard(function () { answer(true); }) }, icon('check', 20)),
+          h('button.follow-no', { type: 'button', 'aria-label': 'Decline', onclick: ui.guard(function () { answer(false); }) }, icon('close', 20))));
+      } else box.appendChild(h('span.msg-follow-state', q.accepted ? 'You accepted' : 'You declined'));
+      function answer(yes) {
+        C.rpc('answer_follow', { member_id: p.id, accept: yes }, ui.guard(function (err) {
+          if (err) { fail(err); return; }
+          D.toast(yes ? p.name + ' follows you now' : 'Declined');
+          loadRequests();
+          refreshRequests();
+        }));
+      }
+      return box;
+    }
+    // the answer to a request, as its own box: accepted, they follow; and if you followed them already, they followed you back
+    function answerBox(q) {
+      if (!q.accepted) return h('div.msg-follow.is-answer.is-mine', h('span.msg-follow-text', q.mine ? p.name + ' did not accept your request.' : 'You declined.'));
+      var text = q.mine ? (p.follows_me ? p.name + ' accepted. You follow each other now.' : p.name + ' accepted. You follow them now.')
+        : (p.i_follow ? p.name + ' followed you back.' : p.name + ' follows you now.');
+      return h('div.msg-follow.is-answer' + (q.mine ? '.is-mine' : ''), h('span.msg-follow-text', text));
+    }
+    function loadRequests() {
+      C.rpc('follow_requests', { other: p.id }, ui.guard(function (err, list) {
+        if (err || !Array.isArray(list)) return;
+        var k = JSON.stringify(list);
+        if (k === JSON.stringify(threadRequests)) return;
+        threadRequests = list;
+        // the person's state from the server, as the requests left it
+        var last = list[list.length - 1];
+        if (last && last.person) { p.i_follow = last.person.i_follow; p.follows_me = last.person.follows_me; p.follow_pending = last.person.follow_pending; }
+        shown = null;
+        paint(lastMsgs);
+      }));
+    }
     // a paper sent either way: the same box as in the Public library, opening to a preview with Add to library
     function paperBubble(x) {
       var box = ui.paperBox({
@@ -2830,16 +2897,22 @@
       shown = key;
       var atEnd = v.body.scrollHeight - v.body.scrollTop - v.body.clientHeight < 80;
       D.clear(list);
-      if (!msgs.length) list.appendChild(h('p.note-line.msgs-empty', 'Say hello. Messages are private and up to ' + C.MAX_MESSAGE + ' characters.'));
+      if (!msgs.length && !threadRequests.length) list.appendChild(h('p.note-line.msgs-empty', 'Say hello. Messages are private and up to ' + C.MAX_MESSAGE + ' characters.'));
       var lastDay = '';
+      // follow requests between you two, in among the messages by time
+      msgs = msgs.concat(threadRequests.map(function (q) { return { at: q.at, request: q }; }),
+        threadRequests.filter(function (q) { return q.answered; }).map(function (q) { return { at: q.answered, answer: q }; }))
+        .sort(function (a, b) { return String(a.at).localeCompare(String(b.at)); });
       msgs.forEach(function (m, i) {
         var day = new Date(m.at).toDateString();
         if (day !== lastDay) { list.appendChild(h('p.msg-day', when(m.at).indexOf(':') > 0 ? 'Today' : when(m.at))); lastDay = day; }
         var last = i === msgs.length - 1;
         if (m.paper) { list.appendChild(paperBubble(m.paper)); return; }
+        if (m.request) { list.appendChild(requestBox(m.request)); return; }
+        if (m.answer) { list.appendChild(answerBox(m.answer)); return; }
         if (m.list) {
           list.appendChild(h('div.msg.msg-reading', { 'class': m.mine ? 'is-mine' : '' },
-            h('span.msg-reading-head', icon('tome', 20), h('span', m.mine ? 'You sent your reading logic' : p.name + '\u2019s reading logic')),
+            h('span.msg-reading-head', icon('journal', 20), h('span', m.mine ? 'You sent your reading logic' : p.name + '\u2019s reading logic')),
             logicTree(m.list),
             m.mine ? null : h('button.btn.btn-outline.btn-small', { type: 'button', onclick: ui.guard(function () { importReading(m.list, p); }) }, 'See and import'),
             h('span.msg-time', new Date(m.at).toTimeString().slice(0, 5))));
@@ -2853,6 +2926,7 @@
       if (atEnd) v.body.scrollTop = v.body.scrollHeight;
     }
     function load(first) {
+      loadRequests();
       C.rpc('thread', { other: p.id }, ui.guard(function (err, msgs) {
         if (err) { if (first) fail(err); return; }
         msgs = msgs || [];
@@ -3082,7 +3156,7 @@
       D.clear(faceBox);
       faceBox.appendChild(face(p, 96));
       followBtn.disabled = false;
-      followBtn.textContent = p.i_follow ? 'Following' : (p.follows_me ? 'Follow back' : 'Follow');
+      followBtn.textContent = followLabel(p);
       followBtn.className = 'btn ' + (p.i_follow ? 'btn-outline is-on' : 'btn-primary');
       followBtn.onclick = ui.guard(function () { if (p.i_follow) unfollow(p, function () { show(p); }); else follow(p, function () { show(p); }); });
       D.clear(note);
