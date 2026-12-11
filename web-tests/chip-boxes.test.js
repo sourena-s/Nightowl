@@ -69,6 +69,27 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
     ok(r.heights <= 3 && r.same && r.at === 1, v + ': swiped smoothly to Keywords, the chips kept (' + JSON.stringify(r) + ')');
     ok(await page.textContent(v + ' .fold-handle .lib-span-knob') === 'Keywords', v + ': the topic slider follows');
   }
+  // a short finger swipe (30px) on the topic chips turns the page, and quick swipes one after another all count
+  // (the papers below are drawn a few boxes at a time, so they never hold the next swipe up)
+  const cdp = await page.context().newCDPSession(page);
+  async function flick(v, dx) {
+    const b = await page.locator(v + ' .kw-pages').boundingBox(), x = b.x + b.width / 2, y = b.y + Math.min(20, b.height / 2);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 5; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / 5, y }] }); await page.waitForTimeout(16); }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  const at = (v) => page.textContent(v + ' .fold-handle .lib-span-knob');
+  for (const v of ['.view-folders', '.view-feed']) {
+    await page.click(v === '.view-feed' ? '.tab[data-root=feed]' : '.tab[data-root=folders]'); await wait(900);
+    if (!(await page.$(v + ' .fold-handle.is-open'))) { await page.click(v + ' .fold-handle .fold-btn'); await wait(600); }
+    await page.evaluate((v) => { const p = document.querySelector(v + ' .kw-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = 0; p.style.scrollBehavior = ''; }, v); await wait(800);
+    await flick(v, -30); await wait(700);
+    ok(await at(v) === 'Keywords', v + ': a 30px swipe turns to Keywords (' + await at(v) + ')');
+    await flick(v, -30); await wait(250); await flick(v, -30); await wait(900);
+    ok(await at(v) === 'Authors', v + ': two quick swipes, two pages: Authors (' + await at(v) + ')');
+    await flick(v, 30); await wait(900);
+    ok(await at(v) === 'Journals', v + ': and back: Journals');
+  }
   // your own reading logic (Search logic): each author with the quill, each journal with the open book
   await page.evaluate(() => { TESS.store.addFollow({ kind: 'journal', label: 'Brain', oa: 'filter=primary_location.source.id:S1', keywords: [] }); });
   await page.click('.tab[data-root=library]'); await wait(800);

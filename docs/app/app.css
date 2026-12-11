@@ -2154,3 +2154,5 @@ html[data-theme="day"] .year-chip { --on: #55555c; }
 .logic-kind { display: inline-flex; vertical-align: -3px; margin-right: 8px; color: var(--text-2); }
 .logic-name .logic-kind { color: inherit; opacity: .8; }
 .logic-tree-name > .icon { vertical-align: -2px; margin-right: 6px; color: var(--text-2); }
+/* the boxes, drawn a few at a time: their wrapper takes no room of its own */
+.boxes-host { display: contents; }

@@ -4754,8 +4754,11 @@
       if (page === 0) { var at = {}; S.concepts().forEach(function (c, i) { at['c:' + U.fold(c.name)] = i; }); gs.sort(function (a, b) { return at[a.key] - at[b.key]; }); }
       else gs.sort(function (a, b) { return b.items.length - a.items.length || a.name.localeCompare(b.name); });
       if (!gs.length && !none.length) return;
-      gs.forEach(function (g) { body.appendChild(feedBox(g.name, page + '|' + g.key, g.items, false)); });
-      if (none.length) body.appendChild(feedBox('Uncategorized', page + '|\u0000none', none, true));
+      var host = h('div.boxes-host');
+      body.appendChild(host);
+      var makers = gs.map(function (g) { return function () { return feedBox(g.name, page + '|' + g.key, g.items, false); }; });
+      if (none.length) makers.push(function () { return feedBox('Uncategorized', page + '|\u0000none', none, true); });
+      paced('feed', host, makers);
     }
     function feedBox(name, key, items, uncategorised, colour) {
       items = items.slice().sort(function (a, b) { return pubKey(b.ref).localeCompare(pubKey(a.ref)); });
@@ -5578,6 +5581,28 @@
    * the papers under them follow the finger. A page whose chips change (drawn again) is measured again.
    */
   /**
+   * Boxes drawn a few at a time into host (the first ones at once, the rest between frames), so a swipe right after
+   * stays smooth. A later call for the same key, or cancelPaced(key), stops one still drawing.
+   */
+  var pacedSeq = {};
+  function paced(key, host, makers) {
+    var seq = pacedSeq[key] = (pacedSeq[key] || 0) + 1, i = 0;
+    function some(n) {
+      var stop = Math.min(makers.length, i + n);
+      for (; i < stop; i++) { var node = makers[i](); if (node) host.appendChild(node); }
+    }
+    some(3);
+    (function next() {
+      if (i >= makers.length) return;
+      (root.requestAnimationFrame || root.setTimeout)(function () {
+        if (pacedSeq[key] !== seq || !host.isConnected) return;
+        some(2); next();
+      });
+    })();
+  }
+  function cancelPaced(key) { pacedSeq[key] = (pacedSeq[key] || 0) + 1; }
+
+  /**
    * The strip of topic pages: as high as the page shown. While it slides, as high as the higher of the two pages in
    * view (so it changes only as a page is crossed, not every frame, and the papers below hold still); when it has
    * settled, the page's own height (eased by CSS). pages.onSettle(cb): cb once the strip has stopped.
@@ -5599,6 +5624,7 @@
     }
     function settle() {
       root.clearTimeout(settleT); settleT = null;
+      aim = null;
       fit(true);
       settled.forEach(function (cb) { cb(); });
     }
@@ -5607,13 +5633,33 @@
     pages.addEventListener('scroll', function () { root.clearTimeout(settleT); settleT = root.setTimeout(settle, 'onscrollend' in root ? 400 : 140); }, { passive: true });
     pages.addEventListener('scroll', fit, { passive: true });
     var st = null, swipedAt = 0;
-    pages.addEventListener('pointerdown', function (e) { st = e.button === 0 ? { x: e.clientX, y: e.clientY, at: pages.scrollLeft, id: e.pointerId } : null; });
+    // a finger: a short sideways swipe (24px) turns the page, even if the strip's own scrolling took it and would
+    // snap back (touch events come through though the browser scrolls; pointer events stop)
+    var tst = null, aim = null;   // aim: the page the strip is sliding to (null: at rest)
+    pages.addEventListener('touchstart', function (e) {
+      var t = e.touches[0];
+      // still sliding to a page: the next swipe goes on from that page, not from where the strip is now
+      tst = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, page: aim !== null ? aim : pages.children.length ? shown() : 0 } : null;
+    }, { passive: true });
+    pages.addEventListener('touchend', function (e) {
+      if (!tst) return;
+      var t = e.changedTouches[0], dx = t.clientX - tst.x, dy = t.clientY - tst.y, from = tst.page;
+      tst = null;
+      if (Math.abs(dx) < 24 || Math.abs(dx) < 1.2 * Math.abs(dy)) return;
+      swipedAt = Date.now();   // a swipe, not a tap on the chip it began on
+      var i = Math.max(0, Math.min(pages.children.length - 1, from + (dx < 0 ? 1 : -1)));
+      if (i === from) return;
+      aim = i;
+      pages.scrollTo({ left: pages.children[i].offsetLeft - pages.children[0].offsetLeft, behavior: 'smooth' });
+    }, { passive: true });
+    pages.addEventListener('touchcancel', function () { tst = null; }, { passive: true });
+    pages.addEventListener('pointerdown', function (e) { st = e.button === 0 && e.pointerType !== 'touch' ? { x: e.clientX, y: e.clientY, at: pages.scrollLeft, id: e.pointerId } : null; });
     pages.addEventListener('pointercancel', function () { st = null; });
     pages.addEventListener('pointerup', function (e) {
       if (!st || e.pointerId !== st.id) return;
       var dx = e.clientX - st.x, dy = e.clientY - st.y, moved = Math.abs(pages.scrollLeft - st.at) > 4;
       st = null;
-      if (Math.abs(dx) < 40 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+      if (Math.abs(dx) < 24 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
       swipedAt = Date.now();   // a swipe, not a tap on the chip it began on
       if (moved) return;       // the strip moved by itself
       var w = pages.clientWidth || 1, i = Math.round(pages.scrollLeft / w) + (dx < 0 ? 1 : -1);
@@ -6170,6 +6216,7 @@
     var more = h('button.btn.btn-quiet.btn-block.pcard-more', { type: 'button', onclick: guard(function () { flatPage(); }) }, 'Show more');
 
     var drawnFor = null;   // the library's generation when the shelves were last drawn
+    var lastIndex = null;  // the last search of the library, kept for a change of topic page
     /** shelvesOnly: the papers below alone, the chips kept (only the topic page changed). */
     function render(shelvesOnly) {
       try { renderNow(shelvesOnly === true); } finally { drawnFor = S.generation ? S.generation() : null; shelvesFor = libPage; }
@@ -6190,9 +6237,11 @@
             h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromAccount) }, 'From your Tesseract account'))));
         return;
       }
-      // every paper the search finds, at any time: the chips stand for these; the timeline chooses among them
-      var res = S.tagIndex({ q: folderQuery, since: '' });
-      var ix = indexOf(res.list);
+      // every paper the search finds, at any time: the chips stand for these; the timeline chooses among them. Only
+      // the topic page changed (nothing in the library): the last search again, not asked anew
+      var gen = S.generation ? S.generation() : null, res, ix;
+      if (shelvesOnly && lastIndex && lastIndex.q === folderQuery && lastIndex.gen === gen && gen !== null) { res = lastIndex.res; ix = lastIndex.ix; }
+      else { res = S.tagIndex({ q: folderQuery, since: '' }); ix = indexOf(res.list); lastIndex = { q: folderQuery, gen: gen, res: res, ix: ix }; }
       // keywords chosen stay while they exist in the library, even when this search or time has none of them
       var exist = {};
       S.tagCounts().forEach(function (t) { var k = U.fold(t.tag); exist[k] = 1; if (!ix.names[k]) ix.names[k] = t.tag; });
@@ -6256,16 +6305,18 @@
           : Object.keys(sets).sort(function (a, b) { return sets[b].length - sets[a].length || String(ix.names[a]).localeCompare(String(ix.names[b])); });
         picks = keys.map(function (k) { return { key: k, name: ix.names[k] || k.slice(2), ids: sets[k] }; });
       }
-      var covered = {};
+      var covered = {}, host = h('div.boxes-host'), makers = [];
+      body.appendChild(host);
       picks.forEach(function (pk) {
         pk.ids.forEach(function (id) { covered[id] = 1; });
-        body.appendChild(shelfBox(pk.name, pk.key, byAdded(pk.ids.filter(function (id) { return order[id] !== undefined; })), false));
+        makers.push(function () { return shelfBox(pk.name, pk.key, byAdded(pk.ids.filter(function (id) { return order[id] !== undefined; })), false); });
       });
       var loose = byAdded(inside.filter(function (p) { return !covered[p.id]; }).map(function (p) { return p.id; }));
       // nothing else to sort them by: the box is named by the chip chosen on this page, not Uncategorized
       var chosenHere = path.filter(function (k) { return onPage(k, prefix); });
-      if (loose.length && !picks.length && chosenHere.length === 1) body.appendChild(shelfBox(ix.names[chosenHere[0]] || chosenHere[0].slice(2), chosenHere[0], loose, false));
-      else if (loose.length) body.appendChild(shelfBox('Uncategorized', prefix + '\u0000none', loose, false, true));
+      if (loose.length && !picks.length && chosenHere.length === 1) makers.push(function () { return shelfBox(ix.names[chosenHere[0]] || chosenHere[0].slice(2), chosenHere[0], loose, false); });
+      else if (loose.length) makers.push(function () { return shelfBox('Uncategorized', prefix + '\u0000none', loose, false, true); });
+      paced('folders', host, makers);
     }
 
     // a preprint and its journal version, both here: one paper, the journal version with the preprint's link
