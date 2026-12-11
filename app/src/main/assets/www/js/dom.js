@@ -320,7 +320,7 @@
       var t0 = 0, total = (loops || 10) * T_CELLS.length;
       function step(t) {
         if (!t0) t0 = t;
-        var n = Math.floor((t - t0) / (ms || 45));
+        var n = Math.floor((t - t0) / (ms || 250));
         lit = n < total ? n % T_CELLS.length : CELL_INNER;
         draw(0);
         if (n < total) cellFrame = root.requestAnimationFrame(step); else { cellFrame = null; if (done) done(); }

@@ -2153,7 +2153,7 @@
             netSpin.setLit(null);
             netSpin.turnOnce(2, 1300, function () {
               if (p.network_off) { netTurning = false; restSpin(); return; }
-              netSpin.lightCells(10, 45, function () { netTurning = false; restSpin(); });
+              netSpin.lightCells(10, 250, function () { netTurning = false; restSpin(); });
             }, on ? 0 : 1);
           } else restSpin();
           saveSwitch(on ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', on, p, paint, function () {
