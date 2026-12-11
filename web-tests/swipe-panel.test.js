@@ -1,5 +1,5 @@
 /*
- * Swiping papers. Right (both libraries): a panel under the title with three stars to tap, Send privately, Share
+ * Swiping papers. Right (both libraries): a panel under the title with the note, Send privately, Share
  * publicly and the note, kept as it is typed; swiped right again (or another paper tapped or swiped) it closes. Left
  * (Private library): faint, a line saying it will be removed, removed when you leave the library; swiped right, kept.
  * Holding chooses papers to delete together (no Edit, no drag). The open paper's pen opens the form.
@@ -46,15 +46,13 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(await card('Owl sight').locator('.pcard-panel').count() === 1, 'swiped right: the panel opens');
   ok(!(await card('Owl sight').evaluate((c) => c.classList.contains('is-open'))), 'the abstract stays closed');
   ok(/Send privately/.test(await card('Owl sight').textContent()) && /Share publicly/.test(await card('Owl sight').textContent()), 'with Send privately and Share publicly');
-  await card('Owl sight').locator('.panel-star').nth(1).click(); await wait(200);
-  ok((await ref('10.7777/owl')).priority === 2, 'two stars tapped: the paper has two stars');
+  ok(!(await card('Owl sight').locator('.panel-star, .pcard-stars, .stars').count()) && !/[\u2605\u2606]/.test(await card('Owl sight').textContent()), 'no stars anywhere');
   await card('Owl sight').locator('.panel-note').fill('Compare with the barn owl.'); await wait(900);
   ok((await ref('10.7777/owl')).notes === 'Compare with the barn owl.', 'the note is kept as it is typed');
   ok(!(await page.$eval('.view-folders', (v) => v.classList.contains('has-filter-open'))), 'writing the note: the chips on top fold away');
   ok(!(await card('Owl sight').locator('.pv-note-save, .pv-note-delete').count()), 'no save or delete buttons: kept as typed');
   ok(await card('Owl sight').evaluate((c) => { const n = c.querySelector('.panel-note').getBoundingClientRect(), b = c.querySelector('.panel-send').getBoundingClientRect(); return b.top > n.bottom; }), 'Send and Share under the note');
   ok(await card('Owl sight').locator('.panel-edit').isVisible(), 'a pen in the panel');
-  ok(!(await card('Owl sight').locator('.pcard-stars').isVisible()), 'the panel open: the small stars under the title hide');
   await card('Owl sight').locator('.panel-share').click(); await wait(400);
   ok(/followers/.test(await page.textContent('.overlay-dialog')), 'Share publicly from the Private library asks about a note');
   while (await page.$('.overlay')) { await page.keyboard.press('Escape'); await wait(200); }
@@ -125,7 +123,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(!(await ref('10.7777/tau')), 'left the library: removed');
   ok(await ref('10.7777/owl') && await ref('10.7777/sleep'), 'the others stay');
 
-  // ---- Public library: stars save it; a note typed saves it with the note; Share takes the note along
+  // ---- Public library: a swipe saves it; a note typed saves it with the note; Share takes the note along
   await page.evaluate(() => {
     const oa = JSON.stringify({ id: 'https://openalex.org/W1', doi: 'https://doi.org/10.1234/w1', display_name: 'Microglia drive tau spreading', publication_year: 2026, publication_date: '2026-12-08', type: 'article', authorships: [{ author: { id: 'A1', display_name: 'Athene Noctua' }, author_position: 'first' }], primary_location: { source: { display_name: 'eLife' } } });
     window.Android.__feedRows = [{ follow: 1, key: 'doi:10.1234/w1', kind: 'openalex', date: '2026-12-08', raw: oa }];
@@ -135,14 +133,11 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   const fv = '.view-feed';
   await swipe('Microglia drive', 160, fv);
   let mine = await ref('10.1234/w1');
-  ok(mine && mine.priority === 2, 'Public library, swiped right: saved, with the stars the swipe reached (two)');
+  ok(mine && !mine.priority, 'Public library, swiped right: saved (no stars)');
   ok(await card('Microglia drive', fv).evaluate((c) => c.classList.contains('is-copied')) && await card('Microglia drive', fv).locator('.pcard-panel').count() === 0, 'green, no panel yet');
   await swipe('Microglia drive', 160, fv);
-  ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 1 && (await ref('10.1234/w1')).priority === 2, 'swiped right again: the panel (the stars as they were)');
-  ok(!/priority/i.test(await card('Microglia drive', fv).locator('.pcard-panel').textContent()), 'no priority words by the stars');
-  ok(await card('Microglia drive', fv).locator('.panel-star.is-on').count() === 2, 'the panel shows them, to change');
-  await card('Microglia drive', fv).locator('.panel-star').nth(2).click(); await wait(300);
-  ok((await ref('10.1234/w1')).priority === 3, 'three stars tapped: changed');
+  ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 1, 'swiped right again: the panel');
+  ok(!/priority/i.test(await card('Microglia drive', fv).textContent()) && !(await card('Microglia drive', fv).locator('.panel-star').count()), 'no stars, no priority');
   ok(await card('Microglia drive', fv).locator('.panel-edit').isVisible(), 'the Public library panel has the pen too');
   ok(await card('Microglia drive', fv).evaluate((c) => /57, 226, 122|31, 157, 79/.test(getComputedStyle(c).borderTopColor)), 'Public library: the border is green');
   await card('Microglia drive', fv).locator('.panel-note').fill('For the journal club.'); await wait(900);

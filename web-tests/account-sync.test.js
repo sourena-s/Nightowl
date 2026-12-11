@@ -129,7 +129,7 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   ok(await sq(2) === 'hidden' && await all3(), 'no chip on and nothing to bring back: no square');
   ok(!(await page.isVisible('.view-folders .labels-clear')), 'no X beside the search');
 
-  ok(await page.$eval('.view-folders .star-pick:not(.lib-pick)', (b) => b.querySelector('.star-all').textContent) === 'All', 'the stars button says All');
+  ok(!(await page.$('.view-folders .star-pick:not(.lib-pick)')), 'no stars button');
 
   // one page filters at a time; swiped to another, its chips all show off; a chip tapped there drops the other filter
   await toPage(3);
