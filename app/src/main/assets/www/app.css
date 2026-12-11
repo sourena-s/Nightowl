@@ -2240,3 +2240,4 @@ html[data-theme="day"] .rg-step3 { --rg: #1b64be; } html[data-theme="day"] .rg-s
 .rg-scan-bar { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
 .rg-scan-fill { display: block; height: 100%; width: 0; background: var(--amber); transition: width .3s; }
 .rg-scan-count { margin: 8px 0 14px; font-size: 13.5px; color: var(--text-2); }
+.rg-rescan { display: block; margin: 8px 0 0 auto; height: 30px; padding: 0 12px; font-size: 13.5px; }
