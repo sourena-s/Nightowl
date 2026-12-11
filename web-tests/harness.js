@@ -22,8 +22,9 @@ async function openApp(options) {
   await page.addInitScript({ content: fs.readFileSync(path.join(ROOT, 'node_modules', 'sql.js', 'dist', 'sql-asm.js'), 'utf8') + '\n;window.initSqlJs = initSqlJs;' });
   await page.addInitScript({ path: path.join(__dirname, 'mock-bridge.js') });
   await page.addInitScript(opts => {
+    window.__noTourOffer = !opts.tour;   // the first-start tour offer only where a test asks for it
     window.__tessBridgePromise = initSqlJs().then(SQL => { window.Android = createMockBridge(SQL, opts); });
-  }, { night: options.night !== false, http: options.http || {}, cloud: options.cloud || null });
+  }, { night: options.night !== false, http: options.http || {}, cloud: options.cloud || null, tour: !!options.tour });
   if (options.cloudScript) await page.addInitScript({ content: options.cloudScript });
   await page.goto(INDEX);
   await page.waitForSelector('.view-folders', { timeout: 15000 });   // the app opens on the Private library

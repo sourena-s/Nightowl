@@ -30,6 +30,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
   async function open(ctxOpts, notch, standalone, platform) {
     const ctx = await browser.newContext(ctxOpts);
+    await ctx.addInitScript(() => { window.__noTourOffer = true; });   // no first-start tour offer here
     // a real iPad or tablet reports 5 touch points (Chromium's touch emulation says 1)
     if (platform) await ctx.addInitScript((p) => { Object.defineProperty(navigator, 'platform', { get: () => p }); Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 }); }, platform);
     await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 503, body: 'offline in the test' }));

@@ -1886,7 +1886,7 @@ html[data-theme="day"] .tesseract-face .t-back, html[data-theme="day"] .tesserac
 
 /* a paper's panel (swiped right): Send privately and Share publicly, its note kept as typed; the
    paper grows down to hold it (the abstract stays closed) */
-.pcard.has-panel { border-color: var(--amber); }
+.pcard.has-panel { border-color: #ffd60a; }
 .pcard-panel { position: relative; z-index: 1; padding: 2px 11px 10px; border-top: 1px solid var(--line); background: inherit; }
 .pcard.is-swipeable .pcard-panel.is-returning { transition: transform .2s ease; }
 .panel-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -1935,8 +1935,6 @@ html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-
 .panel-buttons .panel-done { flex: 0 0 56px; }
 .panel-buttons .panel-other, .panel-buttons .panel-done { border: 1.5px solid #a8a8ad; color: var(--text); }
 html[data-theme="day"] .panel-buttons .panel-other, html[data-theme="day"] .panel-buttons .panel-done { border-color: #6e6e73; }
-.pcard.has-pub-panel { border-color: #39e27a; }
-html[data-theme="day"] .pcard.has-pub-panel { border-color: #1f9d4f; }
 .concept-drop .concept-drop-n { margin-left: auto; color: var(--text-3); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .pcard-copied .panel-edit { margin-left: 4px; } .pcard-copied .panel-edit .icon { width: 15px; height: 15px; }
 .panel-note-bar { display: flex; justify-content: flex-end; min-height: 22px; margin-bottom: 2px; }
@@ -1947,3 +1945,27 @@ html[data-theme="day"] .pcard.has-pub-panel { border-color: #1f9d4f; }
 .lib-pager { display: none; }
 .kw-page, .filter-secs .kw-page { padding-top: 0; }
 .filter-panel .kw-page .filter-head.is-toggle { padding-top: 0; padding-bottom: 1px; }
+/* the panel open (sharing): a bright yellow outline in both libraries; the green line's hint hides */
+.pcard.has-panel, .pcard.has-pub-panel { border-color: #ffd60a; box-shadow: inset 0 0 0 1px #ffd60a; }
+html[data-theme="day"] .pcard.has-panel, html[data-theme="day"] .pcard.has-pub-panel { border-color: #c9a400; box-shadow: inset 0 0 0 1px #c9a400; }
+.pcard.has-panel .copied-hint { display: none; }
+/* the tour: the part lit in a green ring (the rest dimmed), a green arrow pointing at it, and a card */
+.tour { position: fixed; inset: 0; z-index: 200; }
+.tour-ring { position: fixed; border: 3px solid #39e27a; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .62); transition: all .25s ease; pointer-events: none; }
+.tour-arrow { position: fixed; width: 40px; height: 60px; transition: left .25s ease, top .25s ease; animation: tour-bob 1s ease-in-out infinite alternate; pointer-events: none; }
+.tour-arrow.is-down svg { transform: rotate(180deg); }
+@keyframes tour-bob { from { translate: 0 0; } to { translate: 0 6px; } }
+.tour-arrow.is-down { animation-name: tour-bob-down; }
+@keyframes tour-bob-down { from { translate: 0 0; } to { translate: 0 -6px; } }
+@media (prefers-reduced-motion: reduce) { .tour-arrow { animation: none; } .tour-ring { transition: none; } }
+.tour-card { position: fixed; left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); box-sizing: border-box; padding: 14px 16px 12px;
+  border: 1.5px solid #39e27a; border-radius: 14px; background: var(--raised); color: var(--text); box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
+.tour-count { margin: 0; font-size: 12px; color: var(--text-3); }
+.tour-title { margin: 2px 0 4px; font-size: 17px; }
+.tour-text { margin: 0 0 12px; font-size: 14.5px; line-height: 1.4; }
+.tour-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+.tour-buttons .tour-end { margin-right: auto; }
+.tour-ask { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
+.ribbon .ribbon-help { flex: none; width: 40px; height: 44px; }
+.tour.is-plain { background: rgba(0, 0, 0, .62); }
+.tour-ring[hidden], .tour-arrow[hidden] { display: none; }

@@ -131,6 +131,7 @@
 
   /** Android back button. Returns false when there is nothing left to close (the app then exits). */
   function back() {
+    if (tourOn) { tourOn.end(); return true; }   // back ends the tour
     if (D.closeTopOverlay()) return true;
     if (pick) { endPick(); return true; }
     var cur = top();
@@ -162,7 +163,7 @@
       timer = root.setTimeout(guard(function () { onSearch(input.value.trim()); }), 220);
     });
     var node = h('header.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), input, clear),
-      extras || null,
+      extras || null, helpButton(),
       D.iconButton('menu', menuLabel || 'Menu', guard(onMenu), 'ribbon-menu'));
     return { node: node, input: input, set: function (t) { input.value = t; clear.hidden = !t; } };
   }
@@ -239,6 +240,124 @@
   function feedNow(reason) {
     S.setMeta('feed_reason', reason || '');
     bridge.checkFeed(true);
+  }
+
+  // ---------------------------------------------------------------- the tour
+  // Steps through the four tabs: a green arrow points at each part, a card says what it does. Ended at any step (End,
+  // Esc, back); taken again with ? at the top right. Offered once, on the first start, with a box to not ask again.
+  var TOUR = [
+    { tab: 'folders', sel: '.tab[data-root=folders]', title: 'Private library', text: 'Tab 1: your own papers, with your keywords, notes and PDFs. The app opens here.' },
+    { tab: 'folders', sel: '.view-folders .ribbon-search', title: 'Search', text: 'Search titles, authors, journals, keywords and notes.' },
+    { tab: 'folders', sel: '.view-folders .feed-boxes', title: 'Boxes or a list', text: 'Papers in coloured boxes, one per keyword, or one by one.' },
+    { tab: 'folders', sel: '.view-folders .kw-pages', title: 'Topics', text: 'Your Concepts and keywords as chips. Tap chips to show only their papers, swipe sideways for the next topic, and the cross takes the filter off.' },
+    { tab: 'folders', sel: '.view-folders .lib-span', title: 'How recent', text: 'Papers from the last week up to all of them.' },
+    { tab: 'folders', sel: '.view-folders .fold-handle button', title: 'Fold', text: 'Folds the topics away, and opens them again.' },
+    { tab: 'folders', sel: '.view-folders .lib-pick', title: 'Whose library', text: 'Your library, or the libraries of people you follow.' },
+    { tab: 'folders', sel: '.view-folders .view-body .pcard, .view-folders .shelf-cites > *', title: 'A paper', text: 'Tap: its abstract and PDF. Swipe right: your note, send privately, share publicly or send to another app. Swipe left: deleted when you leave the library. Hold: choose several.' },
+    { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Menu', text: 'Import papers, organise keywords, AI, settings and library tools.' },
+    { tab: 'feed', sel: '.tab[data-root=feed]', title: 'Public library', text: 'Tab 2: new papers of the authors, journals and searches you read, and papers shared by people you follow.' },
+    { tab: 'feed', sel: '.view-feed .view-body .pcard', title: 'A new paper', text: 'Swipe right: saved to your Private library (green). Again: share it (yellow). Swipe left: out of scope (red).' },
+    { tab: 'feed', sel: '.view-feed .ribbon-menu', title: 'What you read', text: 'Read authors, journals and searches, and choose how often to look for new papers.' },
+    { tab: 'library', sel: '.tab[data-root=library]', title: 'Search', text: 'Tab 3: find any paper by its title, DOI or PubMed ID, and add it.' },
+    { tab: 'library', sel: '.view-library [data-sub=authors]', title: 'What you read', text: 'The authors and journals you read, with their keywords.' },
+    { tab: 'network', sel: '.tab[data-root=network]', title: 'My network', text: 'Tab 4 (optional): your profile, the people you follow, messages and shared libraries.' },
+    { tab: 'network', sel: '.view-network .ribbon-menu', title: 'Account', text: 'Sign in, account security and signing out.' },
+    { tab: 'folders', sel: '.view-folders .ribbon-help', title: 'Help', text: 'Tap ? at any time to take this tour again.' }
+  ];
+  var tourOn = null;
+  function helpButton() { return D.iconButton('help', 'Tour', guard(startTour), 'ribbon-help'); }
+  /** Offered once on the first start (not during another question): take the tour? A box: do not ask again. */
+  function offerTour(tries) {
+    if (root.__noTourOffer || S.getMeta('tour_asked', '') === '1' || tourOn) return;
+    tries = tries || 0;
+    if (D.overlayCount() || stack.length > 1) { if (tries < 20) root.setTimeout(guard(function () { offerTour(tries + 1); }), 3000); return; }
+    var box = h('input', { type: 'checkbox', checked: 'checked' });
+    box.checked = true;
+    D.dialog({ title: 'Welcome to Tesseract',
+      body: [h('p', 'A short tour through the four tabs: what each part does, its icons and what you can do. End it at any step, and take it again with ? at the top right.'),
+        h('label.tour-ask', box, h('span', 'Do not ask again'))],
+      confirm: 'Take the tour', cancel: 'Not now',
+      onConfirm: guard(function () { S.setMeta('tour_asked', '1'); startTour(); }),
+      onClose: guard(function () { if (box.checked) S.setMeta('tour_asked', '1'); }) });
+  }
+  function startTour() {
+    if (tourOn) return;
+    while (D.overlayCount()) { if (!D.closeTopOverlay(true)) break; }
+    while (stack.length > 1) pop();
+    if (panelCard) closePanel(panelCard);
+    var steps = TOUR.filter(function (st) { return roots[st.tab]; });
+    var i = 0;
+    var ring = h('div.tour-ring'), arrow = h('div.tour-arrow', { 'aria-hidden': 'true' }), card = h('div.tour-card', { role: 'dialog', 'aria-live': 'polite' });
+    arrow.innerHTML = '<svg viewBox="0 0 40 60" width="40" height="60"><path d="M20 4 L36 24 H26 V56 H14 V24 H4 Z" fill="#39e27a" stroke="#0d3d20" stroke-width="2" stroke-linejoin="round"/></svg>';
+    var layer = h('div.tour', ring, arrow, card);
+    doc.body.appendChild(layer);
+    function visible(sel) {
+      return Array.prototype.filter.call(doc.querySelectorAll(sel), function (n) { var r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !n.closest('.is-hidden'); })[0] || null;
+    }
+    function end() {
+      if (!tourOn) return;
+      tourOn = null;
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+      doc.removeEventListener('keydown', onKey, true);
+      root.removeEventListener('resize', place);
+      if (rootName !== 'folders') showRoot('folders');
+    }
+    function go(d) { i += d; if (i < 0) i = 0; if (i >= steps.length) { end(); return; } show(); }
+    function show() {
+      var st = steps[i];
+      if (rootName !== st.tab) showRoot(st.tab);
+      root.setTimeout(guard(function () {
+        if (!tourOn) return;
+        var el = visible(st.sel);
+        if (!el) { place(); return; }   // not on the screen now (an empty library has no chips yet): the card alone
+        var r0 = el.getBoundingClientRect();
+        if (r0.top < 60 || r0.bottom > root.innerHeight - 80) { try { el.scrollIntoView({ block: 'center' }); } catch (e) { el.scrollIntoView(); } }
+        place();
+      }), 260);
+    }
+    function place() {
+      var st = steps[i], el = visible(st.sel);
+      ring.hidden = arrow.hidden = !el;
+      var W = root.innerWidth, H = root.innerHeight, pad = 5;
+      D.clear(card);
+      card.appendChild(h('p.tour-count', 'Step ' + (i + 1) + ' of ' + steps.length));
+      card.appendChild(h('h2.tour-title', st.title));
+      card.appendChild(h('p.tour-text', st.text));
+      card.appendChild(h('div.tour-buttons',
+        h('button.btn.btn-quiet.tour-end', { type: 'button', onclick: guard(end) }, 'End tour'),
+        i > 0 ? h('button.btn.btn-outline.tour-back', { type: 'button', onclick: guard(function () { go(-1); }) }, 'Back') : null,
+        h('button.btn.btn-primary.tour-next', { type: 'button', onclick: guard(function () { go(1); }) }, i === steps.length - 1 ? 'Done' : 'Next')));
+      layer.classList.toggle('is-plain', !el);
+      if (!el) { card.style.top = Math.max(12, (H - card.offsetHeight) / 2) + 'px'; return; }
+      var r = el.getBoundingClientRect();
+      var top = Math.max(4, r.top - pad), height = Math.min(H - 8, r.bottom + pad) - top;
+      ring.style.left = Math.max(4, r.left - pad) + 'px'; ring.style.top = top + 'px';
+      ring.style.width = (Math.min(W - 4, r.right + pad) - Math.max(4, r.left - pad)) + 'px'; ring.style.height = height + 'px';
+      // the card on the side with more room; the arrow between it and the part, pointing at it
+      var cx = Math.min(W - 24, Math.max(24, r.left + r.width / 2));
+      var below = (r.top + r.bottom) / 2 < H / 2;
+      arrow.style.left = (cx - 20) + 'px';
+      arrow.classList.toggle('is-down', !below);
+      var ch = card.offsetHeight;
+      if (below) {
+        var at = Math.min(r.bottom + pad + 4, H - ch - 80);
+        arrow.style.top = at + 'px';
+        card.style.top = Math.min(at + 64, H - ch - 12) + 'px';
+      } else {
+        var ab = Math.max(r.top - pad - 64, ch + 76);
+        arrow.style.top = ab + 'px';
+        card.style.top = Math.max(12, ab - ch - 4) + 'px';
+      }
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); }
+      else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); go(-1); }
+    }
+    doc.addEventListener('keydown', onKey, true);
+    root.addEventListener('resize', place);
+    tourOn = { end: end };
+    show();
   }
 
   // ---------------------------------------------------------------- choosing several papers
@@ -605,7 +724,7 @@
           onclick: guard(function () { showSub(sub === t[0] ? 'search' : t[0]); }) }, t[1]));
       });
     }
-    var bar = h('div.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), lib.input, lib.clear),
+    var bar = h('div.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), lib.input, lib.clear), helpButton(),
       D.iconButton('menu', 'Search menu', guard(function () {
         D.actionSheet('Search', [
           TESS.people && TESS.people.sendReading ? { icon: 'envelope', label: 'Send my reading logic and keywords to a follower', hint: 'The authors and journals you read, and your keywords and Concepts, as a message',
@@ -3066,7 +3185,7 @@
           return withNote;
         }, openNote))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
-    if (x.copied) markCopied(card, x);
+    if (x.copied) markCopied(card, true);
     if (ctx.isLow && ctx.isLow(x)) markLow(card, true);
     var rk = TESS.records && TESS.records.known(r);
     if (retractedRef(r) || (rk && rk.retracted)) markRetracted(card, true);
@@ -3088,7 +3207,7 @@
   function markLow(card, on) {
     card.classList.toggle('is-low', on);
     var head = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-lowline');
-    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'Out of scope: this paper moves to the bottom'));
+    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'Out of scope: this paper moves to the bottom. Swipe right to override.'));
     if (!on && line) line.parentNode.removeChild(line);
   }
 
@@ -3130,8 +3249,8 @@
       if (right && (ctx.panel || low || doomed) && !bySave) {
         var armed = dx >= step();
         st.level = armed ? 1 : 0;
-        word.textContent = low || doomed ? (armed ? (doomed ? 'Keep it' : 'Back in scope') : '') :
-          card.querySelector('.pcard-panel') ? (armed ? 'Close' : '') : (armed ? 'Send, share, note' : 'Keep going');
+        word.textContent = low || doomed ? (armed ? (doomed ? 'Keep it' : ctx.saveBySwipe ? 'Save to your Private library' : 'Back in scope') : '') :
+          card.querySelector('.pcard-panel') ? (armed ? 'Close' : '') : (armed ? 'Share' : 'Keep going');
         under.classList.toggle('is-armed', armed);
         card.classList.toggle('arm-ok', armed);
         card.classList.remove('arm-low');
@@ -3177,7 +3296,12 @@
       if (s0.dx < 0 && card.querySelector('.pcard-panel')) { if (s0.level === -1) closePanel(card); return; }
       // marked to be removed: a swipe either way only takes that back (no panel)
       if (doomed && s0.level !== 0) { ctx.undoom(x, card); return; }
-      if (s0.dx > 0 && low && s0.dx >= step()) { ctx.setLow(x, false, card); return; }
+      if (s0.dx > 0 && low && s0.dx >= step()) {
+        // Public library: straight to green, saved to your Private library (never back to neutral)
+        if (ctx.saveBySwipe && !card.classList.contains('is-copied')) ctx.add(x, card);
+        ctx.setLow(x, false, card);
+        return;
+      }
       if (s0.dx < 0 && s0.level === -1) {
         if (card.classList.contains('is-open')) card.classList.remove('is-open');   // swiped away: the open paper closes
         closePanel(card);
@@ -3215,6 +3339,7 @@
         try { card.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
       }
       if (ctx.noLeft && dx < 0 && !card.querySelector('.pcard-panel')) dx = 0;
+      if (ctx.saveBySwipe && dx < 0 && ctx.isLow(x)) dx = 0;   // out of scope already: only a swipe to the right
       st.dx = dx;
       if (e.cancelable) e.preventDefault();
       show(dx);
@@ -3408,13 +3533,13 @@
   }
   root.document.addEventListener('visibilitychange', function () { if (root.document.visibilityState === 'hidden') guard(removeDoomed)(); });
 
-  /** A Public library paper copied to the Private library: a green border, and a line saying so. */
-  function markCopied(card) {
+  /** A paper copied to the Private library: a green border, and a line saying so (shareHint: and how to share it). */
+  function markCopied(card, shareHint) {
     card.classList.add('is-copied');
     var head = card.querySelector('.pcard-head'), old = card.querySelector('.pcard-copied');
     var pen = old ? old.querySelector('.panel-edit') : null;   // the panel open: its pen stays on the line
     if (old) old.parentNode.removeChild(old);
-    if (head) head.appendChild(h('span.pcard-copied', icon('check', 12), 'Copied to your Private library', pen));
+    if (head) head.appendChild(h('span.pcard-copied', icon('check', 12), 'Copied to your Private library', shareHint ? h('span.copied-hint', '. Swipe right again to share') : null, pen));
   }
 
   /** Adds a Public library paper to the Private library. Returns its id. */
@@ -3619,7 +3744,7 @@
       addFromPublic(x);
       // it stays where it is, open, with a green border saying it was copied
       var card = box.closest('.pcard');
-      if (card) markCopied(card);
+      if (card) markCopied(card, true);
       box.parentNode.replaceChild(feedPreview(x, ctx), box);
     }
     var main;
@@ -4286,7 +4411,7 @@
       add: function (x, card) {
         addFromPublic(x);
         copiedNow[keyOf(x)] = 1;
-        markCopied(card);
+        markCopied(card, true);
       } };
     function feedCard(x) { return paperBox(x, boxCtx); }
 
@@ -6348,7 +6473,7 @@
     roots.feed = buildFeed();
     if (TESS.people) {
       var built = TESS.people.build({
-        push: push, pop: pop, frame: frame, guard: guard, keepBeforeSignOut: keepBeforeSignOut, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
+        push: push, pop: pop, frame: frame, guard: guard, keepBeforeSignOut: keepBeforeSignOut, helpButton: helpButton, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, labelColour: labelColour, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
         displayName: displayName, readButton: readButton, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, journalList: function () { roots.feed.journalList(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, feedNow: feedNow, askNotify: askNotifyNow, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
@@ -6371,8 +6496,12 @@
     });
     root.addEventListener('pagehide', guard(function () { keepNow(false, true); }));
     root.setTimeout(guard(function () { if (accountReady()) { keysOnStart(); } keepNow(true); }), 8000);   // a first copy, then on changes
+    var hiddenAt = 0;
     doc.addEventListener('visibilitychange', guard(function () {
       if (doc.hidden) keepNow(false, true);
+      // opened again after a while away: the Private library first (not where it was left, unless something is open over it)
+      if (doc.hidden) hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 5 * 60000 && stack.length === 1 && !D.overlayCount() && !tourOn && rootName !== 'folders') showRoot('folders');
       // side by side the Public library is never left, so its new papers count as seen when the page is put away
       if (wide && roots.feed) { if (doc.hidden) { if (roots.feed.onHide) roots.feed.onHide(); } else if (roots.feed.onShow) roots.feed.onShow(); }
     }));
@@ -6380,6 +6509,7 @@
     if (root.matchMedia) root.addEventListener('resize', guard(syncWide));
     if (WEB) initWeb();
     root.setTimeout(guard(askDataFolder), 2500);
+    root.setTimeout(guard(offerTour), 4500);
     root.setTimeout(guard(function () {
       N.sweep(function (id) {
         refreshLibrary(false);
@@ -6823,9 +6953,7 @@
       // handled without closing anything (choosing ended, or back to the Private library): keep a step to come back to
       if (handled && stack.length + D.overlayCount() === before) historyStep();
     }));
-    // a link to a tab: #private, #public, #search, #network
-    var want = String(root.location.hash || '').replace(/^#/, '');
-    Object.keys(TAB_HASH).forEach(function (k) { if (TAB_HASH[k] === want && roots[k] && k !== 'folders') showRoot(k); });
+    // the app always opens on the Private library (the address names the tab, but does not choose it at start)
 
     // keys: / searches, 1 to 4 switch tabs, n adds a paper, Esc goes back (sheets close themselves on Esc)
     doc.addEventListener('keydown', guard(function (e) {

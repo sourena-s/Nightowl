@@ -135,11 +135,12 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   let mine = await ref('10.1234/w1');
   ok(mine && !mine.priority, 'Public library, swiped right: saved (no stars)');
   ok(await card('Microglia drive', fv).evaluate((c) => c.classList.contains('is-copied')) && await card('Microglia drive', fv).locator('.pcard-panel').count() === 0, 'green, no panel yet');
+  ok(/Copied to your Private library\. Swipe right again to share/.test(await card('Microglia drive', fv).textContent()), 'the green line: swipe right again to share');
   await swipe('Microglia drive', 160, fv);
   ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 1, 'swiped right again: the panel');
   ok(!/priority/i.test(await card('Microglia drive', fv).textContent()) && !(await card('Microglia drive', fv).locator('.panel-star').count()), 'no stars, no priority');
   ok(await card('Microglia drive', fv).locator('.panel-edit').isVisible(), 'the Public library panel has the pen too');
-  ok(await card('Microglia drive', fv).evaluate((c) => /57, 226, 122|31, 157, 79/.test(getComputedStyle(c).borderTopColor)), 'Public library: the border is green');
+  ok(await card('Microglia drive', fv).evaluate((c) => /255, 214, 10/.test(getComputedStyle(c).borderTopColor)), 'the panel open (sharing): a bright yellow outline');
   await card('Microglia drive', fv).locator('.panel-note').fill('For the journal club.'); await wait(900);
   ok((await ref('10.1234/w1')).notes === 'For the journal club.', 'the note is kept as it is typed');
   // the first public share from here: said first that it is kept a week
@@ -200,6 +201,14 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(await ref('10.1234/w2'), 'saved by a swipe');
   await swipe('Astrocytes clear', -160, fv);
   ok(!(await page.$('.overlay-dialog')) && !(await ref('10.1234/w2')), 'swiped left: out of the Private library, nothing asked');
+  const ac = () => card('Astrocytes clear', fv);
+  ok(await ac().evaluate((c) => c.classList.contains('is-low')) && /Swipe right to override\./.test(await ac().textContent()), 'red: swipe right to override');
+  await swipe('Astrocytes clear', -160, fv);
+  ok(await ac().evaluate((c) => c.classList.contains('is-low')) && !(await ref('10.1234/w2')), 'red: a swipe to the left does nothing');
+  await swipe('Astrocytes clear', 160, fv);
+  ok(await ac().evaluate((c) => c.classList.contains('is-copied') && !c.classList.contains('is-low')) && await ref('10.1234/w2'), 'red, swiped right: green, saved (not neutral)');
+  await swipe('Astrocytes clear', -160, fv);
+  ok(await ac().evaluate((c) => c.classList.contains('is-low') && !c.classList.contains('is-copied')) && !(await ref('10.1234/w2')), 'green, swiped left: red at once (not neutral)');
 
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();
