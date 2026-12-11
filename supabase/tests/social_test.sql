@@ -287,6 +287,22 @@ select public.t_as('cccccccc-0000-0000-0000-000000000003');
 select public.t_eq((public.set_profile('{"network_off": false}') ->> 'messages_on')::boolean, true, 'network on switches messages on');
 select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
 select public.t_eq(jsonb_array_length(public.search_members('annan')), 1, 'found again');
+
+-- the name: from the papers, changed a little
+select public.t_eq(public.name_change_ok('Sourena Soheili Nezhad', 'Sourena Soheili-Nezhad'), true, 'a space made a hyphen');
+select public.t_eq(public.name_change_ok('Sourena SoheiliNezhad', 'Sourena Soheili-Nezhad'), true, 'a hyphen added');
+select public.t_eq(public.name_change_ok('Sourena soheili Nezhad', 'Sourena Soheili Nezhad'), true, 'one letter''s case');
+select public.t_eq(public.name_change_ok('SourenaSoheili', 'Sourena Soheili'), true, 'a space added');
+select public.t_eq(public.name_change_ok('sourena soheili', 'Sourena Soheili'), false, 'two letters'' case');
+select public.t_eq(public.name_change_ok('Sourena Soheili', 'Sorena Soheili'), false, 'a letter taken away');
+select public.t_eq(public.name_change_ok('Sourena Soheili', 'Sourena Soheilli'), false, 'a letter added');
+select public.t_eq(public.name_change_ok('Ann Beta', 'Ann  Beta'), false, 'two spaces in a row');
+select public.t_eq(public.name_change_ok('AnnBetaGamma', 'Ann Beta Gamma'), false, 'two spaces added');
+select public.t_eq(public.my_paper_name(), public.me() ->> 'name', 'the name from the papers, before any change');
+select public.t_err($$select public.set_name('Someone Else')$$, 'one space and one hyphen', 'another name is refused');
+select public.t_eq(public.set_name(lower(substr(public.me() ->> 'name', 1, 1)) || substr(public.me() ->> 'name', 2)) ->> 'name' <> '', true, 'a small change is saved');
+select public.t_eq(public.my_paper_name() <> public.me() ->> 'name', true, 'the name from the papers kept apart');
+select public.t_eq(public.set_name(public.my_paper_name()) ->> 'name', public.my_paper_name(), 'changed back');
 reset role;
 
 \echo ALL SOCIAL SQL TESTS PASSED

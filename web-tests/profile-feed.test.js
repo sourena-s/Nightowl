@@ -64,6 +64,21 @@ function oa(id, title, date, extra) {
   await page.locator('.profile .inline-edit button', { hasText: 'Cancel' }).click(); await wait(300);
   ok(!(await page.$('.profile .inline-edit')) && await page.$('.profile-bio'), 'Cancel: the bio as it was');
 
+  // ---- the name: a pencil; one space, one hyphen and one letter's case at most
+  ok(await page.$('.profile-name .edit-tag'), 'a pencil by the name');
+  ok(!/endorsed by/.test(await page.textContent('.view-network .profile')), 'no word on who endorsed whom');
+  await page.click('.profile-name .edit-tag'); await wait(400);
+  await page.fill('.profile .inline-edit input', 'Anna Muller');
+  await page.locator('.profile .inline-edit button', { hasText: 'Save' }).click(); await wait(400);
+  ok(await page.$('.profile .inline-edit') && /one hyphen/.test(await page.textContent('#toasts')), 'a letter added: refused');
+  await page.fill('.profile .inline-edit input', 'Ann Mul-ler');
+  await page.locator('.profile .inline-edit button', { hasText: 'Save' }).click(); await wait(600);
+  ok(/Ann Mul-ler/.test(await page.textContent('.profile-name')) && await page.evaluate(() => window.Android.__net.members['u-ann'].name) === 'Ann Mul-ler', 'a hyphen added: saved');
+  await page.click('.profile-name .edit-tag'); await wait(400);
+  await page.fill('.profile .inline-edit input', 'Ann Muller');
+  await page.locator('.profile .inline-edit button', { hasText: 'Save' }).click(); await wait(600);
+  ok(/^Ann Muller/.test(await page.textContent('.profile-name')), 'back to the name from the papers');
+
   // ---- no research keywords on the profile
   ok(!(await page.$('.profile-keywords')) && !/Research keywords/.test(await page.textContent('.view-network .profile')), 'no research keywords on the profile');
 

@@ -132,6 +132,9 @@ Migrations added since the last deploy (6 December): `20261208120000_backup_ofte
 too (terms, invites, profile bio, `open_library`).
 
 - [x] Deploy the migrations and both functions (above).
+- [ ] **Your name, changed a little (11 December 2026):** push `20261211100000_edit_name` (`members.paper_name`,
+      `name_change_ok`, `set_name`, `my_paper_name`). Until then the pencil by your name says the server cannot change
+      names yet.
 - [ ] **Supabase dashboard, Authentication, Emails, SMTP Settings: Sender name "Tesseract"** (it still says Nightowl, so
       the sign-in code emails come from Nightowl). Only the name changes; the Brevo settings stay.
 - [x] **Second and changed addresses (10 December 2026, deployed):** push `20261210400000_member_emails` (a member's personal

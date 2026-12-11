@@ -156,9 +156,28 @@
     return d.getDate() + ' ' + months[d.getMonth()] + (d.getFullYear() !== now.getFullYear() ? ' ' + d.getFullYear() : '');
   }
 
+  /**
+   * Whether next is orig with at most one space added, one hyphen added (or a space made a hyphen) and one letter's case
+   * changed (as the server's name_change_ok).
+   */
+  function nameChangeOk(orig, next) {
+    if (typeof orig !== 'string' || typeof next !== 'string' || next !== next.trim() || /  /.test(next) || next.length < 2) return false;
+    var i = 0, j = 0, sp = 1, hy = 1, cs = 1;
+    while (j < next.length) {
+      var a = i < orig.length ? orig.charAt(i) : null, b = next.charAt(j);
+      if (a !== null && a === b) { i++; j++; }
+      else if (a !== null && a.toLowerCase() === b.toLowerCase() && cs > 0) { cs--; i++; j++; }
+      else if (b === '-' && a === ' ' && hy > 0) { hy--; i++; j++; }
+      else if (b === ' ' && sp > 0) { sp--; j++; }
+      else if (b === '-' && hy > 0) { hy--; j++; }
+      else return false;
+    }
+    return i >= orig.length;
+  }
+
   function verifiedLine(p) {
     var at = p.domain ? 'Verified address at ' + p.domain : 'Verified author';
-    return p.route === 'endorsed' ? at + ', endorsed by ' + (p.endorsed_by || 'their corresponding author') : at;
+    return at;   // who endorsed whom is not shown
   }
 
   function relation(p) {
@@ -2070,7 +2089,8 @@
       } else if (mine) head.appendChild(h('div.profile-top', h('button.profile-photo.is-mine', { type: 'button', 'class': p.photo ? '' : 'is-placeholder', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16))), netSide()));
       else head.appendChild(p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
         : h('div.profile-photo', pic));
-      head.appendChild(h('h2.profile-name', p.name));
+      if (editing === 'name') head.appendChild(editPad);
+      else head.appendChild(h('h2.profile-name', p.name, mine ? editTag(editName, 'Change your name') : null));
       // on the right of your tesseract (or photo): the network switch, and under it a small (What's this?)
       function netSide() {
         return h('div.net-side', networkToggle(), h('button.inline-link.setting-what.net-what', { type: 'button', onclick: ui.guard(function () {
@@ -2299,6 +2319,26 @@
     }
 
     /** A short bio, 300 characters at most, shown under your name. */
+    // your name as on your papers, changed a little (as the server allows): one space and one hyphen added, one letter's case
+    function editName() {
+      C.rpc('my_paper_name', {}, ui.guard(function (err, orig) {
+        if (err || typeof orig !== 'string') {
+          D.dialog({ title: 'Not yet', cancel: 'Close', body: 'The Tesseract server cannot change names yet. It works once the server is updated.' });
+          return;
+        }
+        startEdit('name', textEditor({ label: 'Your name', value: p.name, note: 'As on your papers. You can add one space and one hyphen, and change one letter between capital and small.', onSave: function (text) {
+          if (text === p.name) { endEdit(); return; }
+          if (!nameChangeOk(orig, text)) { D.toast('Add one space and one hyphen at most, and change one letter\u2019s case at most'); return; }
+          C.rpc('set_name', { new_name: text }, ui.guard(function (e2, fresh) {
+            if (e2) { fail(e2); return; }
+            if (fresh) setMember(fresh);
+            p.name = text;
+            endEdit();
+            v.refresh();
+          }));
+        } }));
+      }));
+    }
     function editBio() {
       var MAX = 300;
       startEdit('bio', textEditor({ label: 'Your bio', multiline: true, max: MAX, value: p.bio, placeholder: 'What you work on, in a sentence or two', onSave: function (text) {
@@ -2694,6 +2734,10 @@
   // ---------------------------------------------------------------- account
 
   function signOut() {
+    // the library saved to this account first: another account signed in here gets its own
+    if (ui.keepBeforeSignOut) ui.keepBeforeSignOut(ui.guard(signOutNow)); else signOutNow();
+  }
+  function signOutNow() {
     C.signOut(ui.guard(function () {
       setMember(null);
       S.setMeta('people_seen', '');

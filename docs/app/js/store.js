@@ -1068,6 +1068,18 @@
   var FOLLOW_META = ['read_all', 'global_off', 'notify_off'];
   var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts', 'deleted_keys', 'library_picks'];
 
+  // the library's own state besides papers and what you read (a library of another account starts without them)
+  var LIBRARY_STATE = ['public_shares', 'public_hidden', 'public_low', 'feed_updates', 'shares_seen', 'people_seen', 'records', 'preprint_names',
+    'account_backup_at', 'account_backup_server_at'];
+  /** Empties the library: papers, what you read, its Public library and its settings (the device's own stay). */
+  function wipeLibrary() {
+    var keys = BACKUP_META.concat(FOLLOW_META, LIBRARY_STATE);
+    batch([{ sql: 'DELETE FROM refs', args: [] }, { sql: 'DELETE FROM feed', args: [] }, { sql: 'DELETE FROM follows', args: [] },
+      { sql: 'DELETE FROM meta WHERE k IN (' + keys.map(function () { return '?'; }).join(', ') + ')', args: keys }]);
+    metaMemo = null;
+    changedAt = Date.now(); changeSeq++; settingsSeq++;
+  }
+
   /** Everything worth keeping, as one JSON text: papers (with tags and notes), what you read with its keywords, settings. */
   function fullBackup() {
     var meta = {};
@@ -1185,7 +1197,7 @@
 
   return { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, joinVersions: joinVersions, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
-    list: list, all: all, stats: stats, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
+    list: list, all: all, stats: stats, wipeLibrary: wipeLibrary, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck, withPdfs: withPdfs,
     shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, generation: generation, fullBackup: fullBackup, profileExport: profileExport, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
     feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,

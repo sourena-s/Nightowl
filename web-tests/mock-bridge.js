@@ -305,6 +305,7 @@
     function netCall(method, path, body, auth) {
       if (!net) return [0, { error: 'setup' }];
       var me = netMe();
+      function backupOf(u) { if (net.backups && Object.prototype.hasOwnProperty.call(net.backups, u)) return net.backups[u]; return net.backups ? null : net.backup || null; }
       if (path === 'auth/v1/otp') { net.codeSentTo = body.email; return [200, {}]; }
       if (path === 'functions/v1/endorse') {   // the lookups before sign-up: no sign-in
         if (body.action === 'sign_in_address') {
@@ -404,6 +405,23 @@
           if (net.oldProfile) { delete answer.library_share; delete mine.library_share; }   // a server from before sharing
           return [200, answer];
         }
+        case 'my_paper_name': { var mm = net.members[me]; return [200, mm.paper_name || mm.name]; }
+        case 'set_name': {
+          var mn = net.members[me], orig = mn.paper_name || mn.name, nx = String(a.new_name || '');
+          var ok = (function () {   // as the server's name_change_ok
+            if (nx !== nx.trim() || /  /.test(nx) || nx.length < 2) return false;
+            var i = 0, j = 0, sp = 1, hy = 1, cs = 1;
+            while (j < nx.length) {
+              var c1 = i < orig.length ? orig.charAt(i) : null, c2 = nx.charAt(j);
+              if (c1 !== null && c1 === c2) { i++; j++; } else if (c1 !== null && c1.toLowerCase() === c2.toLowerCase() && cs > 0) { cs--; i++; j++; }
+              else if (c2 === '-' && c1 === ' ' && hy > 0) { hy--; i++; j++; } else if (c2 === ' ' && sp > 0) { sp--; j++; } else if (c2 === '-' && hy > 0) { hy--; j++; } else return false;
+            }
+            return i >= orig.length;
+          })();
+          if (!ok) return [400, { code: 'P0001', message: 'You can add one space and one hyphen, and change one letter between capital and small' }];
+          mn.paper_name = orig; mn.name = nx;
+          return [200, personRow(me)];
+        }
         case 'set_reading_shares':
           net.follows.forEach(function (f) { if (f[0] === me && f[1] === a.who) f[3] = a.wanted !== false; });
           return [200, true];
@@ -493,9 +511,10 @@
           net.messages.push(lrow);
           return [200, { id: lrow.id, mine: true, body: lrow.body, at: lrow.at, read: false, list: a.list }];
         }
-        case 'save_backup': net.backup = { data: a.data, encoding: a.encoding, papers: a.papers, at: new Date().toISOString() }; return [200, { saved: true, at: net.backup.at }];
-        case 'backup_info': return [200, net.backup ? { at: net.backup.at, papers: net.backup.papers, size: String(net.backup.data).length } : null];
-        case 'my_backup': return [200, net.backup || null];
+        // one copy per account (net.backup: the copy of the account that saved last, or the one given at the start)
+        case 'save_backup': net.backup = { data: a.data, encoding: a.encoding, papers: a.papers, at: new Date().toISOString() }; net.backups = net.backups || {}; net.backups[me] = net.backup; return [200, { saved: true, at: net.backup.at }];
+        case 'backup_info': { var bi = backupOf(me); return [200, bi ? { at: bi.at, papers: bi.papers, size: String(bi.data).length } : null]; }
+        case 'my_backup': return [200, backupOf(me)];
         case 'report': net.reports.push(a); return [200, true];
       }
       return [404, { message: 'no rpc ' + name }];

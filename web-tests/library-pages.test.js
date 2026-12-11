@@ -30,9 +30,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
     const kids = [...inner.children];
     return { pager: kids.findIndex((k) => k.classList.contains('lib-pager')), chips: kids.findIndex((k) => k.querySelector('.kw-pages')) };
   });
-  ok(order.pager >= 0 && order.pager < order.chips, 'Private library: the page dots are above the chips');
+  ok(!(await page.isVisible('.view-folders .lib-pager')), 'Private library: no page dots shown');
   const box = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }, sel);
-  ok((await box('.view-folders .lib-pager')).bottom <= (await box('.view-folders .kw-page .label-chip')).top + 1, 'and drawn above them (on the row of the topic\u2019s name)');
 
   // ---- the strip as high as the page shown
   const sizes = () => page.evaluate(() => { const p = document.querySelector('.view-folders .kw-pages'); return { strip: p.offsetHeight, pages: [...p.children].map((k) => k.offsetHeight) }; });
@@ -67,7 +66,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
     const kids = [...cloud.parentNode.children];
     return { pager: kids.indexOf(cloud), chips: kids.findIndex((k) => k.querySelector && k.querySelector('.kw-pages')) };
   });
-  ok(feed && feed.pager >= 0 && feed.pager < feed.chips, 'Public library: the page dots are above the chips');
+  ok(!(await page.isVisible('.view-feed .lib-pager')), 'Public library: no page dots shown');
 
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();

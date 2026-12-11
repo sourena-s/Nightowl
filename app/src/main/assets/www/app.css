@@ -1975,6 +1975,6 @@ html[data-theme="day"] .pcard.has-pub-panel { border-color: #1f9d4f; }
 .panel-note-x[hidden] { display: none; }
 .panel-note-x:active { opacity: .6; }
 /* the topic window: its name on the row of the page dots, the chips right under */
-.lib-pager { position: relative; z-index: 1; height: 5px; margin: 9px 0 -14px; pointer-events: none; }
+.lib-pager { display: none; }
 .kw-page, .filter-secs .kw-page { padding-top: 0; }
 .filter-panel .kw-page .filter-head.is-toggle { padding-top: 0; padding-bottom: 1px; }

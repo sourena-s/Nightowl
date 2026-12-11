@@ -6437,7 +6437,7 @@
     roots.feed = buildFeed();
     if (TESS.people) {
       var built = TESS.people.build({
-        push: push, pop: pop, frame: frame, guard: guard, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
+        push: push, pop: pop, frame: frame, guard: guard, keepBeforeSignOut: keepBeforeSignOut, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, labelColour: labelColour, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
         displayName: displayName, readButton: readButton, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, journalList: function () { roots.feed.journalList(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, feedNow: feedNow, starsNode: starsNode, PRIORITY: PRIORITY, askNotify: askNotifyNow, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
@@ -6522,6 +6522,60 @@
       }));
     }));
   }
+  // ---- one library per account: the account this device's library belongs to (meta library_owner). Another account
+  // signed in: the library becomes that account's copy (or empty); the one before stays on its own account (saved
+  // before signing out) and comes back when it signs in again.
+  function accountUser() { var st = TESS.cloud && TESS.cloud.state ? TESS.cloud.state() : null; return st && st.signedIn && st.user ? String(st.user) : ''; }
+  var switching = false;
+  /** Whether this library is the signed-in account's (true: go on keeping it); false while it is being switched. */
+  function ownerOk() {
+    var me = accountUser();
+    if (!me) return true;
+    var owner = S.getMeta('library_owner', '');
+    if (!owner) { S.setMeta('library_owner', me); return true; }   // the first account here: this library is its own
+    if (owner === me) return true;
+    if (!switching) switchLibrary(me);
+    return false;
+  }
+  function switchLibrary(me) {
+    switching = true;
+    TESS.cloud.rpc('my_backup', {}, guard(function (err, b) {
+      // no connection, or the session ended: tried again later (nothing is sent meanwhile)
+      if (err && (err.kind === 'network' || err.kind === 'signin' || err.kind === 'limit')) { root.setTimeout(function () { switching = false; }, 30000); return; }
+      function done(json) {
+        S.wipeLibrary();
+        S.setMeta('library_owner', me);
+        keep.local = 0; keep.server = 0; keep.localSum = null; keep.serverSum = null; keep.localDirty = 0; keep.serverDirty = 0; keep.fails = 0;
+        pull.done = false; pull.tried = 0;
+        doomed = {};
+        switching = false;
+        if (json) bringBack(json, [], 'your Tesseract account', true);
+        else { refreshLibrary(true); if (roots.feed && roots.feed.render) roots.feed.render(); if (roots.folders && roots.folders.render) roots.folders.render(); }
+        D.toast(json ? 'This account\u2019s library' : 'This account has no library yet');
+      }
+      if (err || !b || !b.data) { done(null); return; }
+      unpack(b, guard(function (json) { if (json) done(json); else root.setTimeout(function () { switching = false; }, 30000); }));
+    }));
+  }
+  /**
+   * Before signing out: the library saved to the account first (so another account signed in here can take its
+   * place). Unsaved after a few seconds (no connection): asked whether to sign out anyway. cb() signs out.
+   */
+  function keepBeforeSignOut(cb) {
+    if (!accountReady() || S.getMeta('library_owner', '') !== accountUser() || (S.lastChange() <= keep.server && !keep.busy)) { cb(); return; }
+    var fails0 = keep.fails, started = Date.now();
+    keepNow(true, true);
+    (function wait() {
+      if (S.lastChange() <= keep.server && !keep.busy) { cb(); return; }
+      if (keep.fails > fails0 || Date.now() - started > 10000) {
+        D.dialog({ title: 'Sign out anyway?', danger: true, confirm: 'Sign out', cancel: 'Stay signed in',
+          body: 'Your latest changes are not on your account yet (no connection?). If another account signs in here, this phone shows that account\u2019s library, and these changes stay only in the library file on this phone.',
+          onConfirm: guard(cb) });
+        return;
+      }
+      root.setTimeout(wait, 400);
+    })();
+  }
   function serverWait(force) { return keep.fails ? BACKOFF[Math.min(keep.fails, BACKOFF.length) - 1] : (force ? 60000 : SERVER_MIN); }
 
   function hasDataFolder() { return !!(bridge && bridge.saveData); }
@@ -6574,6 +6628,7 @@
     // the app being put away (flush) does not wait
     if (force) keep.wantForce = true;
     if (!flush && userBusy(Date.now())) return;
+    if (!ownerOk()) return;   // another account's library is coming in its place: nothing is kept or sent meanwhile
     force = force || !!keep.wantForce;
     keep.wantForce = false;
     var changed = S.lastChange(), now = Date.now(), some = null, text = null, sum = null;
