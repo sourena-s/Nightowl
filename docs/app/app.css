@@ -960,6 +960,7 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 /* Organise tags */
 .org-cloud { margin: 6px 0 10px; }
 .org-ask { margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; }
+.chip.kw-all.is-on { background: var(--amber); border-color: var(--amber); color: var(--amber-ink, #111); font-weight: 600; }
 .org-confirm { max-height: 60vh; overflow: auto; font-size: 13px; color: var(--text-2); }
 .org-confirm-head { margin-bottom: 6px; font-size: 15px; color: var(--text); }
 .org-group + .org-group { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }

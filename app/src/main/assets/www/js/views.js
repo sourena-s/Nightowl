@@ -1250,6 +1250,28 @@
           D.iconButton('close', 'Remove ' + g, guard(function () { groups.splice(i, 1); draw(); }), 'kw-remove')));
       });
       if (onChange) onChange(groups.length);
+      paintAll();
+    }
+    // (all): every keyword, or every Concept, as a group of its own, so any one of them lets a paper through (union,
+    // not intersection); tapped again, those groups go
+    var allKw = S.tagCounts().map(function (t) { return t.tag; });
+    var allCs = S.concepts().map(function (c) { return '@' + c.name; });
+    function has(w) { return groups.some(function (g) { return U.fold(g) === U.fold(w); }); }
+    function allOn(list) { return list.length > 0 && list.every(has); }
+    function toggleAll(list) {
+      if (allOn(list)) groups = groups.filter(function (g) { return !list.some(function (w) { return U.fold(w) === U.fold(g); }); });
+      else list.forEach(function (w) { if (!has(w)) groups.push(w); });
+      draw();
+    }
+    var kwAllBtn = allKw.length ? h('button.chip.kw-all', { type: 'button', 'aria-label': 'All your keywords, any one of them', onclick: function () { toggleAll(allKw); } }, '(all)') : null;
+    var csAllBtn = allCs.length ? h('button.chip.kw-all', { type: 'button', 'aria-label': 'All your Concepts, any one of them', onclick: function () { toggleAll(allCs); } }, '(all)') : null;
+    function paintAll() {
+      [[kwAllBtn, allKw], [csAllBtn, allCs]].forEach(function (x) {
+        if (!x[0]) return;
+        var on = allOn(x[1]);
+        x[0].classList.toggle('is-on', on);
+        x[0].setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
     }
     function add(text) {
       // a Concept is written by its name (no @ needed): kept as @name, which the reading logic expands to its keywords
@@ -1265,7 +1287,8 @@
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); guard(addTyped)(); } });
     // your Concepts, to put into the group being typed: @name stands for any one of its keywords
     var cs = S.concepts();
-    var conceptRow = cs.length ? h('div.chip-wrap.flush.concept-offer', h('span.concept-offer-label', 'Concepts:'), cs.map(function (c) {
+    var kwRow = kwAllBtn ? h('div.chip-wrap.flush.concept-offer', h('span.concept-offer-label', 'Keywords:'), kwAllBtn) : null;
+    var conceptRow = cs.length ? h('div.chip-wrap.flush.concept-offer', h('span.concept-offer-label', 'Concepts:'), csAllBtn, cs.map(function (c) {
       return h('button.chip.kw-concept-chip', { type: 'button', title: c.words.join(', '), onclick: function () {
         var t = input.value.trim();
         input.value = (t && !/,\s*$/.test(t) ? t + ', ' : t) + c.name;
@@ -1274,7 +1297,7 @@
     })) : null;
     draw();
     return {
-      node: h('div.kw-editor', list, h('div.picker-new', input, h('button.btn.btn-outline.tag-plus', { type: 'button', 'aria-label': 'Add this group', onclick: guard(addTyped) }, icon('plus', 20))), conceptRow),
+      node: h('div.kw-editor', list, h('div.picker-new', input, h('button.btn.btn-outline.tag-plus', { type: 'button', 'aria-label': 'Add this group', onclick: guard(addTyped) }, icon('plus', 20))), kwRow, conceptRow),
       add: add,
       /** The groups, with anything typed but not yet added. */
       value: function () { if (input.value.trim()) { add(input.value); input.value = ''; } return groups.slice(); }
@@ -7428,5 +7451,5 @@
   }
 
   root.__openDetailForTest = function (id) { openDetail(id); };
-  TESS.views = { init: init, back: back, handleEvents: handleEvents, applyTheme: applyTheme, reportError: reportError, keepNow: function (f, flush) { keepNow(!!f, !!flush); } };
+  TESS.views = { init: init, back: back, handleEvents: handleEvents, applyTheme: applyTheme, reportError: reportError, keepNow: function (f, flush) { keepNow(!!f, !!flush); }, editJournalGroups: editJournalGroups };
 })(window);
