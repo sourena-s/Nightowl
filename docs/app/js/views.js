@@ -281,7 +281,7 @@
       watch: function () { return String(roots.folders.peek().boxes); },
       prep: function () { tourLib({ clear: true }); } },
     { tab: 'folders', sel: '.view-folders .kw-pages', title: 'Topics',
-      text: 'Create keywords to sort and find papers faster. "Concepts" are meta-keywords that group several keywords; for example, the Concept "Neurodegeneration" can include Alzheimer\u2019s, Parkinson\u2019s and ALS. Tap a keyword to toggle. Swipe sideways on this screen to filter by other topics, including journals and authors.',
+      text: 'Create keywords to sort and find papers faster. "Concepts" are meta-keywords that group several keywords; for example, the Concept "Neurodegeneration" can include Alzheimer\u2019s, Parkinson\u2019s and ALS. Tap a keyword to toggle. Use the topic slider below the chips to filter by other topics, including journals and authors.',
       tryIt: 'Try it: tap Neurodegeneration, then swipe sideways here to see the keywords.',
       watch: function () { var p = roots.folders.peek(); return p.path + '/' + p.page; },
       prep: function () { tourLib({ clear: true, open: true, page: 0 }); } },
@@ -4257,17 +4257,6 @@
         wheelTimer = root.setTimeout(function () { var go = wheel * 0.3 >= PULL_AT; wheel = 0; if (go) refreshAll(); else if (!refreshing) paintPull(0, 'back'); }, 220);
       }, { passive: true });
     })();
-    // in boxes, a sideways swipe on the papers' area goes to the next (or previous) topic page
-    topicSwipe(body, function (dir) {
-      if (!boxView || feedQuery) return;
-      var i = Math.max(0, Math.min(3, (feedPage < 0 ? 0 : feedPage) + dir));
-      if (i === feedPage) return;
-      body.scrollTop = 0;
-      var pg = feedPagesNow;
-      if (pg && pg.isConnected && pg.clientWidth && pg.slideTo) { pg.slideTo(i); return; }   // the strip slides; the papers follow
-      feedPage = i;
-      draw(lastItems, lastWaiting, true, true);
-    });
     var renderSeq = 0;
     var PAGE = 40;            // papers drawn at first (more as you scroll): a quick first screen
     var shown = PAGE;          // papers drawn; scrolling to the end draws the next 100
@@ -4666,7 +4655,7 @@
       // drawn again on the page shown, at once and without animating there (else a tap shows Concepts for a moment,
       // then a fast swipe back); again a moment later if it was not laid out yet (the tab hidden)
       var startAt = feedPage;
-      function toPage() { pages.style.scrollBehavior = 'auto'; pages.scrollLeft = pages.children[startAt].offsetLeft; pages.style.scrollBehavior = ''; }
+      function toPage() { pages.style.scrollBehavior = 'auto'; pages.scrollLeft = pages.children[startAt].offsetLeft - pages.children[0].offsetLeft; pages.style.scrollBehavior = ''; }
       if (startAt) { toPage(); if (!pages.clientWidth) root.setTimeout(toPage, 0); }
       fold.paint(filterOpen, picked.length || within);
       viewIcon(boxBtn, boxView);
@@ -5606,140 +5595,57 @@
   function cancelPaced(key) { pacedSeq[key] = (pacedSeq[key] || 0) + 1; }
 
   /**
-   * The strip of topic pages: as high as the page shown. While it slides, as high as the higher of the two pages in
-   * view (so it changes only as a page is crossed, not every frame, and the papers below hold still); when it has
-   * settled, the page's own height (eased by CSS). pages.onSettle(cb): cb once the strip has stopped.
+   * The strip of topic pages, one shown at a time: chosen with the topic slider or its names (not swiped). As high as
+   * the page shown. pages.slideTo(i): that page at once, its chips coming in from a little above (a short fade);
+   * pages.onSettle(cb): cb once the page has changed (the papers below follow then).
    */
   function fitPages(pages) {
-    var settleT = null, settled = [];
+    var settled = [];
     function shown() {
       var kids = pages.children, x0 = kids[0].offsetLeft, at = pages.scrollLeft, i = 0;
       while (i < kids.length - 1 && kids[i + 1].offsetLeft - x0 <= at + 1) i++;
       return i;
     }
-    function setH(hgt) { if (hgt > 0 && pages.style.height !== hgt + 'px') pages.style.height = hgt + 'px'; }
-    function fit(still) {
+    function fit() {
       var kids = pages.children;
       if (!kids.length || !pages.clientWidth) return;   // not laid out (the tab hidden): measured when it is
-      var i = shown(), x0 = kids[0].offsetLeft, off = pages.scrollLeft - (kids[i].offsetLeft - x0);
-      if (still === true || off < 2) { setH(kids[i].offsetHeight); return; }
-      setH(Math.max(kids[i].offsetHeight, kids[Math.min(kids.length - 1, i + 1)].offsetHeight));
-    }
-    function settle() {
-      if (sliding || (tst && tst.side)) return;   // our own slide, or a finger on it: settled when it ends
-      root.clearTimeout(settleT); settleT = null;
-      aim = null;
-      fit(true);
-      settled.forEach(function (cb) { cb(); });
+      var hgt = kids[shown()].offsetHeight;
+      if (hgt > 0 && pages.style.height !== hgt + 'px') pages.style.height = hgt + 'px';
     }
     pages.onSettle = function (cb) { settled.push(cb); };
-    /**
-     * To page i, fast (110ms, easing out; the browser's own smooth scroll takes about three times as long). The snap is
-     * off while it slides (it would pull against it), and the strip settles when it arrives.
-     */
-    var sliding = null;
     pages.slideTo = function (i) {
       var kids = pages.children;
       if (!kids.length) return;
       i = Math.max(0, Math.min(kids.length - 1, i));
-      var to = kids[i].offsetLeft - kids[0].offsetLeft, from = pages.scrollLeft, t0 = 0, MS = 110;
-      if (!pages.clientWidth) { pages.scrollLeft = to; return; }
-      if (Math.abs(pages.scrollLeft - to) < 1) { pages.style.scrollSnapType = ''; return; }
-      aim = i;
-      if (sliding) root.cancelAnimationFrame(sliding);
-      pages.style.scrollSnapType = 'none';
-      function step(t) {
-        if (!t0) t0 = t;
-        var k = Math.min(1, (t - t0) / MS), e = 1 - Math.pow(1 - k, 3);
-        pages.scrollLeft = from + (to - from) * e;
-        if (k < 1) { sliding = root.requestAnimationFrame(step); return; }
-        sliding = null;
-        pages.style.scrollSnapType = '';
-        settle();
-      }
-      sliding = root.requestAnimationFrame(step);
+      var to = kids[i].offsetLeft - kids[0].offsetLeft;
+      if (Math.abs(pages.scrollLeft - to) < 1) return;
+      pages.scrollLeft = to;
+      // the new chips come in: from a little above, fading in (once, each time the page changes)
+      var page = kids[i];
+      page.classList.remove('is-entering');
+      void page.offsetWidth;   // so the animation starts again
+      page.classList.add('is-entering');
+      root.setTimeout(function () { page.classList.remove('is-entering'); }, 260);
     };
-    if ('onscrollend' in root) pages.addEventListener('scrollend', settle);
-    pages.addEventListener('scroll', function () { root.clearTimeout(settleT); settleT = root.setTimeout(settle, 'onscrollend' in root ? 400 : 140); }, { passive: true });
-    pages.addEventListener('scroll', fit, { passive: true });
-    var st = null, swipedAt = 0;
-    // a finger: a short sideways swipe (24px) turns the page, even if the strip's own scrolling took it and would
-    // snap back (touch events come through though the browser scrolls; pointer events stop)
-    // a finger: the strip follows it sideways (the browser's own sideways scrolling is off, touch-action: pan-y, so it
-    // cannot fling on by itself); let go, it moves exactly one page on (24px is enough) or back to where it was
-    var tst = null, aim = null;   // aim: the page the strip is sliding to (null: at rest)
-    pages.addEventListener('touchstart', function (e) {
-      var t = e.touches[0];
-      if (e.touches.length !== 1) { tst = null; return; }
-      if (sliding) { root.cancelAnimationFrame(sliding); sliding = null; }   // caught mid-slide: held where it is
-      // still sliding to a page: the next swipe goes on from that page, not from where the strip is now
-      tst = { x: t.clientX, y: t.clientY, left: pages.scrollLeft, page: aim !== null ? aim : pages.children.length ? shown() : 0, side: null };
+    // the page changed (the scroll event names it to the library first): the height, then the papers below
+    var lastShown = 0, due = false;
+    pages.addEventListener('scroll', function () {
+      fit();
+      if (!pages.children.length || shown() === lastShown || due) return;
+      due = true;
+      (root.requestAnimationFrame || root.setTimeout)(function () {
+        due = false;
+        lastShown = shown();
+        settled.forEach(function (cb) { cb(); });
+      });
     }, { passive: true });
-    pages.addEventListener('touchmove', function (e) {
-      if (!tst) return;
-      var t = e.touches[0], dx = t.clientX - tst.x, dy = t.clientY - tst.y;
-      if (tst.side === null) {
-        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-        tst.side = Math.abs(dx) > Math.abs(dy);   // sideways: the strip's; up or down: the page scrolls
-        if (tst.side) pages.style.scrollSnapType = 'none';
-      }
-      if (!tst.side) return;
-      pages.scrollLeft = tst.left - dx;
-    }, { passive: true });
-    function letGo(e, cancelled) {
-      if (!tst) return;
-      var t = e.changedTouches && e.changedTouches[0], dx = t ? t.clientX - tst.x : 0, from = tst.page, side = tst.side;
-      tst = null;
-      if (!side) { pages.style.scrollSnapType = ''; return; }
-      swipedAt = Date.now();   // a swipe, not a tap on the chip it began on
-      var i = from;
-      if (!cancelled && Math.abs(dx) >= 24) i = from + (dx < 0 ? 1 : -1);
-      pages.slideTo(i);   // one page on, or back (and the snap comes back when it arrives)
-    }
-    pages.addEventListener('touchend', function (e) { letGo(e, false); }, { passive: true });
-    pages.addEventListener('touchcancel', function (e) { letGo(e, true); }, { passive: true });
-    pages.addEventListener('pointerdown', function (e) { st = e.button === 0 && e.pointerType !== 'touch' ? { x: e.clientX, y: e.clientY, at: pages.scrollLeft, id: e.pointerId } : null; });
-    pages.addEventListener('pointercancel', function () { st = null; });
-    pages.addEventListener('pointerup', function (e) {
-      if (!st || e.pointerId !== st.id) return;
-      var dx = e.clientX - st.x, dy = e.clientY - st.y, moved = Math.abs(pages.scrollLeft - st.at) > 4;
-      st = null;
-      if (Math.abs(dx) < 24 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
-      swipedAt = Date.now();   // a swipe, not a tap on the chip it began on
-      if (moved) return;       // the strip moved by itself
-      var w = pages.clientWidth || 1, i = Math.round(pages.scrollLeft / w) + (dx < 0 ? 1 : -1);
-      pages.slideTo(i);
-    });
-    pages.addEventListener('click', function (e) { if (Date.now() - swipedAt < 400) { e.preventDefault(); e.stopPropagation(); } }, true);
     if (root.ResizeObserver) {
-      var watch = new root.ResizeObserver(function () { if (!pages.isConnected) { watch.disconnect(); return; } if (settleT === null) fit(true); });   // drawn anew: let go of the old pages
+      var watch = new root.ResizeObserver(function () { if (!pages.isConnected) { watch.disconnect(); return; } fit(); });   // drawn anew: let go of the old pages
       // the pages only (their chips, or the phone turned): the strip itself changes height here, which is not watched
       Array.prototype.forEach.call(pages.children, function (k) { watch.observe(k); });
     }
-    root.setTimeout(function () { fit(true); }, 0);
+    root.setTimeout(fit, 0);
     return fit;
-  }
-
-  /**
-   * A sideways swipe on the papers' area, but not on a paper itself (its card swipes on its own): the next topic page
-   * (dir 1, swiped left) or the one before (dir -1). The tap that ends such a swipe does nothing.
-   */
-  function topicSwipe(area, on) {
-    var st = null, swipedAt = 0;
-    area.addEventListener('pointerdown', function (e) {
-      if (e.button !== 0 || e.target.closest('.pcard, input, textarea, select')) { st = null; return; }
-      st = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    });
-    area.addEventListener('pointerup', function (e) {
-      if (!st || e.pointerId !== st.id) return;
-      var dx = e.clientX - st.x, dy = e.clientY - st.y;
-      st = null;
-      if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
-      swipedAt = Date.now();
-      guard(on)(dx < 0 ? 1 : -1);
-    });
-    area.addEventListener('pointercancel', function () { st = null; });
-    area.addEventListener('click', function (e) { if (Date.now() - swipedAt < 400) { e.preventDefault(); e.stopPropagation(); } }, true);
   }
 
   /**
@@ -5766,17 +5672,16 @@
   }
   /**
    * The line between the filters and the papers. With topics (names, onPick(i)): a slider like the time slider, its
-   * stops the topics (Concepts, Keywords, Journals, Authors); sliding or tapping it picks the topic, and the arrow at its
-   * end folds the filters away or opens them. label(name) moves the knob to that topic.
+   * stops the topics (Concepts, Keywords, Journals, Authors); sliding or tapping it picks the topic, and the wide arrow
+   * under it folds the filters away or opens them. label(name) moves the knob to that topic.
    */
   function foldHandle(onTap, names, onPick) {
     var label = h('span.fold-label');
     var btn = h('button.fold-btn', { type: 'button', onclick: guard(onTap) }, names ? null : label, icon('down', 16));
-    // with topics: the arrow at both ends of the slider, the same toggle
-    var btnL = names ? h('button.fold-btn.is-left', { type: 'button', onclick: guard(onTap) }, icon('down', 16)) : null;
-    var btns = btnL ? [btnL, btn] : [btn];
+    // with topics: the slider, and under it one wide arrow (the whole width) that folds the topics away or opens them
+    var btns = [btn];
     var slider = names ? stepSlider(names.map(function (n) { return [n, n]; }), 0, function (i) { slider.paint(i); onPick(i); }, 'Topic') : null;
-    var node = names ? h('div.fold-handle.has-topics', btnL, slider.node, btn) : h('div.fold-handle', h('span.fold-line'), btn, h('span.fold-line'));
+    var node = names ? h('div.fold-handle.has-topics', slider.node, btn) : h('div.fold-handle', h('span.fold-line'), btn, h('span.fold-line'));
     return { node: node, label: function (t) {
       if (slider) { var i = names.indexOf(t); if (i >= 0) slider.paint(i); return; }
       label.textContent = t || ''; label.hidden = !t;
@@ -5937,15 +5842,6 @@
       if (typeof o.page === 'number' && kwPages.children[o.page]) { libPage = o.page; kwPages.scrollLeft = kwPages.children[o.page].offsetLeft; paintPager(); render(); }
     };
     // swiping the shelves sideways goes to the next (or previous) topic page, and the shelves follow
-    topicSwipe(body, function (dir) {
-      var i = Math.max(0, Math.min(PAGES.length - 1, libPage + dir));
-      if (i === libPage) return;
-      body.scrollTop = 0;
-      if (kwPages.clientWidth) { kwPages.slideTo(i); return; }   // the strip slides; the shelves follow
-      libPage = i; paintPager();
-      kwPages.scrollLeft = kwPages.children[i].offsetLeft - kwPages.children[0].offsetLeft;
-      render(true);
-    });
     function paintFilter() {
       var on = path.length > 0 || SPANS[span][0] > 0;
       fold.paint(filterOpen, on);
@@ -6138,7 +6034,7 @@
       // opened where it was left (Keywords the first time)
       if (!pagedOnce && S.stats().count) {
         pagedOnce = true;
-        root.setTimeout(function () { kwPages.scrollLeft = kwPages.children[libPage].offsetLeft; }, 0);
+        root.setTimeout(function () { kwPages.scrollLeft = kwPages.children[libPage].offsetLeft - kwPages.children[0].offsetLeft; }, 0);
       }
       paintPager();
       paintFilter();
@@ -6320,7 +6216,7 @@
         }
         return;
       }
-      // the shelves, by the page shown (Concepts, Keywords, Journals or Authors), then Uncategorized; a sideways swipe here changes the page
+      // the shelves, by the page shown (Concepts, Keywords, Journals or Authors), then Uncategorized
       var order = {};
       inside.forEach(function (p, i) { order[p.id] = i; });
       // in each box: by publication date, newest first (unknown dates last), so the rows shown folded are the most recent

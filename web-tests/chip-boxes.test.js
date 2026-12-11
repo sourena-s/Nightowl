@@ -25,7 +25,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
       .map(([id, t]) => ({ follow: f, key: 'doi:10.1234/' + id, kind: 'openalex', date: '2026-12-08', raw: work(id, t) }));
     window.Android.checkFeed(true);
   });
-  const pageTo = (v, i) => page.evaluate(([v, i]) => { const p = document.querySelector(v + ' .kw-pages, ' + v + ' .feed-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = p.children[i].offsetLeft; p.dispatchEvent(new Event('scroll')); }, [v, i]);
+  const pageTo = (v, i) => page.evaluate(([v, i]) => { const p = document.querySelector(v + ' .kw-pages, ' + v + ' .feed-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = p.children[i].offsetLeft - p.children[0].offsetLeft; p.dispatchEvent(new Event('scroll')); }, [v, i]);
   const names = (v) => page.$$eval(v + ' .view-body .shelf-box .shelf-name', (n) => n.map((x) => x.textContent));
   const counts = (v) => page.$$eval(v + ' .view-body .shelf-box .shelf-count', (n) => n.map((x) => x.textContent));
   // Personal library, boxes on
@@ -53,26 +53,13 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   b = await names('.view-feed');
   ok(JSON.stringify(b) === '["Dementia","Eyes"]', 'Public, Concepts Dementia and Eyes: their two boxes, no Uncategorized (' + b + ')');
   // the separator is a topic slider: tapping Journals there shows the journals, chips and boxes
-  ok(await page.evaluate(() => { const f = document.querySelector('.view-feed .fold-handle'); return f.classList.contains('is-open') || (getComputedStyle(f.querySelector('.lib-span')).display === 'none' && getComputedStyle(f.querySelector('.fold-btn.is-left')).display === 'none'); }), 'folded: no topic names, one arrow');
-  if (!(await page.$('.view-feed .fold-handle.is-open'))) { await page.click('.view-feed .fold-handle .fold-btn:not(.is-left)'); await wait(600); }
+  ok(await page.evaluate(() => { const f = document.querySelector('.view-feed .fold-handle'); return f.classList.contains('is-open') || (getComputedStyle(f.querySelector('.lib-span')).display === 'none' && f.querySelectorAll('.fold-btn').length === 1); }), 'folded: no topic names, one arrow');
+  if (!(await page.$('.view-feed .fold-handle.is-open'))) { await page.click('.view-feed .fold-handle .fold-btn'); await wait(600); }
   const tk = await page.locator('.view-feed .fold-handle .lib-span-tick', { hasText: 'Journals' }).boundingBox();
   await page.mouse.click(tk.x + tk.width / 2, tk.y + tk.height / 2); await wait(900);
   ok(await page.textContent('.view-feed .fold-handle .lib-span-knob') === 'Journals' && (await names('.view-feed')).join() === 'Brain', 'the topic slider: Journals, and the boxes by journal');
-  // a swipe between topic pages: smooth (the strip's height changes only as pages are crossed, not every frame), and
-  // when it settles the chips are the same ones (not drawn again: no flash), the boxes following the page
-  for (const v of ['.view-feed', '.view-folders']) {
-    if (v === '.view-folders') { await page.click('.tab[data-root=folders]'); await wait(800); }
-    const r = await page.evaluate((v) => new Promise((done) => {
-      const pg = document.querySelector(v + ' .kw-pages'), chip = pg.querySelector('.label-chip'), hs = new Set();
-      const t0 = performance.now();
-      (function frame() { hs.add(pg.style.height); if (performance.now() - t0 < 1200) requestAnimationFrame(frame); else done({ heights: hs.size, same: chip.isConnected, at: Math.round(pg.scrollLeft / pg.clientWidth) }); })();
-      pg.scrollTo({ left: pg.children[1].offsetLeft - pg.children[0].offsetLeft, behavior: 'smooth' });
-    }), v);
-    ok(r.heights <= 3 && r.same && r.at === 1, v + ': swiped smoothly to Keywords, the chips kept (' + JSON.stringify(r) + ')');
-    ok(await page.textContent(v + ' .fold-handle .lib-span-knob') === 'Keywords', v + ': the topic slider follows');
-  }
-  // a short finger swipe (30px) on the topic chips turns the page, and quick swipes one after another all count
-  // (the papers below are drawn a few boxes at a time, so they never hold the next swipe up)
+  // topics are chosen with the slider, not swiped: a finger swipe on the chips leaves the page as it is; a tap on a
+  // topic shows its page at once, its chips coming in from a little above, the chips not drawn again (no flash)
   const cdp = await page.context().newCDPSession(page);
   async function flick(v, dx) {
     const b = await page.locator(v + ' .kw-pages').boundingBox(), x = b.x + b.width / 2, y = b.y + Math.min(20, b.height / 2);
@@ -81,29 +68,24 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
   const at = (v) => page.textContent(v + ' .fold-handle .lib-span-knob');
+  async function tapTopic(v, name) {
+    const t = await page.locator(v + ' .fold-handle .lib-span-tick', { hasText: name }).boundingBox();
+    await page.mouse.click(t.x + t.width / 2, t.y + t.height / 2);
+  }
   for (const v of ['.view-folders', '.view-feed']) {
     await page.click(v === '.view-feed' ? '.tab[data-root=feed]' : '.tab[data-root=folders]'); await wait(900);
-    if (!(await page.$(v + ' .fold-handle.is-open'))) { await page.click(v + ' .fold-handle .fold-btn:not(.is-left)'); await wait(600); }
-    await page.evaluate((v) => { const p = document.querySelector(v + ' .kw-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = 0; p.style.scrollBehavior = ''; }, v); await wait(800);
-    await flick(v, -30); await wait(700);
-    ok(await at(v) === 'Keywords', v + ': a 30px swipe turns to Keywords (' + await at(v) + ')');
-    await flick(v, -30); await wait(250); await flick(v, -30); await wait(900);
-    ok(await at(v) === 'Authors', v + ': two quick swipes, two pages: Authors (' + await at(v) + ')');
-    await flick(v, 30); await wait(900);
-    ok(await at(v) === 'Journals', v + ': and back: Journals');
-    await flick(v, 260); await wait(900);
-    ok(await at(v) === 'Keywords', v + ': a long swipe: still one page (' + await at(v) + ')');
-    await flick(v, 12); await wait(700);
-    ok(await at(v) === 'Keywords', v + ': a tiny one: none');
+    if (!(await page.$(v + ' .fold-handle.is-open'))) { await page.click(v + ' .fold-handle .fold-btn'); await wait(600); }
+    ok(await page.$$eval(v + ' .fold-handle .fold-btn', (n) => n.length) === 1, v + ': one arrow, under the slider');
+    await tapTopic(v, 'Concepts'); await wait(600);
+    const before = await at(v);
+    await flick(v, -120); await wait(600);
+    ok(await at(v) === before, v + ': a swipe on the chips: no page change (' + await at(v) + ')');
+    const chip = await page.$(v + ' .kw-pages .label-chip');
+    await tapTopic(v, 'Keywords'); await wait(40);
+    ok(await page.$(v + ' .kw-page.is-entering'), v + ': the new chips come in (an animation)');
+    await wait(700);
+    ok(await at(v) === 'Keywords' && await chip.evaluate((c) => c.isConnected), v + ': tapped Keywords: its page, the chips not drawn again');
   }
-  // the slide between topic pages is quick: about 110ms (the browser's own smooth scroll takes about three times that)
-  const took = await page.evaluate(() => new Promise((done) => {
-    const p = document.querySelector('.view-feed .kw-pages'), at = Math.round(p.scrollLeft / p.clientWidth), i = at >= 2 ? at - 1 : at + 1;
-    const to = p.children[i].offsetLeft - p.children[0].offsetLeft, t0 = performance.now();
-    p.slideTo(i);
-    (function f() { if (Math.abs(p.scrollLeft - to) < 1) done(Math.round(performance.now() - t0)); else if (performance.now() - t0 > 2000) done(-1); else requestAnimationFrame(f); })();
-  }));
-  ok(took > 0 && took < 200, 'the slide to the next topics takes ' + took + 'ms');
   // your own reading logic (Search logic): each author with the quill, each journal with the open book
   await page.evaluate(() => { TESS.store.addFollow({ kind: 'journal', label: 'Brain', oa: 'filter=primary_location.source.id:S1', keywords: [] }); });
   await page.click('.tab[data-root=library]'); await wait(800);

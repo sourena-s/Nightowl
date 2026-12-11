@@ -33,7 +33,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
     window.Android.checkFeed(true);
   });
   await page.click('.tab[data-root=library]'); await wait(); await page.click('.tab[data-root=folders]'); await wait(800);
-  const pageTo = (v, i) => page.evaluate(([v, i]) => { const p = document.querySelector(v + ' .kw-pages, ' + v + ' .feed-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = p.children[i].offsetLeft; p.dispatchEvent(new Event('scroll')); }, [v, i]);
+  const pageTo = (v, i) => page.evaluate(([v, i]) => { const p = document.querySelector(v + ' .kw-pages, ' + v + ' .feed-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = p.children[i].offsetLeft - p.children[0].offsetLeft; p.dispatchEvent(new Event('scroll')); }, [v, i]);
   await pageTo('.view-folders', 2); await wait(800);
   const pChips = await page.$$eval('.view-folders .kw-page3 .label-chip', (n) => n.map((x) => x.textContent));
   ok(pChips.indexOf("Alzheimer's Dement") >= 0, 'Personal library: the apostrophe kept (' + pChips + ')');

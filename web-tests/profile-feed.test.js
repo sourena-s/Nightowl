@@ -175,7 +175,7 @@ function oa(id, title, date, extra) {
     // the first page after Concepts with chips to switch (Keywords, Journals or Authors)
     const at = Array.prototype.findIndex.call(pages.children, (pg, i) => i > 0 && pg.querySelector('.label-chip'));
     if (at < 0) { res('no page with chips after Concepts'); return; }
-    pages.scrollLeft = pages.children[at].offsetLeft;
+    pages.scrollLeft = pages.children[at].offsetLeft - pages.children[0].offsetLeft;
     setTimeout(() => {
       pages.children[at].querySelector('.label-chip').click();
       const now = document.querySelector('.view-feed .feed-pages');
