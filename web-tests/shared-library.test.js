@@ -149,15 +149,16 @@ function oa(id, title, date) {
   ok(await look() === stopped, 'left and came back: the inner cube still lit');
   await page.click('.tab[data-root=folders]'); await wait(500);
 
-  // ---- sharing your library: in the menu's My library, off at first
-  await page.click('.view-folders:not(.is-hidden) .ribbon-menu'); await wait(300);
-  await page.locator('.sheet .action', { has: page.locator('.action-label', { hasText: /^My library$/ }) }).click(); await wait(500);
-  ok(/Off: only you/.test(await page.textContent('.dropdown-share')), 'Share your library: off at first');
-  await page.click('.dropdown-share'); await wait(300);
-  ok(/Never your notes or PDFs/.test(await page.textContent('.sheet')), 'never notes or PDFs');
+  // ---- sharing your library: a switch on your profile, under the reading logic's; private at first
+  await page.click('.tab[data-root=network]'); await wait(1000);
+  await page.click('.view-network [role=tab][data-section=profile]'); await wait(1000);
+  const libT = page.locator('.view-network .library-toggle');
+  ok(await libT.count() === 1 && /Personal library private/.test(await libT.textContent()) && await page.evaluate(() => { const l = document.querySelector('.view-network .logic-toggle:not(.library-toggle)'); return !!l && l.nextElementSibling === document.querySelector('.view-network .library-toggle'); }), 'Personal library private, right under the reading logic switch');
+  await libT.click(); await wait(300);
+  ok(/Never your notes or PDFs/.test(await page.textContent('.sheet')), 'switched on: to whom; never notes or PDFs');
   ok(!/notes\b.*(on|off)/i.test(await page.$$eval('.sheet [role=radio]', (n) => n.map((x) => x.textContent).join(' '))), 'no choice about notes');
-  await page.locator('.sheet [role=radio]', { hasText: 'Your followers' }).click(); await wait(500);
-  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'followers', 'shared with followers');
+  await page.locator('.sheet [role=radio]', { hasText: 'Your followers' }).click(); await wait(800);
+  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'followers' && /open to followers/.test(await page.locator('.view-network .library-toggle').textContent()), 'shared with followers');
 
   // ---- My library: in the three-stripe menu (no button on the line); your own first, then only the libraries you added with +
   await page.click('.tab[data-root=folders]'); await wait(500);
@@ -169,7 +170,7 @@ function oa(id, title, date) {
   await openLibs('.view-folders:not(.is-hidden)');
   ok(await page.$('.dropdown'), 'My library in the menu: the libraries drop down');
   let items = await page.$$eval('.dropdown .dropdown-item .action-label', (n) => n.map((x) => x.textContent));
-  ok(items[0] === 'My library' && items[1] === 'View libraries of people you follow' && items[2] === 'Share your library' && items.length === 3, 'My library first; no one else until added; then sharing yours: ' + items);
+  ok(items[0] === 'My library' && items[1] === 'View libraries of people you follow' && items.length === 2, 'My library first; no one else until added (sharing yours is on your profile): ' + items);
   const ddBox = await page.$eval('.dropdown', (d) => { const r = d.getBoundingClientRect(); const b = document.querySelector('.view-folders:not(.is-hidden) .ribbon-menu').getBoundingClientRect(); return r.top >= b.bottom - 1 && Math.abs(r.right - b.right) < 14; });
   ok(ddBox, 'right under the three stripes');
   await page.locator('.dropdown-item', { hasText: 'View libraries of people you follow' }).click(); await wait(800);
@@ -256,12 +257,12 @@ function oa(id, title, date) {
   for (let k = 0; k < 6 && !(await page.isVisible('.tab[data-root=network]')); k++) { await page.evaluate(() => TESS.views.back()); await wait(300); }
   await page.click('.tab[data-root=network]'); await wait(900);
   await page.evaluate(() => { const v = document.querySelector('.view-network .logic-toggle'); if (!v) TESS.people.openMember(JSON.parse(TESS.store.getMeta('people_member', '{}'))); }); await wait(900);
-  const lt = page.locator('.logic-toggle').last();
+  const lt = page.locator('.logic-toggle:not(.library-toggle)').last();
   ok(/private/.test(await lt.textContent()), 'your profile: reading logic private at first');
   await lt.click(); await wait(900);
   const meNet = await page.evaluate(() => { const net = window.Android.__net; return net.members[net.session.user]; });
   ok(meNet.logic_open === true && meNet.logic && meNet.logic.journals.some((j) => j.kind === 'library'), 'switched on: open, with my keywords sent along');
-  ok(/open to all/.test(await page.locator('.logic-toggle').last().textContent()), 'and it says so');
+  ok(/open to all/.test(await page.locator('.logic-toggle:not(.library-toggle)').last().textContent()), 'and it says so');
   await page.evaluate((id) => { const m = window.Android.__net.members[id]; m.logic_open = true; m.logic = { people: [{ kind: 'author', label: 'Wren Writer', oa: 'filter=author.id:A99', keywords: ['Sleep'] }], journals: [{ kind: 'journal', label: 'Owl Letters', oa: 'filter=primary_location.source.id:S99', keywords: [] }] }; }, OWEN);
   await page.evaluate((id) => TESS.people.openMember({ id: id, name: 'Owen Owner' }), OWEN); await wait(1200);
   ok(/1 author, 1 journal/.test(await page.textContent('.profile-logic').catch(() => '')), 'his profile shows his open reading logic');

@@ -50,8 +50,13 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   // the pen to edit: always on the paper, not only while choosing
   ok(await card('Owl sight').locator('.pcard-edit').isVisible(), 'the pen is always on the paper');
   await swipe('Owl sight', 160);
-  ok(!(await page.$('.sheet')) && await card('Owl sight').locator('.copied-share').isVisible(), 'swiped right: a Share button on the paper (no box yet)');
-  await card('Owl sight').locator('.copied-share').click(); await wait(400);
+  ok(!(await page.$('.sheet')) && await card('Owl sight').locator('.pcard-tags .pcard-share-chip').isVisible(), 'swiped right: a Share chip with the keywords (no box yet)');
+  const chipH = await card('Owl sight').locator('.pcard-share-chip').evaluate((c) => [c.offsetHeight, c.parentNode.querySelector('.ltag') ? c.parentNode.querySelector('.ltag').offsetHeight : 18]);
+  ok(chipH[0] === chipH[1], 'the size of a keyword chip (' + chipH + ')');
+  await page.mouse.click(5, 300); await wait(300);
+  ok(await card('Owl sight').locator('.pcard-share-chip').count() === 0, 'a touch anywhere else: the chip goes');
+  await swipe('Owl sight', 160);
+  await card('Owl sight').locator('.pcard-share-chip').click(); await wait(400);
   ok(await page.$('.sheet .pcard-panel') && await card('Owl sight').locator('.pcard-panel').count() === 0, 'Share tapped: the share box opens (no panel on the paper)');
   ok(!(await card('Owl sight').evaluate((c) => c.classList.contains('is-open'))), 'the abstract stays closed');
   ok(await page.inputValue('.sheet .panel-note') === 'Read with the lab.', 'with my note on the paper');
@@ -63,7 +68,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(/followers/.test(await page.textContent('.overlay-dialog')), 'Share publicly asks about a note');
   while (await page.$('.overlay')) { await page.keyboard.press('Escape'); await wait(200); }
   // ---- Send to third-party app: the phone's share, with the paper and how to join
-  await card('Owl sight').locator('.copied-share').click(); await wait(400);
+  await swipe('Owl sight', 160); await card('Owl sight').locator('.pcard-share-chip').click(); await wait(400);
   await page.click('.sheet .panel-other'); await wait(300);
   const shared = await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'shareText').pop());
   ok(shared && /Owl sight in low light/.test(shared[2]) && /^Ann shared this publication with you from their Tesseract library:/.test(shared[2]) && /Noctua A\. Owl sight in low light\./.test(shared[2]) && /Join on Android: https:\/\/github.com\/sourena-s\/Tesseract\/releases\/latest/.test(shared[2]) && /Or Web and iPhone: /.test(shared[2]), 'it shares the paper: my first name, its reference, what Tesseract is, where to get it');
@@ -71,7 +76,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(!(await page.$('.sheet')), 'Done: the box closes');
 
   // ---- Send privately: search the people I follow (a list drops down as I type), several at once, my note along
-  await card('Owl sight').locator('.copied-share').click(); await wait(400);
+  await swipe('Owl sight', 160); await card('Owl sight').locator('.pcard-share-chip').click(); await wait(400);
   await page.click('.sheet .panel-send'); await wait(700);
   ok(await page.$$eval('.sheet', (n) => n.length) === 1 && /Send privately/.test(await page.textContent('.sheet .sheet-title')), 'the share box gives way to Send privately (one box)');
   ok(await page.inputValue('.sheet .send-note') === 'Compare with the barn owl.', 'my note, to change');
@@ -93,7 +98,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(sends.indexOf('u-bob:10.7777/owl:For you both.') >= 0 && sends.indexOf('u-cat:10.7777/owl:For you both.') >= 0, 'sent to both, with the note: ' + sends.join(' | '));
   // the next time: those I send to most, above the search
   await swipe('Sleep and clearance', 160);
-  await card('Sleep and clearance').locator('.copied-share').click(); await wait(400);
+  await card('Sleep and clearance').locator('.pcard-share-chip').click(); await wait(400);
   await page.click('.sheet .panel-send'); await wait(700);
   const favs = await page.$$eval('.send-favs .send-chip', (n) => n.map((x) => x.textContent));
   ok(favs.indexOf('Bob Barnowl') >= 0 && favs.indexOf('Cat Catbird') >= 0, 'the people I send to, above the search: ' + favs);
@@ -179,8 +184,8 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await page.mouse.move(ab.x + 20, ab.y + 5); await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(ab.x + 20 + 16 * i, ab.y + 5);
   await page.mouse.up(); await wait(450);
-  if (!(await card('Owl sight').locator('.copied-share').count())) { await page.mouse.move(ab.x + 20, ab.y + 5); await page.mouse.down(); for (let i = 1; i <= 10; i++) await page.mouse.move(ab.x + 20 + 16 * i, ab.y + 5); await page.mouse.up(); await wait(450); }
-  await card('Owl sight').locator('.copied-share').click(); await wait(400);
+  if (!(await card('Owl sight').locator('.pcard-share-chip').count())) { await page.mouse.move(ab.x + 20, ab.y + 5); await page.mouse.down(); for (let i = 1; i <= 10; i++) await page.mouse.move(ab.x + 20 + 16 * i, ab.y + 5); await page.mouse.up(); await wait(450); }
+  await card('Owl sight').locator('.pcard-share-chip').click(); await wait(400);
   ok(await page.$('.sheet .pcard-panel'), 'swiped on the open abstract: the Share button, and the share box');
   ok(!(await card('Owl sight').evaluate((c) => c.classList.contains('is-open'))), 'and the abstract closes');
   await page.click('.sheet .panel-done'); await wait(300);

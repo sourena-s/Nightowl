@@ -298,7 +298,7 @@
     { tab: 'folders', sel: '.view-folders .view-body .pcard', title: 'A paper box', far: true,
       text: 'Tap to read a paper\u2019s abstract, and find/read the PDF if it could be found. Swipe right for its Share button: your note, send it to someone privately or share it publicly. The pen edits it. Swipe left to remove it from your library. Hold to choose several papers and remove them together.',
       tryIt: 'Try it on this paper: tap it to open it, and again to close it. Swipe it right and tap Share, then close the share box. Swipe it left, then right to keep it.',
-      watch: function () { return tourCount('.view-folders .pcard.is-open') + tourCount('.view-folders .pcard .copied-share') + tourCount('.sheet .pcard-panel') + tourCount('.view-folders .pcard.is-doomed'); },
+      watch: function () { return tourCount('.view-folders .pcard.is-open') + tourCount('.view-folders .pcard .pcard-share-chip') + tourCount('.sheet .pcard-panel') + tourCount('.view-folders .pcard.is-doomed'); },
       prep: function () { tourLib({ clear: true, open: false, boxes: false }); } },
     { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Menu',
       text: 'The same menu on every tab: import papers, organise your keywords by hand or with AI, libraries, AI services, settings and your account.',
@@ -3883,18 +3883,28 @@
   }
 
   /**
-   * A Personal library paper swiped right: a Share button on it, as on a Public library paper once saved; tapped, the
-   * share box. Swiped right again, the button goes.
+   * A Personal library paper swiped right: a Share chip on it, at the end of its keywords; tapped, the share box.
+   * Swiped right again, or a touch anywhere else, and the chip goes.
    */
   function toggleShareButton(card, x, ctx) {
-    var bar = card.querySelector('.pcard-sharebar');
-    if (bar) { bar.parentNode.removeChild(bar); return; }
-    var head = card.querySelector('.pcard-head');
-    if (!head) return;
-    head.appendChild(h('span.pcard-sharebar', h('button.copied-share', { type: 'button', 'aria-label': 'Share this paper', onclick: guard(function (e) {
+    var old = card.querySelector('.pcard-share-chip');
+    if (old) { old.dismiss(); return; }
+    var tags = card.querySelector('.pcard-tags');
+    if (!tags) return;
+    // a chip like the keywords, on their last row when there is room (else the next row)
+    var btn = h('button.pcard-share-chip', { type: 'button', 'aria-label': 'Share this paper', onclick: guard(function (e) {
       if (e) e.stopPropagation();   // the paper itself does not open
+      btn.dismiss();
       shareBox(card, x, ctx);
-    }) }, icon('share', 13), 'Share')));
+    }) }, icon('share', 11), 'Share');
+    tags.insertBefore(btn, tags.querySelector('.pick-tools'));
+    // any touch anywhere else: back to the paper as it was (the touch then does what it would anyway)
+    function away(e) { if (!btn.contains(e.target)) btn.dismiss(); }
+    btn.dismiss = function () {
+      root.document.removeEventListener('pointerdown', away, true);
+      if (btn.parentNode) btn.parentNode.removeChild(btn);
+    };
+    root.setTimeout(function () { if (btn.parentNode) root.document.addEventListener('pointerdown', away, true); }, 0);
   }
 
   /** The same panel in a box of its own: a Public library paper's Share button (after it is saved by a swipe). */
@@ -5273,9 +5283,7 @@
     if (visit && !picks.some(function (x) { return x.id === visit.id; })) items.push(row(visit.name + '\u2019s library', 'Read only, without their notes', true, function () {}));
     items.push(h('button.dropdown-item.dropdown-add', { type: 'button', role: 'menuitem', onclick: guard(function () { entry.close(); pickLibraries(); }) },
       h('span.dropdown-check', icon('plus', 16)), h('span.action-text', h('span.action-label', 'View libraries of people you follow'))));
-    // and who sees yours
-    items.push(h('button.dropdown-item.dropdown-share', { type: 'button', role: 'menuitem', onclick: guard(function () { entry.close(); openLibraryShare(); }) },
-      h('span.dropdown-check', icon('share', 16)), h('span.action-text', h('span.action-label', 'Share your library'), h('span.action-hint', libraryShareHint()))));
+    // who sees yours: its switch on your profile (My network), under the reading logic's
     entry = D.dropdown(anchor, items);
   }
 
@@ -5327,33 +5335,6 @@
     D.clear(btn);
     btn.appendChild(icon(want));
   }
-
-  /** Who sees your Personal library: no one (the start), your followers, or every member; never your notes or PDFs. */
-  function openLibraryShare() {
-    var P = TESS.people;
-    if (!P || !P.canShare || !P.canShare()) {
-      D.dialog({ title: 'Share your library', body: 'Join the Tesseract network first (My network): your library is shared from the copy kept on your account.', cancel: 'Close' });
-      return;
-    }
-    var now = P.libraryShare();
-    var choices = [['off', 'No one', 'Only you'], ['followers', 'Your followers', 'They can add it to their My library'],
-      ['everyone', 'Everyone on Tesseract', 'Any member can open it']];
-    var entry = D.sheet({ title: 'Share your library' }, h('div.sheet-pad',
-      h('p.sheet-note.flush', 'Your papers, read only. Never your notes or PDFs.'),
-      h('div.actions', { role: 'radiogroup' }, choices.map(function (c) {
-        return h('button.action', { type: 'button', role: 'radio', 'aria-checked': now === c[0] ? 'true' : 'false', onclick: guard(function () {
-          entry.close();
-          if (c[0] === now) return;
-          P.setLibraryShare(c[0], function () { D.toast(c[0] === 'off' ? 'Your library is private' : 'Shared with ' + c[1].toLowerCase()); keepNow(true); });
-        }) }, h('span.action-icon', now === c[0] ? icon('check', 18) : h('span.radio-dot')), h('span.action-text', h('span.action-label', c[1]), h('span.action-hint', c[2])));
-      }))));
-  }
-  function libraryShareHint() {
-    var v = TESS.people && TESS.people.libraryShare ? TESS.people.libraryShare() : 'off';
-    return v === 'everyone' ? 'Everyone on Tesseract' : v === 'followers' ? 'Your followers' : 'Off: only you';
-  }
-
-
 
   /** The note editor: a paper's own note, and the note sent along with a paper. opts: title, value, sub, max, save, onSave(text). */
   function noteSheet(opts) {

@@ -46,8 +46,8 @@ Needs Android 7.0 or newer.
   it again with ? at the top right (once *I have finished the tour* is ticked: from the three-stripe menus).
 - **Personal library** (the home tab): the ten keywords that together cover the most papers (Concepts count too); tap one to narrow down, step by step, with a breadcrumb and back and forward. Papers stand in large coloured shelf boxes, one per keyword (a paper can be in several), then *Uncategorized*. A slider limits them by publication date (3 months to all).
 - **Public library**: the papers shared by authors you follow on the network and the new papers of the authors, journals and searches you read, new ones on top with what brought them. Swipe right to add a paper to the Personal library (green; again: its note, send and share, in yellow), left to put it out of scope (red; it moves below an orange line on the next visit). A red paper swiped right goes straight to green, a green one swiped left straight to red.
-- **Shared Personal libraries** (network): *Share my personal library* on your profile (off when you sign up; off for
-  followers, or for everyone) lets others open your Personal library, without your notes or PDFs. Deactivating
+- **Shared Personal libraries** (network): the *Personal library private* switch on your profile, under *Reading logic
+  private* (private when you sign up; switched on, open to your followers or to everyone) lets others open your Personal library, without your notes or PDFs. Deactivating
   your network switches sharing off. *My library* in the Personal library's three-stripe menu switches to a library
   you added with its **+** (*View libraries of people you follow*); their papers are sorted under your own keywords and Concepts, and
   swiping right adds one to yours.

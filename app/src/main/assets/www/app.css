@@ -2118,8 +2118,7 @@ html[data-theme="day"] .pcard .ltag:not(.ltag-add):not(.pcard-note-add), html[da
 
 /*
  * Chips that toggle, everywhere (filters, keywords, Concepts, (all), AI changes, send to): one design. Off: a thin
- * border in the chip's colour. On: a thicker border, a gap, and a ring round it, no fill. The ring takes no room of its
- * own (an outline), so the chips stand 10px apart and their rows have 5px round them: on, they touch nothing.
+ * border in the chip's colour. On: a thicker border (one, no ring round it), no fill. The chips stand 10px apart.
  */
 .label-chip { --on: var(--c); }
 .year-chip { --on: #d8d8de; }
@@ -2129,7 +2128,7 @@ html[data-theme="day"] .year-chip { --on: #55555c; }
 .org-cchip.is-delete, .org-chip.is-delete { --on: var(--danger); }
 .send-chip { --on: #39e27a; }
 .label-chip.is-on, .chip.is-on, .org-cchip.is-on, .org-chip.is-on, .send-chip.is-on {
-  background: transparent !important; border: 1.5px solid var(--on) !important; outline: 2px solid var(--on) !important; outline-offset: 2px !important; font-weight: 600; }
+  background: transparent !important; border: 2px solid var(--on) !important; outline: none !important; font-weight: 600; }
 .label-cloud, .org-group-chips, .org-ai-chips, .send-chosen, .send-favs, .kw-choose { gap: 10px !important; }
 .send-chosen, .send-favs { display: flex; flex-wrap: wrap; padding: 5px 0; }
 .lib-top .label-cloud, .view-feed .label-cloud.filter-body, .org-group-chips, .org-ai-chips { padding: 5px !important; }
@@ -2156,8 +2155,12 @@ html[data-theme="day"] .year-chip { --on: #55555c; }
 .logic-tree-name > .icon { vertical-align: -2px; margin-right: 6px; color: var(--text-2); }
 /* the boxes, drawn a few at a time: their wrapper takes no room of its own */
 .boxes-host { display: contents; }
-/* the small cross that switches the chips off (and brings them back): halfway down the topics */
-.filter-head.kw-head, .filter-panel .filter-head.kw-head { top: 50%; transform: translateY(-50%); }
+/* the small cross that switches the chips off (and brings them back): level with the first row of chips (however many
+   rows there are), straight under the time slider's All, and brighter */
+.filter-head.kw-head, .filter-panel .filter-head.kw-head { top: 12px; right: 3.5px; transform: none; }
+.kw-page1 .filter-head.kw-head, .filter-panel .kw-page1 .filter-head.kw-head { right: -14.5px; }
+.filter-head.kw-head .filter-box { color: var(--text); opacity: 1; }
+.filter-head.kw-head .filter-box.is-idle { opacity: .7; }
 /* the topics: one page at a time, chosen with the slider (no swiping); the new page's chips come in from a little above */
 .kw-pages { overflow-x: hidden; scroll-snap-type: none; touch-action: pan-y; transition: none; }
 .kw-page.is-entering > * { animation: topic-in .22s ease-out; }
@@ -2169,3 +2172,9 @@ html[data-theme="day"] .year-chip { --on: #55555c; }
 .fold-handle.has-topics .fold-btn { width: 100%; min-width: 0; height: 24px; }
 .fold-handle.has-topics:not(.is-open) .lib-span { display: none; }
 .fold-handle.has-topics.is-open { border-bottom: 3px solid var(--line); }
+.view-feed .filter-head.kw-head, .view-feed .filter-panel .filter-head.kw-head { top: 10.5px; }
+/* a Personal library paper swiped right: Share, a chip the size of its keywords, its words on their line */
+.pcard-share-chip { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 18px; padding: 0 7px; border: 1.5px solid #ffd60a; border-radius: 5px;
+  background: transparent; color: #ffd60a; font: inherit; font-size: 11px; line-height: 16px; font-weight: 600; white-space: nowrap; cursor: pointer; vertical-align: middle; position: relative; }
+.pcard-share-chip .icon { width: 11px; height: 11px; }
+.pcard-share-chip::before { content: ''; position: absolute; left: -6px; right: -6px; top: -10px; bottom: -10px; }

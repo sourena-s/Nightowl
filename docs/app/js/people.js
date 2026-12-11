@@ -2291,7 +2291,7 @@
       if (mine && !PHOTOS) {
         // your tesseract, where a photo would be: grey while the network is off, in the app icon's colours while on (its
         // inner cube lit); switching turns it once in 4D as the colour comes or goes
-        if (!netSpin) netSpin = D.tesseractSpinner(84, { parts: true, rest: true, cls: '.net-cube', mix: p.network_off ? 0 : 1 });
+        if (!netSpin) { netSpin = D.tesseractSpinner(84, { parts: true, rest: true, cls: '.net-cube', mix: p.network_off ? 0 : 1 }); pulseNet(); }
         if (!netTurning) restSpin();
         var spot = D.avatar('', 120, Math.round(120 * PHOTO_RATIO));
         D.clear(spot); spot.appendChild(netSpin.node);
@@ -2328,6 +2328,7 @@
 
       if (mine) {
         head.appendChild(logicToggle());
+        head.appendChild(libraryToggle());
         head.appendChild(emailsBox());
         return;
       }
@@ -2355,7 +2356,7 @@
     /**
      * The network switch, small, under your name, after its label: on, the network is active and the tesseract (in the app icon's
      * colours) turns once; off (as after sign-up), an empty box, and others cannot find this profile, follow it or
-     * message you; connections stay. Sharing your library is in the Personal library's menu.
+     * message you; connections stay. Sharing your library: its switch, under the reading logic's.
      */
     /** Share your reading logic openly: others see it on your profile and can save it for themselves. */
     function logicToggle() {
@@ -2371,6 +2372,32 @@
             saveSwitch({ logic_open: true, logic: logic }, 'logic_open', true, p, paint, function () { p.logic_open = was; });
           });
         }) }, h('span.net-label', on ? 'Reading logic open to all' : 'Reading logic private'), box);
+    }
+
+    /**
+     * Your Personal library, under the reading logic's switch: private (the start), or open to your followers or to every
+     * member (asked when it is switched on). Read only: never your notes or PDFs.
+     */
+    function libraryToggle() {
+      var now = p.library_share || 'off', on = now !== 'off';
+      var box = h('span.switch-track', h('span.switch-knob'));
+      function set(v) {
+        var was = p.library_share;
+        p.library_share = v;
+        paint();
+        saveSwitch({ library_share: v }, 'library_share', v, p, paint, function () { p.library_share = was; });
+      }
+      return h('button.logic-toggle.library-toggle', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'class': on ? 'is-on' : '',
+        onclick: ui.guard(function () {
+          if (on) { set('off'); return; }
+          if (p.network_off) { D.toast('Switch your network on first'); return; }
+          var entry = D.sheet({ title: 'Open your Personal library' }, h('div.sheet-pad',
+            h('p.sheet-note.flush', 'Your papers, read only. Never your notes or PDFs.'),
+            h('div.actions', { role: 'radiogroup' }, [['followers', 'Your followers', 'They can add it to their My library'], ['everyone', 'Everyone on Tesseract', 'Any member can open it']].map(function (c) {
+              return h('button.action', { type: 'button', role: 'radio', 'aria-checked': 'false', onclick: ui.guard(function () { entry.close(); set(c[0]); }) },
+                h('span.action-icon', h('span.radio-dot')), h('span.action-text', h('span.action-label', c[1]), h('span.action-hint', c[2])));
+            }))));
+        }) }, h('span.net-label', now === 'everyone' ? 'Personal library open to all' : now === 'followers' ? 'Personal library open to followers' : 'Personal library private'), box);
     }
 
     function networkToggle() {
@@ -2411,6 +2438,17 @@
       if (!netSpin) return;
       netSpin.setMix(p.network_off ? 0 : 1);
       netSpin.setLit(p.network_off ? null : netSpin.inner);
+    }
+    // every ten seconds while the network is on and the profile is in view: one quick round of the 8 cubes, as fast as
+    // when it is switched on but without turning, ending on the inner cube
+    var pulseT = null;
+    function pulseNet() {
+      if (pulseT) return;
+      pulseT = root.setInterval(function () {
+        if (!netSpin || !netSpin.node.isConnected) { root.clearInterval(pulseT); pulseT = null; return; }
+        if (p.network_off || netTurning || root.document.hidden || !netSpin.node.offsetParent) return;
+        netSpin.lightCells(1, 83, restSpin);
+      }, 10000);
     }
     var secBody = null, secEntry = null;   // Account security's dialog, while it is open: its body
     // a line each: its name, the address, and a small Edit
