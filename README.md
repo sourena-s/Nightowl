@@ -136,8 +136,9 @@ too (terms, invites, profile bio, `open_library`).
 - [x] **Your name, changed a little (11 December 2026, deployed):** push `20261211100000_edit_name` (`members.paper_name`,
       `name_change_ok`, `set_name`, `my_paper_name`). Until then the pencil by your name says the server cannot change
       names yet.
-- [ ] **Supabase dashboard, Authentication, Emails, SMTP Settings: Sender name "Tesseract"** (it still says Nightowl, so
-      the sign-in code emails come from Nightowl). Only the name changes; the Brevo settings stay.
+- [x] **Supabase dashboard, Authentication, Emails, SMTP Settings: Sender name "Tesseract"** (done 11 December 2026;
+      the Brevo settings stay). The *Magic link or OTP* template now reads *Your Tesseract code* / *Your Tesseract
+      sign-in code is: ... Do not share this code with anyone.*
 - [x] **Second and changed addresses (10 December 2026, deployed):** push `20261210400000_member_emails` (a member's personal
       address, codes for addresses, `endorsements.new_email`, `address_owner`) and deploy `tesseract`, `nightowl` and
       `endorse` again (`emails`, `send_email_code`, `confirm_email_code`, `request_address_coauthor`,
