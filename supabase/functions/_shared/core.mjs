@@ -598,7 +598,7 @@ export function sharedLibrary(backup) {
 }
 
 /**
- * Another member's Private library, when they share it with you (with everyone, or with their followers and you follow
+ * Another member's Personal library, when they share it with you (with everyone, or with their followers and you follow
  * them): the copy on their account, without their notes, PDFs or settings.
  */
 async function openLibrary(rest, user, input) {

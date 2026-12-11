@@ -703,7 +703,7 @@ await test('a member takes their institute from one of their papers', async () =
   assert.equal(gm.status, 403);
 });
 
-await test('a shared private library: only to those it is shared with, never with notes, PDFs or settings', async () => {
+await test('a shared Personal library: only to those it is shared with, never with notes, PDFs or settings', async () => {
   const s = services();
   s.tables.members.push({ id: 'u-ann', name: 'Ann M\u00fcller', route: 'author', library_share: 'followers', network_off: false },
     { id: '11111111-2222-3333-4444-555555555555', name: 'Owen Owner', route: 'author', library_share: 'followers', network_off: false },

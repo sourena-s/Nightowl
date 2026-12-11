@@ -1029,11 +1029,8 @@
     }
     var bar = h('div.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), lib.input, lib.clear), helpButton(),
       D.iconButton('menu', 'Search menu', guard(function () {
-        D.actionSheet('Search', [
-          TESS.people && TESS.people.sendReading ? { icon: 'envelope', label: 'Send my reading logic and keywords to a follower', hint: 'The authors and journals you read, and your keywords and Concepts, as a message',
-            action: guard(function () { if (needNetwork(false)) return; TESS.people.sendReading(); }) } : null,
-          tourItem()
-        ]);   // (Library tools: in the Personal library's menu)
+        // (sending your reading logic is in a message to someone; Library tools in the Personal library's menu)
+        D.actionSheet('Search', [tourItem() || { icon: 'help', label: 'Tour', hint: 'Take the tour', action: guard(startTour) }]);
       }), 'ribbon-menu'));
     var fab = h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28));
     function showSub(name) {
@@ -1184,7 +1181,7 @@
         return;
       }
       status.appendChild(h('p', plural(res.results.length, 'paper') + ' from ' + res.source + '. Tap one to add it.' +
-        (res.failed ? ' OpenAlex did not answer; a free OpenAlex key in Library tools, Downloads, fixes that.' : '')));
+        (res.failed ? ' OpenAlex did not answer; a free OpenAlex key in AI services fixes that.' : '')));
       res.results.forEach(function (r, i) {
         if (i) list.appendChild(h('div.list-divider'));
         var node = rowNode({ id: 0, title: r.title, authors: r.authors, editors: r.editors, year: r.year, journal: r.journal, journalAbbr: r.journalAbbr,
@@ -1674,15 +1671,17 @@
       bridge.pickPdfFolder();
     }) }, icon('file', 18), WEB ? 'Choose PDFs or a folder of them' : 'Choose a folder of PDFs');
     var form = h('div.form',
-      h('p.form-lead', 'Paste links or DOIs; Tesseract looks each one up, and you tick which to add.'),
+      h('p.form-lead', 'Paste links or DOIs, then tick which to add.'),
       h('label.field', area), find,
       h('h2.form-section', 'From a folder'),
-      h('p.form-lead', WEB ? 'Tesseract reads which paper each PDF in the folder is (up to 100 MB each) and lists them to tick. The PDFs themselves stay where they are.'
-        : 'Tesseract reads which paper each PDF in the folder is (up to 100 MB each, subfolders too), looks them up, and lists them to tick. Ticked papers keep their PDF.'),
+      h('p.form-lead', WEB ? 'Each PDF is looked up (up to 100 MB each); tick which to add.' : 'Each PDF is looked up (up to 100 MB each, subfolders too); tick which to add.'),
       folder, status,
-      h('h2.form-section', 'A Tesseract profile'),
-      h('p.form-lead', 'A profile you exported: what you read and its logic, Concepts, keywords, notes and papers. It adds what is missing here; nothing is overwritten.'),
-      h('button.btn.btn-outline.btn-block.import-profile', { type: 'button', onclick: guard(function () { bridge.pickRestore(); }) }, icon('shelf', 18), 'Import Tesseract profile'));
+      h('h2.form-section', 'From a file'),
+      h('p.form-lead', 'A backup or profile (.zip or .json). Adds what is missing; nothing is overwritten.'),
+      h('button.btn.btn-outline.btn-block.import-profile', { type: 'button', onclick: guard(function () { bridge.pickRestore(); }) }, icon('shelf', 18), 'Choose a file'),
+      bridge.pickPdfsBack ? [h('h2.form-section', 'PDFs for your papers'),
+        h('p.form-lead', 'Papers without a PDF get the file of the same name.'),
+        h('button.btn.btn-outline.btn-block', { type: 'button', onclick: guard(function () { pickPdfsBack(missingPdfs(null)); }) }, icon('file', 18), 'Choose a folder')] : null);
     var v = frame('Import', null, form);
     v.status = status;
     importScreen = v;
@@ -1844,7 +1843,7 @@
     var info = folderInfo();
     D.dialog({
       title: 'Where should PDFs go?',
-      body: 'Downloaded PDFs are attached to their reference and a copy is saved in ' + info.label + '. You can change this any time in Library tools.',
+      body: 'Downloaded PDFs are attached to their reference and a copy is saved in ' + info.label + '. You can change this any time in Export and settings.',
       confirm: 'Use ' + info.label, cancel: 'Choose a folder',
       onConfirm: guard(function () {
         S.setMeta('folder_asked', '1');
@@ -2796,7 +2795,7 @@
 
   function openTools() {
     var body = h('div.tools');
-    var view = frame('Library tools', null, body);
+    var view = frame('Export and settings', null, body);
     function tool(ic, label, hint, action, danger) {
       return h('button.tool', { type: 'button', onclick: guard(action), 'class': danger ? 'is-danger' : '' },
         icon(ic), h('span.tool-text', h('span.tool-label', label), hint ? h('span.tool-hint', hint) : null));
@@ -2811,32 +2810,29 @@
         h('p.summary-sub', st.withPdf ? plural(st.withPdf, 'PDF') + ' attached, ' + U.formatBytes(st.pdfBytes) + ' on this phone' : 'No PDFs attached yet')));
       // the records for other reference managers; the whole profile (logic, Concepts, keywords) for Tesseract itself
       body.appendChild(h('h2.form-section', 'Export'));
-      body.appendChild(tool('export', 'For Zotero', 'CSL-JSON (.json): in Zotero, File, Import', function () { exportLibrary('csl'); }));
-      body.appendChild(tool('export', 'For EndNote', 'EndNote tagged (.enw): in EndNote, File, Import', function () { exportLibrary('enw'); }));
-      body.appendChild(tool('export', 'As RIS', 'For Mendeley, Papers, Paperpile and most others (.ris)', function () { exportLibrary('ris'); }));
-      body.appendChild(tool('export', 'As BibTeX', 'For LaTeX, Overleaf and JabRef (.bib)', function () { exportLibrary('bib'); }));
-      body.appendChild(tool('person', 'Export Tesseract profile', 'What you read and its logic, Concepts, keywords, notes and every paper, without PDFs, in one small .zip. Open it with Import Tesseract profile.', function () {
-        if (!bridge.saveProfile) { D.toast('Update the app to export a profile'); return; }
+      body.appendChild(tool('export', 'For Zotero', '.json', function () { exportLibrary('csl'); }));
+      body.appendChild(tool('export', 'For EndNote', '.enw', function () { exportLibrary('enw'); }));
+      body.appendChild(tool('export', 'As RIS', 'Mendeley, Paperpile (.ris)', function () { exportLibrary('ris'); }));
+      body.appendChild(tool('export', 'As BibTeX', 'LaTeX, Overleaf (.bib)', function () { exportLibrary('bib'); }));
+      // one backup: the whole profile (papers, notes, keywords, reading logic) as a small .zip, or with PDFs ticked, the
+      // library and its PDFs
+      var withPdfs = h('input', { type: 'checkbox', 'aria-label': 'With PDFs' });
+      withPdfs.checked = false;
+      body.appendChild(tool('shelf', 'Back up', 'One .zip: papers, notes, keywords, logic', function () {
+        if (withPdfs.checked) { bridge.backup('tesseract-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup()); return; }
+        if (!bridge.saveProfile) { D.toast('Update the app to back up'); return; }
         bridge.saveProfile('tesseract-profile-' + U.isoDay(Date.now()) + '.zip', S.profileExport());
       }));
-      body.appendChild(tool('shelf', WEB ? 'Back up the library' : 'Back up library and PDFs', WEB ? 'One file you can keep anywhere, or open in the Android app' : 'One .zip file you can keep anywhere', function () {
-        bridge.backup('tesseract-backup-' + U.isoDay(Date.now()) + '.zip', S.buildBackup());
-      }));
-      // importing reads from anywhere; where Tesseract saves is set apart, below
-      body.appendChild(h('h2.form-section', 'Import'));
-      body.appendChild(tool('import', 'Import a library file', 'A backup .zip, or a library .json from any folder (tesseract-library.json, or one from before); adds what is missing, nothing is overwritten', function () { bridge.pickRestore(); }));
-      if (bridge.pickPdfsBack) body.appendChild(tool('file', 'Import PDFs from a folder', 'Any folder; it opens at the pdf folder next to the library file you imported last (else Download/Tesseract/pdf). Papers without a PDF get the file of the same name.',
-        function () { pickPdfsBack(missingPdfs(null)); }));
+      body.appendChild(h('label.ai-fulltext.backup-pdfs', withPdfs, h('span', h('span.ai-fulltext-title', 'With PDFs'))));
       if (hasDataFolder()) {
         var df = dataFolder();
-        body.appendChild(h('h2.form-section', 'Where Tesseract saves'));
-        body.appendChild(tool('folder', df.granted ? 'Saved in ' + folderName() : 'Save a copy in a folder',
-          (df.granted ? 'The library file (tesseract-library.json) and its PDFs (in pdf/) are written there as you go. Tap to choose another folder.'
-            : 'So the library and its PDFs stay if the app is deleted. Choose a folder (Download/Tesseract unless you pick another); Android asks once.'),
+        body.appendChild(h('h2.form-section', 'Saving'));
+        body.appendChild(tool('folder', df.granted ? 'Save folder' : 'Save a copy in a folder',
+          df.granted ? folderName() + '; tap to change' : 'Keeps the library if the app is deleted',
           function () { chooseSaveFolder(); }));
-      }
+      } else if (!WEB) body.appendChild(tool('import', 'Save folder', folderInfo().label, openDownloadSettings));
       var at = Number(S.getMeta('account_backup_at', '0'));
-      body.appendChild(tool('restore', 'Copy on your Tesseract account', (accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; ' : 'Saved a few seconds after each change; ') : 'Sign in to the network to keep one; ') + 'tap to bring it back',
+      body.appendChild(tool('restore', 'Account copy', accountReady() ? (at ? 'Saved ' + new Date(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '; tap to restore' : 'Tap to restore') : 'Sign in to keep one',
         restoreFromAccount));
       var stray = [];
       try {
@@ -2851,25 +2847,15 @@
           D.toast('Cleared');
         }));
       }
-      if (!WEB) body.appendChild(tool('import', 'Downloads', 'PDFs are saved in ' + folderInfo().label, openDownloadSettings));
-      body.appendChild(tool('sparkle', 'AI models and services', T.configured() ? 'On: ' + T.chain().map(function (p) { return p.name; }).join(', ') : 'Keywords and summaries with a free AI service', openTagSetup));
-      var keepOn = keysKeptOn();
-      body.appendChild(tool('tesseract', 'Keep AI keys on my Tesseract account: ' + (keepOn ? 'on' : 'off'),
-        keepOn ? 'Your keys are stored on the server, encrypted with the server\u2019s key, and come back after a reinstall. Tap to stop (the stored copy is removed).'
-          : 'Off: your AI keys stay on this ' + (WEB ? 'browser' : 'phone') + ' only. Tap to keep an encrypted copy on your account, so a reinstall does not ask for them again.',
-        function () {
-          setKeysKept(!keepOn);
-          render();
-        }));
       var THEMES = [['night', 'Night'], ['day', 'Day'], ['system', 'As the ' + (WEB ? 'computer' : 'phone') + ' is set']];
       var ti = Math.max(0, THEMES.map(function (t) { return t[0]; }).indexOf(theme));
-      body.appendChild(tool('moon', 'Appearance: ' + THEMES[ti][1], 'Tap to switch: night, day, or as the ' + (WEB ? 'computer' : 'phone') + ' is set', function () {
+      body.appendChild(tool('moon', 'Theme: ' + THEMES[ti][1], 'Night, day, or as the ' + (WEB ? 'computer' : 'phone'), function () {
         S.setMeta('theme', THEMES[(ti + 1) % THEMES.length][0]);
         applyTheme();
         render();
       }));
       body.appendChild(h('h2.section-title', 'Help'));
-      body.appendChild(tool('help', 'How adding works', 'Google Scholar, PubMed, journal pages, PDFs', openHelp));
+      body.appendChild(tool('help', 'How adding works', 'Scholar, PubMed, journals, PDFs', openHelp));
       body.appendChild(h('p.about', 'Tesseract ' + (info.version || '') + '. The library stays on this ' + (WEB ? 'browser' : 'phone') +
         (accountReady() ? ', with a copy on your Tesseract account' : '') + '. Lookups go to the services named in each step (doi.org, Crossref, PubMed, OpenAlex and others), and AI requests to the services you set up. Text is set in STIX Two (SIL Open Font License).'));
     }
@@ -2916,7 +2902,7 @@
         p('Your keywords are the shelves of a bookcase. Papers stand on them newest first, with brass markers between the years. Tap a shelf\u2019s nameplate to see the other keywords its papers carry as shelves of their own, and narrow down step by step.')),
       sec('Keywords',
         p('Give a reference your own keywords when you edit it, or tap ', ['b', 'Suggest keywords'], ' on its page. ', ['b', 'Keywords'], ' on the library screen lists them all with how often each is used.'),
-        p('Suggestions come from the online AI you choose (Claude, Gemini and others), with your own API key: see Library tools, AI. Keywords you already use are offered first, so the library stays consistently labelled.')),
+        p('Suggestions come from the online AI you choose (Claude, Gemini and others), with your own API key: see AI services. Keywords you already use are offered first, so the library stays consistently labelled.')),
       sec('Searching',
         p('Every word must match somewhere in the reference: title, authors, journal, year, abstract, the publisher\u2019s keywords, your keywords or your note. Accents and capitals do not matter.'),
         p('After a search, ', ['b', 'Search online'], ' below the results looks the words up in PubMed, Crossref and arXiv. Tap a result to add it, with or without its PDF.'),
@@ -3249,8 +3235,14 @@
     drawPick();
     form.appendChild(h('div.field', h('span.field-label', 'When a reference is added'), seg));
     form.appendChild(h('h2.form-section', 'What is sent'));
-    form.appendChild(h('p.form-lead', 'For the one reference: title, journal, year, keywords and abstract, plus your list of keywords; for a summary, Gemini gets the PDF itself and the others the text of its first pages (summaries never use the abstract). Never your notes, and nothing else from the library. Keys stay on this phone and are never in exports or backups.'));
+    form.appendChild(h('p.form-lead', 'For the one reference: title, journal, year, keywords and abstract, plus your list of keywords; for a summary, Gemini gets the PDF itself and the others the text of its first pages (summaries never use the abstract). Never your notes, and nothing else from the library. Keys are never in exports or backups.'));
     form.appendChild(h('div.stack-inline', h('button.btn.btn-outline', { type: 'button', onclick: guard(test) }, 'Test')));
+    // your keys kept on your Tesseract account (encrypted), so a reinstall does not ask for them again
+    var keep = h('input', { type: 'checkbox', 'aria-label': 'Keep keys on my account' });
+    keep.checked = keysKeptOn();
+    keep.addEventListener('change', guard(function () { setKeysKept(keep.checked); }));
+    form.appendChild(h('label.ai-fulltext.keep-keys', keep, h('span', h('span.ai-fulltext-title', 'Keep keys on my account'),
+      h('span.ai-fulltext-sub', 'Encrypted; a reinstall does not ask again'))));
     var view = frame('AI', null, form,
       h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
         persist();
@@ -5135,6 +5127,9 @@
     if (visit && !picks.some(function (x) { return x.id === visit.id; })) items.push(row(visit.name + '\u2019s library', 'Read only, without their notes', true, function () {}));
     items.push(h('button.dropdown-item.dropdown-add', { type: 'button', role: 'menuitem', onclick: guard(function () { entry.close(); pickLibraries(); }) },
       h('span.dropdown-check', icon('plus', 16)), h('span.action-text', h('span.action-label', 'View libraries of people you follow'))));
+    // and who sees yours
+    items.push(h('button.dropdown-item.dropdown-share', { type: 'button', role: 'menuitem', onclick: guard(function () { entry.close(); openLibraryShare(); }) },
+      h('span.dropdown-check', icon('share', 16)), h('span.action-text', h('span.action-label', 'Share your library'), h('span.action-hint', libraryShareHint()))));
     entry = D.dropdown(anchor, items);
   }
 
@@ -5195,10 +5190,10 @@
       return;
     }
     var now = P.libraryShare();
-    var choices = [['off', 'No one', 'Only you see your library'], ['followers', 'Your followers', 'People who follow you can add it to the My library menu of their Personal library'],
-      ['everyone', 'Everyone on Tesseract', 'Any member may open it; those who follow you can add it to the My library menu of theirs']];
+    var choices = [['off', 'No one', 'Only you'], ['followers', 'Your followers', 'They can add it to their My library'],
+      ['everyone', 'Everyone on Tesseract', 'Any member can open it']];
     var entry = D.sheet({ title: 'Share your library' }, h('div.sheet-pad',
-      h('p.sheet-note.flush', 'Others see your papers, sorted by their own keywords, from the copy on your account (updated a few seconds after each change). Never your notes or PDFs, and they cannot change anything.'),
+      h('p.sheet-note.flush', 'Your papers, read only. Never your notes or PDFs.'),
       h('div.actions', { role: 'radiogroup' }, choices.map(function (c) {
         return h('button.action', { type: 'button', role: 'radio', 'aria-checked': now === c[0] ? 'true' : 'false', onclick: guard(function () {
           entry.close();
@@ -5209,7 +5204,7 @@
   }
   function libraryShareHint() {
     var v = TESS.people && TESS.people.libraryShare ? TESS.people.libraryShare() : 'off';
-    return v === 'everyone' ? 'Shared with everyone on Tesseract' : v === 'followers' ? 'Shared with your followers' : 'Off: only you';
+    return v === 'everyone' ? 'Everyone on Tesseract' : v === 'followers' ? 'Your followers' : 'Off: only you';
   }
 
 
@@ -5577,16 +5572,16 @@
     var top = ribbon(mineHere ? 'Search library' : 'Search ' + firstName(visit.name) + '\u2019s library', function (q) { folderQuery = q; render(); body.scrollTop = 0; }, function () {
       if (visit && S === visit.store) {
         D.actionSheet(visit.name + '\u2019s library', [{ icon: 'back', label: 'Back to my library', action: guard(function () { endVisit(); }) },
-          { icon: 'person', label: 'My library', hint: 'Yours, and those of people you follow who share theirs', action: guard(function () { openLibraries(); }) }]);
+          { icon: 'person', label: 'My library', hint: 'Open others\u2019, share yours', action: guard(function () { openLibraries(); }) }]);
         return;
       }
       D.actionSheet('Personal library', [
-        { icon: 'import', label: 'Import', hint: 'Paste links or DOIs, read a folder of PDFs, or a Tesseract profile', action: guard(openImportPapers) },
-        { icon: 'shelf', label: 'Organise keywords', hint: 'Rename, merge, delete and add keywords, and Concepts, yourself or with AI; you confirm at the end', action: guard(openOrganise) },
-        { icon: 'sparkle', label: 'AI models and services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up yet', action: guard(openTagSetup) },
-        { icon: 'person', label: 'My library', hint: 'Yours, and those of people you follow who share theirs', action: guard(function () { openLibraries(); }) },
-        { icon: 'share', label: 'Share your library', hint: libraryShareHint(), action: guard(openLibraryShare) },
-        { icon: 'more', label: 'Export library and more\u2026', action: guard(openTools) },
+        { icon: 'import', label: 'Import', hint: 'Links, DOIs, PDFs, or a file', action: guard(openImportPapers) },
+        { icon: 'shelf', label: 'Organise keywords', hint: 'By hand or with AI', action: guard(openOrganise) },
+        { icon: 'sparkle', label: 'AI services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up', action: guard(openTagSetup) },
+        // My library: open the libraries of people you follow, and choose who sees yours
+        { icon: 'person', label: 'My library', hint: 'Open others\u2019, share yours', action: guard(function () { openLibraries(); }) },
+        { icon: 'more', label: 'Export and settings', action: guard(openTools) },
         tourItem()
       ]);
     }, 'Personal library menu', [boxBtn]);
@@ -6183,7 +6178,7 @@
     }) }, 'Untick all');
     var apply = h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(confirmRun) });
     var form = h('div.form',
-      h('p.form-lead', 'Tap keywords to choose them, then Delete, Merge or Rename. Add makes a new keyword; the wand asks AI for proposals. Nothing changes until you tap Apply and confirm; no paper is deleted.'),
+      h('p.form-lead', 'Choose keywords, then Delete, Merge or Rename. The wand asks AI. Nothing changes until you Apply.'),
       h('h2.form-section', 'Your keywords'), cloud, bar, aiRow, aiChips,
       h('h2.form-section', 'Concepts'), conceptBox,
       h('h2.form-section.org-changes-head', 'Changes', tickAll), list);

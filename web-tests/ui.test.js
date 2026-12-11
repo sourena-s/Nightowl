@@ -741,7 +741,7 @@ async function main() {
 
   // ---------------------------------------------------------------- tools: export, backup, restore, theme
   await page.click('.view-library .ribbon-menu'); await settle();
-  eq(await topTitle(), 'Library tools', 'tools open');
+  eq(await topTitle(), 'Export and settings', 'tools open');
   ok(/^\d+ references$/.test(await $text('.summary-big')), 'summary');
   await shot('10-tools-night');
   await tapText('.tool', 'Export as BibTeX');

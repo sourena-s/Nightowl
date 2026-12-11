@@ -121,7 +121,7 @@
     return s.length > n ? s.slice(0, n) + ' [...]' : s;
   }
 
-  /** The instructions for keywords; the owner can change them (Library tools, AI), the paper and the list are added. */
+  /** The instructions for keywords; the owner can change them (AI services), the paper and the list are added. */
   var KEYWORD_PROMPT = [
     'You choose keywords for scientific papers for one researcher\'s personal reference library.',
     '',
@@ -200,9 +200,9 @@
     try { var d = JSON.parse(ev.body); detail = String((d.error && (d.error.message || d.error)) || d.message || ''); } catch (e) { detail = ''; }
     if (!ev.status) return name + ' could not be reached. Check the internet connection and try again.';
     if (ev.status === 429) return 'The quota for the ' + name + ' key is used up for now. Free allowances are small and renew daily.';
-    if (ev.status === 400 && /api key/i.test(detail)) return name + ' did not accept the API key. Check it in Library tools, AI.';
+    if (ev.status === 400 && /api key/i.test(detail)) return name + ' did not accept the API key. Check it in AI services.';
     if (ev.status === 401 || ev.status === 403) return name + ' did not accept the key.' + (detail ? ' It says: ' + clip(detail, 160) : '');
-    if (ev.status === 404) return name + ' does not know the model set in Library tools, AI.';
+    if (ev.status === 404) return name + ' does not know the model set in AI services.';
     if (ev.status >= 500) return name + ' is not available right now. Try again later.';
     return name + ' answered with an error (' + ev.status + ').' + (detail ? ' ' + clip(detail, 160) : '');
   }
@@ -377,7 +377,7 @@
    */
   function generate(job, cb) {
     var ready = chain();
-    if (!ready.length) { cb({ message: 'No AI service is set up. Add a key in Library tools, AI.' }); return; }
+    if (!ready.length) { cb({ message: 'No AI service is set up. Add a key in AI services.' }); return; }
     var list = picked();
     if (list.length < 2 || job.single) {
       var order = list.concat(ready.filter(function (p) { return list.indexOf(p) < 0 && list.every(function (q) { return q.id !== p.id; }); }));

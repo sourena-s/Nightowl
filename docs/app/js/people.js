@@ -1789,30 +1789,52 @@
     return { kind: LIBRARY_KIND, label: 'Keywords and concepts', keywords: S.tagCounts().map(function (t) { return t.tag; }).slice(0, 500),
       concepts: S.concepts().slice(0, 100).map(function (c) { return { name: c.name, words: (c.words || []).slice(0, 60) }; }) };
   }
+  /** Your reading logic as it is shared openly: what you read (with its keyword groups and Concepts) and your keywords. */
+  function myLogic(cb) {
+    myReading(function (list) { cb({ people: list.people, journals: list.journals.concat([myKeywords()]) }); });
+  }
+  /** While your logic is open: the copy on your profile brought up to date (only when it changed). */
+  function publishLogic(p, done) {
+    myLogic(function (logic) {
+      var text = JSON.stringify(logic), sig = String(text.length) + ':' + hashText(text);
+      if (S.getMeta('logic_sig', '') === sig && p.logic) { if (done) done(); return; }
+      saveProfile({ logic: logic }, function (fresh) { S.setMeta('logic_sig', sig); if (fresh) p.logic = fresh.logic; if (done) done(); });
+    });
+  }
+  function hashText(t) { var x = 5381; for (var i = 0; i < t.length; i++) x = ((x << 5) + x + t.charCodeAt(i)) | 0; return String(x); }
+  /** A shared logic in a line: how many authors and journals, and keywords. */
+  function logicLine(logic) {
+    var ppl = (logic.people || []).filter(function (x) { return x && x.kind !== 'all-authors'; }).length;
+    var jn = (logic.journals || []).filter(function (x) { return x && x.kind !== 'all-journals' && x.kind !== LIBRARY_KIND; }).length;
+    var lib = (logic.journals || []).filter(function (x) { return x && x.kind === LIBRARY_KIND; })[0];
+    return [plural(ppl, 'author'), plural(jn, 'journal')].concat(lib ? [keywordsLine(lib)] : []).join(', ');
+  }
   function keywordsLine(lib) {
     var k = (lib.keywords || []).length, c = (lib.concepts || []).length;
     return plural(k, 'keyword') + ', ' + plural(c, 'Concept');
   }
 
-  function openSendReading() {
+  /** Send your reading logic and keywords: from a conversation, to that person (to); else chosen. */
+  function openSendReading(to) {
     if (!myMessagesOn()) { D.toast('Turn on your messages in your profile first. Reading lists are sent as a message.'); return; }
     myReading(function (list) {
       var lib = myKeywords();
       if (!list.people.length && !list.journals.length && !lib.keywords.length && !lib.concepts.length) { D.toast('You do not read anyone or any journal yet, and have no keywords.'); return; }
       readingPicker({
-        title: 'Send your reading logic and keywords', list: list,
-        lead: 'Everything you read, ticked, and at the bottom your keywords and Concepts. Untick what to keep to yourself, then choose who gets it. They tick what to take.',
+        title: to ? 'Send ' + to.name + ' your reading logic' : 'Send your reading logic', list: list,
+        lead: 'Untick what to keep to yourself. They tick what to take.',
         extra: lib.keywords.length || lib.concepts.length ? { label: 'Keywords and concepts', sub: keywordsLine(lib) } : null,
-        confirm: function (n) { return n ? 'Choose who gets ' + (n === 1 ? 'it' : 'these ' + n) : 'Tick something to send'; },
+        confirm: function (n) { return !n ? 'Tick something to send' : to ? 'Send' : 'Choose who gets ' + (n === 1 ? 'it' : 'these ' + n); },
         onConfirm: function (picked, v) {
           var send = { people: picked.people, journals: picked.journals.concat(picked.extra ? [lib] : []) };
-          choosePerson('Send your reading logic to', 'reading lists', function (p) {
+          function sendTo(p) {
             C.rpc('send_reading_list', { recipient: p.id, list: send }, ui.guard(function (err) {
               if (err) { fail(err); return; }
               if (ui.top() === v) ui.pop();
-              D.toast('Reading list sent to ' + p.name);
+              D.toast('Reading logic sent to ' + p.name);
             }));
-          });
+          }
+          if (to) sendTo(to); else choosePerson('Send your reading logic to', 'reading lists', sendTo);
         }
       });
     });
@@ -2025,6 +2047,7 @@
       }));
     };
     v.onShow = v.refresh;
+    if (mine && p.logic_open) publishLogic(p);
 
     /** A link of the profile (ORCID, Google Scholar): a small open icon and its name; yours with a small Edit beside it. */
     function link(label, url, onEdit) {
@@ -2115,9 +2138,14 @@
       if (editing === 'orcid' || editing === 'scholar') head.appendChild(editPad);
 
       if (mine) {
+        head.appendChild(logicToggle());
         head.appendChild(emailsBox());
         return;
       }
+      // their reading logic, when they share it openly: see it, and save what you want of it
+      if (p.logic_open && p.logic && !p.network_off) head.appendChild(h('div.profile-logic',
+        h('span.profile-logic-text', h('span.profile-field-label', 'Reading logic'), h('span.profile-logic-sub', logicLine(p.logic))),
+        h('button.btn.btn-outline.btn-small', { type: 'button', onclick: ui.guard(function () { importReading(p.logic, p); }) }, 'See and save')));
       var rel = relation(p);
       if (rel) head.appendChild(h('p.profile-rel', rel));
       var followBtn = h('button.btn', { type: 'button', 'class': p.i_follow ? 'btn-outline' : 'btn-primary',
@@ -2140,6 +2168,22 @@
      * colours) turns once; off (as after sign-up), an empty box, and others cannot find this profile, follow it or
      * message you; connections stay. Sharing your library is in the Personal library's menu.
      */
+    /** Share your reading logic openly: others see it on your profile and can save it for themselves. */
+    function logicToggle() {
+      var on = !!p.logic_open;
+      var box = h('span.switch-track', h('span.switch-knob'));
+      return h('button.logic-toggle', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'class': on ? 'is-on' : '',
+        onclick: ui.guard(function () {
+          var was = p.logic_open;
+          p.logic_open = !on;
+          paint();
+          if (on) { saveSwitch({ logic_open: false }, 'logic_open', false, p, paint, function () { p.logic_open = was; }); return; }
+          myLogic(function (logic) {
+            saveSwitch({ logic_open: true, logic: logic }, 'logic_open', true, p, paint, function () { p.logic_open = was; });
+          });
+        }) }, h('span.net-label', on ? 'Reading logic open to all' : 'Reading logic private'), box);
+    }
+
     function networkToggle() {
       var on = !p.network_off;
       var box = h('span.switch-track', h('span.switch-knob'));
@@ -2615,7 +2659,8 @@
     }
     var v = ui.frame(p.name, [D.iconButton('person', 'Profile', ui.guard(function () { openMember(p); })),
       D.iconButton('more', 'More', ui.guard(function () {
-        D.actionSheet(p.name, [{ icon: 'close', label: 'Delete this conversation', hint: 'Only for you: ' + p.name + ' keeps their copy', danger: true, action: ui.guard(function () {
+        D.actionSheet(p.name, [blocked ? null : { icon: 'envelope', label: 'Send my reading logic', hint: 'Authors, journals, keywords, Concepts', action: ui.guard(function () { openSendReading(p); }) },
+          { icon: 'close', label: 'Delete this conversation', hint: 'Only for you: ' + p.name + ' keeps their copy', danger: true, action: ui.guard(function () {
           D.dialog({ title: 'Delete this conversation?', body: 'Its messages leave your phone. ' + p.name + ' still has them. New messages will show again.', confirm: 'Delete', danger: true,
             onConfirm: ui.guard(function () {
               var last = lastMsgs.reduce(function (a, m) { return String(m.at) > a ? String(m.at) : a; }, '');
@@ -2773,16 +2818,15 @@
     var m = member();
     var items = [];
     if (st.signedIn && m && isDeveloper(st.email)) items.push({ icon: 'envelope', label: 'Send invites (developer)', hint: 'Any address, as many as you like', action: ui.guard(openDeveloperInvite) });
-    if (st.signedIn && m && m.route === 'author') items.push({ icon: 'envelope', label: 'Invite researchers', hint: 'Co-authors and colleagues at your institution, up to seven', action: ui.guard(openInvite) });
-    if (st.signedIn && m) items.push({ icon: 'person', label: 'Your profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
+    if (st.signedIn && m && m.route === 'author') items.push({ icon: 'envelope', label: 'Invite researchers', hint: 'Up to 7 co-authors or colleagues', action: ui.guard(openInvite) });
+    if (st.signedIn && m) items.push({ icon: 'person', label: 'Profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
     // a member: Account security holds the addresses, the password, blocked people, signing out and deleting
-    if (st.signedIn && m) items.push({ icon: 'person', label: 'Account security', hint: 'Email addresses, password, blocked people, sign out', action: ui.guard(openSecurityFromMenu) });
+    if (st.signedIn && m) items.push({ icon: 'person', label: 'Account', hint: 'Emails, password, blocked, sign out', action: ui.guard(openSecurityFromMenu) });
     else if (st.signedIn) {
       items.push({ icon: 'export', label: 'Sign out', hint: st.email, action: ui.guard(signOut) });
       items.push({ icon: 'trash', label: 'Delete my account', hint: 'Removes your membership, follows and messages', action: ui.guard(deleteAccount) });
     }
-    items.push({ icon: 'file', label: 'Terms of Use and Privacy', hint: 'Version ' + TERMS_VERSION, action: ui.guard(function () { openUrl(TERMS_URL); }) });
-    items.push({ icon: 'link', label: 'Network server', hint: 'For testing your own setup', action: ui.guard(openServer) });
+    items.push({ icon: 'file', label: 'Terms and privacy', hint: 'Version ' + TERMS_VERSION, action: ui.guard(function () { openUrl(TERMS_URL); }) });
     if (ui.tourItem && ui.tourItem()) items.push(ui.tourItem());
     D.actionSheet('My network', items);
   }
@@ -2878,20 +2922,6 @@
       }) });
   }
 
-  function openServer() {
-    var url = h('input.input', { type: 'url', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'https://xxxx.supabase.co', 'aria-label': 'Project URL' });
-    var key = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'Publishable (anon) key', 'aria-label': 'Publishable key' });
-    D.dialog({ title: 'Network server',
-      body: [h('p', 'Leave empty to use the network built into this version. Changing it signs you out.'),
-        h('label.field', h('span.field-label', 'Project URL'), url), h('label.field', h('span.field-label', 'Publishable key'), key)],
-      confirm: 'Save', onConfirm: ui.guard(function () {
-        C.configure(url.value.trim(), key.value.trim());
-        setMember(null);
-        S.setMeta('people_seen', '');
-        render();
-      }) });
-  }
-
   // =====================================================================
   // The top of a published author's page: portrait, Read (private) and Follow (on the network)
   // =====================================================================
@@ -2958,7 +2988,7 @@
     C.rpc('my_network', {}, ui.guard(function (err, res) { cb(!err && res && Array.isArray(res.following) ? res.following.map(function (p) { return p.name; }) : []); }));
   }
 
-  TESS.people = { build: build, sendReading: function () { openSendReading(); }, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
+  TESS.people = { build: build, sendReading: function (to) { openSendReading(to); }, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
     myName: function () { var m = member(); return (m && m.name) || ''; },
     // your Personal library shared: 'off' (the start), 'followers' or 'everyone'; set(value, done)
     libraryShare: function () { var m = member(); return (m && m.library_share) || 'off'; },

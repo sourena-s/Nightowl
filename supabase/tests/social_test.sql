@@ -88,6 +88,11 @@ select public.t_eq(public.set_profile('{"library_share": "followers"}') ->> 'lib
 select public.t_err($$select public.set_profile('{"library_share": "world"}')$$, 'no one, your followers or everyone', 'only off, followers or everyone');
 select public.t_eq(public.set_profile('{"library_share": "off"}') ->> 'library_share', 'off', 'and off again');
 select public.t_eq(public.set_profile('{"library_share": "everyone"}') ->> 'library_share', 'everyone', 'shared with everyone');
+select public.t_eq(public.set_profile('{"logic_open": true, "logic": {"people": [{"kind": "author", "label": "Ann Muller"}], "journals": []}}') ->> 'logic_open', 'true', 'reading logic shared openly');
+select public.t_eq(jsonb_array_length(public.me() -> 'logic' -> 'people')::text, '1', 'and the logic kept');
+select public.t_err($$select public.set_profile('{"logic": {"people": "everyone"}}')$$, 'Not a reading logic', 'a logic is two lists');
+select public.t_err($$select public.set_profile(jsonb_build_object('logic', jsonb_build_object('people', (select jsonb_agg(i) from generate_series(1, 301) i))))$$, 'too long to share', 'at most 300 people');
+select public.t_eq(public.set_profile('{"logic_open": false}') ->> 'logic_open', 'false', 'and private again');
 select public.t_eq(public.set_profile('{"network_off": true}') ->> 'library_share', 'off', 'deactivating the network stops sharing the library');
 select public.t_err($$select public.set_profile('{"library_share": "followers"}')$$, 'Switch your network on first', 'no sharing while the network is off');
 select public.t_eq(public.set_profile('{"network_off": false}') ->> 'library_share', 'off', 'switched on again: the library stays private until shared again');

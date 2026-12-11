@@ -152,10 +152,11 @@ function oa(id, title, date) {
   ok(await look() === stopped, 'left and came back: the inner cube still lit');
   await page.click('.tab[data-root=folders]'); await wait(500);
 
-  // ---- sharing your library: in the menu, off at first
+  // ---- sharing your library: in the menu's My library, off at first
   await page.click('.view-folders:not(.is-hidden) .ribbon-menu'); await wait(300);
-  ok(/Off: only you/.test(await page.textContent('.sheet')), 'Share your library: off at first');
-  await page.locator('.sheet .action', { hasText: 'Share your library' }).click(); await wait(300);
+  await page.locator('.sheet .action', { has: page.locator('.action-label', { hasText: /^My library$/ }) }).click(); await wait(500);
+  ok(/Off: only you/.test(await page.textContent('.dropdown-share')), 'Share your library: off at first');
+  await page.click('.dropdown-share'); await wait(300);
   ok(/Never your notes or PDFs/.test(await page.textContent('.sheet')), 'never notes or PDFs');
   ok(!/notes\b.*(on|off)/i.test(await page.$$eval('.sheet [role=radio]', (n) => n.map((x) => x.textContent).join(' '))), 'no choice about notes');
   await page.locator('.sheet [role=radio]', { hasText: 'Your followers' }).click(); await wait(500);
@@ -171,7 +172,7 @@ function oa(id, title, date) {
   await openLibs('.view-folders:not(.is-hidden)');
   ok(await page.$('.dropdown'), 'My library in the menu: the libraries drop down');
   let items = await page.$$eval('.dropdown .dropdown-item .action-label', (n) => n.map((x) => x.textContent));
-  ok(items[0] === 'My library' && items[1] === 'View libraries of people you follow' && items.length === 2, 'My library first; no one else until added: ' + items);
+  ok(items[0] === 'My library' && items[1] === 'View libraries of people you follow' && items[2] === 'Share your library' && items.length === 3, 'My library first; no one else until added; then sharing yours: ' + items);
   const ddBox = await page.$eval('.dropdown', (d) => { const r = d.getBoundingClientRect(); const b = document.querySelector('.view-folders:not(.is-hidden) .ribbon-menu').getBoundingClientRect(); return r.top >= b.bottom - 1 && Math.abs(r.right - b.right) < 14; });
   ok(ddBox, 'right under the three stripes');
   await page.locator('.dropdown-item', { hasText: 'View libraries of people you follow' }).click(); await wait(800);
@@ -221,18 +222,19 @@ function oa(id, title, date) {
   ok(mine.some((t) => /My own paper/.test(t)) && !mine.some((t) => /sleep spindles/.test(t)), 'my own papers again (with the one I swiped in)');
   ok(await page.evaluate(() => TESS.store.stats().count) === 4 && await page.evaluate(() => TESS.store.all({}).filter((r) => /^Owen paper/.test(r.title)).map((r) => r.title).join('|')) === 'Owen paper on glial scars', 'of his, only the paper I swiped in my library');
 
-  // ---- Search: send my reading logic and keywords; Keywords and concepts ticked at the bottom
+  // ---- a conversation's menu: send my reading logic and keywords; Keywords and concepts ticked at the bottom
   await page.evaluate(() => TESS.store.setConcepts([{ name: 'Rest', words: ['Spindles', 'Memory'] }]));
   await page.click('.tab[data-root=library]'); await wait(400);
   await page.click('.view-library .ribbon-menu'); await wait(300);
-  ok(await page.locator('.sheet .action', { hasText: 'Send my reading logic and keywords to a follower' }).count() === 1, 'the Search menu: Send my reading logic and keywords to a follower');
-  await page.locator('.sheet .action', { hasText: 'Send my reading logic and keywords to a follower' }).click(); await wait(600);
+  ok(!/reading logic/i.test(await page.textContent('.sheet')), 'not in the Search menu any more');
+  await page.keyboard.press('Escape'); await wait(200);
+  await page.evaluate(() => TESS.people.openThread({ id: '11111111-2222-3333-4444-555555555555', name: 'Owen Owner', messages_on: true })); await wait(800);
+  await page.click('.view:not(.is-hidden) .icon-btn[aria-label="More"], .frame .icon-btn[aria-label="More"]'); await wait(300);
+  await page.locator('.sheet .action', { hasText: 'Send my reading logic' }).click(); await wait(600);
   const last = await page.$$eval('.rl .rl-sec', (n) => n.length ? n[n.length - 1].textContent : '');
   ok(/^Keywords and concepts/.test(last), 'the last tick, at the bottom: Keywords and concepts (' + last + ')');
   ok(await page.$eval('.rl-extra', (x) => x.getAttribute('aria-checked')) === 'true', 'ticked');
-  await page.click('.frame .btn-primary, .view .btn-primary.btn-block'); await wait(400);
-  await page.fill('.sheet input.search-input', 'Owen'); await wait(800);
-  await page.locator('.sheet .person-row', { hasText: 'Owen Owner' }).click(); await wait(700);
+  await page.click('.frame .btn-primary, .view .btn-primary.btn-block'); await wait(900);   // straight to Owen: no one to choose
   const sent = await page.evaluate(() => { const m = window.Android.__net.messages.filter((x) => x.list).pop(); return m && m.list; });
   const lib = sent && (sent.journals || []).filter((j) => j.kind === 'library')[0];
   ok(lib && lib.keywords.indexOf('Spindles') >= 0 && lib.concepts.some((c) => c.name === 'Rest'), 'sent with my keywords and Concepts');
@@ -243,6 +245,23 @@ function oa(id, title, date) {
   ok(/Keywords and concepts/.test(await page.$eval('.rl-extra', (x) => x.textContent)), 'received: Keywords and concepts at the bottom');
   await page.locator('.btn-primary.btn-block', { hasText: /Read this one|Read these/ }).last().click(); await wait(500);
   ok(await page.evaluate(() => TESS.store.tagCounts().some((t) => t.tag === 'Glymphatics') && TESS.store.concepts().some((c) => c.name === 'Fluid')), 'their keyword and Concept are mine now');
+
+  // ---- your reading logic, open to all from your profile; others see it on theirs and save it
+  for (let k = 0; k < 6 && !(await page.isVisible('.tab[data-root=network]')); k++) { await page.evaluate(() => TESS.views.back()); await wait(300); }
+  await page.click('.tab[data-root=network]'); await wait(900);
+  await page.evaluate(() => { const v = document.querySelector('.view-network .logic-toggle'); if (!v) TESS.people.openMember(JSON.parse(TESS.store.getMeta('people_member', '{}'))); }); await wait(900);
+  const lt = page.locator('.logic-toggle').last();
+  ok(/private/.test(await lt.textContent()), 'your profile: reading logic private at first');
+  await lt.click(); await wait(900);
+  const meNet = await page.evaluate(() => { const net = window.Android.__net; return net.members[net.session.user]; });
+  ok(meNet.logic_open === true && meNet.logic && meNet.logic.journals.some((j) => j.kind === 'library'), 'switched on: open, with my keywords sent along');
+  ok(/open to all/.test(await page.locator('.logic-toggle').last().textContent()), 'and it says so');
+  await page.evaluate((id) => { const m = window.Android.__net.members[id]; m.logic_open = true; m.logic = { people: [{ kind: 'author', label: 'Wren Writer', oa: 'filter=author.id:A99', keywords: ['Sleep'] }], journals: [{ kind: 'journal', label: 'Owl Letters', oa: 'filter=primary_location.source.id:S99', keywords: [] }] }; }, OWEN);
+  await page.evaluate((id) => TESS.people.openMember({ id: id, name: 'Owen Owner' }), OWEN); await wait(1200);
+  ok(/1 author, 1 journal/.test(await page.textContent('.profile-logic').catch(() => '')), 'his profile shows his open reading logic');
+  await page.locator('.profile-logic button', { hasText: 'See and save' }).click(); await wait(600);
+  await page.locator('.btn-primary.btn-block', { hasText: /Read this one|Read these/ }).last().click(); await wait(600);
+  ok(await page.evaluate(() => TESS.store.follows().some((f) => f.label === 'Wren Writer') && TESS.store.follows().some((f) => f.label === 'Owl Letters')), 'saved: his author and journal are mine to read');
 
   ok(!app.errors.length, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();

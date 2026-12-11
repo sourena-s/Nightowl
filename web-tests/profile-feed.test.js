@@ -50,7 +50,7 @@ function oa(id, title, date, extra) {
   ok(!(await page.$('.view-network .profile-security')), 'Account security is not on the profile (it is in the menu)');
   await page.click('.view-network .ribbon-menu'); await wait(300);
   const netMenu = await page.$$eval('.sheet .action-label', (n) => n.map((x) => x.textContent));
-  ok(netMenu.indexOf('Account security') >= 0 && netMenu.indexOf('AI models and services') < 0 && netMenu.indexOf('Send your reading list') < 0 && netMenu.indexOf('Sign out') < 0, 'the network menu: Account security; no AI models, reading list or Sign out: ' + netMenu.join(', '));
+  ok(netMenu.indexOf('Account') >= 0 && netMenu.indexOf('Network server') < 0 && netMenu.indexOf('AI models and services') < 0 && netMenu.indexOf('Send your reading list') < 0 && netMenu.indexOf('Sign out') < 0, 'the network menu: Account; no server, no AI models, reading list or Sign out: ' + netMenu.join(', '));
   await page.keyboard.press('Escape'); await wait(300);
   ok(!(await page.$('.view-feed .ribbon-menu')), 'the Public library: no menu (pulling looks for new papers)');
   await page.click('.tab[data-root=library]'); await wait(300);

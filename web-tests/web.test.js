@@ -70,9 +70,9 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(250);
   const menu = await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .action-label')).map((n) => n.textContent));
   ok(menu.indexOf('Organise keywords') >= 0, 'the Personal library menu');
-  await page.locator('.sheet .action', { hasText: 'Export library and more' }).click(); await page.waitForTimeout(400);
+  await page.locator('.sheet .action', { hasText: 'Export and settings' }).click(); await page.waitForTimeout(400);
   const tools = await page.evaluate(() => Array.from(document.querySelectorAll('.view:not(.is-hidden) .tool-label, .view:not(.is-hidden) .action-label')).map((n) => n.textContent));
-  ok(tools.indexOf('Downloads') < 0 && tools.indexOf('Back up the library') >= 0, 'no PDF folder; a plain backup: ' + tools.join(' | '));
+  ok(tools.indexOf('Downloads') < 0 && tools.indexOf('Back up') >= 0, 'no PDF folder; a plain backup: ' + tools.join(' | '));
   await page.evaluate(() => window.__tessBack()); await page.waitForTimeout(200);
   await page.evaluate(() => { const T = TESS.tagger; }); // the AI screen
   ok(await page.evaluate(() => JSON.parse(window.Android.localAiStatus()).supported === false), 'no AI on the phone');

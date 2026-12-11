@@ -31,7 +31,7 @@ const NET = `window.__netFn = {
   const emails = () => page.textContent('.view-network .profile-emails');
   // the addresses are in Account security's dialog: opened, read, closed
   // Account security: in the menu (three stripes)
-  const openSec = async () => { await page.click('.view-network .ribbon-menu'); await wait(300); await page.locator('.sheet .action', { hasText: 'Account security' }).click(); await wait(400); };
+  const openSec = async () => { await page.click('.view-network .ribbon-menu'); await wait(300); await page.locator('.sheet .action', { has: page.locator('.action-label', { hasText: /^Account$/ }) }).click(); await wait(400); };
   const sec = async () => { if (!(await page.$('.overlay-dialog .security-body'))) { await openSec(); } return page.textContent('.overlay-dialog .security-body'); };
   ok(!/Institutional email/.test(await emails()), 'the Profile itself shows no address');
   ok(/Institutional email\s*a\.muller@erasmusmc\.nl/.test(await sec()), 'Account security: the institutional email');

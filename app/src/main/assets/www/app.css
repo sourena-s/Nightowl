@@ -1733,15 +1733,21 @@ html[data-theme="day"] .pcard { border-color: #c4c7d2; }
 /* an author with an active Tesseract account: a small tesseract before the name, in the app icon's colours */
 .logic-name .logic-net { display: inline-block; vertical-align: -2px; margin-right: 6px; }
 /* your profile: the network switch, small, under your name: an empty box when off, the tesseract when on */
-.net-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 5px 0; border: 0;
+.logic-toggle { display: flex !important; }
+.profile-logic { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; }
+.profile-logic-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.profile-logic-sub { color: var(--text-2); font-size: 14px; }
+.backup-pdfs { margin: 2px 16px 10px; }
+.keep-keys { margin: 2px 0 10px; }
+.net-toggle , .logic-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 2px; padding: 5px 0; border: 0;
   background: transparent; color: var(--text-3); font: 500 13px/1.2 var(--sans); cursor: pointer; }
-.net-toggle.is-on { color: var(--text-2); }
+.net-toggle.is-on , .logic-toggle.is-on { color: var(--text-2); }
 /* a small standard switch before its label */
-.net-toggle .switch-track { flex: none; position: relative; width: 30px; height: 17px; border-radius: 9px; background: var(--raised); border: 1.5px solid var(--text-3); box-sizing: border-box; transition: background .15s, border-color .15s; }
-.net-toggle .switch-knob { position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); transition: transform .15s, background .15s; }
-.net-toggle.is-on .switch-track { background: #7a6cff; border-color: #7a6cff; }
-.net-toggle.is-on .switch-knob { transform: translateX(13px); background: #fff; }
-@media (prefers-reduced-motion: reduce) { .net-toggle .switch-track, .net-toggle .switch-knob { transition: none; } }
+.net-toggle .switch-track , .logic-toggle .switch-track { flex: none; position: relative; width: 30px; height: 17px; border-radius: 9px; background: var(--raised); border: 1.5px solid var(--text-3); box-sizing: border-box; transition: background .15s, border-color .15s; }
+.net-toggle .switch-knob , .logic-toggle .switch-knob { position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); transition: transform .15s, background .15s; }
+.net-toggle.is-on .switch-track , .logic-toggle.is-on .switch-track { background: #7a6cff; border-color: #7a6cff; }
+.net-toggle.is-on .switch-knob , .logic-toggle.is-on .switch-knob { transform: translateX(13px); background: #fff; }
+@media (prefers-reduced-motion: reduce) { .net-toggle .switch-track, .net-toggle .switch-knob, .logic-toggle .switch-track, .logic-toggle .switch-knob { transition: none; } }
 /* your profile: a field typed in place, Cancel and Save under it */
 .inline-edit { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 6px 0 10px; text-align: left; }
 .inline-edit .inline-input { width: 100%; }
