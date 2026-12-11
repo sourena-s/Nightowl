@@ -196,6 +196,19 @@
     return given + ' ' + p.family + (suffix ? ' ' + suffix[1] : '');
   }
 
+  /**
+   * A chip window (a topic page): its chips scroll up and down only, never sideways, and the cross that switches them
+   * off stays where it is while they scroll.
+   */
+  function holdHead(page) {
+    page.addEventListener('scroll', function () {
+      if (page.scrollLeft) page.scrollLeft = 0;
+      var head = page.querySelector('.kw-head');
+      if (head) head.style.transform = page.scrollTop ? 'translateY(' + page.scrollTop + 'px)' : '';
+    }, { passive: true });
+    return page;
+  }
+
   function prettyPages(p) { return String(p || '').replace(/^(\w+)-(\w+)$/, '$1\u2013$2'); }
 
   /** The source line with the typography journals use: title in italics, volume in bold. */
@@ -2882,9 +2895,12 @@
       body.appendChild(h('h2.section-title', 'Graph'));
       body.appendChild(drawGraph(A.graph));
       var most = A.graph.nodes.reduce(function (m, d) { return Math.max(m, d.degree); }, 0);
+      var together = A.graph.most;
       body.appendChild(h('div.reading-legend',
         h('span.reading-legend-row', 'Co-authors', h('span.reading-ramp', [0, 1, 2, 3, 4].map(function (i) { return h('span.rg-swatch.rg-step' + i); })),
           most ? 'up to ' + most : ''),
+        together ? h('span.reading-legend-row', h('span', 'Papers together'), h('span', '1'), h('span.reading-ramp', (together > 1 ? [0, 1, 2, 3, 4] : [0]).map(function (i) { return h('span.rg-eswatch.rg-e' + i); })),
+          together > 1 ? String(together) : '') : null,
         h('span.reading-legend-row', h('span.reading-key'), 'You read', h('span.reading-key.is-new'), A.fallback ? 'Most papers' : 'To read'),
         A.graph.clusters > 1 && A.graph.clusters < A.graph.nodes.length ? h('span.reading-legend-note', plural(A.graph.clusters, 'group') + ' who write together are placed close') : null,
         h('span.reading-legend-note', 'Tap an author for their full name and affiliation')));
@@ -2922,6 +2938,8 @@
     }
     // the author is found online through one of their papers here, so namesakes are left out
     function openAuthorFrom(p) { openAuthor(p.name, p.ids.length ? S.get(p.ids[0]) : null); }
+    /** 0..4: the colour step of a link with n papers together, when the most any two wrote together is most. */
+    function linkStep(n, most) { return most <= 1 ? 0 : Math.round((n - 1) / (most - 1) * 4); }
     // the piece of the graph shown (kept while the screen is open), and what was found online about each author
     var partAt = 0, found = {};
     /** The graph, one unconnected piece at a time (chosen above it, largest first); two fingers zoom and pan it. */
@@ -2960,10 +2978,14 @@
         svg = svgEl('svg', { role: 'img', 'aria-label': 'Reading network graph', preserveAspectRatio: 'xMidYMid meet' });
         setVB({ x: fit.x, y: fit.y, w: fit.w });
         part.nodes.forEach(function (d) { at[d.key] = d; });
-        var most = part.links.reduce(function (m, l) { return Math.max(m, l.n); }, 1);
+        // a link's colour: how many papers the two wrote together (5 steps of one orange, as in the legend)
         part.links.forEach(function (l) {
           var a = at[l.a], b = at[l.b];
-          svg.appendChild(svgEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'rg-link', 'stroke-width': r1(0.8 + 2.4 * l.n / most) }));
+          svg.appendChild(svgEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'class': 'rg-link rg-e' + linkStep(l.n, g.most),
+            'stroke-width': r1(1.2 + 1.2 * (l.n - 1) / Math.max(1, g.most - 1)) }));
+          var tip = svgEl('title');
+          tip.textContent = plural(l.n, 'paper') + ' together';
+          svg.lastChild.appendChild(tip);
         });
         part.nodes.forEach(function (d) {
           // colour: degree centrality (5 steps of one blue); a ring: an author you read; the surname under it
@@ -4894,7 +4916,7 @@
       var secs = lists.map(function (list, i) {
         return section(PAGE_NAMES[i], list.length ? chipsOf(list, i) : [h('p.kw-hint', empty[i])], list, i);
       });
-      var pages = h('div.kw-pages.feed-pages', secs.map(function (sec, i) { return h('div.kw-page' + (i ? '.kw-page' + (i + 1) : '.kw-page1'), sec); }));
+      var pages = h('div.kw-pages.feed-pages', secs.map(function (sec, i) { return holdHead(h('div.kw-page' + (i ? '.kw-page' + (i + 1) : '.kw-page1'), sec)); }));
       if (feedPage < 0) feedPage = 0;
       fold.label(PAGE_NAMES[feedPage]);
       var pager = h('div.lib-pager', { 'aria-hidden': 'true' }, secs.map(function (x, i) { return h('span', { 'class': i === feedPage ? 'is-on' : '' }); }));
@@ -6033,7 +6055,7 @@
       return head;
     });
     var kwPages = h('div.kw-pages', PAGES.map(function (pg, i) {
-      return h('div.kw-page' + (i ? '.kw-page' + (i + 1) : '.kw-page1'), h('div.filter-sec.is-open', heads[i], h('div.filter-body', pg[2])));
+      return holdHead(h('div.kw-page' + (i ? '.kw-page' + (i + 1) : '.kw-page1'), h('div.filter-sec.is-open', heads[i], h('div.filter-body', pg[2]))));
     }));
     fitPages(kwPages);
     var libPage = 0, pageTimer = null;   // the page shown, which also decides the shelves: Concepts to begin with

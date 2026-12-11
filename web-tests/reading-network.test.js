@@ -41,6 +41,9 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   ok(steps.every((x) => x !== undefined), 'each author coloured by degree centrality (' + steps + ')');
   ok(await page.locator('.rg-node.is-read .rg-ring').count() === 2, 'a ring for each author you read (in this piece)');
   ok(await page.locator('.rg-swatch').count() === 5, 'the legend shows the five steps');
+  const edges = await page.$$eval('.rg-link', (n) => n.map((x) => (/rg-e(\d)/.exec(x.getAttribute('class')) || [])[1] + ':' + x.textContent));
+  ok(edges.length && edges.every((e) => /^\d:\d+ papers? together$/.test(e)) && edges.some((e) => e[0] === '4') && edges.some((e) => e[0] === '0'), 'links coloured by papers together (' + edges + ')');
+  ok(await page.locator('.rg-eswatch').count() === 5, 'the legend shows papers together');
   const parts = await page.$$eval('.rg-part', (n) => n.map((x) => x.textContent + ':' + x.getAttribute('aria-selected')));
   ok(parts.length === 2 && parts[0] === '8 authors:true' && parts[1] === '2 authors:false', 'the pieces, largest first, the largest shown (' + parts + ')');
   // no label over another
