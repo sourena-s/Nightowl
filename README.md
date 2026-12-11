@@ -3,7 +3,7 @@
 A reference manager for Android. It takes citation exports from Google Scholar, PubMed, journal sites and other
 reference managers, keeps them in a searchable library on the phone, and stores the article PDFs alongside.
 
-<img src="docs/library.png" alt="The library screen" width="300">
+<img src="docs/library.png" alt="The Personal library screen" width="300">
 
 ## Install
 

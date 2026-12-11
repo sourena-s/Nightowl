@@ -1,5 +1,5 @@
-# Makes every app and web icon: a tesseract (4D cube) in glowing glass lines on black, cyan turning to violet, the inner
-# cube's edges half as wide and the edges joining the two cubes narrowing from one to the other.
+# Makes every app and web icon: the tesseract (4D cube) as the app shows it with the network on, on black: flat lines,
+# cyan turning to violet, its inner cube lit and the rest darker. The themed (monochrome) icon keeps the narrowing lines.
 #   python3 tools/icon/make_icons.py .
 # The same 16 points and 32 edges are written to tools/icon/tesseract.json (the app's own mark uses them).
 import itertools, json, math, sys
@@ -87,11 +87,11 @@ def bands(P, hw, limit=4, at=None):
             ends[(v, around[k][1])] = (left[k], right[k])
         # the joint as triangles fanned out from the corner: no gap, however its points are placed
         for i in range(len(joint)):
-            polys.append([c, joint[i], joint[(i + 1) % len(joint)]])
+            polys.append(([c, joint[i], joint[(i + 1) % len(joint)]], (v,)))
     for a, b in edges:
         if (a, b) in ends and (b, a) in ends:
             (la, ra), (lb, rb) = ends[(a, b)], ends[(b, a)]
-            polys.append([la, rb, lb, ra])
+            polys.append(([la, rb, lb, ra], (a, b)))
     return polys
 
 
@@ -105,7 +105,7 @@ def draw(px, size, bg, width=0.028):
     def mask(scale):
         m = Image.new('L', (n, n), 0)
         d = ImageDraw.Draw(m)
-        for poly in bands(P, n * width / 2 * scale, at=inner_half):
+        for poly, _ in bands(P, n * width / 2 * scale, at=inner_half):
             d.polygon(poly, fill=255)
         return m
     # the colour across the shape, cyan to violet along the diagonal
@@ -127,6 +127,40 @@ def draw(px, size, bg, width=0.028):
     return im.resize((px, px), Image.LANCZOS)
 
 
+def lit(v):
+    """Whether a corner is in the inner cube (4th coordinate -1, the even corners): the cube lit when the network is on."""
+    return v % 2 == 0
+
+
+def draw_on(px, size, bg, width=0.032, dim=0.62):
+    """The tesseract as the app shows it with the network on (js/dom.js tesseractSpinner, parts, lit inner cube): flat
+    lines of one width meeting in sharp corners, cyan at the top left to violet at the bottom right, the inner cube's
+    12 edges full and the other 20 edges darker."""
+    k = 4
+    n = px * k
+    sc, o = n * size, n / 2
+    P = [(o + x * sc, o + y * sc) for x, y in PTS]
+    on, off = Image.new('L', (n, n), 0), Image.new('L', (n, n), 0)
+    don, doff = ImageDraw.Draw(on), ImageDraw.Draw(off)
+    for poly, tag in bands(P, n * width / 2):
+        (don if all(lit(v) for v in tag) else doff).polygon(poly, fill=255)
+    # the colour as the app's: from the top left corner of the shape's box to its bottom right, held past the ends (so
+    # sharp corners reaching out of the box keep the end colour)
+    xs, ys = [p[0] for p in P], [p[1] for p in P]
+    x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+    dx, dy = x1 - x0, y1 - y0
+    L2 = dx * dx + dy * dy
+    g = Image.new('L', (n, n))
+    g.putdata([max(0, min(255, int(255 * ((x - x0) * dx + (y - y0) * dy) / L2))) for y in range(n) for x in range(n)])
+    colour = Image.composite(Image.new('RGB', (n, n), VIOLET), Image.new('RGB', (n, n), CYAN), g).convert('RGBA')
+    im = Image.new('RGBA', (n, n), bg)
+    # the darker edges, then the lit cube over them (as the app fills them: shapes of one shade together)
+    a = ImageChops.subtract(off, on).point(lambda v: int(v * dim))
+    c1 = colour.copy(); c1.putalpha(a); im = Image.alpha_composite(im, c1)
+    c2 = colour.copy(); c2.putalpha(on); im = Image.alpha_composite(im, c2)
+    return im.resize((px, px), Image.LANCZOS)
+
+
 def rounded(im, radius):
     m = Image.new('L', im.size, 0)
     ImageDraw.Draw(m).rounded_rectangle((0, 0, im.size[0] - 1, im.size[1] - 1), radius=radius, fill=255)
@@ -137,21 +171,21 @@ def rounded(im, radius):
 res = out + '/app/src/main/res/'
 for d, k in (('mdpi', 1), ('hdpi', 1.5), ('xhdpi', 2), ('xxhdpi', 3), ('xxxhdpi', 4)):
     # adaptive foreground: 108 units, the shape inside the 66-unit safe circle
-    draw(int(108 * k), 0.56, (0, 0, 0, 0)).save(res + 'mipmap-%s/ic_launcher_foreground.png' % d, optimize=True)
+    draw_on(int(108 * k), 0.56, (0, 0, 0, 0)).save(res + 'mipmap-%s/ic_launcher_foreground.png' % d, optimize=True)
     n = int(48 * k)
-    rounded(draw(n, 0.74, NIGHT, width=0.04), n // 5).save(res + 'mipmap-%s/ic_launcher.png' % d, optimize=True)
+    rounded(draw_on(n, 0.74, NIGHT, width=0.04), n // 5).save(res + 'mipmap-%s/ic_launcher.png' % d, optimize=True)
 for n in (192, 512):
-    rounded(draw(n, 0.72, NIGHT, width=0.036), n // 5).save(out + '/web/icons/icon-%d.png' % n, optimize=True)
+    rounded(draw_on(n, 0.72, NIGHT, width=0.036), n // 5).save(out + '/web/icons/icon-%d.png' % n, optimize=True)
 # iOS rounds the corners itself and fills transparency with black: square
-draw(180, 0.7, NIGHT, width=0.04).save(out + '/web/icons/icon-180.png', optimize=True)
+draw_on(180, 0.7, NIGHT, width=0.04).save(out + '/web/icons/icon-180.png', optimize=True)
 # Android shapes the web icon itself (circle, squircle...): square to the edges, the shape inside the 80% safe circle
 for n in (192, 512):
-    draw(n, 0.56, NIGHT, width=0.032).convert('RGB').save(out + '/web/icons/icon-%d-maskable.png' % n, optimize=True)
+    draw_on(n, 0.56, NIGHT, width=0.032).convert('RGB').save(out + '/web/icons/icon-%d-maskable.png' % n, optimize=True)
 
 # the themed (monochrome) Android icon: the same lines as a vector, tinted by the system
 mono = [(54 + x * 60, 54 + y * 60) for x, y in PTS]
 paths = ''.join('M' + 'L'.join('%.2f,%.2f' % q for q in poly) + 'Z'
-                for poly in bands(mono, 1.8, at=inner_half))
+                for poly, _ in bands(mono, 1.8, at=inner_half))
 with open(res + 'drawable/ic_launcher_monochrome.xml', 'w') as f:
     f.write('<?xml version="1.0" encoding="utf-8"?>\n<!-- For themed icons (Android 13+): the tesseract, tinted by the system. Made by tools/icon/make_icons.py. -->\n'
             '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="108dp"\n    android:height="108dp"\n'
@@ -161,4 +195,4 @@ with open(res + 'drawable/ic_launcher_monochrome.xml', 'w') as f:
 with open(out + '/tools/icon/tesseract.json', 'w') as f:
     json.dump({'points': [[round(x, 4), round(y, 4)] for x, y in PTS], 'edges': EDGES}, f)
 if len(sys.argv) > 2:
-    draw(600, 0.72, NIGHT).save(sys.argv[2])
+    draw_on(600, 0.72, NIGHT).save(sys.argv[2])
