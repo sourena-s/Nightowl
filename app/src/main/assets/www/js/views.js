@@ -6648,38 +6648,69 @@
         // short: the keywords and an arrow
         if (it.p.kind === 'merge' && it.p.from) return it.p.from.join(' + ') + ' \u2192 ' + (v || it.p.into);
         if (it.p.kind === 'rename' && it.p.from) return it.p.from + ' \u2192 ' + (v || it.p.to);
-        if (it.p.kind === 'delete' && it.p.tag) return 'Delete ' + it.p.tag;
+        if (it.p.kind === 'delete' && it.p.tag) return it.p.tag;
+        if (it.p.kind === 'new' && v) return v;
+        if (it.p.kind === 'concept-rename' && it.p.from) return it.p.from + ' \u2192 ' + (v || it.p.to);
+        if (it.p.kind === 'concept') return v || it.p.name;
         if (it.p.kind === 'concept-rename') return hd + ' to \u201c' + v + '\u201d';
         if (it.p.kind === 'concept') return hd + (v && v !== it.p.name ? ', named \u201c' + v + '\u201d' : it.p.was ? '' : ', named \u201c' + it.p.name + '\u201d');
         return hd + (it.p.kind === 'delete' || it.p.manual ? '' : ': ' + v);
       });
-      // a compact row per change, each with its tick: untick here what not to apply (it is unticked in the list too)
+      // the changes as chips to switch on and off, grouped by what they do and to what (keywords or Concepts); each
+      // group can be switched all on or all off. Switched here, a change is switched in the list behind too
       function setOn(it, on) {
         it.on = on;
         if (it.chip) { if (it.refresh) it.refresh(); }
         else { it.check.checked = on; it.card.classList.toggle('is-off', !on); }
       }
-      var ticks = [], applyBtn = null, title = h('span');
+      function groupOf(p) {
+        var k = p.kind;
+        if (k === 'merge') return 'Merge keywords';
+        if (k === 'rename') return 'Rename keywords';
+        if (k === 'delete') return 'Remove keywords';
+        if (k === 'new') return 'Create keywords';
+        if (k === 'shelve') return 'Add keywords to papers';
+        if (k === 'move') return 'Move papers to keywords';
+        if (k === 'concept-rename') return 'Rename Concepts';
+        if (k === 'concept') return p.was ? 'Revise Concepts' : 'Create Concepts';
+        return 'Other changes';
+      }
+      var applyBtn = null, title = h('span'), groups = [], byName = {};
+      chosen.forEach(function (it, i) {
+        var g = groupOf(it.p);
+        if (!byName[g]) { byName[g] = { name: g, list: [] }; groups.push(byName[g]); }
+        byName[g].list.push({ it: it, text: lines[i] });
+      });
+      var ORDER = ['Merge keywords', 'Rename keywords', 'Remove keywords', 'Create keywords', 'Add keywords to papers', 'Move papers to keywords',
+        'Create Concepts', 'Revise Concepts', 'Rename Concepts', 'Other changes'];
+      groups.sort(function (a, b) { return ORDER.indexOf(a.name) - ORDER.indexOf(b.name); });
       function recount() {
         var n = chosen.filter(function (it) { return it.on; }).length;
         title.textContent = 'Apply ' + plural(n, 'change') + '?';
         if (applyBtn) { applyBtn.disabled = !n; applyBtn.textContent = n ? 'Apply ' + n : 'Apply'; }
-        allBtn.textContent = n === chosen.length ? 'Untick all' : 'Tick all';
+        groups.forEach(function (g) {
+          var on = g.list.filter(function (x) { return x.it.on; }).length;
+          g.count.textContent = on + ' of ' + g.list.length;
+          g.toggle.textContent = on === g.list.length ? 'None' : 'All';
+          g.list.forEach(function (x) { x.chip.classList.toggle('is-on', x.it.on); x.chip.setAttribute('aria-pressed', x.it.on ? 'true' : 'false'); });
+        });
         count();
       }
-      var allBtn = h('button.inline-link.org-confirm-all', { type: 'button', onclick: function () {
-        var on = !chosen.every(function (it) { return it.on; });
-        chosen.forEach(function (it, i) { setOn(it, on); ticks[i].checked = on; });
-        recount();
-      } }, 'Untick all');
-      var rows = h('ul.org-confirm', chosen.map(function (it, i) {
-        var tick = h('input', { type: 'checkbox', 'aria-label': lines[i] });
-        tick.checked = true;
-        tick.addEventListener('change', function () { setOn(it, tick.checked); recount(); });
-        ticks.push(tick);
-        return h('li', h('label.org-confirm-row', tick, h('span', lines[i])));
-      }));
-      D.dialog({ title: '', confirm: 'Apply', body: h('div.org-confirm-box', h('div.org-confirm-head', h('b.org-confirm-title', title), allBtn), rows),
+      var box = h('div.org-confirm');
+      groups.forEach(function (g) {
+        g.count = h('span.org-group-count');
+        g.toggle = h('button.inline-link.org-group-all', { type: 'button', onclick: function () {
+          var on = !g.list.every(function (x) { return x.it.on; });
+          g.list.forEach(function (x) { setOn(x.it, on); });
+          recount();
+        } });
+        var chips = h('div.org-group-chips', g.list.map(function (x) {
+          x.chip = h('button.org-cchip', { type: 'button', onclick: function () { setOn(x.it, !x.it.on); recount(); } }, x.text);
+          return x.chip;
+        }));
+        box.appendChild(h('section.org-group', h('div.org-group-head', h('b', g.name), g.count, g.toggle), chips));
+      });
+      D.dialog({ title: '', confirm: 'Apply', body: h('div.org-confirm-box', h('div.org-confirm-head', h('b.org-confirm-title', title)), box),
         onConfirm: guard(function () { if (items.some(function (it) { return it.on; })) run(); }) });
       var dlg = doc.querySelectorAll('.overlay-dialog');
       dlg = dlg[dlg.length - 1];

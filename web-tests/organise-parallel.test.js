@@ -48,12 +48,18 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   ok(asked.indexOf('gemini:combine') >= 0 && asked.indexOf('mistral:combine') > asked.indexOf('gemini:combine'), 'Gemini first to combine; failing, Mistral combines');
   const logLines = await page.$$eval('.org-log li', (n) => n.map((x) => x.textContent));
   ok(logLines.length > 0 && logLines.every((t) => !/failed/.test(t)), 'every step answered, combined: ' + logLines.join(' / '));
-  // applying: a ticked compact row per change; unticking one counts down
+  // applying: the changes as chips, grouped by what they do; a chip or a whole group switched off counts down
   await page.evaluate(() => [...document.querySelectorAll('.view:not(.is-hidden) .btn-primary.btn-block')].pop().click()); await page.waitForTimeout(400);
-  const rows = await page.$$eval('.org-confirm input', (x) => x.map((i) => i.checked));
-  ok(rows.length > 0 && rows.every(Boolean), 'the confirmation: a tick for each change, all ticked (' + rows.length + ')');
-  await page.locator('.org-confirm input').first().click(); await page.waitForTimeout(200);
-  ok(/Apply (\d+) change/.test(await page.textContent('.org-confirm-title')) && Number(/Apply (\d+)/.exec(await page.textContent('.org-confirm-title'))[1]) === rows.length - 1, 'unticked one: one fewer to apply');
+  const chips = await page.$$eval('.org-cchip', (x) => x.map((c) => c.classList.contains('is-on')));
+  const groupNames = await page.$$eval('.org-group-head b', (x) => x.map((e) => e.textContent));
+  ok(chips.length > 0 && chips.every(Boolean) && groupNames.indexOf('Merge keywords') >= 0, 'the confirmation: chips, all on, in groups: ' + groupNames.join(', '));
+  const applying = async () => Number(/Apply (\d+)/.exec(await page.textContent('.org-confirm-title'))[1]);
+  await page.locator('.org-cchip').first().click(); await page.waitForTimeout(200);
+  ok(await applying() === chips.length - 1, 'a chip switched off: one fewer to apply');
+  await page.locator('.org-group-all').first().click(); await page.waitForTimeout(200);
+  ok(await page.$eval('.org-group-all', (b) => b.textContent) === 'None' && await applying() === chips.length, 'All: the group back on');
+  await page.locator('.org-group-all').first().click(); await page.waitForTimeout(200);
+  ok(await page.$$eval('.org-group:first-child .org-cchip.is-on', (x) => x.length) === 0, 'None: the whole group off');
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();
   console.log('organise-parallel: ' + passed + ' passed, ' + failed + ' failed');

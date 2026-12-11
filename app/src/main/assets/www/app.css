@@ -960,12 +960,15 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 /* Organise tags */
 .org-cloud { margin: 6px 0 10px; }
 .org-ask { margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; }
-.org-confirm { margin: 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 1.3; color: var(--text-2); max-height: 58vh; overflow: auto; }
-.org-confirm li + li { border-top: 1px solid var(--line); }
-.org-confirm-row { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; cursor: pointer; }
-.org-confirm-row input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--amber); }
-.org-confirm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--text-1, var(--text)); font-size: 15px; }
-.org-confirm-all { flex: none; font-size: 13px; }
+.org-confirm { max-height: 60vh; overflow: auto; font-size: 13px; color: var(--text-2); }
+.org-confirm-head { margin-bottom: 6px; font-size: 15px; color: var(--text); }
+.org-group + .org-group { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.org-group-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; color: var(--text); font-size: 13.5px; }
+.org-group-count { flex: 1; color: var(--text-3); font-size: 12px; }
+.org-group-all { flex: none; font-size: 13px; }
+.org-group-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.org-cchip { max-width: 100%; padding: 3px 9px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--text-3); font: inherit; font-size: 12.5px; line-height: 17px; text-align: left; text-decoration: line-through; overflow-wrap: anywhere; }
+.org-cchip.is-on { background: color-mix(in srgb, var(--amber) 18%, transparent); border-color: var(--amber); color: var(--text); text-decoration: none; }
 
 /* a chosen paper: the amber ring is drawn over the shaded header of an open paper too */
 .pcard.is-picked { box-shadow: none; outline: 2px solid var(--amber); outline-offset: -2px; }
