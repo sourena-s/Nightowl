@@ -54,7 +54,7 @@ eq(O.move(['a', 'c'], 'a', 'C'), ['c'], 'already on the target');
 // AI
 var pr = O.prompt(refs);
 eq(pr.papers, [7, 8, 9, 10, 11, 12], 'untagged papers numbered');
-eq(pr.text.indexOf('Microglia (2)') > 0 && pr.text.indexOf('6. Nothing in common') > 0, true, 'prompt lists shelves and papers');
+eq(/K\d+ Microglia \(2\)/.test(pr.text) && /P\d+ Nothing in common/.test(pr.text), true, 'prompt lists numbered keywords (with counts) and papers');
 eq(O.prompt(refs, 2000).text.length <= 2000, true, 'fits the budget (the guidance included)');
 var ai = O.parse('```json\n{"merge":[{"from":["tau","Tauopathy","nope"],"into":"tau"}],"rename":[{"from":"deep__learning","to":"synapses"}],"shelve":[{"paper":6,"shelf":"Misc"},{"paper":1,"shelf":"TAU"},{"paper":99,"shelf":"x"}]}\n```', pr);
 eq(strip(ai).map(function (s) { return [s.kind, s.from || s.shelf, s.into || s.to || s.ids, !!s.fresh]; }),
@@ -65,7 +65,7 @@ eq(kept.map(function (s) { return s.kind + ':' + (s.shelf || s.from); }), ['shel
 
 // plain lines, as a small model on the phone writes them
 var sp = O.prompt(refs, 3500, { only: 'shelves' });
-eq(sp.text.indexOf('MERGE: keyword a | keyword b -> name') > 0 && /hyphens/.test(sp.text) && /British English/.test(sp.text), true, 'asks for plain lines, with spelling, punctuation, hyphens and capitals');
+eq(/"op": "merge_keywords"/.test(sp.text) && /\{"actions": \[/.test(sp.text) && !/add_keywords/.test(sp.text) && /hyphens/.test(sp.text) && /British English/.test(sp.text), true, 'asks for JSON actions (only this step\'s), with spelling, punctuation, hyphens and capitals');
 var got = O.parse('Sure! Here are my suggestions:\n- **MERGE**: tau | tauopathy -> tau\nRename: deep__learning \u2192 deep learning\nThanks', sp);
 eq(strip(got).map(function (x) { return [x.kind, x.from, x.into || x.to]; }), [['merge', ['tau', 'tauopathy'], 'tau'], ['rename', 'deep__learning', 'deep learning']], 'lines with chatter and markdown are read');
 eq(O.parse('NONE', sp), [], 'NONE means nothing to do');
@@ -79,13 +79,13 @@ eq(strip(O.parse('1: tau\n2. Microglia\nPaper 3 -> "sleep" (new)\n6) none', lp))
 // moving shelved papers
 var tagged = [{ id: 1, title: 'Microglia in the ageing brain', tags: ['Microglia'] }, { id: 4, title: 'Tau spreading', tags: ['tau', 'tauopathy'] }];
 var mp = O.prompt(refs, 6000, { tagged: tagged });
-eq(mp.text.indexOf('1. Microglia in the ageing brain [Microglia]') > 0, true, 'shelved papers listed with their shelves');
+eq(/P1 Microglia in the ageing brain \[K\d+ Microglia\]/.test(mp.text) && /remove_keyword/.test(mp.text), true, 'papers with keywords listed with theirs, numbered; removing one allowed');
 var mv = O.parse('1: neuroinflammation\n2: tau', mp);
 eq(strip(mv).map(function (x) { return [x.kind, x.shelf, x.ids, x.fresh]; }), [['shelve', 'neuroinflammation', [1], true]], 'a new keyword for a paper with keywords; one it already has is skipped');
 eq(O.apply({ id: 1, tags: ['Microglia', 'to read'] }, mv[0]), ['Microglia', 'to read', 'neuroinflammation'], 'added, its keywords kept');
 var many = O.parse('1: neuroinflammation; microglia activation; mouse model\n2: tau, PET imaging, cohort study', mp);
 eq(strip(many).map(function (x) { return x.shelf + ':' + x.ids.join(','); }), ['neuroinflammation:1', 'microglia activation:1', 'mouse model:1', 'PET imaging:4', 'cohort study:4'], 'several keywords per paper, by semicolons or commas');
-eq(/10 keywords in all/.test(mp.text) && /at least 5/.test(mp.text), true, 'ten keywords per paper, at least five new');
+eq(/reaches 10 in all/.test(mp.text) && /at least 5/.test(mp.text), true, 'ten keywords per paper, at least five new');
 eq(O.apply({ id: 4, tags: ['tau', 'tauopathy'] }, { kind: 'move', shelf: 'x', ids: [4], from: { 4: null } }), ['tau', 'tauopathy', 'x'], 'with several shelves the new one is added');
 eq(O.steps(refs, O.propose(refs), 20).map(function (x) { return x.label.split(' ').slice(0, 2).join(' '); }),
   ['Checking 6', 'Reading papers', 'Checking papers'], 'steps: shelf names, untagged papers, shelved papers');
@@ -118,5 +118,24 @@ eq(/it has: owls/.test(ft[0].prompt.text) && /10 new keywords/.test(ft[0].prompt
 var ftAns = O.parse('1: owls; nocturnal hunting; barn owl', ft[0].prompt);
 eq(ftAns.map(function (x) { return x.shelf || x.tag || x.into; }).indexOf('owls') < 0 && ftAns.length === 2, true, 'keywords it already has are not proposed again');
 
+// ---- answers as JSON actions, keywords and papers by number
+var sp2 = O.prompt(refs, 24000, { only: 'shelves' });
+var kMicro = Object.keys(sp2.keywords).filter(function (k) { return sp2.keywords[k] === 'Microglia'; })[0];
+var kTau = Object.keys(sp2.keywords).filter(function (k) { return /^tau$/i.test(sp2.keywords[k]); })[0];
+var act = strip(O.parse('{"actions": [{"op": "merge_keywords", "from": ["' + kTau + '", "Tauopathy"], "into": "Tau"}, {"op": "rename_keyword", "keyword": "' + kMicro + '", "to": "Microglial cells"}, {"op": "add_keywords", "paper": "P1", "keywords": ["x"]}]}', sp2));
+eq(act.map(function (x) { return x.kind; }).join(','), 'merge,rename', 'JSON actions read, K numbers turned into names; an action this step does not allow is dropped');
+eq(act[1].from, 'Microglia', 'the K number names the keyword');
+var mp2 = O.prompt(refs, 14000, { tagged: tagged });
+var un = strip(O.parse('```json\n{"actions": [{"op": "remove_keyword", "paper": "P1", "keyword": "Microglia"}, {"op": "add_keywords", "paper": "P1", "keywords": ["Neuroinflammation"]}]}\n```', mp2));
+eq(un.map(function (x) { return x.kind; }).sort().join(','), 'shelve,untag', 'papers with keywords: a keyword added and one taken off');
+var unOne = un.filter(function (x) { return x.kind === 'untag'; })[0];
+eq(O.apply({ id: unOne.ids[0], tags: ['Microglia', 'Ageing'] }, unOne), ['Ageing'], 'taken off: the paper keeps its other keywords');
+var cNow2 = [{ name: 'Brain ageing', words: ['ageing', 'dementia'] }, { name: 'Ageing brain', words: ['ageing', 'atrophy'] }, { name: 'Misc', words: ['x'] }];
+var cp = O.prompt(cRefs, 16000, { only: 'concepts', concepts: cNow2 });
+var cAct = strip(O.parse('{"actions": [{"op": "merge_concepts", "from": ["C1", "C2"], "into": "Brain ageing"}, {"op": "delete_concept", "concept": "C3"}, {"op": "move_keyword", "keyword": "dementia", "from_concept": "C1", "to_concept": "Dementia"}]}', cp));
+eq(cAct.map(function (x) { return x.kind; }).join(','), 'concept-merge,concept-delete', 'Concepts merged and deleted (a move out of a merged Concept is left out)');
+eq(cAct[0].words, ['ageing', 'dementia', 'atrophy'], 'a merged Concept keeps all the keywords');
+var mv2 = strip(O.parse('{"actions": [{"op": "move_keyword", "keyword": "atrophy", "from_concept": "C2", "to_concept": "C1"}]}', cp));
+eq(mv2.map(function (x) { return [x.kind, x.word, x.from, x.to]; }), [['concept-move', 'atrophy', 'Ageing brain', 'Brain ageing']], 'a keyword moved between Concepts');
 console.log('organise: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

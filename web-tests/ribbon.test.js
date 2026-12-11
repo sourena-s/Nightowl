@@ -93,7 +93,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   eq(await page.evaluate(() => TESS.store.all({}).filter((r) => r.title === 'Tau seeds')[0].notes), '', 'the note is deleted');
   eq(await page.$$eval('.view-folders .pcard-note', (n) => n.length), 0, 'and its scroll is gone');
   await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(200);
-  eq(await texts(page, '.sheet .action-label'), ['Import', 'Organise keywords', 'AI services', 'My library', 'Export and settings'], 'the Personal library menu');
+  eq(await texts(page, '.sheet .action-label'), ['Import', 'Organise keywords', 'My library', 'AI services', 'Export and settings'], 'the Personal library menu');
   ok(await page.evaluate(() => getComputedStyle(document.querySelector('.view-folders .pcard')).backgroundColor) === 'rgb(29, 29, 32)', 'paper boxes are very dark grey');
   eq(app.errors, [], 'no page errors');
   await app.browser.close();

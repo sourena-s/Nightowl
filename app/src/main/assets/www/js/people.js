@@ -225,7 +225,7 @@
     var body = h('div.view-body', buildSearch(), main);
     var el = h('section.view.view-network',
       h('header.bar.ribbon', h('div.search.people-search.ribbon-search', icon('search', 20), finder.input, finder.clear),
-        ui.helpButton ? ui.helpButton() : null, D.iconButton('menu', 'Account', ui.guard(openAccount), 'ribbon-menu')),
+        ui.helpButton ? ui.helpButton() : null, D.iconButton('menu', 'Menu', ui.guard(openAccount), 'ribbon-menu')),
       body);
     view = { el: el, body: body, main: main, onShow: function () { render(); }, onReselect: function () { render(); }, onEnter: function () { section = 'profile'; },
       onHide: function () { shownFollowers = []; },
@@ -2813,7 +2813,8 @@
     if (!securityOf || !root.document.body.contains(securityOf.head)) openOwnProfile();
     if (securityOf) securityOf.open();
   }
-  function openAccount() {
+  /** The network's part of the shared menu: your profile, invites and your account (signed in). */
+  function menuItems() {
     var st = C.state();
     var m = member();
     var items = [];
@@ -2826,10 +2827,10 @@
       items.push({ icon: 'export', label: 'Sign out', hint: st.email, action: ui.guard(signOut) });
       items.push({ icon: 'trash', label: 'Delete my account', hint: 'Removes your membership, follows and messages', action: ui.guard(deleteAccount) });
     }
-    items.push({ icon: 'file', label: 'Terms and privacy', hint: 'Version ' + TERMS_VERSION, action: ui.guard(function () { openUrl(TERMS_URL); }) });
-    if (ui.tourItem && ui.tourItem()) items.push(ui.tourItem());
-    D.actionSheet('My network', items);
+    return items;
   }
+  function termsItem() { return { icon: 'file', label: 'Terms and privacy', hint: 'Version ' + TERMS_VERSION, action: ui.guard(function () { openUrl(TERMS_URL); }) }; }
+  function openAccount() { if (ui.openMenu) ui.openMenu(); }
 
   // the developers (the server decides; this only shows the way in): as the server's DEVELOPERS setting by default
   var DEVELOPERS = ['sourena.soheili@gmail.com'];
@@ -2988,7 +2989,7 @@
     C.rpc('my_network', {}, ui.guard(function (err, res) { cb(!err && res && Array.isArray(res.following) ? res.following.map(function (p) { return p.name; }) : []); }));
   }
 
-  TESS.people = { build: build, sendReading: function (to) { openSendReading(to); }, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
+  TESS.people = { menuItems: menuItems, termsItem: termsItem, build: build, sendReading: function (to) { openSendReading(to); }, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
     myName: function () { var m = member(); return (m && m.name) || ''; },
     // your Personal library shared: 'off' (the start), 'followers' or 'everyone'; set(value, done)
     libraryShare: function () { var m = member(); return (m && m.library_share) || 'off'; },

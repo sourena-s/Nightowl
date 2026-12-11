@@ -2033,3 +2033,18 @@ html[data-theme="day"] .year-chip.is-on { border-color: #55555c; outline-color: 
 .org-chip.is-delete.is-on { background: transparent; color: var(--danger); border-color: var(--danger); outline-color: var(--danger); }
 /* room for the rings between chips */
 .org-ai-chips, .org-group-chips { gap: 9px; padding: 3px; }
+
+/* AI, Test: a row per service, its answer as it comes */
+.ai-test { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.ai-test-row { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.ai-test-row.is-busy { border-color: var(--amber); }
+.ai-test-row.is-failed { border-color: var(--danger, #e5484d); }
+.ai-test-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+.ai-test-model { color: var(--text-3); font-size: 12px; }
+.ai-test-state { margin-left: auto; color: var(--text-3); font-size: 12px; }
+.ai-test-row.is-busy .ai-test-state { color: var(--amber); }
+.ai-test-answer { margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-2); white-space: pre-wrap; }
+.ai-test-answer:empty { display: none; }
+
+/* a line between the menu's groups */
+.actions .action-sep { border: 0; border-top: 1px solid var(--line); margin: 4px 16px; }

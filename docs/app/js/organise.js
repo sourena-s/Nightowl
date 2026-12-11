@@ -174,9 +174,40 @@
   function topical(r) { return (r.tags || []).filter(function (t) { return U.fold(t) && !STATUS[fold(t)]; }); }
 
   /**
-   * The request for an AI service. It asks for plain lines (small models on the phone manage those far better than
-   * JSON; JSON is still understood). opt.only: 'shelves' (merge, rename), or opt.loose (papers without keywords to shelve), or
-   * opt.tagged (shelved papers that may belong on another shelf). Fits in max characters.
+   * The actions an AI answer may hold, as JSON: { "actions": [ { "op": ..., ... } ] }. Keywords, Concepts and papers are
+   * named by their numbers in the request (K12, C3, P2), so nothing has to be spelled again; a new keyword or Concept
+   * is written by its name. Each step allows only the actions it can answer.
+   */
+  var OPS = {
+    merge_keywords: '{"op": "merge_keywords", "from": ["K1", "K4"], "into": "Name"}   keywords that mean the same: synonyms, other spellings, abbreviations, singular and plural, closely related phenomena',
+    rename_keyword: '{"op": "rename_keyword", "keyword": "K3", "to": "Better name"}   unclear names, and capitals, spelling, punctuation or hyphens',
+    delete_keyword: '{"op": "delete_keyword", "keyword": "K7"}   keywords that say nothing about a topic, or are too rare as described above',
+    add_keywords: '{"op": "add_keywords", "paper": "P2", "keywords": ["K5", "A new keyword"]}   keywords for a paper: K numbers to reuse, names for new ones',
+    remove_keyword: '{"op": "remove_keyword", "paper": "P2", "keyword": "K5"}   a keyword that does not fit that paper',
+    create_concept: '{"op": "create_concept", "name": "Name", "keywords": ["K1", "K2"]}   a new Concept for a group of related keywords',
+    revise_concept: '{"op": "revise_concept", "concept": "C1", "keywords": ["K1", "K2", "K9"]}   a Concept\'s whole new list of keywords',
+    rename_concept: '{"op": "rename_concept", "concept": "C1", "to": "Better name"}',
+    merge_concepts: '{"op": "merge_concepts", "from": ["C1", "C2"], "into": "Name"}   Concepts that cover the same ground',
+    delete_concept: '{"op": "delete_concept", "concept": "C3"}   a Concept that groups nothing useful',
+    move_keyword: '{"op": "move_keyword", "keyword": "K2", "from_concept": "C1", "to_concept": "C2 or a new Concept\'s name"}'
+  };
+  var STEP_OPS = {
+    concepts: ['create_concept', 'revise_concept', 'rename_concept', 'merge_concepts', 'delete_concept', 'move_keyword'],
+    shelves: ['merge_keywords', 'rename_keyword', 'delete_keyword'],
+    papers: ['add_keywords'],
+    moves: ['add_keywords', 'remove_keyword']
+  };
+  function answerFormat(mode, extra) {
+    return 'Answer with one JSON object and nothing else: {"actions": [ ... ]}, one entry per change. In this step you may only use these ' +
+      'actions (refer to keywords as K numbers, Concepts as C numbers and papers as P numbers, exactly as listed below; write a new ' +
+      'keyword or Concept by its name):\n' + STEP_OPS[mode].map(function (op) { return OPS[op]; }).join('\n') + '\n' + (extra || '') +
+      'If nothing needs changing, answer {"actions": []}.\n';
+  }
+
+  /**
+   * The request for an AI service: the researcher's instructions, the actions this step allows, and the library with
+   * numbers to refer to. opt.only: 'shelves' (keyword names) or 'concepts'; opt.loose (papers without keywords) or
+   * opt.tagged (papers with keywords). Fits in max characters; the keyword list comes first, with how many papers have each.
    */
   function prompt(refs, max, opt) {
     max = max || 5500;
@@ -184,57 +215,65 @@
     var list = shelves(refs);
     var mode = opt.only === 'shelves' ? 'shelves' : opt.only === 'concepts' ? 'concepts' : opt.tagged ? 'moves' : 'papers';
     var papers = mode === 'shelves' || mode === 'concepts' ? [] : (opt.tagged || opt.loose || refs.filter(function (r) { return !topical(r).length; }));
-    var head = 'You help a researcher tidy the keywords of their library of scientific papers.\n\nHow the researcher wants their keywords:\n' + guideOf(opt) + '\n\n';
-    var each = 'Give each paper ' + PER_PAPER + ' keywords in all: reuse keywords from the list below where they fit, and make at least ' + NEW_PER_PAPER +
-      ' of them new ones that are not in the list yet, as described above.\n';
     var cs = opt.concepts || [];
+    var head = 'You help a researcher tidy the keywords of their library of scientific papers.\n\nHow the researcher wants their keywords:\n' + guideOf(opt) + '\n\n';
     if (mode === 'concepts') {
       head += 'A Concept is a name standing for a group of related keywords (in their reading logic it matches a paper with any one of them). ' +
-        'Different Concepts may share keywords. Assess the Concepts below, as a hierarchy over the keywords, and complement or revise them: ' +
-        'add the other spellings (British and American), wordings, abbreviations, singular and plural forms and closely related keywords, ' +
-        'from the keyword list below where it has them; take out keywords that do not belong; improve a Concept\'s name where it is unclear; ' +
-        'and propose new Concepts for groups of related keywords that have none. Write one line per change and nothing else:\n' +
-        'CONCEPT: name -> keyword; keyword; keyword   (a new Concept, or an existing one with its whole revised list of keywords)\n' +
-        'RENAME CONCEPT: name -> better name\n' +
-        'Write NONE if nothing needs changing.\n';
-      head += '\nConcepts now:\n' + (cs.length ? cs.map(function (c) { return c.name + ': ' + c.words.join('; '); }).join('\n') : '(none yet)') + '\n';
+        'Different Concepts may share keywords. Assess the Concepts below as a hierarchy over the keywords and complement or revise them: ' +
+        'add the other spellings, wordings, abbreviations, singular and plural forms and closely related keywords; take out keywords that do ' +
+        'not belong; improve unclear names; merge Concepts that overlap; and propose new Concepts for groups of related keywords that have none.\n';
+      head += answerFormat('concepts');
     } else if (mode === 'shelves') {
-      head += 'Look at the keywords below. Write one line per change and nothing else:\n' +
-        'MERGE: keyword a | keyword b -> name   (keywords that mean the same: synonyms, spellings, abbreviations, singular and plural)\n' +
-        'RENAME: keyword -> better name   (unclear names, and to fix capitals, spelling, punctuation or hyphens, as described above)\n' +
-        'DELETE: keyword   (keywords that say nothing about a topic, such as misc, temp, test, new or untitled)\n' +
-        'Write NONE if nothing needs changing.\n';
+      head += 'Look at all the keywords below, with how many papers have each.\n' + answerFormat('shelves');
     } else if (mode === 'papers') {
-      head += 'For each numbered paper below, write one line: the number, a colon, and its keywords separated by semicolons. ' + each +
-        'Example:\n1: sleep; insomnia; actigraphy; cohort study; ageing; melatonin; circadian rhythm; questionnaire; older adults; sleep quality\n';
+      head += 'Give each paper below ' + PER_PAPER + ' keywords in all: reuse keywords from the list where they fit, and make at least ' +
+        NEW_PER_PAPER + ' of them new ones, as described above.\n' + answerFormat('papers');
     } else {
-      head += 'Each numbered paper below shows its keywords in brackets. For each paper, write one line: the number, a colon, and the keywords it ' +
-        'should also have, separated by semicolons, so that it reaches ' + PER_PAPER + ' in all with at least ' + NEW_PER_PAPER + ' new ones. ' + each +
-        'Example:\n4: insomnia; actigraphy; cohort study; ageing; melatonin\n';
+      head += 'Each paper below shows its keywords in brackets. Give each one the keywords it should also have, so that it reaches ' + PER_PAPER +
+        ' in all with at least ' + NEW_PER_PAPER + ' new ones, and remove keywords that do not fit it.\n' + answerFormat('moves');
     }
-    head += '\nKeywords in the library (how many papers have each):\n';
-    var text = head;
+    var text = head, kIds = {}, kNames = [];
+    // every keyword, numbered, with how many papers have it (for the step on keyword names all of them; for the others
+    // as many as leave room for the papers)
+    var room = mode === 'shelves' || mode === 'concepts' ? max * 0.85 : max * 0.45;
+    text += '\nKeywords (number, name, how many papers have it):\n';
     for (var i = 0; i < list.length; i++) {
-      var line = list[i].tag + ' (' + list[i].count + ')\n';
-      if (text.length + line.length > max * 0.45) break;
+      var line = 'K' + (i + 1) + ' ' + list[i].tag + ' (' + list[i].count + ')\n';
+      if (text.length + line.length > room) { text += '(and ' + (list.length - i) + ' rarer keywords not listed)\n'; break; }
       text += line;
+      kIds['K' + (i + 1)] = list[i].tag;
+      kNames.push(list[i].tag);
     }
     if (!list.length) text += '(none yet)\n';
+    var cIds = {};
+    if (mode === 'concepts') {
+      text += '\nConcepts now (number, name: its keywords):\n';
+      if (!cs.length) text += '(none yet)\n';
+      cs.forEach(function (c, j) {
+        cIds['C' + (j + 1)] = c.name;
+        var line = 'C' + (j + 1) + ' ' + c.name + ': ' + c.words.join('; ') + '\n';
+        if (text.length + line.length <= max) text += line;
+      });
+    }
     var ids = [];
     if (papers.length) {
-      text += mode === 'moves' ? '\nPapers on shelves:\n' : '\nPapers without keywords:\n';
+      text += mode === 'moves' ? '\nPapers with keywords:\n' : '\nPapers without keywords:\n';
+      var kOf = {};
+      Object.keys(kIds).forEach(function (k) { kOf[U.fold(kIds[k])] = k; });
       for (var j = 0; j < papers.length; j++) {
         // the title, then the start of the abstract, so the AI judges the topic from what the paper is about
         var abs = String(papers[j].abstract || '').replace(/\s+/g, ' ').trim();
         if (abs.length > 300) abs = abs.slice(0, 300).replace(/\s+\S*$/, '') + '\u2026';
-        var t = (j + 1) + '. ' + String(papers[j].title || 'Untitled').slice(0, 160) + (mode === 'moves' ? ' [' + topical(papers[j]).join(', ') + ']' : '') + '\n' +
+        var has = mode === 'moves' ? topical(papers[j]).map(function (t) { return (kOf[U.fold(t)] ? kOf[U.fold(t)] + ' ' : '') + t; }) : [];
+        var t = 'P' + (j + 1) + ' ' + String(papers[j].title || 'Untitled').slice(0, 160) + (mode === 'moves' ? ' [' + has.join(', ') + ']' : '') + '\n' +
           (abs ? '   Abstract: ' + abs + '\n' : '');
         if (text.length + t.length > max) break;
         text += t;
         ids.push(papers[j].id);
       }
     }
-    return { text: text, papers: ids, refs: refs, concepts: cs, only: mode === 'shelves' || mode === 'concepts' ? mode : mode === 'moves' ? 'moves' : (opt.loose ? 'papers' : '') };
+    return { text: text, papers: ids, refs: refs, concepts: cs, keywords: kIds, conceptIds: cIds, json: true,
+      only: mode === 'shelves' || mode === 'concepts' ? mode : mode === 'moves' ? 'moves' : (opt.loose ? 'papers' : '') };
   }
 
   /**
@@ -253,17 +292,17 @@
     var n = shelves(refs).length;
     // the Concepts (when given): revised, renamed and new ones
     if (concepts && (concepts.length || n >= 3)) out.push({ label: concepts.length ? 'Checking ' + concepts.length + (concepts.length === 1 ? ' Concept' : ' Concepts') + ': spellings, wordings, related keywords and names' : 'Looking for Concepts among the keywords',
-      prompt: prompt(refs, 5000, { only: 'concepts', concepts: concepts, guide: g.guide }) });
-    if (n >= 2) out.push({ label: 'Checking ' + n + ' keyword names for synonyms and unclear names', prompt: prompt(refs, 3500, { only: 'shelves', guide: g.guide }) });
+      prompt: prompt(refs, 16000, { only: 'concepts', concepts: concepts, guide: g.guide }) });
+    if (n >= 2) out.push({ label: 'Checking ' + n + ' keyword names for synonyms and unclear names', prompt: prompt(refs, 24000, { only: 'shelves', guide: g.guide }) });
     for (var i = 0; i < loose.length; i += size) {
       var part = loose.slice(i, i + size);
-      out.push({ label: 'Reading papers without keywords ' + (i + 1) + ' to ' + Math.min(i + size, loose.length) + ' of ' + loose.length + ' (titles and abstracts)', prompt: prompt(refs, 9000, { loose: part, guide: g.guide }) });
+      out.push({ label: 'Reading papers without keywords ' + (i + 1) + ' to ' + Math.min(i + size, loose.length) + ' of ' + loose.length + ' (titles and abstracts)', prompt: prompt(refs, 14000, { loose: part, guide: g.guide }) });
     }
     if (n >= 1 && maxMoves > 0) {
       var shelved = refs.filter(function (r) { return topical(r).length; }).slice(0, maxMoves);
       for (var k = 0; k < shelved.length; k += size) {
         out.push({ label: 'Checking papers with keywords ' + (k + 1) + ' to ' + Math.min(k + size, shelved.length) + ' of ' + shelved.length + ' for a better keyword',
-          prompt: prompt(refs, 9000, { tagged: shelved.slice(k, k + size), guide: g.guide }) });
+          prompt: prompt(refs, 14000, { tagged: shelved.slice(k, k + size), guide: g.guide }) });
       }
     }
     // asked for: each paper with a PDF read in full, for 10 new keywords of its own
@@ -285,14 +324,13 @@
     var have = topical(r);
     var text = 'You help a researcher tidy the keywords of their library of scientific papers.\n\nHow the researcher wants their keywords:\n' +
       guideOf({ guide: guide }) + '\n\n' +
-      'Read the whole paper below, not only its abstract, and give it ' + PER_PAPER + ' new keywords that it does not have yet' +
-      (have.length ? ' (it has: ' + have.join(', ') + ')' : '') + ', as described above. Reuse keywords from the library list where they fit. ' +
-      'Write one line and nothing else: the number 1, a colon, and the keywords separated by semicolons.\n' +
-      'Example:\n1: sleep spindles; polysomnography; cohort study; ageing; memory consolidation; thalamus; EEG; older adults; sleep quality; actigraphy\n';
-    var list = shelves(refs).slice(0, 150);
-    text += '\nKeywords in the library:\n' + (list.length ? list.map(function (x) { return x.tag; }).join('; ') : '(none yet)') + '\n';
-    text += '\n1. ' + String(r.title || 'Untitled').slice(0, 200) + '\n';
-    return { text: text, papers: [r.id], refs: refs, concepts: [], only: 'moves' };   // read as for papers with keywords: what it has is skipped
+      'Read the whole paper P1 below, not only its abstract, and give it ' + PER_PAPER + ' new keywords that it does not have yet' +
+      (have.length ? ' (it has: ' + have.join(', ') + ')' : '') + ', as described above. Reuse keywords from the list where they fit.\n' +
+      answerFormat('papers');
+    var list = shelves(refs).slice(0, 300), kIds = {};
+    text += '\nKeywords (number, name, how many papers have it):\n' + (list.length ? list.map(function (x, i) { kIds['K' + (i + 1)] = x.tag; return 'K' + (i + 1) + ' ' + x.tag + ' (' + x.count + ')'; }).join('\n') : '(none yet)') + '\n';
+    text += '\nP1 ' + String(r.title || 'Untitled').slice(0, 200) + '\n';
+    return { text: text, papers: [r.id], refs: refs, concepts: [], keywords: kIds, conceptIds: {}, json: true, only: 'moves' };   // read as for papers with keywords: what it has is skipped
   }
 
   function jsonIn(text) {
@@ -341,10 +379,48 @@
     return s && s.length <= 40 && s.split(' ').length <= 6 ? s : '';
   }
 
-  /** The AI's answer (lines or JSON) as proposals, checked against the library; p is what prompt() returned. */
-  function parse(answer, p) {
+  /**
+   * An answer of actions ({ "actions": [...] }) in the form the rest reads, the numbers turned back into names; only
+   * the actions the step allows. null when the answer holds no list of actions.
+   */
+  function actionsIn(answer, p) {
     var o = jsonIn(answer);
-    if (!o || typeof o !== 'object' || !(o.merge || o.rename || o.shelve || o['delete'] || o.concepts)) o = linesIn(answer);
+    if (!o && /^\s*\[/.test(String(answer || '').replace(/```(?:json)?/g, ''))) { try { o = { actions: JSON.parse(String(answer).replace(/```(?:json)?/g, '')) }; } catch (e) { o = null; } }
+    if (!o || !Array.isArray(o.actions)) return null;
+    var K = p.keywords || {}, C = p.conceptIds || {};
+    function kw(x) { x = String(x || '').trim(); var m = /^K\s*(\d+)$/i.exec(x); return m ? (K['K' + m[1]] || '') : x; }
+    function cn(x) { x = String(x || '').trim(); var m = /^C\s*(\d+)$/i.exec(x); return m ? (C['C' + m[1]] || '') : x.replace(/^@/, ''); }
+    function pn(x) { var m = /^P?\s*(\d+)$/i.exec(String(x || '').trim()); return m ? Number(m[1]) : 0; }
+    function many(x) { return (Array.isArray(x) ? x : typeof x === 'string' ? x.split(/\s*[;,]\s*/) : []).map(kw).filter(Boolean); }
+    var step = p.only === 'shelves' ? 'shelves' : p.only === 'concepts' ? 'concepts' : p.only === 'moves' ? 'moves' : 'papers';
+    var allowed = STEP_OPS[step];
+    var out = { merge: [], rename: [], shelve: [], 'delete': [], untag: [], concepts: [], renameConcepts: [], mergeConcepts: [], deleteConcepts: [], moveKeywords: [] };
+    o.actions.forEach(function (a) {
+      if (!a || typeof a !== 'object') return;
+      var op = String(a.op || a.action || '').toLowerCase().replace(/[\s-]+/g, '_');
+      if (allowed.indexOf(op) < 0) return;
+      if (op === 'merge_keywords') out.merge.push({ from: many(a.from), into: kw(a.into) });
+      else if (op === 'rename_keyword') out.rename.push({ from: kw(a.keyword || a.from), to: kw(a.to) });
+      else if (op === 'delete_keyword') out['delete'].push(kw(a.keyword));
+      else if (op === 'add_keywords') many(a.keywords || a.keyword).forEach(function (k) { out.shelve.push({ paper: pn(a.paper), shelf: k }); });
+      else if (op === 'remove_keyword') out.untag.push({ paper: pn(a.paper), tag: kw(a.keyword) });
+      else if (op === 'create_concept') out.concepts.push({ name: cn(a.name), words: many(a.keywords) });
+      else if (op === 'revise_concept') out.concepts.push({ name: cn(a.concept || a.name), words: many(a.keywords) });
+      else if (op === 'rename_concept') out.renameConcepts.push({ from: cn(a.concept || a.from), to: cn(a.to) });
+      else if (op === 'merge_concepts') out.mergeConcepts.push({ from: (Array.isArray(a.from) ? a.from : []).map(cn).filter(Boolean), into: cn(a.into) });
+      else if (op === 'delete_concept') out.deleteConcepts.push(cn(a.concept || a.name));
+      else if (op === 'move_keyword') out.moveKeywords.push({ word: kw(a.keyword), from: cn(a.from_concept || a.from), to: cn(a.to_concept || a.to) });
+    });
+    return out;
+  }
+
+  /** The AI's answer (actions as JSON; or, from older or smaller models, plain lines) as proposals, checked against the library. */
+  function parse(answer, p) {
+    var o = actionsIn(answer, p);
+    if (!o) {
+      o = jsonIn(answer);
+      if (!o || typeof o !== 'object' || !(o.merge || o.rename || o.shelve || o['delete'] || o.concepts)) o = linesIn(answer);
+    }
     if (!o) return null;
     if (p.only === 'concepts') return conceptProposals(o, p.concepts || []);
     var list = shelves(p.refs), by = {}, out = [];
@@ -381,6 +457,22 @@
       if (p.only === 'moves' && topical(ref).some(function (t) { return U.fold(t) === k; })) return;   // already there
       if (!groups[k]) { groups[k] = { shelf: shelf, refs: [], seen: {} }; order.push(k); }
       if (!groups[k].seen[id]) { groups[k].seen[id] = 1; groups[k].refs.push(ref); }
+    });
+    // keywords to take off papers (papers with keywords): one proposal per keyword
+    var off = {}, offOrder = [];
+    (p.only === 'moves' && Array.isArray(o.untag) ? o.untag : []).forEach(function (m) {
+      var id = m && p.papers[(m.paper | 0) - 1], ref = id && refsById[id], t = m && m.tag;
+      if (!ref || !t) return;
+      var have = topical(ref).filter(function (x) { return U.fold(x) === U.fold(t); })[0];
+      if (!have) return;
+      var k = U.fold(have);
+      if (!off[k]) { off[k] = { tag: have, refs: [], seen: {} }; offOrder.push(k); }
+      if (!off[k].seen[id]) { off[k].seen[id] = 1; off[k].refs.push(ref); }
+    });
+    offOrder.forEach(function (k) {
+      var g = off[k];
+      out.push(make({ kind: 'untag', tag: g.tag, ids: g.refs.map(function (r) { return r.id; }), titles: g.refs.map(function (r) { return r.title || 'Untitled'; }),
+        papers: g.refs.length, why: 'Suggested by AI', ai: true }));
     });
     order.forEach(function (k) {
       var g = groups[k], pr;
@@ -425,6 +517,29 @@
       out.push(make({ kind: 'concept', was: c ? c.name : '', name: c ? c.name : name, words: words, add: add, drop: drop, papers: 0,
         titles: add.map(function (w) { return '+ ' + w; }).concat(drop.map(function (w) { return '\u2212 ' + w; })), why: 'Suggested by AI', ai: true }));
     });
+    // Concepts merged into one: all their keywords together
+    var gone = {};
+    (Array.isArray(o.mergeConcepts) ? o.mergeConcepts : []).forEach(function (m) {
+      var from = (m && Array.isArray(m.from) ? m.from : []).map(function (n) { return by[U.fold(n)]; }).filter(function (c) { return c && !gone[U.fold(c.name)]; });
+      if (from.length < 2) return;
+      var into = shortName(m.into) || from[0].name, seen = {}, words = [];
+      from.forEach(function (c) { gone[U.fold(c.name)] = 1; c.words.forEach(function (w) { if (!seen[U.fold(w)]) { seen[U.fold(w)] = 1; words.push(w); } }); });
+      out.push(make({ kind: 'concept-merge', from: from.map(function (c) { return c.name; }), into: into, words: words.slice(0, 60), papers: 0, why: 'Suggested by AI', ai: true }));
+    });
+    (Array.isArray(o.deleteConcepts) ? o.deleteConcepts : []).forEach(function (n) {
+      var c = by[U.fold(n)];
+      if (!c || gone[U.fold(c.name)]) return;
+      gone[U.fold(c.name)] = 1;
+      out.push(make({ kind: 'concept-delete', name: c.name, papers: 0, why: 'Suggested by AI', ai: true }));
+    });
+    // a keyword moved from one Concept to another (an existing one, or a new one of that name)
+    (Array.isArray(o.moveKeywords) ? o.moveKeywords : []).forEach(function (m) {
+      var from = m && by[U.fold(m.from)], word = m && shortName(m.word), to = m && (by[U.fold(m.to)] ? by[U.fold(m.to)].name : shortName(m.to));
+      if (!from || !word || !to || U.fold(to) === U.fold(from.name) || gone[U.fold(from.name)]) return;
+      var real = from.words.filter(function (w) { return U.fold(w) === U.fold(word); })[0];
+      if (!real) return;
+      out.push(make({ kind: 'concept-move', word: real, from: from.name, to: to, papers: 0, why: 'Suggested by AI', ai: true }));
+    });
     return out;
   }
 
@@ -437,7 +552,7 @@
       else seen[s.kind === 'merge' ? s.from.map(U.fold).sort().join('|') : U.fold(s.from)] = 1;
     });
     return ai.map(function (s) {
-      if (s.kind === 'delete' || s.kind === 'concept' || s.kind === 'concept-rename') return s;
+      if (s.kind === 'delete' || s.kind === 'untag' || /^concept/.test(s.kind)) return s;
       if (s.kind === 'merge' && (seen[s.from.map(U.fold).sort().join('|')])) return null;
       if (s.kind === 'rename' && seen[U.fold(s.from)]) return null;
       if (s.kind === 'move') return s;
@@ -457,6 +572,10 @@
   function apply(ref, s) {
     var tags = (ref.tags || []).slice();
     var has = function (t) { return tags.some(function (x) { return U.fold(x) === U.fold(t); }); };
+    if (s.kind === 'untag') {
+      if (s.ids.indexOf(ref.id) < 0 || !has(s.tag)) return null;
+      return tags.filter(function (t) { return U.fold(t) !== U.fold(s.tag); });
+    }
     if (s.kind === 'shelve') {
       if (s.ids.indexOf(ref.id) < 0 || !s.shelf || has(s.shelf)) return null;
       tags.push(s.shelf);
@@ -515,5 +634,5 @@
     return picks;
   }
 
-  TESS.organise = { DEFAULT_GUIDE: DEFAULT_GUIDE, fullTextPrompt: fullTextPrompt, cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
+  TESS.organise = { OPS: OPS, STEP_OPS: STEP_OPS, actionsIn: actionsIn, DEFAULT_GUIDE: DEFAULT_GUIDE, fullTextPrompt: fullTextPrompt, cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
 })(typeof window !== 'undefined' ? window : global);

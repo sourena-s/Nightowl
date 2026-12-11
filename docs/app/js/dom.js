@@ -659,8 +659,11 @@
   function actionSheet(title, items) {
     var entry;
     var list = h('div.actions');
+    // { sep: true }: a line between groups (never first, last or twice)
+    items = items.filter(Boolean).filter(function (it, i, a) { return !it.sep || (i > 0 && i < a.length - 1 && !a[i - 1].sep); });
     items.forEach(function (it) {
       if (!it) return;
+      if (it.sep) { list.appendChild(h('hr.action-sep')); return; }
       list.appendChild(h('button.action', { type: 'button', 'class': it.danger ? 'is-danger' : '', onclick: function () { entry.close(); it.action(); } },
         it.icon ? icon(it.icon) : null,
         h('span.action-text', h('span.action-label', it.label), it.hint ? h('span.action-hint', it.hint) : null)));

@@ -301,13 +301,13 @@
       watch: function () { return tourCount('.view-folders .pcard.is-open') + tourCount('.view-folders .pcard.has-panel') + tourCount('.view-folders .pcard.is-doomed'); },
       prep: function () { tourLib({ clear: true, open: false, boxes: false }); } },
     { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Menu',
-      text: 'Import papers, organise your keywords by hand or with AI, access library tools and other settings.',
+      text: 'The same menu on every tab: import papers, organise your keywords by hand or with AI, libraries, AI services, settings and your account.',
       prep: function () { tourLib({ clear: true, open: true, boxes: false }); } },
     { tab: 'feed', sel: '.tab[data-root=feed]', title: 'Public library',
       text: 'Tab 2: new papers appear here based on the keywords, authors and journals you have set up to read based on your own search logic. In addition, if you have joined the Tesseract network (off by default), papers shared by people you follow come here too.',
       prep: function () { if (roots.feed.reload) roots.feed.reload(); } },
     { tab: 'feed', sel: '.view-feed .view-body .pcard', n: 2, title: 'A new paper', far: true,
-      text: 'Swipe right to save the paper to your personal library (it turns green). Swipe right again to share it (it turns yellow). Swipe left to remove a paper that is out of scope (it turns red).',
+      text: 'Swipe right to save the paper to your personal library (it turns green), then tap Share to share it. Swipe left to remove a paper that is out of scope (it turns red).',
       tryIt: 'Try it: swipe the first paper right, and the second one left.',
       watch: function () { return tourCount('.view-feed .pcard.is-copied') + tourCount('.view-feed .pcard.is-low') + tourCount('.view-feed .pcard.has-panel'); } },
     { tab: 'library', sel: '.tab[data-root=library]', title: 'Search',
@@ -471,6 +471,27 @@
   // the tour finished (the box on its last step): the ? leaves the top bars and the tour is in the three-stripe menus
   function tourDone() { return OWN.getMeta('tour_done', '') === '1'; }
   function paintTourDone() { doc.body.classList.toggle('tour-done', tourDone()); }
+  /**
+   * The menu, the same on every tab: your library (import, organise, libraries), AI and settings, the network (profile,
+   * invites, account), then help. While someone else's library is open: the way back first, and nothing that would change it.
+   */
+  function openMainMenu() {
+    var P = TESS.people, sep = { sep: true }, visiting = visit && S === visit.store;
+    var items = [];
+    if (visiting) items.push({ icon: 'back', label: 'Back to my library', hint: 'Leave ' + visit.name + '\u2019s library', action: guard(function () { endVisit(); }) }, sep);
+    if (!visiting) items.push(
+      { icon: 'import', label: 'Import', hint: 'Links, DOIs, PDFs, or a file', action: guard(openImportPapers) },
+      { icon: 'shelf', label: 'Organise keywords', hint: 'By hand or with AI', action: guard(openOrganise) });
+    // My library: open the libraries of people you follow, and choose who sees yours
+    items.push({ icon: 'person', label: 'My library', hint: 'Open others\u2019, share yours', action: guard(function () { openLibraries(); }) }, sep);
+    if (!visiting) items.push(
+      { icon: 'sparkle', label: 'AI services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up', action: guard(openTagSetup) },
+      { icon: 'more', label: 'Export and settings', hint: 'Back up, save folder, theme', action: guard(openTools) }, sep);
+    if (P && P.menuItems) items = items.concat(P.menuItems(), [sep]);
+    items.push(tourItem() || { icon: 'help', label: 'Tour', hint: 'Take the tour', action: guard(startTour) });
+    if (P && P.termsItem) items.push(P.termsItem());
+    D.actionSheet('Menu', items);
+  }
   function tourItem() { return tourDone() ? { icon: 'help', label: 'Tour', hint: 'Take the tour again', action: guard(startTour) } : null; }
   /** Offered once on the first start (not during another question): take the tour? A box: do not ask again. */
   function offerTour(tries) {
@@ -1028,9 +1049,8 @@
       });
     }
     var bar = h('div.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), lib.input, lib.clear), helpButton(),
-      D.iconButton('menu', 'Search menu', guard(function () {
-        // (sending your reading logic is in a message to someone; Library tools in the Personal library's menu)
-        D.actionSheet('Search', [tourItem() || { icon: 'help', label: 'Tour', hint: 'Take the tour', action: guard(startTour) }]);
+      D.iconButton('menu', 'Menu', guard(function () {
+        openMainMenu();
       }), 'ribbon-menu'));
     var fab = h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28));
     function showSub(name) {
@@ -3237,15 +3257,26 @@
         }));
       }));
     }
+    // Test: every service with a key asked at once who it is; each answer shows as it comes
+    var testBox = h('div.ai-test');
     function test() {
       persist();
-      if (!T.configured()) { D.toast('Add at least one key first.'); return; }
-      var b = D.busy('Asking the AI\u2026');
-      T.generate({ prompt: 'Reply with the single word: ready' }, guard(function (err, text, info) {
-        b.close();
-        if (err) D.dialog({ title: 'That did not work', body: err.message, cancel: 'Close' });
-        else D.dialog({ title: 'It works', body: info.name + ' answered: \u201c' + text.slice(0, 80) + '\u201d', cancel: 'Close' });
-      }));
+      var ready = T.chain();
+      if (!ready.length) { D.toast('Add at least one key first.'); return; }
+      D.clear(testBox);
+      ready.forEach(function (p) {
+        var t0 = Date.now(), state = h('span.ai-test-state', 'Asking\u2026'), said = h('p.ai-test-answer.selectable');
+        var row = h('div.ai-test-row.is-busy', h('div.ai-test-head', h('b', p.name), p.model ? h('span.ai-test-model', p.model) : null, state), said);
+        testBox.appendChild(row);
+        var tick = root.setInterval(function () { if (!row.isConnected) { root.clearInterval(tick); return; } state.textContent = 'Asking\u2026 ' + Math.round((Date.now() - t0) / 1000) + ' s'; }, 1000);
+        T.ask(p, 'Which model are you, what is your context size, quota, and version? Answer in a few short lines.', guard(function (err, text) {
+          root.clearInterval(tick);
+          row.classList.remove('is-busy');
+          row.classList.toggle('is-failed', !!err);
+          state.textContent = (err ? 'Failed' : 'Answered') + ' in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s';
+          said.textContent = err ? err.message : String(text || '').trim().slice(0, 1200);
+        }));
+      });
     }
     form.appendChild(h('p.form-lead', 'AI proposes keywords for your references, tidies your keywords and writes summaries on request, through online services with a free allowance and your own key. Ask one, or several at once: a reviser then merges their answers. When a service fails or runs out for the day, the others carry on.'));
     form.appendChild(h('h2.form-section', 'Services'));
@@ -3266,6 +3297,7 @@
     form.appendChild(h('h2.form-section', 'What is sent'));
     form.appendChild(h('p.form-lead', 'For the one reference: title, journal, year, keywords and abstract, plus your list of keywords; for a summary, Gemini gets the PDF itself and the others the text of its first pages (summaries never use the abstract). Never your notes, and nothing else from the library. Keys are never in exports or backups.'));
     form.appendChild(h('div.stack-inline', h('button.btn.btn-outline', { type: 'button', onclick: guard(test) }, 'Test')));
+    form.appendChild(testBox);
     // your keys kept on your Tesseract account (encrypted), so a reinstall does not ask for them again
     var keep = h('input', { type: 'checkbox', 'aria-label': 'Keep keys on my account' });
     keep.checked = keysKeptOn();
@@ -4151,7 +4183,7 @@
     var boxBtn = D.iconButton('groups', 'Show the papers in boxes', guard(function () {
       boxView = !boxView; S.setMeta('public_boxes', boxView ? '1' : ''); draw(lastItems, lastWaiting); body.scrollTop = 0;
     }), 'feed-boxes');
-    var top = ribbon('Search papers', function (q) { feedQuery = q; render(); }, null, null,
+    var top = ribbon('Search papers', function (q) { feedQuery = q; render(); }, function () { openMainMenu(); }, 'Menu',
       [boxBtn]);
     var cloud = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read and follow' });
     var timeRow = h('div.label-cloud.year-row', { role: 'group', 'aria-label': 'How recent' });
@@ -5622,21 +5654,8 @@
     }
     paintBoxBtn();
     var top = ribbon(mineHere ? 'Search library' : 'Search ' + firstName(visit.name) + '\u2019s library', function (q) { folderQuery = q; render(); body.scrollTop = 0; }, function () {
-      if (visit && S === visit.store) {
-        D.actionSheet(visit.name + '\u2019s library', [{ icon: 'back', label: 'Back to my library', action: guard(function () { endVisit(); }) },
-          { icon: 'person', label: 'My library', hint: 'Open others\u2019, share yours', action: guard(function () { openLibraries(); }) }]);
-        return;
-      }
-      D.actionSheet('Personal library', [
-        { icon: 'import', label: 'Import', hint: 'Links, DOIs, PDFs, or a file', action: guard(openImportPapers) },
-        { icon: 'shelf', label: 'Organise keywords', hint: 'By hand or with AI', action: guard(openOrganise) },
-        { icon: 'sparkle', label: 'AI services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up', action: guard(openTagSetup) },
-        // My library: open the libraries of people you follow, and choose who sees yours
-        { icon: 'person', label: 'My library', hint: 'Open others\u2019, share yours', action: guard(function () { openLibraries(); }) },
-        { icon: 'more', label: 'Export and settings', action: guard(openTools) },
-        tourItem()
-      ]);
-    }, 'Personal library menu', [boxBtn]);
+      openMainMenu();
+    }, 'Menu', [boxBtn]);
     // four pages side by side, swiped between: Concepts, Keywords, Journals, then the
     // authors you read or follow. Each page's name switches all its chips off or on. The time strip sits under them.
     var cloudC = h('div.label-cloud', { role: 'group', 'aria-label': 'Concepts' });
@@ -6382,31 +6401,36 @@
       concept: 'hash', 'concept-rename': 'edit', 'concept-merge': 'merge', 'concept-delete': 'trash', 'concept-move': 'next' };
     function kindIcon(p) { return icon(KIND_ICON[p.kind] || 'plus', 13); }
     function chipText(p, name) {
-      if (p.kind === 'merge') return p.from.join(' + ') + ' \u2192 ' + name;
+      if (p.kind === 'merge' || p.kind === 'concept-merge') return p.from.join(' + ') + ' \u2192 ' + name;
       if (p.kind === 'rename') return p.from + ' \u2192 ' + name;
       if (p.kind === 'delete') return p.tag;
+      if (p.kind === 'untag') return p.tag + ' \u00b7 ' + plural(p.papers, 'paper');
+      if (p.kind === 'concept-delete') return p.name;
+      if (p.kind === 'concept-move') return p.word + ': ' + p.from + ' \u2192 ' + p.to;
       return name + (p.papers ? ' \u00b7 ' + p.papers : '');
     }
+    // changes with no new name to edit: a keyword or Concept removed, a keyword moved
+    function fixedName(p) { return p.kind === 'delete' || p.kind === 'untag' || p.kind === 'concept-delete' || p.kind === 'concept-move'; }
     function addChip(p) {
       var it = { p: p, on: true, chip: true };
-      var target = p.kind === 'merge' ? p.into : p.kind === 'rename' ? p.to : p.kind === 'delete' ? '' : p.shelf;
+      var target = p.kind === 'merge' || p.kind === 'concept-merge' ? p.into : p.kind === 'rename' ? p.to : p.shelf || '';
       it.input = h('input', { type: 'hidden' });
       it.input.value = target;
       var label = h('span.org-chip-text');
       var chip = h('button.label-chip.org-chip.is-on', { type: 'button', 'aria-pressed': 'true' }, kindIcon(p), label);
       function paint() {
         label.textContent = chipText(p, it.input.value);
-        chip.style.setProperty('--c', labelColour(p.kind === 'delete' ? p.tag : it.input.value));
+        chip.style.setProperty('--c', labelColour(it.input.value || p.tag || p.name || p.word || ''));
         chip.classList.toggle('is-on', it.on);
-        chip.classList.toggle('is-delete', p.kind === 'delete');
+        chip.classList.toggle('is-delete', p.kind === 'delete' || p.kind === 'untag' || p.kind === 'concept-delete');
         chip.setAttribute('aria-pressed', it.on ? 'true' : 'false');
         chip.title = (p.titles && p.titles.length ? p.titles.slice(0, 6).join('\n') + (p.titles.length > 6 ? '\n\u2026' : '') + '\n' : '') +
-          (p.kind === 'delete' ? '' : 'Hold to change the name');
+          (fixedName(p) ? '' : 'Hold to change the name');
       }
       it.refresh = paint;
       // hold (or double-click with a mouse): the chip becomes a text box with the name; Enter or leaving it keeps the change
       function edit() {
-        if (p.kind === 'delete') return;
+        if (fixedName(p)) return;
         var box = h('input.input.org-chip-edit', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done', 'aria-label': 'Keyword name' });
         box.value = it.input.value;
         box.style.width = Math.max(8, box.value.length + 2) + 'ch';
@@ -6642,7 +6666,7 @@
         var st = plan[i], t0 = Date.now();
         current = i;
         status.textContent = 'Step ' + (i + 1) + ' of ' + plan.length + ': ' + st.label + '\u2026';
-        var job = { prompt: st.prompt.text };
+        var job = { prompt: st.prompt.text, json: !!st.prompt.json };
         if (st.pdf) {
           var pages = '';
           try { pages = JSON.parse(bridge.pdfText(st.pdf)).text || ''; } catch (e) { pages = ''; }
@@ -6650,8 +6674,18 @@
         }
         job.everyone = true;
         job.onProgress = guard(function (ev) { if (aiRow.isConnected) onProgress(ev); });
-        T.generate(job, guard(function (err, text, info) {
+        // an answer that cannot be read is asked for once more, saying so (from the first service ready, then the next)
+        var retried = false;
+        function ask(j) { T.generate(j, answered); }
+        var answered = guard(function (err, text, info) {
           if (!aiRow.isConnected) { clearInterval(timer); return; }
+          if (!err && !retried && st.prompt.json && !G.parse(text, st.prompt)) {
+            retried = true;
+            note('Step ' + (i + 1) + ': the answer could not be read; asking ' + (info && info.name ? info.name.split(',')[0] : 'again') + ' once more');
+            ask({ prompt: st.prompt.text + '\n\nYour last answer could not be read. Answer again with only the JSON object described above: {"actions": [...]}.', json: true, single: true,
+              onProgress: job.onProgress });
+            return;
+          }
           var secs = Math.round((Date.now() - t0) / 1000);
           done++;
           if (err) {
@@ -6676,7 +6710,8 @@
           }
           tick();
           next(i + 1);
-        }));
+        });
+        ask(job);
       }
       setTimeout(function () { tick(); next(0); }, 0);   // after the screen is on show
     }
@@ -6684,11 +6719,11 @@
       var p = it.p, v = it.input.value.replace(/\s+/g, ' ').trim();
       var c = {};
       Object.keys(p).forEach(function (k) { c[k] = p[k]; });
-      if (p.kind === 'merge') c.into = v || p.into;
+      if (p.kind === 'merge' || p.kind === 'concept-merge') c.into = v || p.into;
       else if (p.kind === 'rename' || p.kind === 'concept-rename') c.to = v || p.to;
       else if (p.kind === 'concept') c.name = v || p.name;
       else if (p.kind === 'new') c.tag = v || p.tag;
-      else if (p.kind !== 'delete') c.shelf = v || p.shelf;
+      else if (!fixedName(p) && p.kind !== 'concept-merge') c.shelf = v || p.shelf;
       return c;
     }
     function confirmRun() {
@@ -6726,6 +6761,10 @@
         if (k === 'move') return 'Move papers to keywords';
         if (k === 'concept-rename') return 'Rename Concepts';
         if (k === 'concept') return p.was ? 'Revise Concepts' : 'Create Concepts';
+        if (k === 'untag') return 'Remove keywords from papers';
+        if (k === 'concept-merge') return 'Merge Concepts';
+        if (k === 'concept-delete') return 'Remove Concepts';
+        if (k === 'concept-move') return 'Move keywords between Concepts';
         return 'Other changes';
       }
       var applyBtn = null, title = h('span'), groups = [], byName = {};
@@ -6734,8 +6773,8 @@
         if (!byName[g]) { byName[g] = { name: g, list: [] }; groups.push(byName[g]); }
         byName[g].list.push({ it: it, text: lines[i] });
       });
-      var ORDER = ['Merge keywords', 'Rename keywords', 'Remove keywords', 'Create keywords', 'Add keywords to papers', 'Move papers to keywords',
-        'Create Concepts', 'Revise Concepts', 'Rename Concepts', 'Other changes'];
+      var ORDER = ['Merge keywords', 'Rename keywords', 'Remove keywords', 'Create keywords', 'Add keywords to papers', 'Remove keywords from papers', 'Move papers to keywords',
+        'Create Concepts', 'Revise Concepts', 'Rename Concepts', 'Merge Concepts', 'Move keywords between Concepts', 'Remove Concepts', 'Other changes'];
       groups.sort(function (a, b) { return ORDER.indexOf(a.name) - ORDER.indexOf(b.name); });
       function recount() {
         var n = chosen.filter(function (it) { return it.on; }).length;
@@ -6779,7 +6818,7 @@
         else if (c.kind === 'rename') { keepColour(c.from, c.to); S.retag([c.from], c.to); }
         else if (c.kind === 'delete') S.retag([c.tag], '');
         else if (c.kind === 'new') S.addTag(c.tag);
-        else if (c.kind === 'concept' || c.kind === 'concept-rename') applyConcept(c);
+        else if (/^concept/.test(c.kind)) applyConcept(c);
         else {
           S.all({}).forEach(function (ref) {
             var next = G.apply({ id: ref.id, tags: ref.tags }, c);
@@ -6798,6 +6837,29 @@
     var renamedTo = {};
     function applyConcept(c) {
       var list = S.concepts();
+      function named(n) { return list.filter(function (x) { return U.fold(x.name) === U.fold(n); })[0]; }
+      if (c.kind === 'concept-delete') { S.setConcepts(list.filter(function (x) { return U.fold(x.name) !== U.fold(c.name); })); return; }
+      if (c.kind === 'concept-merge') {
+        var into = String(c.into || '').replace(/[,@]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!into) return;
+        var seen = {}, words = [];
+        c.from.concat([into]).forEach(function (n) { var x = named(n); (x ? x.words : []).forEach(function (w) { if (!seen[U.fold(w)]) { seen[U.fold(w)] = 1; words.push(w); } }); });
+        list = list.filter(function (x) { return U.fold(x.name) !== U.fold(into) && !c.from.some(function (n) { return U.fold(n) === U.fold(x.name); }); });
+        list.push({ name: into, words: words });
+        S.setConcepts(list);
+        // the reading logic follows: each merged Concept's name becomes the new one
+        c.from.forEach(function (n) { if (U.fold(n) !== U.fold(into)) renameConceptInLogic(n, into); });
+        return;
+      }
+      if (c.kind === 'concept-move') {
+        var from = named(c.from), to = named(c.to);
+        if (!from) return;
+        from.words = from.words.filter(function (w) { return U.fold(w) !== U.fold(c.word); });
+        if (to) { if (!to.words.some(function (w) { return U.fold(w) === U.fold(c.word); })) to.words.push(c.word); }
+        else list.push({ name: String(c.to).replace(/[,@]/g, ' ').replace(/\s+/g, ' ').trim(), words: [c.word] });
+        S.setConcepts(list);
+        return;
+      }
       if (c.kind === 'concept-rename') {
         if (list.some(function (x) { return U.fold(x.name) === U.fold(c.to); })) return;
         list = list.map(function (x) { return U.fold(x.name) === U.fold(c.from) ? { name: c.to, words: x.words } : x; });
@@ -6940,7 +7002,7 @@
     roots.feed = buildFeed();
     if (TESS.people) {
       var built = TESS.people.build({
-        push: push, pop: pop, frame: frame, guard: guard, keepBeforeSignOut: keepBeforeSignOut, helpButton: helpButton, tourItem: tourItem, afterTour: afterTour, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
+        openMenu: openMainMenu, push: push, pop: pop, frame: frame, guard: guard, keepBeforeSignOut: keepBeforeSignOut, helpButton: helpButton, tourItem: tourItem, afterTour: afterTour, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, labelColour: labelColour, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
         displayName: displayName, readButton: readButton, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, journalList: function () { roots.feed.journalList(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, feedNow: feedNow, askNotify: askNotifyNow, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }

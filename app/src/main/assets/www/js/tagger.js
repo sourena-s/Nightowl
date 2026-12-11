@@ -284,7 +284,13 @@
       delete waiting[id];
     }
     if (!job.prompt) { done({ status: -1 }); return; }
-    call('POST', url, p.key, JSON.stringify({ contents: [{ parts: [{ text: job.prompt }] }] }), after);
+    // job.json: the answer as JSON (Gemini's JSON mode); refused (400), asked again without it
+    var req = { contents: [{ parts: [{ text: job.prompt }] }] };
+    if (job.json && !job.plain) req.generationConfig = { responseMimeType: 'application/json' };
+    call('POST', url, p.key, JSON.stringify(req), function (ev) {
+      if (ev.status === 400 && job.json && !job.plain) { geminiRun(p, { prompt: job.prompt, json: true, plain: true }, done, retried); return; }
+      after(ev);
+    });
   }
 
   /** The Claude models offered first in the model menus (the service's own list is added when the key can read it). */
@@ -323,9 +329,14 @@
 
   function openaiRun(p, job, done) {
     if (!job.prompt) { done({ status: -1 }); return; }
+    var asJson = !!job.json;
     function go() {
-      var body = JSON.stringify({ model: p.model, messages: [{ role: 'user', content: job.prompt }], temperature: 0.2 });
+      // job.json: the answer as a JSON object (response_format); a service that refuses it (400) is asked again without
+      var req = { model: p.model, messages: [{ role: 'user', content: job.prompt }], temperature: 0.2 };
+      if (asJson) req.response_format = { type: 'json_object' };
+      var body = JSON.stringify(req);
       call('POST', p.base + 'chat/completions', p.key, body, function (ev) {
+        if (ev.status === 400 && asJson) { asJson = false; go(); return; }
         var text = '';
         if (ev.status === 200) {
           try {
@@ -352,7 +363,7 @@
   /** One service, once. done(err, text, fromPdf) */
   function runOne(p, job, done) {
     var run = p.id === 'gemini' ? geminiRun : p.id === 'claude' ? claudeRun : openaiRun;
-    run(p, p.pdf ? job : { prompt: job.prompt }, function (ev, text) {
+    run(p, p.pdf ? job : { prompt: job.prompt, json: job.json }, function (ev, text) {
       if (ev.status === 200 && text) { done(null, text, !!ev.fromPdf); return; }
       if (ev.status === -1) done({ message: 'There is nothing ' + p.name + ' can read: it does not take PDFs and the reference has no abstract.' });
       else if (ev.status === -2) done({ message: p.name + ' declined this request.' });
@@ -418,7 +429,7 @@
           if (k >= order.length) { cb(null, answers[0].text, { name: answers[0].p.name, fromPdf: answers[0].fromPdf, asked: names, answered: answers.length, unrevised: true }); return; }
           var rev = order[k++];
           tell({ id: rev.id, name: rev.name, state: 'combining' });
-          runOne(rev, { prompt: prompt }, function (e2, text) {
+          runOne(rev, { prompt: prompt, json: job.json }, function (e2, text) {
             if (e2) { tell({ id: rev.id, name: rev.name, state: 'failed', message: e2.message, combining: true }); combine(); return; }
             tell({ id: rev.id, name: rev.name, state: 'combined' });
             cb(null, text, { name: answers.map(function (a) { return a.p.name; }).join(', ') + ', combined by ' + rev.name, fromPdf: answers.some(function (a) { return a.fromPdf; }),
@@ -475,7 +486,7 @@
     });
   }
 
-  TESS.tagger = { CLAUDE_MODELS: CLAUDE_MODELS, claudeText: claudeText, summarize: summarize, generate: generate, PROVIDERS: PROVIDERS, provider: provider, chain: chain, listModels: listModels, choose: choose,
+  TESS.tagger = { ask: function (p, prompt, done) { runOne(p, { prompt: prompt }, done); }, CLAUDE_MODELS: CLAUDE_MODELS, claudeText: claudeText, summarize: summarize, generate: generate, PROVIDERS: PROVIDERS, provider: provider, chain: chain, listModels: listModels, choose: choose,
     init: init, onHttpEvent: onHttpEvent, settings: settings, configured: configured, save: save, suggest: suggest,
     buildPrompt: buildPrompt, parseTags: parseTags, extractText: extractText, explain: explain, DEFAULT_MODEL: DEFAULT_MODEL,
     picked: picked, setPicked: setPicked, reviser: reviser, setReviser: setReviser, revisePrompt: revisePrompt,

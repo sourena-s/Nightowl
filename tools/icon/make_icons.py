@@ -1,5 +1,5 @@
-# Makes every app and web icon: the tesseract (4D cube) as the app shows it with the network on, on black: flat lines,
-# cyan turning to violet, its inner cube lit and the rest darker. The themed (monochrome) icon keeps the narrowing lines.
+# Makes every app and web icon: the tesseract (4D cube) as the app shows it with the network on, on white: flat lines,
+# cyan turning to violet, its inner cube lit and the rest lighter. The themed (monochrome) icon keeps the narrowing lines.
 #   python3 tools/icon/make_icons.py .
 # The same 16 points and 32 edges are written to tools/icon/tesseract.json (the app's own mark uses them).
 import itertools, json, math, sys
@@ -8,6 +8,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 out = sys.argv[1] if len(sys.argv) > 1 else '.'
 AMBER, NIGHT = (243, 182, 63, 255), (0, 0, 0, 255)
 CYAN, VIOLET = (48, 208, 255), (160, 80, 255)   # the glass: cyan at the top left, violet at the bottom right
+WHITE = (255, 255, 255, 255)   # the app icon's background
 
 
 def tesseract():
@@ -174,14 +175,14 @@ for d, k in (('mdpi', 1), ('hdpi', 1.5), ('xhdpi', 2), ('xxhdpi', 3), ('xxxhdpi'
     # adaptive foreground: 108 units, the shape inside the 66-unit safe circle
     draw_on(int(108 * k), 0.56, (0, 0, 0, 0)).save(res + 'mipmap-%s/ic_launcher_foreground.png' % d, optimize=True)
     n = int(48 * k)
-    rounded(draw_on(n, 0.74, NIGHT, width=0.04), n // 5).save(res + 'mipmap-%s/ic_launcher.png' % d, optimize=True)
+    rounded(draw_on(n, 0.74, WHITE, width=0.04), n // 5).save(res + 'mipmap-%s/ic_launcher.png' % d, optimize=True)
 for n in (192, 512):
-    rounded(draw_on(n, 0.72, NIGHT, width=0.036), n // 5).save(out + '/web/icons/icon-%d.png' % n, optimize=True)
+    rounded(draw_on(n, 0.72, WHITE, width=0.036), n // 5).save(out + '/web/icons/icon-%d.png' % n, optimize=True)
 # iOS rounds the corners itself and fills transparency with black: square
-draw_on(180, 0.7, NIGHT, width=0.04).save(out + '/web/icons/icon-180.png', optimize=True)
+draw_on(180, 0.7, WHITE, width=0.04).save(out + '/web/icons/icon-180.png', optimize=True)
 # Android shapes the web icon itself (circle, squircle...): square to the edges, the shape inside the 80% safe circle
 for n in (192, 512):
-    draw_on(n, 0.56, NIGHT, width=0.032).convert('RGB').save(out + '/web/icons/icon-%d-maskable.png' % n, optimize=True)
+    draw_on(n, 0.56, WHITE, width=0.032).convert('RGB').save(out + '/web/icons/icon-%d-maskable.png' % n, optimize=True)
 
 # the themed (monochrome) Android icon: the same lines as a vector, tinted by the system
 mono = [(54 + x * 60, 54 + y * 60) for x, y in PTS]
@@ -196,4 +197,4 @@ with open(res + 'drawable/ic_launcher_monochrome.xml', 'w') as f:
 with open(out + '/tools/icon/tesseract.json', 'w') as f:
     json.dump({'points': [[round(x, 4), round(y, 4)] for x, y in PTS], 'edges': EDGES}, f)
 if len(sys.argv) > 2:
-    draw_on(600, 0.72, NIGHT).save(sys.argv[2])
+    draw_on(600, 0.72, WHITE).save(sys.argv[2])

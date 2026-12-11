@@ -52,7 +52,15 @@ function oa(id, title, date, extra) {
   const netMenu = await page.$$eval('.sheet .action-label', (n) => n.map((x) => x.textContent));
   ok(netMenu.indexOf('Account') >= 0 && netMenu.indexOf('Network server') < 0 && netMenu.indexOf('AI models and services') < 0 && netMenu.indexOf('Send your reading list') < 0 && netMenu.indexOf('Sign out') < 0, 'the network menu: Account; no server, no AI models, reading list or Sign out: ' + netMenu.join(', '));
   await page.keyboard.press('Escape'); await wait(300);
-  ok(!(await page.$('.view-feed .ribbon-menu')), 'the Public library: no menu (pulling looks for new papers)');
+  // one menu, the same on every tab
+  const menuOf = async (tab) => { await page.click('.tab[data-root=' + tab + ']'); await wait(400); await page.click('.view-' + tab + ' .ribbon-menu'); await wait(300);
+    const l = await page.$$eval('.sheet .action-label', (n) => n.map((x) => x.textContent)); await page.keyboard.press('Escape'); await wait(300); return l.join('|'); };
+  const mFolders = await menuOf('folders'), mFeed = await menuOf('feed'), mSearch = await menuOf('library'), mNet = await menuOf('network');
+  ok(mFolders === mFeed && mFeed === mSearch && mSearch === mNet, 'the same menu on all four tabs: ' + mFolders);
+  ok(/^Import\|Organise keywords\|My library\|AI services\|Export and settings\|.*Account\|.*Terms and privacy$/.test(mFolders), 'library, then AI and settings, then the network, then help');
+  await page.click('.view-network .ribbon-menu'); await wait(300);
+  ok(await page.$$eval('.sheet hr.action-sep', (n) => n.length) >= 3, 'lines between the groups');
+  await page.keyboard.press('Escape'); await wait(300);
   await page.click('.tab[data-root=library]'); await wait(300);
   await page.click('.view-library .ribbon-menu'); await wait(300);
   ok(!/Library tools/.test(await page.textContent('.sheet')), 'the Search menu: no Library tools');
