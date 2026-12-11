@@ -38,7 +38,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   await goSearch(page, 'library'); await page.waitForTimeout(200);
   await page.click('.tab[data-root=folders]'); await page.waitForTimeout(200);
   await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150); await page.locator('.sheet .action', { hasText: 'Organise keywords' }).click();
-  await page.click('.org-tool.is-ai'); await page.waitForTimeout(250); await page.click('.dialog .btn-primary');
+  await page.click('.org-tool.is-ai'); await page.waitForTimeout(250); await page.click('.sheet .btn-primary');
   await page.waitForSelector('.org-log li', { timeout: 5000 });
   await page.waitForFunction(() => !document.querySelector('.org-progress'), null, { timeout: 8000 });
   eq(await page.evaluate(() => window.__requests), ['shelves', 'papers', 'papers', 'papers', 'papers', 'papers', 'moves'], 'shelf names, then 45 untagged papers in batches of 10, then the shelved papers');

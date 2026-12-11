@@ -2947,7 +2947,8 @@
     opts.forEach(function (o) { var op = h('option', { value: o.id }, o.name); if (o.id === cur) op.selected = true; sel.appendChild(op); });
   }
   /** Opens the choice; go() once confirmed, with the choice saved (and used again by jobs that start on their own). */
-  function chooseAi(title, confirm, note, go, extra) {
+  /** everyone: every ready service is asked (organising keywords): no ticks, the combining order shown instead. */
+  function chooseAi(title, confirm, note, go, extra, everyone) {
     if (!T.configured()) { openTagSetup(); return; }
     var ready = T.chain(), on = {}, entry = null;
     T.picked().forEach(function (p) { on[p.id] = true; });
@@ -2957,7 +2958,12 @@
       D.clear(box);
       if (note) box.appendChild(h('p.dialog-body', note));
       if (extra) box.appendChild(extra);
-      ready.forEach(function (p) {
+      if (everyone) {
+        box.appendChild(h('div.field', h('span.field-label', ready.length > 1 ? 'Asked together' : 'Asked'),
+          h('p.note-line.flush', ready.map(function (p) { return p.name; }).join(', ') + '.' +
+            (ready.length > 1 ? ' Combined by ' + ready.map(function (p) { return p.name; }).join(', else ') + '.' : ''))));
+      }
+      if (!everyone) ready.forEach(function (p) {
         var tick = h('input', { type: 'checkbox', 'aria-label': 'Ask ' + p.name });
         tick.checked = !!on[p.id];
         tick.addEventListener('change', function () {
@@ -2976,7 +2982,7 @@
         box.appendChild(h('div.ai-choose-row' + (on[p.id] ? '.is-on' : ''), h('label.ai-choose-name', tick, h('span', p.name)), sel));
       });
       var chosen = ids();
-      if (chosen.length > 1) {
+      if (chosen.length > 1 && !everyone) {
         T.setPicked(chosen.length === ready.length ? [] : chosen);
         var rev = T.reviser(), seg = h('div.segment.segment-inline.ai-reviser');
         T.picked().forEach(function (p) {
@@ -2989,7 +2995,7 @@
         h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
         h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
           var c = ids();
-          T.setPicked(c.length === ready.length ? [] : c);
+          if (!everyone) T.setPicked(c.length === ready.length ? [] : c);
           entry.close();
           go();
         }) }, confirm)));
@@ -6489,8 +6495,8 @@
           S.setMeta('ai_organise_guide', !g || g === G.DEFAULT_GUIDE ? '' : g);
           S.setMeta('ai_organise_fulltext', full.checked ? '1' : '');
           var plan = G.steps(refs, local, 10, undefined, S.concepts(), { guide: g, fullText: full.checked && pdfs > 0 });
-          aiStarted = true; runAi(plan, aiNames());
-        }, extra);
+          aiStarted = true; runAi(plan, T.chain().map(function (p) { return p.name; }).join(', ').replace(/, ([^,]*)$/, ' and $1'));
+        }, extra, true);
     }
     function clock(ms) {
       var t = Math.max(0, Math.round(ms / 1000));
@@ -6507,9 +6513,42 @@
       var stop = h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(function () {
         stopping = true; stop.disabled = true; stop.textContent = 'Stopping after this step\u2026';
       }) }, 'Stop');
+      // a bar for each AI service, all asked at once (their steps done), and one for combining their answers
+      var lanes = {};
+      function lane(id, name) {
+        if (lanes[id]) return lanes[id];
+        var fill = h('span', { style: 'width:0%' }), state = h('span.org-lane-state', 'Waiting');
+        var row = h('div.org-lane', h('div.org-lane-head', h('span.org-lane-name', name), state),
+          h('div.local-bar.org-lane-bar', { role: 'progressbar', 'aria-label': name, 'aria-valuemin': '0', 'aria-valuemax': String(plan.length), 'aria-valuenow': '0' }, fill));
+        lanes[id] = { row: row, fill: fill, state: state, done: 0 };
+        laneBox.appendChild(row);
+        return lanes[id];
+      }
+      var laneBox = h('div.org-lanes');
+      T.chain().forEach(function (p) { lane(p.id, p.name); });
+      var mix = lane('_combine', 'Combining the answers');
+      function onProgress(ev) {
+        if (ev.state === 'combining' || ev.state === 'combined' || ev.combining) {
+          mix.state.textContent = ev.state === 'combining' ? ev.name + '\u2026' : ev.state === 'combined' ? 'By ' + ev.name : ev.name + ' failed; next';
+          mix.row.classList.toggle('is-busy', ev.state === 'combining');
+          if (ev.state === 'combined') { mix.done++; mix.fill.style.width = Math.round(mix.done / plan.length * 100) + '%'; }
+          return;
+        }
+        var l = lane(ev.id, ev.name);
+        l.row.classList.toggle('is-busy', ev.state === 'asking');
+        l.row.classList.toggle('is-failed', ev.state === 'failed');
+        if (ev.state === 'asking') l.state.textContent = 'Working on step ' + (current + 1) + '\u2026';
+        else {
+          l.done++;
+          l.fill.style.width = Math.round(l.done / plan.length * 100) + '%';
+          l.fill.parentNode.setAttribute('aria-valuenow', String(l.done));
+          l.state.textContent = ev.state === 'failed' ? 'Failed: ' + String(ev.message || '').slice(0, 60) : l.done + ' of ' + plan.length;
+        }
+      }
+      var current = 0;
       aiRow.appendChild(h('div.org-progress',
-        h('p.org-wait', h('span.spinner.spinner-small', { 'aria-hidden': 'true' }), 'Asking ' + who + ' for more proposals'),
-        barBox, status, timing, log, stop));
+        h('p.org-wait', h('span.spinner.spinner-small', { 'aria-hidden': 'true' }), 'Asking ' + who + ' at once for more proposals'),
+        barBox, laneBox, status, timing, log, stop));
       function tick() {
         if (!aiRow.isConnected) { clearInterval(timer); return; }
         var el = Date.now() - started;
@@ -6549,6 +6588,7 @@
         if (!aiRow.isConnected) { clearInterval(timer); return; }
         if (i >= plan.length || stopping) { finish(stopping && i < plan.length ? 'Stopped after ' + done + ' of ' + plan.length + ' steps.' : (found ? 'Finished.' : 'Finished; the AI had nothing more to propose.')); return; }
         var st = plan[i], t0 = Date.now();
+        current = i;
         status.textContent = 'Step ' + (i + 1) + ' of ' + plan.length + ': ' + st.label + '\u2026';
         var job = { prompt: st.prompt.text };
         if (st.pdf) {
@@ -6556,6 +6596,8 @@
           try { pages = JSON.parse(bridge.pdfText(st.pdf)).text || ''; } catch (e) { pages = ''; }
           job = { prompt: st.prompt.text + (pages ? '\nThe paper\'s text:\n' + pages.slice(0, 30000) : ''), pdfFile: st.pdf, pdfPrompt: st.prompt.text + '\nThe paper is the attached PDF.' };
         }
+        job.everyone = true;
+        job.onProgress = guard(function (ev) { if (aiRow.isConnected) onProgress(ev); });
         T.generate(job, guard(function (err, text, info) {
           if (!aiRow.isConnected) { clearInterval(timer); return; }
           var secs = Math.round((Date.now() - t0) / 1000);

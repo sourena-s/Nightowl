@@ -679,6 +679,13 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .row, .book { -webkit-touch-callout: none; }
 .spinner-small { width: 18px; height: 18px; border-width: 2px; }
 .org-progress { margin-top: 4px; }
+.org-lanes { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.org-lane-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text-2); margin-bottom: 3px; }
+.org-lane-name { font-weight: 600; }
+.org-lane-state { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.org-lane.is-busy .org-lane-state { color: var(--amber); }
+.org-lane.is-failed .org-lane-state { color: var(--danger, #e5484d); }
+.org-lane-bar { height: 4px; }
 .org-bar { margin: 10px 0 6px; flex: none; height: 8px; }
 .org-status { margin: 4px 0 0; font-size: 14px; }
 .org-timing { margin: 2px 0 0; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }

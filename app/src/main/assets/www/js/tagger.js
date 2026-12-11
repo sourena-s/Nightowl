@@ -370,23 +370,28 @@
   }
 
   /**
-   * job: { prompt (plain text, may be ''), pdfFile, pdfPrompt }. With one service picked, that one is asked and the
-   * other ready ones take over if it fails. With several, all are asked at once; the reviser then merges their
-   * answers into the final one (when only one answered, that answer stands). cb(err, text, info) with
+   * job: { prompt (plain text, may be ''), pdfFile, pdfPrompt, everyone, onProgress }. With one service picked, that
+   * one is asked and the other ready ones take over if it fails. With several (or everyone: every ready one), all are
+   * asked at once; one then combines their answers into the final one (when only one answered, that answer stands). cb(err, text, info) with
    * info = { name, fromPdf, asked: [names], answered: n }.
    */
   function generate(job, cb) {
     var ready = chain();
     if (!ready.length) { cb({ message: 'No AI service is set up. Add a key in AI services.' }); return; }
-    var list = picked();
+    // job.everyone: every ready service at once (organising keywords); job.onProgress(ev) hears how each one is doing:
+    // { id, name, state: 'asking' | 'answered' | 'failed' | 'combining' | 'combined', message }
+    var list = job.everyone ? ready : picked();
+    var tell = job.onProgress || function () {};
     if (list.length < 2 || job.single) {
       var order = list.concat(ready.filter(function (p) { return list.indexOf(p) < 0 && list.every(function (q) { return q.id !== p.id; }); }));
       var i = 0, last = null;
       (function next() {
         if (i >= order.length) { cb(last || { message: 'No AI service could do this.' }); return; }
         var p = order[i++];
+        tell({ id: p.id, name: p.name, state: 'asking' });
         runOne(p, job, function (err, text, fromPdf) {
-          if (!err) { cb(null, text, { name: p.name, fromPdf: fromPdf, asked: [p.name], answered: 1 }); return; }
+          if (!err) { tell({ id: p.id, name: p.name, state: 'answered' }); cb(null, text, { name: p.name, fromPdf: fromPdf, asked: [p.name], answered: 1 }); return; }
+          tell({ id: p.id, name: p.name, state: 'failed', message: err.message });
           last = err;
           next();
         });
@@ -395,19 +400,31 @@
     }
     var left = list.length, answers = [], errors = [];
     list.forEach(function (p) {
+      tell({ id: p.id, name: p.name, state: 'asking' });
       runOne(p, job, function (err, text, fromPdf) {
-        if (err) errors.push(err); else answers.push({ p: p, text: text, fromPdf: fromPdf });
+        if (err) { errors.push(err); tell({ id: p.id, name: p.name, state: 'failed', message: err.message }); }
+        else { answers.push({ p: p, text: text, fromPdf: fromPdf }); tell({ id: p.id, name: p.name, state: 'answered' }); }
         if (--left) return;
         var names = list.map(function (q) { return q.name; });
         if (!answers.length) { cb(errors[0] || { message: 'No AI service could do this.' }); return; }
         if (answers.length === 1) { cb(null, answers[0].text, { name: answers[0].p.name, fromPdf: answers[0].fromPdf, asked: names, answered: 1 }); return; }
-        var rev = reviser() || answers[0].p;
-        runOne(rev, { prompt: revisePrompt(job, answers.map(function (a) { return a.text; })) }, function (e2, text) {
-          // the reviser failing leaves the first answer
-          if (e2) { cb(null, answers[0].text, { name: answers[0].p.name, fromPdf: answers[0].fromPdf, asked: names, answered: answers.length, unrevised: true }); return; }
-          cb(null, text, { name: answers.map(function (a) { return a.p.name; }).join(', ') + ', revised by ' + rev.name, fromPdf: answers.some(function (a) { return a.fromPdf; }),
-            asked: names, answered: answers.length, reviser: rev.name });
-        });
+        // one service combines the answers: everyone's: in order of priority (Gemini, Claude, Groq, OpenRouter,
+        // Mistral, Cerebras, GitHub Models, another), each next one if the one before fails; else the reviser chosen
+        var order = job.everyone ? ready.slice() : [reviser() || answers[0].p].concat(ready);
+        var seen = {}, k = 0, prompt = revisePrompt(job, answers.map(function (a) { return a.text; }));
+        order = order.filter(function (q) { if (seen[q.id]) return false; seen[q.id] = true; return true; });
+        (function combine() {
+          // none could combine: the first answer stands
+          if (k >= order.length) { cb(null, answers[0].text, { name: answers[0].p.name, fromPdf: answers[0].fromPdf, asked: names, answered: answers.length, unrevised: true }); return; }
+          var rev = order[k++];
+          tell({ id: rev.id, name: rev.name, state: 'combining' });
+          runOne(rev, { prompt: prompt }, function (e2, text) {
+            if (e2) { tell({ id: rev.id, name: rev.name, state: 'failed', message: e2.message, combining: true }); combine(); return; }
+            tell({ id: rev.id, name: rev.name, state: 'combined' });
+            cb(null, text, { name: answers.map(function (a) { return a.p.name; }).join(', ') + ', combined by ' + rev.name, fromPdf: answers.some(function (a) { return a.fromPdf; }),
+              asked: names, answered: answers.length, reviser: rev.name });
+          });
+        })();
       });
     });
   }
