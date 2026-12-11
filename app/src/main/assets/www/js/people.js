@@ -2290,9 +2290,9 @@
           if (netSpin && !still) {
             netTurning = true;
             netSpin.setLit(null);
-            // switched on: the cubes light one after another all through the turn and one round after it,
+            // switched on: the cubes light one after another all through the turn, on until the inner cube,
             // stopping on the inner cube; switched off: the turn alone, into grey
-            if (!on) netSpin.turnAndLight(2, 1300, 1, 83, 1, function () { netTurning = false; restSpin(); });
+            if (!on) netSpin.turnAndLight(2, 1300, 0, 83, 1, function () { netTurning = false; restSpin(); });
             else netSpin.turnOnce(2, 1300, function () { netTurning = false; restSpin(); }, 0);
           } else restSpin();
           saveSwitch(on ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', on, p, paint, function () {

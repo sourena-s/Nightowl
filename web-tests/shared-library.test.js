@@ -137,11 +137,8 @@ function oa(id, title, date) {
     let blue = 0, violet = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 100) continue; if (d[i + 1] > d[i]) blue++; else if (d[i] > d[i + 1] && d[i + 2] > 150) violet++; }
     return blue > 5 && violet > 5; }), 'in blue and violet');
   ok(await net().getAttribute('aria-checked') === 'true' && await netLabel() === 'Tesseract network is active', 'network on again');
-  // after the turn its 8 cubes light one after another, 12 a second, three times round; it stops on the inner cube, which stays lit
-  const seenLit = new Set();
-  for (let k = 0; k < 8; k++) { seenLit.add(await look()); await wait(90); }
-  ok(seenLit.size >= 4, 'then its cubes light one after another (' + seenLit.size + ' pictures)');
-  await wait(2500);
+  // its 8 cubes light one after another through the turn and on, 12 a second, until the inner cube, which stays lit
+  await wait(1200);
   const innerLit = () => page.evaluate(() => TESS.dom.tesseractSpinner(84, { parts: true, rest: true, cls: '.net-cube', mix: 1, lit: TESS.dom.tesseractSpinner(1).inner }).node.toDataURL());
   const stopped = await look();
   ok(stopped === await innerLit(), 'it stops with the inner cube lit');
