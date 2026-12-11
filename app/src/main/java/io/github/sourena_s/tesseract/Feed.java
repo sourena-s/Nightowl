@@ -44,7 +44,7 @@ final class Feed {
             + "raw TEXT NOT NULL DEFAULT '', pubdate TEXT NOT NULL DEFAULT '', found INTEGER NOT NULL DEFAULT 0, state INTEGER NOT NULL DEFAULT 0, "
             + "PRIMARY KEY (follow_id, key))";
 
-    /** state: 0 new, 1 seen, 2 added or dismissed, 3 older than the follow (kept only so it never shows as new), 4 copied to the Private library (stays, marked) */
+    /** state: 0 new, 1 seen, 2 added or dismissed, 3 older than the follow (kept only so it never shows as new), 4 copied to the Personal library (stays, marked) */
     /** A follow is asked again after six hours; the refresh button asks every one at once. */
     private static final long MIN_GAP = 6L * 3600 * 1000;
     private static final long BASELINE = 30L * 24 * 3600 * 1000;

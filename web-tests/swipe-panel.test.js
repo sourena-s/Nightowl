@@ -1,7 +1,7 @@
 /*
  * Swiping papers. Right (both libraries): a panel under the title with the note, Send privately, Share
  * publicly and the note, kept as it is typed; swiped right again (or another paper tapped or swiped) it closes. Left
- * (Private library): faint, a line saying it will be removed, removed when you leave the library; swiped right, kept.
+ * (Personal library): faint, a line saying it will be removed, removed when you leave the library; swiped right, kept.
  * Holding chooses papers to delete together (no Edit, no drag). The open paper's pen opens the form.
  * Run: node web-tests/swipe-panel.test.js   (Playwright; CHROME=/path/to/chrome to use an installed browser)
  */
@@ -54,7 +54,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(await card('Owl sight').evaluate((c) => { const n = c.querySelector('.panel-note').getBoundingClientRect(), b = c.querySelector('.panel-send').getBoundingClientRect(); return b.top > n.bottom; }), 'Send and Share under the note');
   ok(await card('Owl sight').locator('.panel-edit').isVisible(), 'a pen in the panel');
   await card('Owl sight').locator('.panel-share').click(); await wait(400);
-  ok(/followers/.test(await page.textContent('.overlay-dialog')), 'Share publicly from the Private library asks about a note');
+  ok(/followers/.test(await page.textContent('.overlay-dialog')), 'Share publicly from the Personal library asks about a note');
   while (await page.$('.overlay')) { await page.keyboard.press('Escape'); await wait(200); }
 
   // ---- Send to third-party app: the phone's share, with the paper and how to join
@@ -135,7 +135,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   let mine = await ref('10.1234/w1');
   ok(mine && !mine.priority, 'Public library, swiped right: saved (no stars)');
   ok(await card('Microglia drive', fv).evaluate((c) => c.classList.contains('is-copied')) && await card('Microglia drive', fv).locator('.pcard-panel').count() === 0, 'green, no panel yet');
-  ok(/Copied to your Private library\. Swipe right again to share/.test(await card('Microglia drive', fv).textContent()), 'the green line: swipe right again to share');
+  ok(/Copied to your Personal library\. Swipe right again to share/.test(await card('Microglia drive', fv).textContent()), 'the green line: swipe right again to share');
   await swipe('Microglia drive', 160, fv);
   ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 1, 'swiped right again: the panel');
   ok(!/priority/i.test(await card('Microglia drive', fv).textContent()) && !(await card('Microglia drive', fv).locator('.panel-star').count()), 'no stars, no priority');
@@ -151,13 +151,13 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(sh.length === 1 && sh[0].note === 'For the journal club.' && sh[0].stars === undefined, 'shared publicly with the note, no stars');
   await card('Microglia drive', fv).locator('.panel-share').click(); await wait(500);
   ok(!(await page.$('.overlay-dialog')), 'the next time, no question');
-  // its pen: the form of the paper's record in your Private library
+  // its pen: the form of the paper's record in your Personal library
   await card('Microglia drive', fv).locator('.panel-edit').click(); await wait(500);
   ok(/Edit reference/.test(await page.textContent('.view:not(.is-hidden)')) && await page.evaluate(() => { const r = TESS.store.all({}).find((x) => x.doi === '10.1234/w1'); return [...document.querySelectorAll('.view:not(.is-hidden) textarea')].some((t) => t.value === r.notes); }), 'the pen: the form of your own record (with its note)');
   await page.locator('.view:not(.is-hidden) .bar .icon-btn').first().click(); await wait(600);
   ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 1, 'back: the panel open again');
   await card('Microglia drive', fv).locator('.panel-done').click(); await wait(300);
-  // held a week: swiped left in the Private library, it is not marked
+  // held a week: swiped left in the Personal library, it is not marked
   await page.click('.tab[data-root=folders]'); await wait(700);
   await swipe('Microglia drive', -160);
   ok(!(await card('Microglia drive').evaluate((c) => c.classList.contains('is-doomed'))) && /stays in your library until/.test(await page.textContent('#toasts')), 'shared this week: it cannot be removed');
@@ -189,7 +189,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await card('Sleep and clearance').locator('.pcard-edit').click({ timeout: 3000 }); await wait(500);
   ok(/Edit reference/.test(await page.textContent('.view:not(.is-hidden)')), 'the pen opens the form');
 
-  // ---- Public library, swiped left: also out of your Private library, without a question
+  // ---- Public library, swiped left: also out of your Personal library, without a question
   await page.locator('.view:not(.is-hidden) .bar .icon-btn').first().click(); await wait(500);
   await page.evaluate(() => {
     const oa = JSON.stringify({ id: 'https://openalex.org/W2', doi: 'https://doi.org/10.1234/w2', display_name: 'Astrocytes clear tau at night', publication_year: 2026, publication_date: '2026-12-09', type: 'article', authorships: [{ author: { id: 'A1', display_name: 'Athene Noctua' }, author_position: 'first' }], primary_location: { source: { display_name: 'eLife' } } });
@@ -200,7 +200,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await swipe('Astrocytes clear', 160, fv);
   ok(await ref('10.1234/w2'), 'saved by a swipe');
   await swipe('Astrocytes clear', -160, fv);
-  ok(!(await page.$('.overlay-dialog')) && !(await ref('10.1234/w2')), 'swiped left: out of the Private library, nothing asked');
+  ok(!(await page.$('.overlay-dialog')) && !(await ref('10.1234/w2')), 'swiped left: out of the Personal library, nothing asked');
   const ac = () => card('Astrocytes clear', fv);
   ok(await ac().evaluate((c) => c.classList.contains('is-low')) && /Swipe right to override\./.test(await ac().textContent()), 'red: swipe right to override');
   await swipe('Astrocytes clear', -160, fv);

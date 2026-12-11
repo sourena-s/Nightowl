@@ -125,7 +125,7 @@
   }
 
   TESS.cloud = {
-    init: init, state: state, onEvent: onEvent, rpc: rpc, fn: fn, lookup: lookup, call: call,
+    init: init, state: state, onEvent: onEvent, lastId: function () { return seq; }, rpc: rpc, fn: fn, lookup: lookup, call: call,
     validEmail: validEmail, sendCode: sendCode, verify: verify, signInPassword: signInPassword, setPassword: setPassword, signOut: signOut,
     follow: follow, unfollow: unfollow, removeFollower: removeFollower, block: block, unblock: unblock,
     schedule: function (on) { try { bridge.cloudSchedule(!!on); } catch (e) { /* older shell */ } },

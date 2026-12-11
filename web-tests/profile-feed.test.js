@@ -1,7 +1,7 @@
 /*
  * December 10: My network opens on your Profile (bio, research keywords, institute from a paper, Deactivate explained in
  * a dialog); the Public library fetches older papers only with Load more, says when you are caught up, moves papers
- * copied to the Private library into a green group at the bottom; full titles; Share with another app; text selectable;
+ * copied to the Personal library into a green group at the bottom; full titles; Share with another app; text selectable;
  * the boxes button on both libraries; the tesseract on the My network tab.
  * Run: node web-tests/profile-feed.test.js   (Playwright; CHROME=/path/to/chrome to use an installed browser)
  */
@@ -147,7 +147,7 @@ function oa(id, title, date, extra) {
   const shared = await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'shareText').pop());
   ok(shared && /^Ann Muller shared this paper with you from their Tesseract library/.test(shared[2]) && /https:\/\/doi\.org\/10\.1234\/W1/.test(shared[2]) &&
     /releases\/latest/.test(shared[2]) && /sourena-s\.github\.io\/Tesseract\/app/.test(shared[2]), 'the message: who, the paper and its link, how to join');
-  // copied to the Private library: it stays this visit; after a refresh, a green group at the bottom
+  // copied to the Personal library: it stays this visit; after a refresh, a green group at the bottom
   await page.evaluate(() => { const card = document.querySelector('.view-feed .pcard'); card.classList.remove('is-open'); });
   const second = page.locator('.view-feed .pcard', { hasText: 'Second paper' });
   for (let k = 0; k < 2; k++) {   // once: saved; twice: its panel
@@ -156,11 +156,11 @@ function oa(id, title, date, extra) {
     for (let i = 1; i <= 12; i++) { await page.mouse.move(box.x + 30 + i * 20, box.y + 20); await wait(16); }
     await page.mouse.up(); await wait(600);
   }
-  // swiped right: saved to the Private library (and, again, its panel)
+  // swiped right: saved to the Personal library (and, again, its panel)
   ok(await second.evaluate((x) => x.classList.contains('is-copied')), 'swiped: copied, still in place');
   ok(!(await page.$('.moved-part')), 'no moved group during this visit');
   await pullToRefresh(page); await wait(1200);
-  ok(/Moved to Private library/.test(await page.textContent('.moved-part') || ''), 'after a refresh: the green Moved to Private library group');
+  ok(/Moved to Personal library/.test(await page.textContent('.moved-part') || ''), 'after a refresh: the green Moved to Personal library group');
   ok(await page.$eval('.moved-part', (x) => getComputedStyle(x).borderTopColor) === 'rgb(63, 174, 106)', 'after a green line');
   ok(!(await page.$$eval('.view-feed .view-body > .pcard', (n) => n.map((x) => x.textContent))).some((t) => /Second paper/.test(t)), 'no longer among the papers above');
   await page.screenshot({ path: '/tmp/public.png' });
@@ -225,10 +225,10 @@ function oa(id, title, date, extra) {
   await fHead(4);
   ok(await cards() === every && !(await fOn(4, 'Muller')), 'cleared: every paper');
 
-  // ---- the boxes button: a new icon, also in the Private library
+  // ---- the boxes button: a new icon, also in the Personal library
   ok(await page.$('.view-feed .feed-boxes'), 'the boxes button in the Public library');
   await page.click('.tab[data-root=folders]'); await wait(600);
-  ok(await page.$('.view-folders .feed-boxes'), 'and in the Private library');
+  ok(await page.$('.view-folders .feed-boxes'), 'and in the Personal library');
   await page.click('.view-folders .feed-boxes'); await wait(500);
   ok(await page.$$eval('.view-folders .view-body > .pcard', (n) => n.length) >= 1 && !(await page.$('.view-folders .shelf-box')), 'one by one');
   const btnLook = () => page.$eval('.view-folders .feed-boxes', (b) => [b.getAttribute('data-icon'), b.classList.contains('is-on'), getComputedStyle(b).color]);

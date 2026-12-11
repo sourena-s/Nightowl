@@ -410,7 +410,7 @@
   }
 
   /**
-   * Finding papers in the library for the Private library's search box: title, author and the other record fields
+   * Finding papers in the library for the Personal library's search box: title, author and the other record fields
    * first; when nothing matches, the abstracts. -> { rows, total, inAbstract }
    */
   function find(q, limit) {
@@ -426,7 +426,7 @@
   }
 
   /**
-   * The Private library's papers, newest first, narrowed by labels and the search box.
+   * The Personal library's papers, newest first, narrowed by labels and the search box.
    * opts: { tags: [..], any: bool (else all of them), untagged: bool, years: [..] (any of them), q, limit, offset }
    * -> { rows, total, inAbstract }
    */
@@ -473,11 +473,11 @@
   }
 
   /**
-   * Every paper's keywords and publication date, newest added first, for the Private library's keyword overview:
+   * Every paper's keywords and publication date, newest added first, for the Personal library's keyword overview:
    * { list: [{ id, tags, date }], inAbstract }. opts.q keeps only papers the search finds; opts.since ('2025-06-08')
    * only those published on or after it (a paper with only a year counts as published in the middle of it).
    */
-  // the last answer is kept while the library, the search and the time are the same (the Private library asks on every tap)
+  // the last answer is kept while the library, the search and the time are the same (the Personal library asks on every tap)
   var tagIndexMemo = null;
   function tagIndex(opts) {
     opts = opts || {};
@@ -508,7 +508,7 @@
     return { list: out, inAbstract: inAbstract };
   }
 
-  // every paper's keywords, dates and stars, read once and kept until the library changes (the Private library draws
+  // every paper's keywords, dates and stars, read once and kept until the library changes (the Personal library draws
   // from it on every refresh)
   var overviewRows = null, overviewAt = -1;
   function overview() {

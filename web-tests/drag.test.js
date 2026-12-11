@@ -1,5 +1,5 @@
 /*
- * Private library: while choosing, a chosen paper held and dragged onto a label on top gives every chosen paper
+ * Personal library: while choosing, a chosen paper held and dragged onto a label on top gives every chosen paper
  * that label (and, when one label was switched on, takes them off it). Run: node web-tests/drag.test.js
  */
 'use strict';

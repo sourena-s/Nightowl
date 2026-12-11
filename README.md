@@ -39,18 +39,22 @@ Needs Android 7.0 or newer.
 - **Citations**: *References* and *Cited by* on each reference (OpenAlex; Europe PMC as fallback), with boxes to tick papers to add. A free OpenAlex key can be set in Library tools, Downloads.
 - **Scanning**: photograph a poster, slide or printed reference, or share a screenshot; the text is read on the phone (ML Kit) and the paper is looked up.
 - **AI** (optional, your own keys; online only): Anthropic Claude (Opus 5.5 by default, or Sonnet 5.5, Haiku 5.5, Fable 5.2 or any model your key offers; a paid key from the Claude Console), Google Gemini, Groq, OpenRouter, Mistral, Cerebras, GitHub Models (free keys) or any OpenAI-compatible service. Each time you start an AI job (keywords for a paper, Organise, a summary) a sheet asks which services and which model each; ask one, or several at once, and a reviser you choose merges their answers into the final one. Keywords made on their own when a paper is added use the last choice. Used for keyword suggestions, Organise keywords and *Summarize*, which is saved to the note only if you tap *Save to note*. The request for keywords can be edited (by default 10 per paper, at least 5 new, covering the disease and the methods, in British English). Only Gemini reads the PDF itself; the others get its first pages' text or the abstract.
-- **Tour**: offered on the first start (with a box to not ask again), a green arrow and a card through the four tabs; end it at any step, and take it again with ? at the top right.
-- **Private library** (the home tab): the ten keywords that together cover the most papers (Concepts count too); tap one to narrow down, step by step, with a breadcrumb and back and forward. Papers stand in large coloured shelf boxes, one per keyword (a paper can be in several), then *Uncategorized*. A slider limits them by publication date (3 months to all).
-- **Public library**: the papers shared by authors you follow on the network and the new papers of the authors, journals and searches you read, new ones on top with what brought them. Swipe right to add a paper to the Private library (green; again: its note, send and share, in yellow), left to put it out of scope (red; it moves below an orange line on the next visit). A red paper swiped right goes straight to green, a green one swiped left straight to red.
-- **Shared Private libraries** (network): *Share my private library* on your profile (off when you sign up; off for
-  followers, or for everyone) lets others open your Private library, without your notes or PDFs. Deactivating
-  your network switches sharing off. Hold the library button at the top right to switch to a library you added with
-  its **+** (*View libraries of people you follow*); their papers are sorted under your own keywords and Concepts, and
+- **Tour**: offered on the first start (with a box to not ask again), a green arrow and a card through the four tabs,
+  with a progress bar. It runs on an example library of its own (papers of Einstein, Newton, Galileo and others, with
+  keywords, Concepts, a reading logic and new papers), kept in memory and gone when the tour ends: your library is not
+  touched. Where something is typed, tapped or swiped, the card asks you to try it there. End it at any step, and take
+  it again with ? at the top right (once *I have finished the tour* is ticked: from the three-stripe menus).
+- **Personal library** (the home tab): the ten keywords that together cover the most papers (Concepts count too); tap one to narrow down, step by step, with a breadcrumb and back and forward. Papers stand in large coloured shelf boxes, one per keyword (a paper can be in several), then *Uncategorized*. A slider limits them by publication date (3 months to all).
+- **Public library**: the papers shared by authors you follow on the network and the new papers of the authors, journals and searches you read, new ones on top with what brought them. Swipe right to add a paper to the Personal library (green; again: its note, send and share, in yellow), left to put it out of scope (red; it moves below an orange line on the next visit). A red paper swiped right goes straight to green, a green one swiped left straight to red.
+- **Shared Personal libraries** (network): *Share my personal library* on your profile (off when you sign up; off for
+  followers, or for everyone) lets others open your Personal library, without your notes or PDFs. Deactivating
+  your network switches sharing off. *My library* in the Personal library's three-stripe menu switches to a library
+  you added with its **+** (*View libraries of people you follow*); their papers are sorted under your own keywords and Concepts, and
   swiping right adds one to yours.
 - **Notes on Public library papers**: after a right swipe, *Write a note*; a paper with a note keeps a yellow quill.
 - **Profile**: a short bio, keyword chips and an institute taken from one of your papers.
 - **Reading logic**: keyword groups per author or journal and global ones for all authors and all journals; within a group every element must match, between groups any one. Matching is by whole words, in every British and American spelling. A *Concept* (Organise keywords) is a named set of keywords used as `@name`. Notifications per author or journal. *Send my reading logic and keywords to a follower* (Search menu) sends it as a message, with a *Keywords and concepts* tick at the bottom for your keywords and Concepts.
-- Tabs, in order: Private library, Public library, Paper search, Author search.
+- Tabs, in order: Personal library, Public library, Paper search, Author search.
 - **Author search**: search published authors (OpenAlex), optionally only those with papers on given topics. An author's page shows their profile first, with **Read** and **Follow**, then their papers. **Read** is private: their new papers (all, or only as senior or corresponding author) come to the Public library, and nobody is told. On the optional network, verified researchers can also **Follow** each other: the followed author is told and can follow back, and followers get the papers that author shares (one tap, no text). Any two authors who have both switched messages on can exchange private messages of up to 500 characters (off when joining; following not needed). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or a tesseract with a quill).
 - **Keywords, notes** and sorting. Organise keywords: rename, merge, delete, British or American spelling, Concepts, and AI proposals as coloured chips (on by default; hold or double-click one to change it).
 - **Keyword suggestions** (optional): the AI proposes keywords for a reference, offering the ones you already use first; all come switched on, and you switch off the ones not to keep. Only that reference's title, journal, year, keywords and abstract (or the PDF's first pages) and your keyword list are sent; never notes. Keys are stored outside the database. If you switch on *Keep AI keys on my Tesseract account* (Library tools), they are also kept on your Tesseract account, encrypted on the server (AES-256-GCM), and come back when you sign in after a reinstall.
@@ -128,7 +132,7 @@ Or add the two secrets and the variable to the repository (*Settings > Secrets a
 
 Migrations added since the last deploy (6 December): `20261208120000_backup_often`, `20261208200000_network_off`,
 `20261208210000_network_off_shares`, `20261209010000_send_stars`, `20261209100000_hardening`, `20261209200000_terms`,
-`20261210100000_profile_bio`, `20261210200000_open_library` (shared Private libraries, `open_library`),
+`20261210100000_profile_bio`, `20261210200000_open_library` (shared Personal libraries, `open_library`),
 `20261210300000_share_needs_network` (sharing off while the network is deactivated). The function `nightowl` changed
 too (terms, invites, profile bio, `open_library`).
 
@@ -144,7 +148,7 @@ too (terms, invites, profile bio, `open_library`).
       `endorse` again (`emails`, `send_email_code`, `confirm_email_code`, `request_address_coauthor`,
       `remove_personal_email`; `sign_in_address` on `endorse`; an approval for a new address changes the account's
       address). Until then the Profile shows no email section and the app signs in as before.
-- [ ] On a phone: Deactivate network and *Share my private library* keep their setting after leaving the tab; a
+- [ ] On a phone: Deactivate network and *Share my personal library* keep their setting after leaving the tab; a
       follower can add your library with the **+** and open it.
 
 New with the Tesseract version (8 December 2026):
@@ -269,7 +273,7 @@ Done before:
       December review too) and need rewriting; then run them, and `web-tests/web-safety.test.js` (passing), in the
       *Tests* workflow. Checked on 10 December: most fail on things that changed on purpose, not on bugs: buttons and
       screens that moved (the Star button, Library tools, Search's Reading subtab, the join form), keywords now
-      starting with a capital (`tau` is `Tau`), papers folded in boxes on the Private library, and *From a file* on the
+      starting with a capital (`tau` is `Tau`), papers folded in boxes on the Personal library, and *From a file* on the
       empty library. Not looked into yet: `keeper` (*last email filled in*), `organise-ai` (waits for a dialog) and
       `keep` (*the account copy is saved, gzip-compressed*; `account-sync`, which passes, covers the same).
 - [ ] **Backups encrypted on the device**: the library copy on your account is stored as sent (gzip), and kept AI keys
@@ -297,7 +301,7 @@ Found in the review and not fixed yet (small, or a choice for the owner):
 - [ ] **Acronyms typed in lower case**: keywords start with a capital, so `dna, mri` becomes `Dna, Mri` (`U.capital` in
       `js/util.js` keeps mixed case such as mRNA, but not an acronym typed all in lower case). A short list of known
       acronyms (DNA, RNA, MRI, PET, GWAS, fMRI ...) would keep them as they should be.
-- [ ] **Folded boxes in the Private library**: each row reads *First author et al. (year) Journal*, so papers by the
+- [ ] **Folded boxes in the Personal library**: each row reads *First author et al. (year) Journal*, so papers by the
       same author in the same year and journal look alike until the box is opened. A few words of the title would tell
       them apart.
 - [ ] **A PDF over 300 MB** (`Downloads.java`): the download stops and the app says the site *offered a web page, not

@@ -1,4 +1,4 @@
-/* Import papers (Private library menu): pasted links and DOIs, and a folder of PDFs, each found paper ticked to add.
+/* Import papers (Personal library menu): pasted links and DOIs, and a folder of PDFs, each found paper ticked to add.
    Also: search finds journals and authors; keyword groups for a journal and for all journals.
    Run: node web-tests/import.test.js */
 'use strict';
@@ -180,7 +180,7 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   ok(/Key works. Left today: 95%/.test(await page.$eval('.oa-status', (e) => e.textContent)), 'checked with OpenAlex');
   await page.evaluate(() => window.__tessBack()); await wait();
 
-  // an open paper folds the Private library's tags away; closing it brings them back
+  // an open paper folds the Personal library's tags away; closing it brings them back
   await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=folders]'); await wait(300);
   await page.locator('.view-folders .pcard', { hasText: 'A big consortium paper' }).locator('.pcard-title').click(); await wait(300);
   ok(await page.$eval('.view-folders', (e) => e.classList.contains('has-open')), 'open paper: the tags fold away');

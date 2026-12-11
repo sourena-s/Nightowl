@@ -1,6 +1,6 @@
 /*
- * December 10: notes on Public library papers as soon as they are in your Private library (Write a note, then a
- * bright yellow quill); the quill alone on Private library papers; sharing your Private library (off, followers,
+ * December 10: notes on Public library papers as soon as they are in your Personal library (Write a note, then a
+ * bright yellow quill); the quill alone on Personal library papers; sharing your Personal library (off, followers,
  * everyone; never notes); another member's shared library added from their profile and opened, read only, from the My
  * library menu (your own first); the yellow rounded squares around your photo and the members in your lists.
  * Run: node web-tests/shared-library.test.js   (Playwright; CHROME=/path/to/chrome to use an installed browser)
@@ -47,7 +47,7 @@ function oa(id, title, date) {
     S.importRefs([M.normalizeRef({ type: 'article', title: 'My own paper on memory', doi: '10.4444/m1', year: 2023, journal: 'Neuron', authors: ['Muller, A.'], tags: ['Memory'] }),
       M.normalizeRef({ type: 'article', title: 'My own paper on spindles', doi: '10.4444/m2', year: 2022, journal: 'Sleep', authors: ['Muller, A.'], tags: ['Spindles'] })]); });
 
-  // ---- a Public library paper, swiped into the Private library: a note at once
+  // ---- a Public library paper, swiped into the Personal library: a note at once
   await page.evaluate(([a]) => {
     window.Android.__feedRows = [{ key: 'doi:10.1234/W1', kind: 'openalex', date: '2026-12-01', raw: a }];
     const id = TESS.store.addFollow({ kind: 'author', label: 'Ann Muller', oa: 'filter=author.id:A1', keywords: [] });
@@ -63,10 +63,10 @@ function oa(id, title, date) {
     await page.mouse.up(); await wait(600);
   }
   await swipeIt();
-  ok(await card.evaluate((x) => x.classList.contains('is-copied')) && !(await card.locator('.pcard-panel').count()), 'swiped right once: in the Private library, green, no panel');
+  ok(await card.evaluate((x) => x.classList.contains('is-copied')) && !(await card.locator('.pcard-panel').count()), 'swiped right once: in the Personal library, green, no panel');
   await swipeIt();
   // swiped right again: its panel
-  ok(await card.evaluate((x) => x.classList.contains('is-copied')) && await card.locator('.pcard-panel').count() === 1, 'swiped right again: in the Private library, its panel');
+  ok(await card.evaluate((x) => x.classList.contains('is-copied')) && await card.locator('.pcard-panel').count() === 1, 'swiped right again: in the Personal library, its panel');
   ok(!(await card.locator('.feed-note-corner, .pcard-note-add').count()), 'no Write a note on the paper: the note is in its panel');
   await card.locator('.panel-note').fill('Read before the lab meeting'); await wait(900);
   await card.locator('.panel-done').click(); await wait(400);
@@ -76,9 +76,9 @@ function oa(id, title, date) {
   await card.locator('.pcard-title').click(); await wait(400);
   ok(/Read before the lab meeting/.test(await card.locator('.pv-note-area').textContent()), 'opened: the note shows, first');
   await card.locator('.pcard-title').click(); await wait(300);
-  ok(await page.evaluate(() => TESS.store.list({ q: 'glymphatic' }).rows.length === 1 && TESS.store.get(TESS.store.list({ q: 'glymphatic' }).rows[0].id).notes === 'Read before the lab meeting'), 'kept with the paper in the Private library');
+  ok(await page.evaluate(() => TESS.store.list({ q: 'glymphatic' }).rows.length === 1 && TESS.store.get(TESS.store.list({ q: 'glymphatic' }).rows[0].id).notes === 'Read before the lab meeting'), 'kept with the paper in the Personal library');
 
-  // ---- the Private library: no quill; the note shows when the paper opens
+  // ---- the Personal library: no quill; the note shows when the paper opens
   await page.click('.tab[data-root=folders]'); await wait(500);
   await page.click('.view-folders .feed-boxes'); await wait(400);   // one by one
   const pc = page.locator('.view-folders .pcard', { hasText: 'glymphatic' });
@@ -108,9 +108,9 @@ function oa(id, title, date) {
   ok(av && await av.evaluate((x) => !!x.querySelector('svg.tesseract-glow')), 'and the tesseract in blue and violet');
   await page.screenshot({ path: '/tmp/followers.png' });
   ok(!(await page.$('.library-badge')), 'no library badge to add libraries from profiles');
-  // the profile: no library sharing switch (it is in the Private library's menu); the network switch, small, under the name
+  // the profile: no library sharing switch (it is in the Personal library's menu); the network switch, small, under the name
   await page.locator('.view-network .net-tabs button', { hasText: 'Profile' }).click(); await wait(500);
-  ok(!(await page.$('.view-network .switch')), 'profile: no Share my private library switch');
+  ok(!(await page.$('.view-network .switch')), 'profile: no Share my personal library switch');
   ok(await page.$('.view-network .net-what'), "What's this? under the switch");
   const net = () => page.locator('.view-network .net-toggle');
   const netLabel = () => page.locator('.view-network .net-toggle .net-label').textContent();
@@ -148,41 +148,32 @@ function oa(id, title, date) {
   await page.locator('.sheet [role=radio]', { hasText: 'Your followers' }).click(); await wait(500);
   ok(await page.evaluate(() => TESS.people.libraryShare()) === 'followers', 'shared with followers');
 
-  // ---- the My library menu: held on a phone; your own first, then only the libraries you added with +
+  // ---- My library: in the three-stripe menu (no button on the line); your own first, then only the libraries you added with +
   await page.click('.tab[data-root=folders]'); await wait(500);
-  ok(await page.textContent('.view-folders .lib-pick') === 'My library', 'the button on the line: My library');
-  const pick = await page.$eval('.view-folders .lib-pick', (b) => { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
-  async function tap(hold) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pick.x, y: pick.y }] });
-    await wait(hold);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await wait(300);
+  ok(!(await page.$('.view-folders .lib-pick')), 'no My library button on the line');
+  async function openLibs(scope) {
+    await page.click(scope + ' .ribbon-menu'); await wait(300);
+    await page.locator('.sheet .action', { has: page.locator('.action-label', { hasText: /^My library$/ }) }).click(); await wait(500);
   }
-  await tap(80);
-  ok(!(await page.$('.dropdown')), 'a short tap does not open the menu');
-  ok(!/Hold to switch library/.test(await page.evaluate(() => (document.getElementById('toasts') || {}).textContent || '')), 'and no hint pops up');
-  await tap(700);
-  ok(await page.$('.dropdown'), 'held: the menu drops down');
+  await openLibs('.view-folders:not(.is-hidden)');
+  ok(await page.$('.dropdown'), 'My library in the menu: the libraries drop down');
   let items = await page.$$eval('.dropdown .dropdown-item .action-label', (n) => n.map((x) => x.textContent));
   ok(items[0] === 'My library' && items[1] === 'View libraries of people you follow' && items.length === 2, 'My library first; no one else until added: ' + items);
-  const ddBox = await page.$eval('.dropdown', (d) => { const r = d.getBoundingClientRect(); const b = document.querySelector('.view-folders .lib-pick').getBoundingClientRect(); return r.top >= b.bottom && Math.abs(r.right - b.right) < 2; });
-  ok(ddBox, 'right under the button');
+  const ddBox = await page.$eval('.dropdown', (d) => { const r = d.getBoundingClientRect(); const b = document.querySelector('.view-folders:not(.is-hidden) .ribbon-menu').getBoundingClientRect(); return r.top >= b.bottom - 1 && Math.abs(r.right - b.right) < 14; });
+  ok(ddBox, 'right under the three stripes');
   await page.locator('.dropdown-item', { hasText: 'View libraries of people you follow' }).click(); await wait(800);
   const ticks = await page.$$eval('.library-picks .check-row', (n) => n.map((x) => x.textContent + ':' + x.getAttribute('aria-checked')));
   ok(JSON.stringify(ticks) === JSON.stringify(['Owen Owner\u2019s library:false']), 'the people I follow with an open library, unticked (not Cat, closed; not Fan, who only follows me): ' + ticks);
   await page.click('.library-picks .check-row'); await wait(100);
   await page.locator('.sheet button', { hasText: 'Save' }).click(); await wait(400);
-  await tap(700);
+  await openLibs('.view-folders:not(.is-hidden)');
   items = await page.$$eval('.dropdown .dropdown-item .action-label', (n) => n.map((x) => x.textContent));
   ok(items[0] === 'My library' && items[1] === 'Owen Owner\u2019s library' && items[2] === 'View libraries of people you follow', 'added: in the menu: ' + items);
   await page.screenshot({ path: '/tmp/libraries-menu.png' });
   const savesBefore = await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'saveData').length);
   await page.locator('.dropdown-item', { hasText: 'Owen Owner' }).click(); await wait(2500);
-  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   ok(await page.$('.view-folders.is-visit'), 'his library opens');
-  ok(/Owen\u2019s library/.test(await page.textContent('.is-visit .lib-pick')), 'the button says whose library it is');
+  ok(/Owen\u2019s library/.test(await page.getAttribute('.is-visit .ribbon-search input', 'placeholder')), 'the search box says whose library it is');
   await page.click('.is-visit .feed-boxes'); await wait(400);   // one by one
   const theirs = await page.$$eval('.is-visit .view-body .pcard-title', (n) => n.map((x) => x.textContent));
   ok(theirs.length === 2 && theirs.every((t) => /^Owen paper/.test(t)), 'his papers, not yours: ' + theirs);
@@ -196,7 +187,7 @@ function oa(id, title, date) {
   await page.mouse.move(sb.x + 30, sb.y + 20); await page.mouse.down();
   for (let i = 1; i <= 14; i++) { await page.mouse.move(sb.x + 30 + i * 11, sb.y + 20); await wait(16); }
   await page.mouse.up(); await wait(500);
-  ok(await sp.evaluate((x) => x.classList.contains('is-copied')), 'swiped right: green, in my Private library');
+  ok(await sp.evaluate((x) => x.classList.contains('is-copied')), 'swiped right: green, in my Personal library');
   const got = await page.evaluate(() => { const S = TESS.store; const r = S.list({ q: 'glial scars' }).rows[0]; return r ? S.get(r.id) : null; });
   ok(got && !('notes' in got && got.notes), 'my copy, without his note');
   // a swipe to the left does nothing here
@@ -208,8 +199,8 @@ function oa(id, title, date) {
   await page.screenshot({ path: '/tmp/visit.png' });
   await page.waitForTimeout(4000);
   ok(await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'saveData').length) === savesBefore, 'no backup of your library while his is open');
-  // back: with a mouse a click opens the menu at once
-  await page.click('.is-visit .lib-pick'); await wait(300);
+  // back: the same menu
+  await openLibs('.is-visit');
   await page.locator('.dropdown-item', { hasText: 'My library' }).click(); await wait(600);
   ok(!(await page.$('.view-folders.is-visit')), 'back to my library');
   await page.click('.view-folders .feed-boxes'); await wait(400);   // one by one
