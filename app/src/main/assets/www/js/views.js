@@ -246,22 +246,22 @@
   // Steps through the four tabs: a green arrow points at each part, a card says what it does. Ended at any step (End,
   // Esc, back); taken again with ? at the top right. Offered once, on the first start, with a box to not ask again.
   var TOUR = [
-    { tab: 'folders', sel: '.tab[data-root=folders]', title: 'Private library', text: 'Tab 1: your own papers, with your keywords, notes and PDFs. The app opens here.' },
-    { tab: 'folders', sel: '.view-folders .ribbon-search', title: 'Search', text: 'Search titles, authors, journals, keywords and notes.' },
-    { tab: 'folders', sel: '.view-folders .feed-boxes', title: 'Boxes or a list', text: 'Papers in coloured boxes, one per keyword, or one by one.' },
-    { tab: 'folders', sel: '.view-folders .kw-pages', title: 'Topics', text: 'Your Concepts and keywords as chips. Tap chips to show only their papers, swipe sideways for the next topic, and the cross takes the filter off.' },
-    { tab: 'folders', sel: '.view-folders .lib-span', title: 'How recent', text: 'Papers from the last week up to all of them.' },
-    { tab: 'folders', sel: '.view-folders .fold-handle button', title: 'Fold', text: 'Folds the topics away, and opens them again.' },
-    { tab: 'folders', sel: '.view-folders .lib-pick', title: 'Whose library', text: 'Your library, or the libraries of people you follow.' },
-    { tab: 'folders', sel: '.view-folders .view-body .pcard, .view-folders .shelf-cites > *', title: 'A paper', text: 'Tap: its abstract and PDF. Swipe right: your note, send privately, share publicly or send to another app. Swipe left: deleted when you leave the library. Hold: choose several.' },
-    { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Menu', text: 'Import papers, organise keywords, AI, settings and library tools.' },
-    { tab: 'feed', sel: '.tab[data-root=feed]', title: 'Public library', text: 'Tab 2: new papers of the authors, journals and searches you read, and papers shared by people you follow.' },
-    { tab: 'feed', sel: '.view-feed .view-body .pcard', title: 'A new paper', text: 'Swipe right: saved to your Private library (green). Again: share it (yellow). Swipe left: out of scope (red).' },
-    { tab: 'feed', sel: '.view-feed .ribbon-search', title: 'New papers', text: 'Search them here. Pull the papers down to look for new ones now.' },
-    { tab: 'library', sel: '.tab[data-root=library]', title: 'Search', text: 'Tab 3: find any paper by its title, DOI or PubMed ID, and add it.' },
-    { tab: 'library', sel: '.view-library [data-sub=authors]', title: 'What you read', text: 'The authors and journals you read, with their keywords.' },
-    { tab: 'network', sel: '.tab[data-root=network]', title: 'My network', text: 'Tab 4 (optional): your profile, the people you follow, messages and shared libraries.' },
-    { tab: 'network', sel: '.view-network .ribbon-menu', title: 'Account', text: 'Sign in, account security and signing out.' },
+    { tab: 'folders', sel: '.tab[data-root=folders]', title: 'Private library', text: 'Tab 1: the papers you have saved, with their abstracts and the keywords, notes and PDFs you have added to each.' },
+    { tab: 'folders', sel: '.view-folders .ribbon-search', title: 'Search', text: 'Search your saved papers by title, author, journal, keyword or note.' },
+    { tab: 'folders', sel: '.view-folders .feed-boxes', title: 'Toggle view', text: 'Show papers expanded or compact: in boxes by keyword and topic, or one by one, newest first.' },
+    { tab: 'folders', sel: '.view-folders .kw-pages', title: 'Topics', text: 'Your keywords, to sort papers and find them faster. Concepts are meta-keywords that group several keywords (for example, the Concept Neurodegeneration can include Alzheimer\u2019s, Parkinson\u2019s and ALS). Tap a keyword to show only its papers. Swipe sideways to filter by other topics, including journals and authors.' },
+    { tab: 'folders', sel: '.view-folders .lib-span', title: 'Timeline slider', text: 'Filters papers by how recently they were published.' },
+    { tab: 'folders', sel: '.view-folders .fold-handle button', title: 'Split toggle', text: 'Tap to let the papers fill the whole screen, and again to bring the topics back.' },
+    { tab: 'folders', sel: '.view-folders .lib-pick', title: 'Third-person library view', text: 'If someone in your network has an open library, hold this button to see it. Every Private library is private and closed to others by default (to change yours: this tab\u2019s menu, Share your library).' },
+    { tab: 'folders', sel: '.view-folders .view-body .pcard, .view-folders .shelf-cites > *', title: 'A paper box', text: 'Tap to read the abstract, and the PDF if there is one. Swipe right to add your note, send the paper to someone privately or share it publicly. Swipe left to remove it from your library. Hold to choose several papers and remove them together.' },
+    { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Menu', text: 'Import papers, organise your keywords by hand or with AI, library tools and other settings.' },
+    { tab: 'feed', sel: '.tab[data-root=feed]', title: 'Public library', text: 'Tab 2: new papers from the keywords, authors and journals you follow, found with your own search logic. If you join the Tesseract network (off by default; switch it on in your profile), papers shared by people you follow come here too.' },
+    { tab: 'feed', sel: '.view-feed .view-body .pcard', title: 'A new paper', text: 'Swipe right to save the paper to your Private library (it turns green). Swipe right again to share it privately or publicly (it turns yellow). Swipe left to remove a paper that is out of scope (it turns red).' },
+    { tab: 'library', sel: '.tab[data-root=library]', title: 'Search', text: 'Tab 3: find papers, journals and authors, and set up your own search logic. Search by title, DOI or PubMed ID. Tesseract searches OpenAlex (with Europe PMC and Semantic Scholar when OpenAlex cannot be reached) and looks up DOIs and PubMed IDs at doi.org, Crossref and PubMed.' },
+    { tab: 'library', sel: '.tab[data-root=feed]', title: 'Authors', text: 'Add authors whose papers you want to follow (Reading authors). You can get all their new papers, or only those with certain keywords or Concepts in the title and abstract. These papers go to your Public library tab. You can also turn on notifications for some authors.' },
+    { tab: 'library', sel: '.view-library [data-sub=journals]', title: 'Journals', text: 'Add journals whose papers you want to follow. Here too you can get only the papers with certain keywords or Concepts in the title and abstract. They go to your Public library tab each time the feed refreshes.' },
+    { tab: 'network', sel: '.view-network .net-toggle, .tab[data-root=network]', title: 'My network', text: 'Joining the Tesseract network is optional and off by default: this switch turns it on. Then you can follow other researchers, send them papers and short private messages (if they have messages on), and share your Private library, keywords and search logic.' },
+    { tab: 'network', sel: '.view-network .ribbon-menu', title: 'Account', text: 'Account settings and security.' },
     { tab: 'folders', sel: '.view-folders .ribbon-help', title: 'Help', text: 'Tap ? at any time to take this tour again.' }
   ];
   var tourOn = null;
@@ -274,7 +274,7 @@
     var box = h('input', { type: 'checkbox', checked: 'checked' });
     box.checked = true;
     D.dialog({ title: 'Welcome to Tesseract',
-      body: [h('p', 'A short tour through the four tabs: what each part does, its icons and what you can do. End it at any step, and take it again with ? at the top right.'),
+      body: [h('p', 'This is a short tour. You can take it again at any time with the ? icon at the top right.'),
         h('label.tour-ask', box, h('span', 'Do not ask again'))],
       confirm: 'Take the tour', cancel: 'Not now',
       onConfirm: guard(function () { S.setMeta('tour_asked', '1'); startTour(); }),
