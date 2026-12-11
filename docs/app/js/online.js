@@ -257,6 +257,37 @@
     })();
   }
 
+  /**
+   * For the deep scan: an author's papers since fromYear (newest first, at most max, 600 by default), each with its
+   * authors' OpenAlex ids, names and first institution. cb({ works: [{ id, year, authors: [{ id, name, inst }] }],
+   * total, error }) where error is '' or a short reason (only when nothing came).
+   */
+  function coauthorWorks(authorId, fromYear, cb, max) {
+    max = max || 600;
+    var out = [], cursor = '*';
+    function short(id) { return String(id || '').replace(/^.*\//, ''); }
+    (function next() {
+      L.get(OA + 'works?per-page=200&select=id,publication_year,authorships&sort=publication_date:desc&filter=author.id:' + encodeURIComponent(authorId) +
+        ',from_publication_date:' + fromYear + '-01-01&cursor=' + encodeURIComponent(cursor) + oaKey(), 'application/json', function (ev) {
+        var d = null;
+        try { d = JSON.parse(ev.body); } catch (e) { d = null; }
+        if (!d || !d.results) {
+          cb({ works: out, total: out.length, error: out.length ? '' : (ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today' : 'OpenAlex could not be reached') });
+          return;
+        }
+        d.results.forEach(function (w) {
+          out.push({ id: short(w.id), year: w.publication_year || 0, authors: (w.authorships || []).map(function (a) {
+            var au = a.author || {};
+            return { id: short(au.id), name: au.display_name || a.raw_author_name || '', inst: ((a.institutions || [])[0] || {}).display_name || '' };
+          }).filter(function (a) { return a.id && a.name; }) });
+        });
+        cursor = d.meta && d.meta.next_cursor;
+        if (cursor && d.results.length && out.length < max) next();
+        else cb({ works: out.slice(0, max), total: (d.meta && d.meta.count) || out.length, error: '' });
+      });
+    })();
+  }
+
   /** What the feed runs for a followed person (by OpenAlex id) or search. keywords: optional list, any one must appear. */
   /** senior: only papers where they are the last or a corresponding author (checked by Feed.java). */
   function authorFollow(author, keywords, senior) {
@@ -586,6 +617,6 @@
     })();
   }
 
-  TESS.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, searchFollow: searchFollow, journalFollow: journalFollow, findJournals: findJournals, researchFields: researchFields, fieldJournals: fieldJournals, feedRef: feedRef, search: search,
+  TESS.online = { citations: citations, oaToRef: oaToRef, authorFollow: authorFollow, coauthorWorks: coauthorWorks, searchFollow: searchFollow, journalFollow: journalFollow, findJournals: findJournals, researchFields: researchFields, fieldJournals: fieldJournals, feedRef: feedRef, search: search,
     resolveAuthor: resolveAuthor, sameKey: sameKey, authorWorks: authorWorks, findAuthors: findAuthors, keywordQuery: keywordQuery, sameAuthor: sameAuthor, authorKey: authorKey, findPdf: findPdf, kindOf: kindOf, epmcToRef: epmcToRef, arxivEntries: arxivEntries };
 })(typeof window !== 'undefined' ? window : global);
