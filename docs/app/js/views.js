@@ -248,24 +248,28 @@
   var TOUR = [
     { tab: 'folders', sel: '.tab[data-root=folders]', title: 'Private library', text: 'Tab 1: the papers you have saved, with their abstracts and the keywords, notes and PDFs you have added to each.' },
     { tab: 'folders', sel: '.view-folders .ribbon-search', title: 'Search', text: 'Search your saved papers by title, author, journal, keyword or note.' },
-    { tab: 'folders', sel: '.view-folders .feed-boxes', title: 'Toggle view', text: 'Show papers expanded or compact: in boxes by keyword and topic, or one by one, newest first.' },
-    { tab: 'folders', sel: '.view-folders .kw-pages', title: 'Topics', text: 'Your keywords, to sort papers and find them faster. Concepts are meta-keywords that group several keywords (for example, the Concept Neurodegeneration can include Alzheimer\u2019s, Parkinson\u2019s and ALS). Tap a keyword to show only its papers. Swipe sideways to filter by other topics, including journals and authors.' },
+    { tab: 'folders', sel: '.view-folders .feed-boxes', title: 'Toggle view', text: 'Show papers in expanded or compact view, categorized by keyword/topic, or by publication date.' },
+    { tab: 'folders', sel: '.view-folders .kw-pages', title: 'Topics', text: 'Create keywords to sort and find papers faster. "Concepts" are meta-keywords that group several keywords; for example, the Concept "Neurodegeneration" can include Alzheimer\u2019s, Parkinson\u2019s and ALS. Tap a keyword to toggle. Swipe sideways on this screen to filter by other topics, including journals and authors.' },
     { tab: 'folders', sel: '.view-folders .lib-span', title: 'Timeline slider', text: 'Filters papers by how recently they were published.' },
-    { tab: 'folders', sel: '.view-folders .fold-handle button', title: 'Split toggle', text: 'Tap to let the papers fill the whole screen, and again to bring the topics back.' },
-    { tab: 'folders', sel: '.view-folders .lib-pick', title: 'Third-person library view', text: 'If someone in your network has an open library, hold this button to see it. Every Private library is private and closed to others by default (to change yours: this tab\u2019s menu, Share your library).' },
-    { tab: 'folders', sel: '.view-folders .view-body .pcard, .view-folders .shelf-cites > *', title: 'A paper box', text: 'Tap to read the abstract, and the PDF if there is one. Swipe right to add your note, send the paper to someone privately or share it publicly. Swipe left to remove it from your library. Hold to choose several papers and remove them together.' },
-    { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Menu', text: 'Import papers, organise your keywords by hand or with AI, library tools and other settings.' },
-    { tab: 'feed', sel: '.tab[data-root=feed]', title: 'Public library', text: 'Tab 2: new papers from the keywords, authors and journals you follow, found with your own search logic. If you join the Tesseract network (off by default; switch it on in your profile), papers shared by people you follow come here too.' },
-    { tab: 'feed', sel: '.view-feed .view-body .pcard', title: 'A new paper', text: 'Swipe right to save the paper to your Private library (it turns green). Swipe right again to share it privately or publicly (it turns yellow). Swipe left to remove a paper that is out of scope (it turns red).' },
-    { tab: 'library', sel: '.tab[data-root=library]', title: 'Search', text: 'Tab 3: find papers, journals and authors, and set up your own search logic. Search by title, DOI or PubMed ID. Tesseract searches OpenAlex (with Europe PMC and Semantic Scholar when OpenAlex cannot be reached) and looks up DOIs and PubMed IDs at doi.org, Crossref and PubMed.' },
-    { tab: 'library', sel: '.tab[data-root=feed]', title: 'Authors', text: 'Add authors whose papers you want to follow (Reading authors). You can get all their new papers, or only those with certain keywords or Concepts in the title and abstract. These papers go to your Public library tab. You can also turn on notifications for some authors.' },
-    { tab: 'library', sel: '.view-library [data-sub=journals]', title: 'Journals', text: 'Add journals whose papers you want to follow. Here too you can get only the papers with certain keywords or Concepts in the title and abstract. They go to your Public library tab each time the feed refreshes.' },
-    { tab: 'network', sel: '.view-network .net-toggle, .tab[data-root=network]', title: 'My network', text: 'Joining the Tesseract network is optional and off by default: this switch turns it on. Then you can follow other researchers, send them papers and short private messages (if they have messages on), and share your Private library, keywords and search logic.' },
+    { tab: 'folders', sel: '.view-folders .fold-handle button', title: 'Screen split', text: 'Tap to let the papers fill the whole screen, and again to bring the topics back.' },
+    { tab: 'folders', sel: '.view-folders .lib-pick', title: 'Third-person library view', text: 'If someone in your network has an open personal library, hold this button to view it. Every personal library is private by default and therefore is closed to others to view. You can change yours: "Share your library" in this tab\u2019s menu.' },
+    { tab: 'folders', sel: '.view-folders .view-body .pcard, .view-folders .shelf-cites > *', title: 'A paper box', text: 'Tap to read a paper\u2019s abstract, and find/read the PDF if it could be found. Swipe right to add your note, send it to someone privately or share it publicly. Swipe left to remove it from your library. Hold to choose several papers and remove them together.' },
+    { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Menu', text: 'Import papers, organise your keywords by hand or with AI, access library tools and other settings.' },
+    { tab: 'feed', sel: '.tab[data-root=feed]', title: 'Public library', text: 'Tab 2: new papers appear here based on the keywords, authors and journals you have set up to read based on your own search logic. In addition, if you have joined the Tesseract network (off by default), papers shared by people you follow come here too.' },
+    { tab: 'feed', sel: '.view-feed .view-body .pcard', title: 'A new paper', text: 'Swipe right to save the paper to your personal library (it turns green). Swipe right again to share it (it turns yellow). Swipe left to remove a paper that is out of scope (it turns red).' },
+    { tab: 'library', sel: '.tab[data-root=library]', title: 'Search', text: 'Tab 3: find papers, journals and authors, and set up your search logic. Tesseract uses OpenAlex, PubMed, Europe PMC, Semantic Scholar, and Crossref to complete its search.' },
+    { tab: 'library', sel: '.tab[data-root=feed]', title: 'Authors', text: 'Add authors whose papers you want to keep track of. We call them "Reading" authors, to distinguish from "Following" authors (more on that below). You can either opt to receive all the new papers from an author who you "Read", or only those with certain keywords or concepts. These papers go to your Public library feed here. You can also turn on notifications for some authors.\n\nNote: "Reading" authors are different to "Following" authors: You can "Read" any researcher with a scholarly publication. This action remains private and they will not be notified; in fact most reading authors do not even have a Tesseract account! In contrast, you can only "Follow" a scholar who has installed this app and activated their Tesseract network (deactivated by default). "Following" someone will notify them, and the goal is to connect, receive publicly shared papers in each other\u2019s feed, and to send/receive messages and papers privately.' },
+    { tab: 'library', sel: '.tab[data-root=feed]', title: 'Journals', text: 'Add important journals or preprint servers whose papers you want to follow and make the app automatically search for certain keywords or Concepts of interest to find new publications for you. These results will also go to your Public library.' },
+    { tab: 'network', sel: '.view-network .net-toggle, .tab[data-root=network]', title: 'My network', text: 'Joining the Tesseract network is fully optional and off by default; this switch turns it on/off. You can follow other researchers, send/receive papers and short private messages, or share papers with your "Followers". You can also share your personal library if you wish.' },
     { tab: 'network', sel: '.view-network .ribbon-menu', title: 'Account', text: 'Account settings and security.' },
     { tab: 'folders', sel: '.view-folders .ribbon-help', title: 'Help', text: 'Tap ? at any time to take this tour again.' }
   ];
   var tourOn = null;
   function helpButton() { return D.iconButton('help', 'Tour', guard(startTour), 'ribbon-help'); }
+  // the tour finished (the box on its last step): the ? leaves the top bars and the tour is in the three-stripe menus
+  function tourDone() { return S.getMeta('tour_done', '') === '1'; }
+  function paintTourDone() { doc.body.classList.toggle('tour-done', tourDone()); }
+  function tourItem() { return tourDone() ? { icon: 'help', label: 'Tour', hint: 'Take the tour again', action: guard(startTour) } : null; }
   /** Offered once on the first start (not during another question): take the tour? A box: do not ask again. */
   function offerTour(tries) {
     if (root.__noTourOffer || S.getMeta('tour_asked', '') === '1' || tourOn) return;
@@ -288,7 +292,7 @@
     var steps = TOUR.filter(function (st) { return roots[st.tab]; });
     var i = 0;
     var ring = h('div.tour-ring'), arrow = h('div.tour-arrow', { 'aria-hidden': 'true' }), card = h('div.tour-card', { role: 'dialog', 'aria-live': 'polite' });
-    arrow.innerHTML = '<svg viewBox="0 0 40 60" width="40" height="60"><path d="M20 4 L36 24 H26 V56 H14 V24 H4 Z" fill="#39e27a" stroke="#0d3d20" stroke-width="2" stroke-linejoin="round"/></svg>';
+    arrow.innerHTML = '<svg viewBox="0 0 28 18" width="28" height="18"><path d="M14 3 L25 15 H3 Z" fill="#39e27a" stroke="#39e27a" stroke-width="4" stroke-linejoin="round"/></svg>';
     var layer = h('div.tour', ring, arrow, card);
     doc.body.appendChild(layer);
     function visible(sel) {
@@ -321,8 +325,14 @@
       var W = root.innerWidth, H = root.innerHeight, pad = 5;
       D.clear(card);
       card.appendChild(h('p.tour-count', 'Step ' + (i + 1) + ' of ' + steps.length));
-      card.appendChild(h('h2.tour-title', st.title));
-      card.appendChild(h('p.tour-text', st.text));
+      card.setAttribute('aria-label', st.title);
+      card.appendChild(h('div.tour-body', st.text.split('\n\n').map(function (t) { return h('p.tour-text', t); })));
+      if (i === steps.length - 1) {
+        var doneBox = h('input', { type: 'checkbox' });
+        doneBox.checked = tourDone();
+        doneBox.addEventListener('change', guard(function () { S.setMeta('tour_done', doneBox.checked ? '1' : ''); paintTourDone(); place(); }));
+        card.appendChild(h('label.tour-ask.tour-done-ask', doneBox, h('span', 'I have finished the tour', h('small', 'The ? then moves into the three-stripe menu.'))));
+      }
       card.appendChild(h('div.tour-buttons',
         h('button.btn.btn-quiet.tour-end', { type: 'button', onclick: guard(end) }, 'End tour'),
         i > 0 ? h('button.btn.btn-outline.tour-back', { type: 'button', onclick: guard(function () { go(-1); }) }, 'Back') : null,
@@ -336,15 +346,15 @@
       // the card on the side with more room; the arrow between it and the part, pointing at it
       var cx = Math.min(W - 24, Math.max(24, r.left + r.width / 2));
       var below = (r.top + r.bottom) / 2 < H / 2;
-      arrow.style.left = (cx - 20) + 'px';
+      arrow.style.left = (cx - 14) + 'px';
       arrow.classList.toggle('is-down', !below);
       var ch = card.offsetHeight;
       if (below) {
-        var at = Math.min(r.bottom + pad + 4, H - ch - 80);
+        var at = Math.min(r.bottom + pad + 4, H - ch - 40);
         arrow.style.top = at + 'px';
-        card.style.top = Math.min(at + 64, H - ch - 12) + 'px';
+        card.style.top = Math.min(at + 24, H - ch - 12) + 'px';
       } else {
-        var ab = Math.max(r.top - pad - 64, ch + 76);
+        var ab = Math.max(r.top - pad - 24, ch + 36);
         arrow.style.top = ab + 'px';
         card.style.top = Math.max(12, ab - ch - 4) + 'px';
       }
@@ -728,7 +738,8 @@
       D.iconButton('menu', 'Search menu', guard(function () {
         D.actionSheet('Search', [
           TESS.people && TESS.people.sendReading ? { icon: 'envelope', label: 'Send my reading logic and keywords to a follower', hint: 'The authors and journals you read, and your keywords and Concepts, as a message',
-            action: guard(function () { if (needNetwork(false)) return; TESS.people.sendReading(); }) } : null
+            action: guard(function () { if (needNetwork(false)) return; TESS.people.sendReading(); }) } : null,
+          tourItem()
         ]);   // (Library tools: in the Private library's menu)
       }), 'ribbon-menu'));
     var fab = h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28));
@@ -5298,7 +5309,8 @@
         { icon: 'shelf', label: 'Organise keywords', hint: 'Rename, merge, delete and add keywords, and Concepts, yourself or with AI; you confirm at the end', action: guard(openOrganise) },
         { icon: 'sparkle', label: 'AI models and services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up yet', action: guard(openTagSetup) },
         { icon: 'share', label: 'Share your library', hint: libraryShareHint(), action: guard(openLibraryShare) },
-        { icon: 'more', label: 'Export library and more\u2026', action: guard(openTools) }
+        { icon: 'more', label: 'Export library and more\u2026', action: guard(openTools) },
+        tourItem()
       ]);
     }, 'Private library menu', [boxBtn]);
     // four pages side by side, swiped between: Concepts, Keywords, Journals, then the
@@ -6467,7 +6479,7 @@
     roots.feed = buildFeed();
     if (TESS.people) {
       var built = TESS.people.build({
-        push: push, pop: pop, frame: frame, guard: guard, keepBeforeSignOut: keepBeforeSignOut, helpButton: helpButton, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
+        push: push, pop: pop, frame: frame, guard: guard, keepBeforeSignOut: keepBeforeSignOut, helpButton: helpButton, tourItem: tourItem, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, labelColour: labelColour, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
         displayName: displayName, readButton: readButton, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, journalList: function () { roots.feed.journalList(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, feedNow: feedNow, askNotify: askNotifyNow, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
@@ -6503,6 +6515,7 @@
     if (root.matchMedia) root.addEventListener('resize', guard(syncWide));
     if (WEB) initWeb();
     root.setTimeout(guard(askDataFolder), 2500);
+    paintTourDone();
     root.setTimeout(guard(offerTour), 4500);
     root.setTimeout(guard(function () {
       N.sweep(function (id) {

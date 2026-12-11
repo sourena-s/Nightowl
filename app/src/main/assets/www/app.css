@@ -1952,17 +1952,22 @@ html[data-theme="day"] .pcard.has-panel, html[data-theme="day"] .pcard.has-pub-p
 /* the tour: the part lit in a green ring (the rest dimmed), a green arrow pointing at it, and a card */
 .tour { position: fixed; inset: 0; z-index: 200; }
 .tour-ring { position: fixed; border: 3px solid #39e27a; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .62); transition: all .25s ease; pointer-events: none; }
-.tour-arrow { position: fixed; width: 40px; height: 60px; transition: left .25s ease, top .25s ease; animation: tour-bob 1s ease-in-out infinite alternate; pointer-events: none; }
+.tour-arrow { position: fixed; width: 28px; height: 18px; line-height: 0; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); transition: left .25s ease, top .25s ease; animation: tour-bob 1s ease-in-out infinite alternate; pointer-events: none; }
 .tour-arrow.is-down svg { transform: rotate(180deg); }
-@keyframes tour-bob { from { translate: 0 0; } to { translate: 0 6px; } }
+@keyframes tour-bob { from { translate: 0 0; } to { translate: 0 4px; } }
 .tour-arrow.is-down { animation-name: tour-bob-down; }
-@keyframes tour-bob-down { from { translate: 0 0; } to { translate: 0 -6px; } }
+@keyframes tour-bob-down { from { translate: 0 0; } to { translate: 0 -4px; } }
 @media (prefers-reduced-motion: reduce) { .tour-arrow { animation: none; } .tour-ring { transition: none; } }
 .tour-card { position: fixed; left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); box-sizing: border-box; padding: 14px 16px 12px;
   border: 1.5px solid #39e27a; border-radius: 14px; background: var(--raised); color: var(--text); box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
 .tour-count { margin: 0; font-size: 12px; color: var(--text-3); }
 .tour-title { margin: 2px 0 4px; font-size: 17px; }
-.tour-text { margin: 0 0 12px; font-size: 14.5px; line-height: 1.4; }
+.tour-body { max-height: 45vh; overflow-y: auto; margin: 4px 0 12px; }
+.tour-text { margin: 0 0 8px; font-size: 14.5px; line-height: 1.4; }
+.tour-text:last-child { margin-bottom: 0; }
+.tour-done-ask { margin: 0 0 12px; align-items: flex-start; }
+.tour-done-ask small { display: block; color: var(--text-3); font-size: 12.5px; }
+.tour-done .ribbon .ribbon-help { display: none; }
 .tour-buttons { display: flex; gap: 8px; justify-content: flex-end; }
 .tour-buttons .tour-end { margin-right: auto; }
 .tour-ask { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; }
