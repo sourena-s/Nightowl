@@ -48,6 +48,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   ok(asked.indexOf('gemini:combine') >= 0 && asked.indexOf('mistral:combine') > asked.indexOf('gemini:combine'), 'Gemini first to combine; failing, Mistral combines');
   const logLines = await page.$$eval('.org-log li', (n) => n.map((x) => x.textContent));
   ok(logLines.length > 0 && logLines.every((t) => !/failed/.test(t)), 'every step answered, combined: ' + logLines.join(' / '));
+  ok(await page.$$eval('.org-ai-chips .org-chip', (x) => x.filter((c) => c.offsetParent).length) > 0, 'the AI\u2019s keyword proposals show as chips on the screen');
   // applying: the changes as chips, grouped by what they do; a chip or a whole group switched off counts down
   await page.evaluate(() => [...document.querySelectorAll('.view:not(.is-hidden) .btn-primary.btn-block')].pop().click()); await page.waitForTimeout(400);
   const chips = await page.$$eval('.org-cchip', (x) => x.map((c) => c.classList.contains('is-on')));

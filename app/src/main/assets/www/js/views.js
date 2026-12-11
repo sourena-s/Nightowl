@@ -6199,6 +6199,8 @@
       conceptBox.appendChild(row);
     }
     drawConcepts();
+    // the AI's proposals for keywords, as chips to switch on and off
+    var aiChips = h('div.label-cloud.org-ai-chips', { hidden: true });
     var bar = h('div.org-bar-tools');
     var tickAll = h('button.btn.btn-quiet.btn-small.org-tick-all', { type: 'button', onclick: guard(function () {
       var all = items.length && items.every(function (it) { return it.on; });
@@ -6351,7 +6353,7 @@
     function manual(p) { p.why = 'Your change'; p.papers = p.papers || 0; p.manual = true; add(p); }
     function quote(t) { return '\u201c' + t + '\u201d'; }
     // the AI's proposals: coloured chips, all on; tap one to switch it off (or on again), hold it to change the name in place
-    var aiChips = h('div.label-cloud.org-ai-chips', { hidden: true });
+    // (aiChips is made with the screen, above)
     function chipText(p, name) {
       if (p.kind === 'merge') return p.from.join(' + ') + ' \u2192 ' + name;
       if (p.kind === 'rename') return p.from + ' \u2192 ' + name;
@@ -6666,7 +6668,8 @@
       var chosen = items.filter(function (it) { return it.on; });
       if (!chosen.length) return;
       var lines = chosen.map(function (it) {
-        if (it.chip) return (it.p.kind === 'shelve' ? 'Add ' : '') + chipText(it.p, it.input.value) + (it.p.kind === 'shelve' ? ' papers' : '');
+        if (it.chip && it.p.kind === 'shelve') return (it.input.value || it.p.shelf) + (it.p.papers ? ' \u00b7 ' + plural(it.p.papers, 'paper') : '');
+        if (it.chip) return chipText(it.p, it.input.value);
         var v = it.input.value.trim(), hd = it.card.querySelector('.org-head').textContent;
         // short: the keywords and an arrow
         if (it.p.kind === 'merge' && it.p.from) return it.p.from.join(' + ') + ' \u2192 ' + (v || it.p.into);
