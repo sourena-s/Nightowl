@@ -327,8 +327,58 @@
       }
       cellFrame = root.requestAnimationFrame(step);
     }
+    // which cube, at angle a of the turn, stands where cube c stands at rest: the turn moves the corners (and so the
+    // cubes) onto each other's places
+    function cellAt(a) {
+      var P0 = project(0), PA = project(a), map = [];
+      for (var v = 0; v < 16; v++) {
+        var best = 0, bd = Infinity;
+        for (var u = 0; u < 16; u++) { var dx = PA[v][0] - P0[u][0], dy = PA[v][1] - P0[u][1], d = dx * dx + dy * dy; if (d < bd) { bd = d; best = u; } }
+        map[v] = best;
+      }
+      // cube c at rest is shown, at angle a, by the cube whose corners land on c's corners
+      return T_CELLS.map(function (_, c) {
+        for (var k = 0; k < T_CELLS.length; k++) {
+          var all = true;
+          for (var w = 0; w < 16 && all; w++) if (inCell(w, k) && !inCell(map[w], c)) all = false;
+          if (all) return k;
+        }
+        return c;
+      });
+    }
+    /**
+     * Switched on: the turn in 4D (quarters, turnMs; the colour moving to toMix) with the 8 cubes lighting one after
+     * another all through it, every cellMs, carried on at rest for `loops` more rounds; it stops on the inner cube.
+     * During the turn the cube lit is the one that will stand where the sweep is when the turn ends, so nothing jumps.
+     */
+    function turnAndLight(quarters, turnMs, loops, cellMs, toMix, done) {
+      if (once !== null) { root.cancelAnimationFrame(once); once = null; }
+      stopCells();
+      var total = (quarters || 2) * Math.PI / 2, m0 = mix, m1 = toMix === undefined ? mix : toMix;
+      var atEnd = cellAt(total), t0 = 0, N = T_CELLS.length;
+      // the sweep runs on until loops more rounds after the turn have passed, ending on the inner cube
+      var turnCells = Math.ceil(turnMs / cellMs), last = turnCells + loops * N;
+      while (last % N !== CELL_INNER) last++;
+      function step(t) {
+        if (!t0) t0 = t;
+        var el = t - t0, n = Math.floor(el / cellMs);
+        if (el < turnMs) {
+          var k = el / turnMs, e = 1 - Math.pow(1 - k, 3);
+          mix = m0 + (m1 - m0) * Math.min(1, k * 1.4);
+          lit = atEnd[n % N];
+          draw(e * total);
+        } else {
+          mix = m1;
+          lit = n < last ? n % N : CELL_INNER;
+          draw(0);
+        }
+        if (el < turnMs || n < last) cellFrame = root.requestAnimationFrame(step);
+        else { cellFrame = null; lit = CELL_INNER; draw(0); if (done) done(); }
+      }
+      cellFrame = root.requestAnimationFrame(step);
+    }
     return {
-      node: canvas, draw: draw, turnOnce: turnOnce, lightCells: lightCells, inner: CELL_INNER,
+      node: canvas, draw: draw, turnOnce: turnOnce, lightCells: lightCells, turnAndLight: turnAndLight, inner: CELL_INNER,
       setLit: function (c) { stopCells(); lit = c === undefined ? null : c; if (once === null) draw(angle); },
       setMix: function (m) { mix = m; if (once === null && cellFrame === null) draw(angle); },
       mix: function () { return mix; },

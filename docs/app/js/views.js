@@ -3511,6 +3511,7 @@
           return withNote;
         }, openNote))),
       h('div.pcard-fold', h('div.pcard-fold-inner')));
+    if (ctx.panel && !card.swipeOf) card.swipeOf = { x: x, ctx: ctx };   // its Share button opens the panel's box
     if (x.copied) markCopied(card, true);
     if (ctx.isLow && ctx.isLow(x)) markLow(card, true);
     var rk = TESS.records && TESS.records.known(r);
@@ -3716,6 +3717,24 @@
     if (panelCard) closePanel(panelCard);
     // the panel open: the abstract never is
     if (card.classList.contains('is-open')) { card.classList.remove('is-open'); card.setAttribute('aria-expanded', 'false'); placeCorner(card); }
+    var built = buildPanel(card, x, ctx, function () { closePanel(card); });
+    var panel = built.panel, pen = built.pen, pub = built.pub;
+    var head = card.querySelector('.pcard-head');
+    card.insertBefore(panel, head.nextSibling);
+    // the pen: right after the paper's last keyword, as tall as the keywords
+    // (a Public library paper: after "Copied to your Personal library")
+    var chips = head.querySelectorAll('.pcard-tags > .ltag:not(.ltag-add)'), last = chips.length ? chips[chips.length - 1] : null;
+    var copied = head.querySelector('.pcard-copied');
+    if (pub && copied) copied.appendChild(pen);
+    else if (last) last.parentNode.insertBefore(pen, last.nextSibling);
+    else (head.querySelector('.pcard-meta') || head.querySelector('.pcard-title')).appendChild(pen);
+    card.classList.add('has-panel');
+    card.classList.toggle('has-pub-panel', pub);
+    panelCard = card;
+  }
+
+  /** The panel's parts: its note, Send privately, Share publicly, Send to third-party app and Done (onDone). */
+  function buildPanel(card, x, ctx, onDone) {
     var pub = !!x.ref;                   // a Public library paper carries its reference
     var ref = pub ? x.ref : x;
     function mineId() {
@@ -3816,20 +3835,20 @@
           if (WEB && !root.navigator.share) D.toast('Copied: paste it into any app');
         }) }, icon('share', 16), 'Send to third-party app'),
         // done: the note kept, the panel closed
-        h('button.btn.btn-outline.panel-done', { type: 'button', 'aria-label': 'Done', title: 'Done', onclick: guard(function () { closePanel(card); }) }, icon('check', 18)))));
+        h('button.btn.btn-outline.panel-done', { type: 'button', 'aria-label': 'Done', title: 'Done', onclick: guard(function () { onDone(); }) }, icon('check', 18)))));
     panel.flush = function () { if (timer) { root.clearTimeout(timer); guard(saveNote)(); } };
-    var head = card.querySelector('.pcard-head');
-    card.insertBefore(panel, head.nextSibling);
-    // the pen: right after the paper's last keyword, as tall as the keywords
-    // (a Public library paper: after "Copied to your Personal library")
-    var chips = head.querySelectorAll('.pcard-tags > .ltag:not(.ltag-add)'), last = chips.length ? chips[chips.length - 1] : null;
-    var copied = head.querySelector('.pcard-copied');
-    if (pub && copied) copied.appendChild(pen);
-    else if (last) last.parentNode.insertBefore(pen, last.nextSibling);
-    else (head.querySelector('.pcard-meta') || head.querySelector('.pcard-title')).appendChild(pen);
-    card.classList.add('has-panel');
-    card.classList.toggle('has-pub-panel', pub);
-    panelCard = card;
+    return { panel: panel, pen: pen, pub: pub };
+  }
+
+  /** The same panel in a box of its own: a Public library paper's Share button (after it is saved by a swipe). */
+  function shareBox(card, x, ctx) {
+    if (panelCard) closePanel(panelCard);
+    var entry = null;
+    var built = buildPanel(card, x, ctx, function () { if (entry) entry.close(); });
+    built.panel.classList.add('is-boxed');
+    entry = D.sheet({ title: 'Share', onClose: function () { built.panel.flush(); } },
+      h('div.sheet-pad', h('p.sheet-note.flush.share-box-title', (x.ref || x).title || ''), built.panel));
+    return entry;
   }
 
   // ---------------------------------------------------------------- papers to be removed (Personal library, swiped left)
@@ -3866,7 +3885,11 @@
     var head = card.querySelector('.pcard-head'), old = card.querySelector('.pcard-copied');
     var pen = old ? old.querySelector('.panel-edit') : null;   // the panel open: its pen stays on the line
     if (old) old.parentNode.removeChild(old);
-    if (head) head.appendChild(h('span.pcard-copied', icon('check', 12), 'Copied to your Personal library', shareHint ? h('span.copied-hint', '. Swipe right again to share') : null, pen));
+    var shareBtn = shareHint && card.swipeOf ? h('button.copied-share', { type: 'button', 'aria-label': 'Share this paper', onclick: guard(function (e) {
+      if (e) e.stopPropagation();   // the paper itself does not open
+      shareBox(card, card.swipeOf.x, card.swipeOf.ctx);
+    }) }, icon('share', 13), 'Share') : null;
+    if (head) head.appendChild(h('span.pcard-copied', icon('check', 12), 'Copied to your Personal library', pen, shareBtn));
   }
 
   /** Adds a Public library paper to the Personal library. Returns its id. */
@@ -6354,11 +6377,15 @@
     function quote(t) { return '\u201c' + t + '\u201d'; }
     // the AI's proposals: coloured chips, all on; tap one to switch it off (or on again), hold it to change the name in place
     // (aiChips is made with the screen, above)
+    // a change's icon, as on the tools you use by hand: Add, Delete, Merge, Rename, and an arrow for a move
+    var KIND_ICON = { merge: 'merge', rename: 'edit', 'delete': 'trash', 'new': 'plus', shelve: 'plus', move: 'next', untag: 'close',
+      concept: 'hash', 'concept-rename': 'edit', 'concept-merge': 'merge', 'concept-delete': 'trash', 'concept-move': 'next' };
+    function kindIcon(p) { return icon(KIND_ICON[p.kind] || 'plus', 13); }
     function chipText(p, name) {
       if (p.kind === 'merge') return p.from.join(' + ') + ' \u2192 ' + name;
       if (p.kind === 'rename') return p.from + ' \u2192 ' + name;
-      if (p.kind === 'delete') return '\u2212 ' + p.tag;
-      return '+ ' + name + (p.papers ? ' \u00b7 ' + p.papers : '');
+      if (p.kind === 'delete') return p.tag;
+      return name + (p.papers ? ' \u00b7 ' + p.papers : '');
     }
     function addChip(p) {
       var it = { p: p, on: true, chip: true };
@@ -6366,7 +6393,7 @@
       it.input = h('input', { type: 'hidden' });
       it.input.value = target;
       var label = h('span.org-chip-text');
-      var chip = h('button.label-chip.org-chip.is-on', { type: 'button', 'aria-pressed': 'true' }, label);
+      var chip = h('button.label-chip.org-chip.is-on', { type: 'button', 'aria-pressed': 'true' }, kindIcon(p), label);
       function paint() {
         label.textContent = chipText(p, it.input.value);
         chip.style.setProperty('--c', labelColour(p.kind === 'delete' ? p.tag : it.input.value));
@@ -6731,7 +6758,7 @@
           recount();
         } });
         var chips = h('div.org-group-chips', g.list.map(function (x) {
-          x.chip = h('button.org-cchip', { type: 'button', onclick: function () { setOn(x.it, !x.it.on); recount(); } }, x.text);
+          x.chip = h('button.org-cchip', { type: 'button', onclick: function () { setOn(x.it, !x.it.on); recount(); } }, kindIcon(x.it.p), h('span', x.text));
           return x.chip;
         }));
         box.appendChild(h('section.org-group', h('div.org-group-head', h('b', g.name), g.count, g.toggle), chips));

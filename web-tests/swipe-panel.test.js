@@ -135,7 +135,14 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   let mine = await ref('10.1234/w1');
   ok(mine && !mine.priority, 'Public library, swiped right: saved (no stars)');
   ok(await card('Microglia drive', fv).evaluate((c) => c.classList.contains('is-copied')) && await card('Microglia drive', fv).locator('.pcard-panel').count() === 0, 'green, no panel yet');
-  ok(/Copied to your Personal library\. Swipe right again to share/.test(await card('Microglia drive', fv).textContent()), 'the green line: swipe right again to share');
+  ok(/Copied to your Personal library/.test(await card('Microglia drive', fv).textContent()) && !/Swipe right again/.test(await card('Microglia drive', fv).textContent()), 'the green line, without the swipe hint');
+  const shareBtn = card('Microglia drive', fv).locator('.copied-share');
+  ok(await shareBtn.isVisible() && /255, 214, 10/.test(await shareBtn.evaluate((b) => getComputedStyle(b).borderTopColor)), 'a Share button with a bright yellow border');
+  await shareBtn.click(); await wait(400);
+  ok(await page.$('.sheet .pcard-panel .panel-send') && await page.$('.sheet .pcard-panel .panel-share') && await page.$('.sheet .pcard-panel .panel-note'), 'tapped: the share panel (note, Send privately, Share publicly) in a box of its own');
+  ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 0 && !(await card('Microglia drive', fv).evaluate((c) => c.classList.contains('is-open'))), 'the paper itself does not open');
+  await page.locator('.sheet .panel-done').click(); await wait(300);
+  ok(!(await page.$('.sheet')), 'Done closes the box');
   await swipe('Microglia drive', 160, fv);
   ok(await card('Microglia drive', fv).locator('.pcard-panel').count() === 1, 'swiped right again: the panel');
   ok(!/priority/i.test(await card('Microglia drive', fv).textContent()) && !(await card('Microglia drive', fv).locator('.panel-star').count()), 'no stars, no priority');

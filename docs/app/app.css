@@ -1969,7 +1969,12 @@ html[data-theme="day"] .panel-buttons .panel-other, html[data-theme="day"] .pane
 /* the panel open (sharing): a bright yellow outline in both libraries; the green line's hint hides */
 .pcard.has-panel, .pcard.has-pub-panel { border-color: #ffd60a; box-shadow: inset 0 0 0 1px #ffd60a; }
 html[data-theme="day"] .pcard.has-panel, html[data-theme="day"] .pcard.has-pub-panel { border-color: #c9a400; box-shadow: inset 0 0 0 1px #c9a400; }
-.pcard.has-panel .copied-hint { display: none; }
+.pcard.has-panel .copied-share { display: none; }
+.copied-share { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 14px; border: 2px solid #ffd60a; background: transparent; color: #ffd60a; font: inherit; font-size: 12.5px; font-weight: 600; }
+.copied-share .icon { width: 13px; height: 13px; }
+html[data-theme="day"] .copied-share { color: #8a6d00; border-color: #e0b400; }
+.pcard-panel.is-boxed { margin: 0; padding: 0; border: 0; background: none; }
+.share-box-title { font-weight: 600; color: var(--text); margin-bottom: 8px; }
 /* the tour: the part lit in a green ring (the rest dimmed), a green arrow pointing at it, and a card */
 .tour { position: fixed; inset: 0; z-index: 200; pointer-events: none; }
 /* around the part the arrow points at: panes that take every touch (and one over the part, unless the step asks to try it) */
@@ -2014,3 +2019,17 @@ body.has-tour #toasts { z-index: 210; }
 .security-actions .btn { justify-content: flex-start; gap: 10px; }
 .security-hint { margin-left: auto; font-size: 12.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .security-actions .security-delete { color: var(--red, #ff6b6b); }
+
+/* chips switched on, everywhere: never a solid fill; their own border, and a second, thicker ring around it */
+.label-chip.is-on { background: color-mix(in srgb, var(--c) 10%, transparent); color: color-mix(in srgb, var(--c) 80%, white); border-color: var(--c); outline: 2px solid var(--c); outline-offset: 1px; font-weight: 600; }
+html[data-theme="day"] .label-chip.is-on { background: color-mix(in srgb, var(--c) 10%, transparent); color: color-mix(in srgb, var(--c) 65%, black); }
+.chip.is-on { background: transparent; border-color: var(--text-2); color: var(--text); outline: 2px solid var(--text-2); outline-offset: 1px; }
+.chip.kw-all.is-on { background: transparent; border-color: var(--amber); color: var(--amber); outline: 2px solid var(--amber); outline-offset: 1px; }
+.year-chip.is-on { background: transparent; border-color: #d8d8de; color: var(--text); outline: 2px solid #d8d8de; outline-offset: 1px; }
+html[data-theme="day"] .year-chip.is-on { border-color: #55555c; outline-color: #55555c; }
+.org-cchip { display: inline-flex; align-items: center; gap: 5px; }
+.org-cchip .icon, .org-chip .icon { flex: none; width: 13px; height: 13px; }
+.org-cchip.is-on { background: transparent; outline: 2px solid var(--amber); outline-offset: 1px; }
+.org-chip.is-delete.is-on { background: transparent; color: var(--danger); border-color: var(--danger); outline-color: var(--danger); }
+/* room for the rings between chips */
+.org-ai-chips, .org-group-chips { gap: 9px; padding: 3px; }
