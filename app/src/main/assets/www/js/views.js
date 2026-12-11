@@ -5626,7 +5626,7 @@
       setH(Math.max(kids[i].offsetHeight, kids[Math.min(kids.length - 1, i + 1)].offsetHeight));
     }
     function settle() {
-      if (sliding) return;   // our own slide: settled when it ends
+      if (sliding || (tst && tst.side)) return;   // our own slide, or a finger on it: settled when it ends
       root.clearTimeout(settleT); settleT = null;
       aim = null;
       fit(true);
@@ -5644,6 +5644,7 @@
       i = Math.max(0, Math.min(kids.length - 1, i));
       var to = kids[i].offsetLeft - kids[0].offsetLeft, from = pages.scrollLeft, t0 = 0, MS = 110;
       if (!pages.clientWidth) { pages.scrollLeft = to; return; }
+      if (Math.abs(pages.scrollLeft - to) < 1) { pages.style.scrollSnapType = ''; return; }
       aim = i;
       if (sliding) root.cancelAnimationFrame(sliding);
       pages.style.scrollSnapType = 'none';
@@ -5664,23 +5665,39 @@
     var st = null, swipedAt = 0;
     // a finger: a short sideways swipe (24px) turns the page, even if the strip's own scrolling took it and would
     // snap back (touch events come through though the browser scrolls; pointer events stop)
+    // a finger: the strip follows it sideways (the browser's own sideways scrolling is off, touch-action: pan-y, so it
+    // cannot fling on by itself); let go, it moves exactly one page on (24px is enough) or back to where it was
     var tst = null, aim = null;   // aim: the page the strip is sliding to (null: at rest)
     pages.addEventListener('touchstart', function (e) {
       var t = e.touches[0];
+      if (e.touches.length !== 1) { tst = null; return; }
+      if (sliding) { root.cancelAnimationFrame(sliding); sliding = null; }   // caught mid-slide: held where it is
       // still sliding to a page: the next swipe goes on from that page, not from where the strip is now
-      tst = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, page: aim !== null ? aim : pages.children.length ? shown() : 0 } : null;
+      tst = { x: t.clientX, y: t.clientY, left: pages.scrollLeft, page: aim !== null ? aim : pages.children.length ? shown() : 0, side: null };
     }, { passive: true });
-    pages.addEventListener('touchend', function (e) {
+    pages.addEventListener('touchmove', function (e) {
       if (!tst) return;
-      var t = e.changedTouches[0], dx = t.clientX - tst.x, dy = t.clientY - tst.y, from = tst.page;
-      tst = null;
-      if (Math.abs(dx) < 24 || Math.abs(dx) < 1.2 * Math.abs(dy)) return;
-      swipedAt = Date.now();   // a swipe, not a tap on the chip it began on
-      var i = Math.max(0, Math.min(pages.children.length - 1, from + (dx < 0 ? 1 : -1)));
-      if (i === from) return;
-      pages.slideTo(i);
+      var t = e.touches[0], dx = t.clientX - tst.x, dy = t.clientY - tst.y;
+      if (tst.side === null) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        tst.side = Math.abs(dx) > Math.abs(dy);   // sideways: the strip's; up or down: the page scrolls
+        if (tst.side) pages.style.scrollSnapType = 'none';
+      }
+      if (!tst.side) return;
+      pages.scrollLeft = tst.left - dx;
     }, { passive: true });
-    pages.addEventListener('touchcancel', function () { tst = null; }, { passive: true });
+    function letGo(e, cancelled) {
+      if (!tst) return;
+      var t = e.changedTouches && e.changedTouches[0], dx = t ? t.clientX - tst.x : 0, from = tst.page, side = tst.side;
+      tst = null;
+      if (!side) { pages.style.scrollSnapType = ''; return; }
+      swipedAt = Date.now();   // a swipe, not a tap on the chip it began on
+      var i = from;
+      if (!cancelled && Math.abs(dx) >= 24) i = from + (dx < 0 ? 1 : -1);
+      pages.slideTo(i);   // one page on, or back (and the snap comes back when it arrives)
+    }
+    pages.addEventListener('touchend', function (e) { letGo(e, false); }, { passive: true });
+    pages.addEventListener('touchcancel', function (e) { letGo(e, true); }, { passive: true });
     pages.addEventListener('pointerdown', function (e) { st = e.button === 0 && e.pointerType !== 'touch' ? { x: e.clientX, y: e.clientY, at: pages.scrollLeft, id: e.pointerId } : null; });
     pages.addEventListener('pointercancel', function () { st = null; });
     pages.addEventListener('pointerup', function (e) {

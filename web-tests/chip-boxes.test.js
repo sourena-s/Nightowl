@@ -53,6 +53,8 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   b = await names('.view-feed');
   ok(JSON.stringify(b) === '["Dementia","Eyes"]', 'Public, Concepts Dementia and Eyes: their two boxes, no Uncategorized (' + b + ')');
   // the separator is a topic slider: tapping Journals there shows the journals, chips and boxes
+  ok(await page.evaluate(() => { const f = document.querySelector('.view-feed .fold-handle'); return f.classList.contains('is-open') || (getComputedStyle(f.querySelector('.lib-span')).display === 'none' && getComputedStyle(f.querySelector('.fold-btn.is-left')).display === 'none'); }), 'folded: no topic names, one arrow');
+  if (!(await page.$('.view-feed .fold-handle.is-open'))) { await page.click('.view-feed .fold-handle .fold-btn:not(.is-left)'); await wait(600); }
   const tk = await page.locator('.view-feed .fold-handle .lib-span-tick', { hasText: 'Journals' }).boundingBox();
   await page.mouse.click(tk.x + tk.width / 2, tk.y + tk.height / 2); await wait(900);
   ok(await page.textContent('.view-feed .fold-handle .lib-span-knob') === 'Journals' && (await names('.view-feed')).join() === 'Brain', 'the topic slider: Journals, and the boxes by journal');
@@ -81,7 +83,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   const at = (v) => page.textContent(v + ' .fold-handle .lib-span-knob');
   for (const v of ['.view-folders', '.view-feed']) {
     await page.click(v === '.view-feed' ? '.tab[data-root=feed]' : '.tab[data-root=folders]'); await wait(900);
-    if (!(await page.$(v + ' .fold-handle.is-open'))) { await page.click(v + ' .fold-handle .fold-btn'); await wait(600); }
+    if (!(await page.$(v + ' .fold-handle.is-open'))) { await page.click(v + ' .fold-handle .fold-btn:not(.is-left)'); await wait(600); }
     await page.evaluate((v) => { const p = document.querySelector(v + ' .kw-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = 0; p.style.scrollBehavior = ''; }, v); await wait(800);
     await flick(v, -30); await wait(700);
     ok(await at(v) === 'Keywords', v + ': a 30px swipe turns to Keywords (' + await at(v) + ')');
@@ -89,6 +91,10 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
     ok(await at(v) === 'Authors', v + ': two quick swipes, two pages: Authors (' + await at(v) + ')');
     await flick(v, 30); await wait(900);
     ok(await at(v) === 'Journals', v + ': and back: Journals');
+    await flick(v, 260); await wait(900);
+    ok(await at(v) === 'Keywords', v + ': a long swipe: still one page (' + await at(v) + ')');
+    await flick(v, 12); await wait(700);
+    ok(await at(v) === 'Keywords', v + ': a tiny one: none');
   }
   // the slide between topic pages is quick: about 110ms (the browser's own smooth scroll takes about three times that)
   const took = await page.evaluate(() => new Promise((done) => {

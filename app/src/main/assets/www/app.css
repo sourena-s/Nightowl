@@ -2156,3 +2156,12 @@ html[data-theme="day"] .year-chip { --on: #55555c; }
 .logic-tree-name > .icon { vertical-align: -2px; margin-right: 6px; color: var(--text-2); }
 /* the boxes, drawn a few at a time: their wrapper takes no room of its own */
 .boxes-host { display: contents; }
+/* the topic strip: sideways it moves only with the finger (the app's own swipe), up and down the page scrolls */
+.kw-pages { touch-action: pan-y; }
+/* topics folded away: no topic names, one wide arrow across the screen to open them */
+.fold-handle.has-topics:not(.is-open) .lib-span, .fold-handle.has-topics:not(.is-open) .fold-btn.is-left { display: none; }
+.fold-handle.has-topics:not(.is-open) .fold-btn { flex: 1 1 auto; width: 100%; }
+/* topics open: a thick line between them and the papers */
+.fold-handle.has-topics.is-open { height: 34px; border-bottom: 3px solid var(--line); padding-bottom: 6px; box-sizing: content-box; }
+/* the small cross that switches the chips off (and brings them back): halfway down the topics */
+.filter-head.kw-head, .filter-panel .filter-head.kw-head { top: 50%; transform: translateY(-50%); }
