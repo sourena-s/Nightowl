@@ -115,7 +115,7 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-**Deployed by hand on 11 December 2026** (all migrations through `20261211100000`, functions `tesseract`, `nightowl` and `endorse`). The *Deploy the network* workflow has still never deployed: without the secrets
+**Deployed by hand on 11 December 2026** (all migrations through `20261211300000`, functions `tesseract`, `nightowl` and `endorse`). The *Deploy the network* workflow has still never deployed: without the secrets
 `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` and the variable `SUPABASE_PROJECT_REF` it skips every step but
 still shows success. Until they are added, each server change must be deployed by hand from a computer with the Supabase CLI,
 signed in (`supabase login`) and linked (`supabase link --project-ref <reference>`):
@@ -138,10 +138,10 @@ Migrations added since the last deploy (6 December): `20261208120000_backup_ofte
 too (terms, invites, profile bio, `open_library`).
 
 - [x] Deploy the migrations and both functions (above).
-- [ ] **Reading logic open to all (11 December 2026):** push `20261211200000_open_logic` (`members.logic_open`,
+- [x] **Reading logic open to all (11 December 2026, deployed):** push `20261211200000_open_logic` (`members.logic_open`,
       `members.logic`; `person_row` and `set_profile` redefined). Until it is on the server, the switch on your
       profile says *Not saved*.
-- [ ] **Follow requests (11 December 2026):** push `20261211300000_follow_requests` (`follow_requests`,
+- [x] **Follow requests (11 December 2026, deployed):** push `20261211300000_follow_requests` (`follow_requests`,
       `request_follow`, `answer_follow`; `person_row` redefined; a follow now needs an accepted request). Until it is
       on the server, Follow still follows at once.
 - [x] **Your name, changed a little (11 December 2026, deployed):** push `20261211100000_edit_name` (`members.paper_name`,
