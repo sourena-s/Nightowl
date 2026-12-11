@@ -1,0 +1,59 @@
+/*
+ * Several chips chosen on one page (keywords, Concepts): with boxes on, the boxes are the chips chosen, a paper with
+ * two of them in both, and no Uncategorized; in both libraries. Run: node web-tests/chip-boxes.test.js
+ */
+'use strict';
+const { openApp } = require('./harness');
+
+let passed = 0, failed = 0;
+function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' + label); } }
+
+(async () => {
+  const app = await openApp({ stayHome: true });
+  const page = app.page, wait = (ms) => page.waitForTimeout(ms || 400);
+  await page.evaluate(() => {
+    const S = TESS.store;
+    S.setConcepts([{ name: 'Dementia', words: ['Tau', 'Amyloid'] }, { name: 'Eyes', words: ['Vision'] }, { name: 'Sleep', words: ['Melatonin'] }]);
+    S.insert({ type: 'article', title: 'Tau alone', doi: '10.1/a', journal: 'Brain', year: 2025, authors: ['Alba, T'], tags: ['Tau'] });
+    S.insert({ type: 'article', title: 'Vision alone', doi: '10.1/b', journal: 'Brain', year: 2024, authors: ['Strix, B'], tags: ['Vision'] });
+    S.insert({ type: 'article', title: 'Tau and vision', doi: '10.1/c', journal: 'Brain', year: 2023, authors: ['Noctua, A'], tags: ['Tau', 'Vision'] });
+    S.insert({ type: 'article', title: 'Amyloid and sleep', doi: '10.1/d', journal: 'Brain', year: 2022, authors: ['Otus, S'], tags: ['Amyloid', 'Melatonin'] });
+    S.addFollow({ kind: 'author', label: 'Athene Noctua', oa: 'filter=author.id:A1', keywords: ['Tau', 'Vision', 'Amyloid', 'Melatonin'] });
+    const work = (id, title) => JSON.stringify({ id: 'https://openalex.org/' + id, doi: 'https://doi.org/10.1234/' + id, display_name: title, publication_year: 2026, publication_date: '2026-12-08', type: 'article', authorships: [{ author: { id: 'A1', display_name: 'Athene Noctua' }, author_position: 'first' }], primary_location: { source: { display_name: 'Brain' } } });
+    const f = S.follows()[0].id;
+    window.Android.__feedRows = [['W1', 'Tau in the cortex'], ['W2', 'Vision in owls'], ['W3', 'Tau and vision together'], ['W4', 'Amyloid and melatonin']]
+      .map(([id, t]) => ({ follow: f, key: 'doi:10.1234/' + id, kind: 'openalex', date: '2026-12-08', raw: work(id, t) }));
+    window.Android.checkFeed(true);
+  });
+  const pageTo = (v, i) => page.evaluate(([v, i]) => { const p = document.querySelector(v + ' .kw-pages, ' + v + ' .feed-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = p.children[i].offsetLeft; p.dispatchEvent(new Event('scroll')); }, [v, i]);
+  const names = (v) => page.$$eval(v + ' .view-body .shelf-box .shelf-name', (n) => n.map((x) => x.textContent));
+  const counts = (v) => page.$$eval(v + ' .view-body .shelf-box .shelf-count', (n) => n.map((x) => x.textContent));
+  // Personal library, boxes on
+  await page.click('.tab[data-root=library]'); await wait(); await page.click('.tab[data-root=folders]'); await wait(800);
+  if (!(await page.$('.view-folders .view-body .shelf-box'))) { await page.click('.view-folders .feed-boxes, .view-folders [aria-label*="boxes"]'); await wait(600); }
+  await pageTo('.view-folders', 1); await wait(700);
+  for (const k of ['Tau', 'Vision']) { await page.locator('.view-folders .kw-page2 .label-chip', { hasText: new RegExp('^' + k) }).first().evaluate((c) => c.click()); await wait(500); }
+  let b = await names('.view-folders');
+  ok(JSON.stringify(b) === '["Tau","Vision"]' && JSON.stringify(await counts('.view-folders')) === '["2","2"]', 'Personal, keywords Tau and Vision: their two boxes, the paper with both in each (' + b + ')');
+  for (const k of ['Tau', 'Vision']) { await page.locator('.view-folders .kw-page2 .label-chip', { hasText: new RegExp('^' + k) }).first().evaluate((c) => c.click()); await wait(400); }
+  await pageTo('.view-folders', 0); await wait(700);
+  for (const k of ['Dementia', 'Eyes']) { await page.locator('.view-folders .kw-page1 .label-chip', { hasText: new RegExp('^' + k) }).first().evaluate((c) => c.click()); await wait(500); }
+  b = await names('.view-folders');
+  ok(JSON.stringify(b) === '["Dementia","Eyes"]', 'Personal, Concepts Dementia and Eyes: their two boxes, no Uncategorized (' + b + ')');
+  // Public library, boxes on
+  await page.click('.tab[data-root=feed]'); await wait(1500);
+  if (!(await page.$('.view-feed .view-body .shelf-box'))) { await page.click('.view-feed .feed-boxes'); await wait(600); }
+  await pageTo('.view-feed', 1); await wait(700);
+  for (const k of ['Tau', 'Vision']) { await page.locator('.view-feed .feed-pages > :nth-child(2) .label-chip', { hasText: new RegExp('^' + k) }).first().evaluate((c) => c.click()); await wait(500); }
+  b = await names('.view-feed');
+  ok(JSON.stringify(b.slice().sort()) === '["Tau","Vision"]' && !b.includes('Uncategorized'), 'Public, keywords Tau and Vision: their two boxes (' + b + ')');
+  for (const k of ['Tau', 'Vision']) { await page.locator('.view-feed .feed-pages > :nth-child(2) .label-chip', { hasText: new RegExp('^' + k) }).first().evaluate((c) => c.click()); await wait(400); }
+  await pageTo('.view-feed', 0); await wait(700);
+  for (const k of ['Dementia', 'Eyes']) { await page.locator('.view-feed .feed-pages > :nth-child(1) .label-chip', { hasText: new RegExp('^' + k) }).first().evaluate((c) => c.click()); await wait(500); }
+  b = await names('.view-feed');
+  ok(JSON.stringify(b) === '["Dementia","Eyes"]', 'Public, Concepts Dementia and Eyes: their two boxes, no Uncategorized (' + b + ')');
+  ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
+  await app.browser.close();
+  console.log('chip-boxes: ' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -25,6 +25,17 @@ create policy follows_add on public.follows for insert to authenticated
   with check (follower = auth.uid() and public.is_member() and not public.blocked_with(followee) and public.takes_followers(followee)
               and public.follow_accepted(follower, followee));
 
+-- unfollowed (or removed as a follower): the old answer goes, so following again is a new request
+create or replace function public.follow_ended() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.follow_requests where requester = old.follower and target = old.followee and answered is not null;
+  return old;
+end $$;
+revoke all on function public.follow_ended() from public, anon, authenticated;
+drop trigger if exists follow_ended on public.follows;
+create trigger follow_ended after delete on public.follows for each row execute function public.follow_ended();
+
 /** Ask to follow someone: pending until they answer. Already following: nothing to ask. */
 create or replace function public.request_follow(member_id uuid) returns jsonb
 language plpgsql volatile security definer set search_path = public as $$

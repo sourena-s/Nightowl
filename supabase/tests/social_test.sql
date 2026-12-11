@@ -141,6 +141,22 @@ select public.answer_follow('bbbbbbbb-0000-0000-0000-000000000002', true);
 select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
 select public.t_eq((public.member('aaaaaaaa-0000-0000-0000-000000000001') ->> 'follows_me')::boolean, true, 'mutual: A follows B');
 select public.t_eq((public.member('aaaaaaaa-0000-0000-0000-000000000001') ->> 'i_follow')::boolean, true, 'mutual: B follows A');
+-- both unfollow, then follow again: each a new request, to be answered again
+delete from public.follows where follower = 'bbbbbbbb-0000-0000-0000-000000000002' and followee = 'aaaaaaaa-0000-0000-0000-000000000001';
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+delete from public.follows where follower = 'aaaaaaaa-0000-0000-0000-000000000001' and followee = 'bbbbbbbb-0000-0000-0000-000000000002';
+select public.t_eq((public.member('bbbbbbbb-0000-0000-0000-000000000002') ->> 'i_follow')::boolean, false, 'unfollowed');
+select public.t_err($$insert into public.follows (follower, followee) values ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002')$$, 'row-level', 'after unfollowing, the old answer does not let you back in');
+select public.t_eq(public.request_follow('bbbbbbbb-0000-0000-0000-000000000002') ->> 'state', 'pending', 'A asks again: pending');
+select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
+select public.t_eq(public.request_follow('aaaaaaaa-0000-0000-0000-000000000001') ->> 'state', 'pending', 'B asks again too: pending');
+select public.t_eq((select count(*) from jsonb_array_elements(public.follow_requests()) q where q ->> 'answered' is null and (q ->> 'mine')::boolean = false)::int, 1, 'B sees A''s new request, open');
+select public.t_eq((select count(*) from jsonb_array_elements(public.follow_requests('aaaaaaaa-0000-0000-0000-000000000001')) q where q ->> 'answered' is null)::int, 2, 'in their conversation: both requests open');
+select public.t_eq(public.answer_follow('aaaaaaaa-0000-0000-0000-000000000001', true) ->> 'state', 'accepted', 'B accepts A again');
+select public.t_as('aaaaaaaa-0000-0000-0000-000000000001');
+select public.t_eq(public.answer_follow('bbbbbbbb-0000-0000-0000-000000000002', true) ->> 'state', 'accepted', 'A accepts B again');
+select public.t_eq((public.member('bbbbbbbb-0000-0000-0000-000000000002') ->> 'i_follow')::boolean and (public.member('bbbbbbbb-0000-0000-0000-000000000002') ->> 'follows_me')::boolean, true, 'following each other again');
+select public.t_as('bbbbbbbb-0000-0000-0000-000000000002');
 
 -- messages: off by default for everyone
 select public.t_err($$select public.send_message('aaaaaaaa-0000-0000-0000-000000000001', 'hi')$$, 'Turn on messages', 'messages are off when you join');

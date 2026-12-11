@@ -367,7 +367,10 @@
           if (!follows(me, body.followee)) net.follows.push([me, body.followee, new Date().toISOString(), body.shares !== false]);
           return [201, null];
         }
-        net.follows = net.follows.filter(function (x) { return !(x[0] === param('follower') && x[1] === param('followee') && (x[0] === me || x[1] === me)); });
+        // with the server's follow_ended trigger: an answered request goes with the follow
+        var fr = param('follower'), fe = param('followee');
+        if (fr === me || fe === me) net.requests = (net.requests || []).filter(function (q) { return !(q.requester === fr && q.target === fe && q.answered); });
+        net.follows = net.follows.filter(function (x) { return !(x[0] === fr && x[1] === fe && (x[0] === me || x[1] === me)); });
         return [204, null];
       }
       if (path.indexOf('rest/v1/blocks') === 0) {

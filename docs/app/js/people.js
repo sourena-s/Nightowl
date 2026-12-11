@@ -120,12 +120,25 @@
 
   // follow requests: those waiting for your answer (counted in the badge), and all open or recently answered
   var requests = [];
+  // the answers to your follow requests: unseen until you open that conversation ({ person id: answered at })
+  function answersSeen() { try { return JSON.parse(S.getMeta('follow_answers_seen', '') || '{}'); } catch (e) { return {}; } }
+  function answerUnseen(q) { return !!(q.mine && q.answered && String(answersSeen()[q.person.id] || '') < String(q.answered)); }
+  function seeAnswers(id, list) {
+    var seen = answersSeen(), changed = false;
+    (list || requests).forEach(function (q) { if (q.mine && q.answered && q.person.id === id && String(seen[id] || '') < String(q.answered)) { seen[id] = q.answered; changed = true; } });
+    if (!changed) return;
+    S.setMeta('follow_answers_seen', JSON.stringify(seen));
+    var n = requests.filter(function (q) { return (!q.mine && !q.answered) || answerUnseen(q); }).length;
+    if (n !== (inbox.requests || 0)) { inbox.requests = n; ui.syncTabs(); }
+  }
+
   function refreshRequests(done) {
     if (!C.state().signedIn) return;
     C.rpc('follow_requests', {}, ui.guard(function (err, list) {
       if (err || !Array.isArray(list)) return;   // an older server: no requests
       requests = list;
-      var n = list.filter(function (q) { return !q.mine && !q.answered; }).length;
+      // open requests to you, and answers to yours you have not seen yet
+      var n = list.filter(function (q) { return (!q.mine && !q.answered) || answerUnseen(q); }).length;
       if (n !== (inbox.requests || 0)) { inbox.requests = n; ui.syncTabs(); }
       if (done) done();
     }));
@@ -1438,12 +1451,12 @@
       function drawConvs(list) {
         D.clear(convHost);
         list = list.slice();
-        // follow requests still open, either way: a row for each person (with the conversation, if there is one)
-        requests.filter(function (q) { return !q.answered; }).forEach(function (q) {
-          var c = list.filter(function (x) { return x.id === q.person.id; })[0];
-          if (!c) { c = Object.assign({}, q.person, { last: '', last_at: q.at, unread: 0 }); list.push(c); }
-          c.request = q;
-          if (String(q.at) > String(c.last_at || '')) c.last_at = q.at;
+        // follow requests, either way, open or answered lately: a row for each person (with the conversation, if there
+        // is one), the latest request or answer as its last line
+        requests.forEach(function (q) {
+          var c = list.filter(function (x) { return x.id === q.person.id; })[0], at = q.answered || q.at;
+          if (!c) { c = Object.assign({}, q.person, { last: '', last_at: at, unread: 0 }); list.push(c); }
+          if (String(at) >= String(c.last_at || '') || !c.last) { c.request = q; c.last_at = at; }
         });
         list.sort(function (a, b) { return String(b.last_at || '').localeCompare(String(a.last_at || '')); });
         if (!list.length) {
@@ -1453,14 +1466,18 @@
         list = list.filter(function (c) { var t = clearedAt(c.id); return c.request || !t || String(c.last_at) > t; });
         if (!list.length) { convHost.appendChild(h('p.note-line', 'No messages.')); return; }
         list.forEach(function (c) {
-          var q = c.request, asks = q && !q.mine;
-          var line = asks ? 'Asks to follow you' : q ? 'Follow request pending' : (c.last_mine ? 'You: ' : '') + c.last;
-          convHost.appendChild(h('button.conv-row', { type: 'button', role: 'listitem', 'class': (c.unread || asks ? 'is-unread' : '') + (q ? ' has-request' : ''), onclick: ui.guard(function () { openThread(c); }) },
+          var q = c.request, asks = q && !q.mine && !q.answered, news = q && answerUnseen(q);
+          var line = !q ? (c.last_mine ? 'You: ' : '') + c.last
+            : !q.answered ? (q.mine ? 'Follow request pending' : 'Asks to follow you')
+            : q.mine ? (q.accepted ? 'Accepted your follow request' : 'Did not accept your follow request')
+            : (q.accepted ? (q.person.i_follow ? 'Followed you back' : 'Follows you now') : 'You did not accept');
+          var flag = asks || news;
+          convHost.appendChild(h('button.conv-row', { type: 'button', role: 'listitem', 'class': (c.unread || flag ? 'is-unread' : '') + (q ? ' has-request' : '') + (q && q.answered && q.accepted ? ' is-accepted' : ''), onclick: ui.guard(function () { openThread(c); }) },
             face(c, 44),
             h('span.conv-text',
               h('span.conv-top', h('span.conv-name', c.name), h('span.conv-time', when(c.last_at))),
               h('span.conv-last' + (q ? '.is-request' : ''), line)),
-            c.unread || asks ? h('span.conv-unread', { 'aria-label': asks ? 'A follow request' : plural(c.unread, 'unread message') }, asks ? '1' : String(c.unread)) : null));
+            c.unread || flag ? h('span.conv-unread', { 'aria-label': asks ? 'A follow request' : news ? 'An answer to your follow request' : plural(c.unread, 'unread message') }, String((c.unread || 0) + (flag ? 1 : 0))) : null));
         });
       }
     }
@@ -2894,6 +2911,7 @@
         var k = JSON.stringify(list);
         if (k === JSON.stringify(threadRequests)) return;
         threadRequests = list;
+        seeAnswers(p.id, list);
         // the person's state from the server, as the requests left it
         var last = list[list.length - 1];
         if (last && last.person) { p.i_follow = last.person.i_follow; p.follows_me = last.person.follows_me; p.follow_pending = last.person.follow_pending; }

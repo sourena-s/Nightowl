@@ -6164,11 +6164,11 @@
       // the chips chosen are left out of the boxes (the boxes show what else these papers have); a journal is not: a
       // paper has one, so its papers would all be Uncategorized
       path.forEach(function (k) { if (prefix !== 'j:' || !onPage(k, 'j:')) skip[k] = 1; });
-      // authors or journals chosen: the boxes are those chosen (a paper by two of them is in both), not the others
-      // you read who share these papers
-      var chosenOnPage = (prefix === 'a:' || prefix === 'j:') ? path.filter(function (k) { return onPage(k, prefix); }) : [];
+      // chips chosen on the page shown (Concepts, keywords, journals or authors): the boxes are those chosen (a paper
+      // with two of them is in both), not the other chips these papers have
+      var chosenOnPage = path.filter(function (k) { return onPage(k, prefix); });
       var picks;
-      if (prefix === '') {
+      if (prefix === '' && !chosenOnPage.length) {
         // keywords: the ones that together cover most of these papers
         var kwOnly = inside.map(function (p) { var k = {}; Object.keys(p.keys).forEach(function (x) { if (onPage(x, '')) k[x] = 1; }); return { id: p.id, keys: k }; });
         picks = G.cover(kwOnly, ix.names, skip, 10);
@@ -6178,7 +6178,8 @@
           if (!onPage(k, prefix)) return;
           if (chosenOnPage.length ? chosenOnPage.indexOf(k) >= 0 : !skip[k]) (sets[k] = sets[k] || []).push(p.id);
         }); });
-        var keys = prefix === 'c:' ? ix.concepts.map(function (c) { return c.key; }).filter(function (k) { return sets[k]; })
+        // chosen: in the order they were chosen; else Concepts in their own order, the rest by how many papers
+        var keys = chosenOnPage.length ? chosenOnPage.filter(function (k) { return sets[k]; }) : prefix === 'c:' ? ix.concepts.map(function (c) { return c.key; }).filter(function (k) { return sets[k]; })
           : Object.keys(sets).sort(function (a, b) { return sets[b].length - sets[a].length || String(ix.names[a]).localeCompare(String(ix.names[b])); });
         picks = keys.map(function (k) { return { key: k, name: ix.names[k] || k.slice(2), ids: sets[k] }; });
       }
