@@ -35,7 +35,7 @@ function oa(id, title, date, extra) {
   const page = app.page;
 
   // ---- the tab icon, and My network opening on Profile
-  ok(await page.$('.tab[data-root=network] svg path[fill="currentColor"][stroke="none"]'), 'My network has the tesseract');
+  ok(await page.$$eval('.tab[data-root=network] svg circle', (n) => n.length) === 3, 'My network: three joined nodes');
   await page.click('.tab[data-root=network]'); await wait(1200);
   while (await page.$('.overlay-dialog')) { await page.keyboard.press('Escape'); await wait(200); }
   ok(await page.$eval('.net-tabs .is-on', (b) => b.getAttribute('data-section')) === 'profile', 'My network opens on Profile');

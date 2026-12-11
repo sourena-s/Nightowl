@@ -2115,3 +2115,30 @@ html[data-theme="day"] .pcard .ltag:not(.ltag-add):not(.pcard-note-add), html[da
 .people-list .person-rel { display: none; }
 .rel-sign { flex: 0 0 auto; width: 26px; display: flex; justify-content: center; color: var(--muted, #9a9ba3); }
 .rel-sign.is-mutual { color: var(--text, #eee); }
+
+/*
+ * Chips that toggle, everywhere (filters, keywords, Concepts, (all), AI changes, send to): one design. Off: a thin
+ * border in the chip's colour. On: a thicker border, a gap, and a ring round it, no fill. The ring takes no room of its
+ * own (an outline), so the chips stand 10px apart and their rows have 5px round them: on, they touch nothing.
+ */
+.label-chip { --on: var(--c); }
+.year-chip { --on: #d8d8de; }
+html[data-theme="day"] .year-chip { --on: #55555c; }
+.chip { --on: var(--text-2); }
+.chip.kw-all, .kw-choose .chip, .org-cchip { --on: var(--amber); }
+.org-cchip.is-delete, .org-chip.is-delete { --on: var(--danger); }
+.send-chip { --on: #39e27a; }
+.label-chip.is-on, .chip.is-on, .org-cchip.is-on, .org-chip.is-on, .send-chip.is-on {
+  background: transparent !important; border: 1.5px solid var(--on) !important; outline: 2px solid var(--on) !important; outline-offset: 2px !important; font-weight: 600; }
+.label-cloud, .org-group-chips, .org-ai-chips, .send-chosen, .send-favs, .kw-choose { gap: 10px !important; }
+.send-chosen, .send-favs { display: flex; flex-wrap: wrap; padding: 5px 0; }
+.lib-top .label-cloud, .view-feed .label-cloud.filter-body, .org-group-chips, .org-ai-chips { padding: 5px !important; }
+.chip-wrap { gap: 10px; padding-top: 5px; padding-bottom: 5px; }
+.chip-wrap .chip, .kw-choose .chip { margin-right: 0; }
+.sugg-chip { margin: 0; }
+.chip-wrap.flush { padding: 5px 0; }
+.send-favs .field-label { width: 100%; margin-bottom: 0; }
+/* the line between the filters and the papers: the topic slider (as the time slider), the fold arrow at its end */
+.fold-handle.has-topics { height: 26px; gap: 10px; padding: 0 12px 0 14px; }
+.fold-handle.has-topics .lib-span { flex: 1 1 auto; min-width: 0; margin: 0; }
+.fold-handle.has-topics .fold-btn { min-width: 34px; padding: 0 6px; }

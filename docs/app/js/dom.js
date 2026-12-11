@@ -444,10 +444,10 @@
     journal: [['path', { d: 'M12 6.5C10 5 7 4.5 3 5v14c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z' }], ['path', { d: 'M12 6.5v14' }]],
     // the Search logic tab: the magnifier, and A \u2229 B beside it, a little below the glass
     searchlogic: [['circle', { cx: 15.2, cy: 7.4, r: 5.6 }], ['path', { d: 'M19.2 11.4l3.4 3.4' }],
-      // A, \u2229 and B drawn as lines on one baseline (y 22.4) and one height (y 16.8)
-      ['path', { d: 'M0.6 22.4L2.8 16.8L5 22.4M1.4 20.4h2.8', 'stroke-width': 1.5 }],
-      ['path', { d: 'M6.4 22.4v-3.6a1.8 1.8 0 0 1 3.6 0v3.6', 'stroke-width': 1.5 }],
-      ['path', { d: 'M11.4 22.4v-5.6h2.1a1.4 1.4 0 0 1 0 2.8h-2.1h2.4a1.4 1.4 0 0 1 0 2.8z', 'stroke-width': 1.5 }]],
+      // A, \u2229 and B drawn as lines on one baseline (y 22.4) and one height (y 17), about 1px clear between them
+      ['path', { d: 'M0.4 22.4L2.2 17L4 22.4M1.05 20.6h2.3', 'stroke-width': 1.3 }],
+      ['path', { d: 'M6 22.4v-3.2a1.4 1.4 0 0 1 2.8 0v3.2', 'stroke-width': 1.3 }],
+      ['path', { d: 'M11.2 22.4V17h1.8a1.3 1.3 0 0 1 0 2.6h-1.8h2.1a1.4 1.4 0 0 1 0 2.8z', 'stroke-width': 1.3 }]],
     // who follows whom, in People: the lines all run from x 4 to x 20, so the signs line up in a column
     'rel-mutual': [['path', { d: 'M4 8.5H20M16 4.5l4 4-4 4' }], ['path', { d: 'M20 15.5H4M8 11.5l-4 4 4 4' }]],
     'rel-ifollow': [['path', { d: 'M4 12H20M16 8l4 4-4 4' }]],
@@ -511,7 +511,8 @@
     menu: [['path', { d: 'M4 7h16M4 12h16M4 17h16' }]],
     next: [['path', { d: 'M9.5 6l6 6-6 6' }]],
     // people linked to each other
-    network: [['circle', { cx: 12, cy: 5.5, r: 2.4 }], ['circle', { cx: 5.5, cy: 17.5, r: 2.4 }], ['circle', { cx: 18.5, cy: 17.5, r: 2.4 }], ['path', { d: 'M10.8 7.6l-4.1 7.8M13.2 7.6l4.1 7.8M8 17.5h8' }]],
+    // My network (its tab too): three people (nodes) joined
+    network: [['circle', { cx: 12, cy: 5, r: 2.2 }], ['circle', { cx: 5, cy: 17, r: 2.2 }], ['circle', { cx: 19, cy: 17, r: 2.2 }], ['path', { d: 'M10.8 6.9l-4.6 8.2M13.2 6.9l4.6 8.2M7.2 17h9.6' }]],
     // a public library: a building with columns
     hall: [['path', { d: 'M3.5 9L12 4.2 20.5 9zM6 11.5v6M10 11.5v6M14 11.5v6M18 11.5v6M3.5 20h17' }]],
     bell: [['path', { d: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4' }]],

@@ -52,6 +52,10 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   for (const k of ['Dementia', 'Eyes']) { await page.locator('.view-feed .feed-pages > :nth-child(1) .label-chip', { hasText: new RegExp('^' + k) }).first().evaluate((c) => c.click()); await wait(500); }
   b = await names('.view-feed');
   ok(JSON.stringify(b) === '["Dementia","Eyes"]', 'Public, Concepts Dementia and Eyes: their two boxes, no Uncategorized (' + b + ')');
+  // the separator is a topic slider: tapping Journals there shows the journals, chips and boxes
+  const tk = await page.locator('.view-feed .fold-handle .lib-span-tick', { hasText: 'Journals' }).boundingBox();
+  await page.mouse.click(tk.x + tk.width / 2, tk.y + tk.height / 2); await wait(900);
+  ok(await page.textContent('.view-feed .fold-handle .lib-span-knob') === 'Journals' && (await names('.view-feed')).join() === 'Brain', 'the topic slider: Journals, and the boxes by journal');
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();
   console.log('chip-boxes: ' + passed + ' passed, ' + failed + ' failed');

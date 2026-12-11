@@ -97,7 +97,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
   // ---- step 6: the fold
   await next();
   ok(await title() === 'Screen split', 'step 6: the fold');
-  await page.click('.view-folders .fold-handle button'); await wait(600);
+  await page.click('.view-folders .fold-handle .fold-btn'); await wait(600);
   ok(await tried() === true && !(await page.$('.view-folders .labels-top.is-open')), 'folded, and ticked');
 
   // ---- step 7: a paper, tapped and swiped (the Third-person library step is gone)

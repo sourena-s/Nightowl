@@ -100,7 +100,7 @@
         h('span.tab-icon', icon(ic, 22), name === 'feed' || name === 'network' ? h('span.tab-badge', { hidden: true, 'data-for': name }) : null), h('span.tab-label', label));
     }
     tabbar = h('nav.tabbar', { role: 'tablist' }, tab('folders', 'shelf', 'Personal library'), tab('feed', 'hall', 'Public library'),
-      tab('library', 'searchlogic', 'Search logic'), roots.network ? tab('network', 'tesseract', 'My network') : null);
+      tab('library', 'searchlogic', 'Search logic'), roots.network ? tab('network', 'network', 'My network') : null);
     doc.getElementById('app').appendChild(tabbar);
   }
 
@@ -290,8 +290,8 @@
       tryIt: 'Try it: slide to 1 mo, then back to All.',
       watch: function () { return String(roots.folders.peek().span); },
       prep: function () { tourLib({ clear: true, open: true }); } },
-    { tab: 'folders', sel: '.view-folders .fold-handle button', title: 'Screen split',
-      text: 'Tap to let the papers fill the whole screen, and again to bring the topics back.',
+    { tab: 'folders', sel: '.view-folders .fold-handle', title: 'Screen split',
+      text: 'Slide or tap to change the topic. The arrow lets the papers fill the whole screen, and brings the topics back.',
       tryIt: 'Try it now.',
       watch: function () { return String(roots.folders.peek().open); },
       prep: function () { tourLib({ clear: true, open: true }); } },
@@ -4154,7 +4154,12 @@
     var feedQuery = '';
     // beside the menu: Filter (shows or hides the filters), check for new papers, and switch every filter off
     var filterOpen = false;
-    var fold = foldHandle(function () { filterOpen = !filterOpen; drawLabels(lastItems); });
+    var fold = foldHandle(function () { filterOpen = !filterOpen; drawLabels(lastItems); }, ['Concepts', 'Keywords', 'Journals', 'Authors'], guard(function (i) {
+      // the topic slider: that page's chips, and the boxes by it
+      if (i === feedPage) return;
+      feedPage = i;
+      draw(lastItems, lastWaiting, true);
+    }));
     // pulled down at the top of the papers: a yellow circle turns in the space opened above them while every author,
     // journal and keyword you read is searched online (as the menu's Check for new papers now)
     function refreshAll() {
@@ -5629,11 +5634,20 @@
     };
     return b;
   }
-  function foldHandle(onTap) {
+  /**
+   * The line between the filters and the papers. With topics (names, onPick(i)): a slider like the time slider, its
+   * stops the topics (Concepts, Keywords, Journals, Authors); sliding or tapping it picks the topic, and the arrow at its
+   * end folds the filters away or opens them. label(name) moves the knob to that topic.
+   */
+  function foldHandle(onTap, names, onPick) {
     var label = h('span.fold-label');
-    var btn = h('button.fold-btn', { type: 'button', onclick: guard(onTap) }, label, icon('down', 16));
-    var node = h('div.fold-handle', h('span.fold-line'), btn, h('span.fold-line'));
-    return { node: node, label: function (t) { label.textContent = t || ''; label.hidden = !t; }, paint: function (open, active) {
+    var btn = h('button.fold-btn', { type: 'button', onclick: guard(onTap) }, names ? null : label, icon('down', 16));
+    var slider = names ? stepSlider(names.map(function (n) { return [n, n]; }), 0, function (i) { slider.paint(i); onPick(i); }, 'Topic') : null;
+    var node = names ? h('div.fold-handle.has-topics', slider.node, btn) : h('div.fold-handle', h('span.fold-line'), btn, h('span.fold-line'));
+    return { node: node, label: function (t) {
+      if (slider) { var i = names.indexOf(t); if (i >= 0) slider.paint(i); return; }
+      label.textContent = t || ''; label.hidden = !t;
+    }, paint: function (open, active) {
       node.classList.toggle('is-open', open);
       node.classList.toggle('has-filter', !!active && !open);
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -5642,26 +5656,33 @@
   }
 
   function spanSlider(at, onSet) {
-    // the ticks sit on a faint line (broken where their words are); the knob, a pill, slides over them and takes in the word it is on
-    var input = h('input.lib-span-input', { type: 'range', min: '0', max: String(SPANS.length - 1), step: '1', 'aria-label': 'Published within' });
+    return stepSlider(SPANS.map(function (x) { return [x[1], x[0] ? 'Published in the ' + x[2] : 'Published any time', x[2]]; }), at, onSet, 'Published within');
+  }
+  /**
+   * A slider of steps: items [[word, its label, its value text]]. The ticks sit on a faint line (broken where their
+   * words are); the knob, a pill, slides over them and takes in the word it is on. onSet(i) when slid or tapped.
+   */
+  function stepSlider(items, at, onSet, ariaLabel) {
+    var last = Math.max(1, items.length - 1);
+    var input = h('input.lib-span-input', { type: 'range', min: '0', max: String(items.length - 1), step: '1', 'aria-label': ariaLabel });
     input.value = String(at);
     var PAD = 10;   // the knob's padding either side of its word (px)
     function place(i) {
-      var f = i / (SPANS.length - 1);
+      var f = i / last;
       return 'left:calc(' + (f * 100) + '% + ' + (f * 2 * PAD - PAD) + 'px);transform:translateX(-' + (f * 100) + '%)';
     }
     var knobWord = h('span.lib-span-knob-word');
     var knob = h('span.lib-span-knob', { 'aria-hidden': 'true' }, knobWord);
-    var node = h('div.lib-span', h('div.lib-span-line', { 'aria-hidden': 'true' }), h('div.lib-span-ticks', SPANS.map(function (x, i) {
-      var f = i / (SPANS.length - 1) * 100;
+    var node = h('div.lib-span', h('div.lib-span-line', { 'aria-hidden': 'true' }), h('div.lib-span-ticks', items.map(function (x, i) {
+      var f = i / last * 100;
       return h('button.lib-span-tick', { type: 'button', style: 'left:' + f + '%;transform:translateX(-' + f + '%)',
-        'aria-label': x[0] ? 'Published in the ' + x[2] : 'Published any time', onclick: function () { input.value = String(i); onSet(i); } }, x[1]);
+        'aria-label': x[1] || x[0], onclick: function () { input.value = String(i); onSet(i); } }, x[0]);
     }), knob), input);
     input.addEventListener('input', function () { onSet(Number(input.value)); });
     function paint(i) {
       input.value = String(i);
-      input.setAttribute('aria-valuetext', SPANS[i][2]);
-      knobWord.textContent = SPANS[i][1];
+      input.setAttribute('aria-valuetext', items[i][2] || items[i][0]);
+      knobWord.textContent = items[i][0];
       knob.setAttribute('style', place(i));
       Array.prototype.forEach.call(node.querySelectorAll('.lib-span-tick'), function (b, j) { b.classList.toggle('is-on', j === i); });
     }
@@ -5689,7 +5710,14 @@
     var filterOpen = S.getMeta('library_filter_open', '1') !== '0';
     var fold = foldHandle(function () {
       filterOpen = !filterOpen; S.setMeta('library_filter_open', filterOpen ? '1' : '0'); paintFilter();
-    });
+    }, ['Concepts', 'Keywords', 'Journals', 'Authors'], guard(function (i) {
+      // the topic slider: that page's chips slide in (the swipe's own way), and the shelves follow
+      if (i === libPage) return;
+      libPage = i; paintPager();
+      var to = kwPages.children[i].offsetLeft;
+      if (kwPages.clientWidth) kwPages.scrollTo({ left: to, behavior: 'smooth' }); else kwPages.scrollLeft = to;
+      root.clearTimeout(pageTimer); pageTimer = root.setTimeout(guard(function () { render(); }), 260);
+    }));
     // whose library this is (yours, or someone's shared with you) is chosen in the three-stripe menu: My library.
     // Someone else's: the search box names them
     var mineHere = !(visit && S === visit.store);
