@@ -444,6 +444,9 @@
   var ICONS = {
     search: [['circle', { cx: 11, cy: 11, r: 6.5 }], ['path', { d: 'M20 20l-4.2-4.2' }]],
     plus: [['path', { d: 'M12 5v14M5 12h14' }]],
+    // the Search logic tab: A \u2229 B in the magnifier's glass
+    searchlogic: [['circle', { cx: 10, cy: 10, r: 8.8 }], ['path', { d: 'M16.6 16.6L22.5 22.5' }],
+      ['text', { x: 10, y: 12.6, 'text-anchor': 'middle', 'font-size': 7.4, 'letter-spacing': -0.3, 'font-weight': 700, 'font-family': 'system-ui, sans-serif', fill: 'currentColor', stroke: 'none' }, 'A\u2229B']],
     back: [['path', { d: 'M19 12H5M11 6l-6 6 6 6' }]],
     close: [['path', { d: 'M6 6l12 12M18 6L6 18' }]],
     more: [['circle', { cx: 12, cy: 5, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 12, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 19, r: 1.4, fill: 'currentColor' }]],
@@ -533,6 +536,7 @@
     svg.setAttribute('class', 'icon');
     (ICONS[name] || []).forEach(function (shape) {
       var el = doc.createElementNS(SVG, shape[0]);
+      if (shape[2]) el.textContent = shape[2];   // a text shape: its letters
       for (var k in shape[1]) if (Object.prototype.hasOwnProperty.call(shape[1], k)) el.setAttribute(k, shape[1][k]);
       svg.appendChild(el);
     });

@@ -100,7 +100,7 @@
         h('span.tab-icon', icon(ic, 22), name === 'feed' || name === 'network' ? h('span.tab-badge', { hidden: true, 'data-for': name }) : null), h('span.tab-label', label));
     }
     tabbar = h('nav.tabbar', { role: 'tablist' }, tab('folders', 'shelf', 'Personal library'), tab('feed', 'hall', 'Public library'),
-      tab('library', 'search', 'Search'), roots.network ? tab('network', 'tesseract', 'My network') : null);
+      tab('library', 'searchlogic', 'Search logic'), roots.network ? tab('network', 'tesseract', 'My network') : null);
     doc.getElementById('app').appendChild(tabbar);
   }
 
@@ -3470,8 +3470,10 @@
     var words = name.split(/\s+/);
     if (words.length === 1) return name;
     return words.filter(function (w) { return !JOURNAL_SKIP[w.toLowerCase()]; }).map(function (w) {
-      var k = U.fold(w).replace(/[^a-z]/g, '');
-      return JOURNAL_WORDS[k] || w.replace(/[.,]$/, '');
+      var k = U.fold(w).replace(/[^a-z]/g, ''), short = JOURNAL_WORDS[k];
+      // a word kept whole keeps its apostrophe (Alzheimer's, not Alzheimers)
+      if (short && /['\u2019]/.test(w) && short.toLowerCase() === k) return w.replace(/[.,]$/, '');
+      return short || w.replace(/[.,]$/, '');
     }).join(' ');
   }
 
@@ -4540,9 +4542,17 @@
         seen[src.key] = 1;
         groups[src.role === 'sent' ? 'shared' : src.role].push(src);
       }
-      S.follows().forEach(function (f) { add({ key: 'r:' + U.fold(f.label), name: f.kind === 'author' ? displayName(f.label) : f.kind === 'journal' ? shortJournal(f.label) : f.label, role: f.kind === 'author' ? 'published' : f.kind === 'journal' ? 'journal' : 'search' }); });
+      S.follows().forEach(function (f) {
+        if (f.kind === 'journal') { var jk = journalKey(f.label); if (jk) add({ key: jk, name: shortJournal(M.cleanJournal(f.label)), role: 'journal' }); return; }
+        add({ key: 'r:' + U.fold(f.label), name: f.kind === 'author' ? displayName(f.label) : f.label, role: f.kind === 'author' ? 'published' : 'search' });
+      });
       following.forEach(function (n) { add({ key: 'f:' + U.fold(n), name: n, role: 'shared' }); });
-      items.forEach(function (x) { (x.sources || []).forEach(add); });
+      // the journals the papers appeared in, as chips too (a paper from an author you read, in a journal you do not)
+      items.forEach(function (x) {
+        (x.sources || []).forEach(function (src) { if (src.role !== 'journal') add(src); });
+        var jk = journalKey(x.ref && x.ref.journal);
+        if (jk) add({ key: jk, name: shortJournal(M.cleanJournal(x.ref.journal)), role: 'journal' });
+      });
       // the filters: the papers' keyword tags, which journal, and how recent; Filter shows or hides them
       function redraw() { draw(lastItems, lastWaiting); body.scrollTop = 0; }
       // tapping a page's name (Keywords, Journals...) switches the chips off (nothing filtered by them); again, the same
@@ -4824,8 +4834,18 @@
     function chipsOn(x, page) {
       if (page === 0) return conceptKeys(x);
       if (page === 1) return tagsOf(x).map(function (t) { return 't:' + U.fold(t); });
-      return (x.sources || []).filter(function (src) { return page === 2 ? src.role === 'journal' : AUTHOR_ROLES.indexOf(src.role) >= 0; })
+      if (page === 2) return journalKeys(x);
+      return (x.sources || []).filter(function (src) { return AUTHOR_ROLES.indexOf(src.role) >= 0; })
         .map(function (src) { return src.key; });
+    }
+    // a paper's journals: where it appeared, and the journal you read that brought it (one key for a journal either way)
+    function journalKey(name) { var j = M.cleanJournal(name || ''); return j ? 'j:' + U.fold(j) : ''; }
+    function journalKeys(x) {
+      var out = [], own = journalKey(x.ref && x.ref.journal), readBy = {};
+      S.follows().forEach(function (f) { if (f.kind === 'journal') readBy['r:' + U.fold(f.label)] = f.label; });
+      if (own) out.push(own);
+      (x.sources || []).forEach(function (src) { if (src.role === 'journal' && readBy[src.key]) { var k = journalKey(readBy[src.key]); if (k && out.indexOf(k) < 0) out.push(k); } });
+      return out;
     }
     var activeAt = -1;     // the page whose chips filter (-1: none); all the chips switched on are on it
     /** A paper stays if it has one of the chips switched on (or none is). */
@@ -4864,7 +4884,7 @@
       // new papers of this update first (whatever their date), then the rest by date; low priority at the bottom
       list.sort(function (a, b) { return (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || whenOf(b.at) - whenOf(a.at); });
       if (!list.length) {
-        body.appendChild(h('p.case-status.search-note', feedQuery ? 'Nothing here matches \u201c' + feedQuery + '\u201d' + (waiting ? ' yet' : '') + '.' : 'No papers for these authors and times.'));
+        body.appendChild(h('p.case-status.search-note', feedQuery ? 'Nothing here matches \u201c' + feedQuery + '\u201d' + (waiting ? ' yet' : '') + '.' : 'No papers for these choices and times.'));
         return;
       }
       var lowPart = list.filter(function (x) { var k = keyOf(x); return low[k] && !lowNow[k]; });
@@ -6114,8 +6134,10 @@
       inside.forEach(function (p) { dateOf[p.id] = String(p.date || ''); });
       function byAdded(ids) { return ids.slice().sort(function (a, b) { return dateOf[b].localeCompare(dateOf[a]) || order[a] - order[b]; }); }
       var skip = {};
-      path.forEach(function (k) { skip[k] = 1; });
       var prefix = PAGES[libPage][0];
+      // the chips chosen are left out of the boxes (the boxes show what else these papers have); a journal is not: a
+      // paper has one, so its papers would all be Uncategorized
+      path.forEach(function (k) { if (prefix !== 'j:' || !onPage(k, 'j:')) skip[k] = 1; });
       var picks;
       if (prefix === '') {
         // keywords: the ones that together cover most of these papers
@@ -6134,7 +6156,10 @@
         body.appendChild(shelfBox(pk.name, pk.key, byAdded(pk.ids.filter(function (id) { return order[id] !== undefined; })), false));
       });
       var loose = byAdded(inside.filter(function (p) { return !covered[p.id]; }).map(function (p) { return p.id; }));
-      if (loose.length) body.appendChild(shelfBox('Uncategorized', prefix + '\u0000none', loose, false, true));
+      // nothing else to sort them by: the box is named by the chip chosen on this page, not Uncategorized
+      var chosenHere = path.filter(function (k) { return onPage(k, prefix); });
+      if (loose.length && !picks.length && chosenHere.length === 1) body.appendChild(shelfBox(ix.names[chosenHere[0]] || chosenHere[0].slice(2), chosenHere[0], loose, false));
+      else if (loose.length) body.appendChild(shelfBox('Uncategorized', prefix + '\u0000none', loose, false, true));
     }
 
     // a preprint and its journal version, both here: one paper, the journal version with the preprint's link

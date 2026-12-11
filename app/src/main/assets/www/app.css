@@ -1947,8 +1947,7 @@ html[data-theme="day"] .panel-buttons .panel-share { border-color: #d9a400; colo
 /* chips switched on, in every topic window: an outer ring in their colour, as a Concept opened in the paper's form */
 .label-chip.is-on { outline: 2px solid var(--c); outline-offset: 1px; }
 .kw-page, .filter-secs .kw-page { padding-top: 3px; padding-bottom: 3px; }
-/* the topic window open: the arrow alone (the topic's name only on the closed handle) */
-.fold-handle.is-open .fold-label { display: none; }
+/* the topic's name on the handle, in the middle of the line, open or closed */
 /* chips switched on in the topic windows: the ring only, no grey behind */
 .lib-top .label-chip.is-on, .feed-filters .label-chip.is-on,
 html[data-theme="day"] .lib-top .label-chip.is-on, html[data-theme="day"] .feed-filters .label-chip.is-on { background: transparent; }

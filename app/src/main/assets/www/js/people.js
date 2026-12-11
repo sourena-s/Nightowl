@@ -2910,7 +2910,7 @@
     var items = [];
     if (st.signedIn && m && isDeveloper(st.email)) items.push({ icon: 'envelope', label: 'Send invites (developer)', hint: 'Any address, as many as you like', action: ui.guard(openDeveloperInvite) });
     if (st.signedIn && m && m.route === 'author') items.push({ icon: 'envelope', label: 'Invite researchers', hint: 'Up to 7 co-authors or colleagues', action: ui.guard(openInvite) });
-    if (st.signedIn && m) items.push({ icon: 'person', label: 'Profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
+    // (your profile is the network tab's own Profile subtab, not in the menu)
     // a member: Account security holds the addresses, the password, blocked people, signing out and deleting
     if (st.signedIn && m) items.push({ icon: 'person', label: 'Account', hint: 'Emails, password, blocked, sign out', action: ui.guard(openSecurityFromMenu) });
     else if (st.signedIn) {
