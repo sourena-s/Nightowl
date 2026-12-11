@@ -1,5 +1,5 @@
 # Makes every app and web icon: the tesseract (4D cube) as the app shows it with the network on, on white: flat lines,
-# cyan turning to violet, its inner cube lit and the rest lighter. The themed (monochrome) icon keeps the narrowing lines.
+# cyan through blue to violet over a soft shadow, its inner cube lit and the rest lighter. The themed (monochrome) icon keeps the narrowing lines.
 #   python3 tools/icon/make_icons.py .
 # The same 16 points and 32 edges are written to tools/icon/tesseract.json (the app's own mark uses them).
 import itertools, json, math, sys
@@ -133,30 +133,56 @@ def lit(v):
     return v % 2 == 0
 
 
-def draw_on(px, size, bg, width=0.032, dim=0.62, shrink=0.8):
+# the icon's colours (chosen 11 December 2026: version 6, line 1, shadow 2): three stops along the diagonal
+STOPS = [(0.0, (0, 180, 230)), (0.5, (91, 108, 255)), (1.0, (138, 43, 226))]
+LINE = 0.0486      # the line width, as a share of the tesseract's size
+SHADOW = 0.35      # the soft shadow under the lines
+
+
+def gradient(n, P, stops):
+    """The colours across the shape's box, from its top left corner to its bottom right, held past the ends."""
+    xs, ys = [p[0] for p in P], [p[1] for p in P]
+    x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+    dx, dy = x1 - x0, y1 - y0
+    L2 = dx * dx + dy * dy
+    m = 160
+    im = Image.new('RGB', (m, m))
+    px = im.load()
+    for j in range(m):
+        for i in range(m):
+            x, y = i * n / m, j * n / m
+            t = max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / L2))
+            for k in range(len(stops) - 1):
+                (ta, ca), (tb, cb) = stops[k], stops[k + 1]
+                if t <= tb or k == len(stops) - 2:
+                    u = max(0.0, min(1.0, (t - ta) / (tb - ta)))
+                    px[i, j] = tuple(int(ca[c] + (cb[c] - ca[c]) * u) for c in range(3))
+                    break
+    return im.resize((n, n), Image.BICUBIC)
+
+
+def draw_on(px, size, bg, width=None, dim=0.8, shrink=0.8):
     """The tesseract as the app shows it with the network on (js/dom.js tesseractSpinner, parts, lit inner cube): flat
-    lines of one width meeting in sharp corners, cyan at the top left to violet at the bottom right, the inner cube's
-    12 edges full and the other 20 edges darker."""
+    lines of one width meeting in sharp corners, in STOPS from the top left to the bottom right, the inner cube's 12
+    edges full and the other 20 lighter, over a soft shadow. width is ignored: the line keeps its share (LINE)."""
     k = 4
     n = px * k
-    size, width = size * shrink, width * shrink   # the icon's tesseract 20% smaller than it was, lines in proportion
+    size = size * shrink   # the icon's tesseract 20% smaller than the first ones
+    width = size * LINE
     sc, o = n * size, n / 2
     P = [(o + x * sc, o + y * sc) for x, y in PTS]
     on, off = Image.new('L', (n, n), 0), Image.new('L', (n, n), 0)
     don, doff = ImageDraw.Draw(on), ImageDraw.Draw(off)
     for poly, tag in bands(P, n * width / 2):
         (don if all(lit(v) for v in tag) else doff).polygon(poly, fill=255)
-    # the colour as the app's: from the top left corner of the shape's box to its bottom right, held past the ends (so
-    # sharp corners reaching out of the box keep the end colour)
-    xs, ys = [p[0] for p in P], [p[1] for p in P]
-    x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
-    dx, dy = x1 - x0, y1 - y0
-    L2 = dx * dx + dy * dy
-    g = Image.new('L', (n, n))
-    g.putdata([max(0, min(255, int(255 * ((x - x0) * dx + (y - y0) * dy) / L2))) for y in range(n) for x in range(n)])
-    colour = Image.composite(Image.new('RGB', (n, n), VIOLET), Image.new('RGB', (n, n), CYAN), g).convert('RGBA')
+    colour = gradient(n, P, STOPS).convert('RGBA')
     im = Image.new('RGBA', (n, n), bg)
-    # the darker edges, then the lit cube over them (as the app fills them: shapes of one shade together)
+    # the shadow: the lines blurred, a little down and to the right, in a deep violet
+    sh = ImageChops.lighter(on, off).filter(ImageFilter.GaussianBlur(n * 0.012))
+    shade = Image.new('RGBA', (n, n), (40, 20, 90, 0))
+    shade.putalpha(sh.point(lambda v: int(v * SHADOW)))
+    im = Image.alpha_composite(im, shade.transform((n, n), Image.AFFINE, (1, 0, -n * 0.006, 0, 1, -n * 0.01)))
+    # the lighter edges, then the lit cube over them (as the app fills them: shapes of one shade together)
     a = ImageChops.subtract(off, on).point(lambda v: int(v * dim))
     c1 = colour.copy(); c1.putalpha(a); im = Image.alpha_composite(im, c1)
     c2 = colour.copy(); c2.putalpha(on); im = Image.alpha_composite(im, c2)
