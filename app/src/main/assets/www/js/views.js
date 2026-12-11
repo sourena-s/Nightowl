@@ -6471,7 +6471,10 @@
       // the instructions the AI gets, to read and revise (kept for next time); and whether to read every full text
       var guide = h('textarea.input.ai-guide', { rows: '9', 'aria-label': 'Instructions for the AI', spellcheck: 'true' });
       guide.value = S.getMeta('ai_organise_guide', '') || G.DEFAULT_GUIDE;
-      var reset = h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: function () { guide.value = G.DEFAULT_GUIDE; } }, 'Back to the default');
+      // your edits kept on this phone as you type; Reset to default puts the default back and forgets them
+      function keepGuide() { var g = guide.value.trim(); S.setMeta('ai_organise_guide', !g || g === G.DEFAULT_GUIDE ? '' : g); }
+      guide.addEventListener('input', keepGuide);
+      var reset = h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: function () { guide.value = G.DEFAULT_GUIDE; keepGuide(); } }, 'Reset to default');
       var pdfs = refs.filter(function (r) { return r.pdf; }).length;
       var full = h('input', { type: 'checkbox', 'aria-label': 'Read every full text' });
       full.checked = S.getMeta('ai_organise_fulltext', '') === '1';

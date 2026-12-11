@@ -13,13 +13,15 @@
    * How the keywords should be, shown to the researcher before the AI is asked (they can revise it): it goes into every
    * request, in front of the fixed answer format Tesseract reads back.
    */
-  var DEFAULT_GUIDE = 'Write every keyword and Concept as 1 to 3 words, starting with a capital letter (acronyms as written: MRI, mRNA), in British English ' +
-    'spelling (tumour, ageing, haemorrhage), with no stray punctuation and hyphens only where English needs them.\n' +
+  var DEFAULT_GUIDE = 'Write every keyword and Concept as 1 to 3 words, starting with a capital letter (acronyms as written: e.g. MRI, mRNA), in ' +
+    'British English spelling, with no stray punctuation and hyphens only where English needs them.\n' +
     'Fix the capitals of keywords that break this: Microglia, not microglia; MRI, not mri; Alzheimer\'s disease, not alzheimers disease.\n' +
-    'Merge keywords that mean the same: synonyms, other spellings, abbreviations, singular and plural.\n' +
-    'Delete keywords that say nothing about a topic, such as misc, temp, test, new or untitled.\n' +
-    'Give each paper keywords that cover the disease or condition studied (its type and, where it matters, its subtype), the methods ' +
-    '(study design, techniques, analyses, models or organisms) and the main topic.';
+    'Merge keywords that mean the same in the same concept: synonyms, other spellings, abbreviations, singular and plural, conceptually ' +
+    'close phenomena (e.g. brain atrophy, brain degeneration, neurodegeneration)\n' +
+    'Delete keywords that say nothing about a topic, such as misc, temp, test, new or untitled, or are observed in less than 3 papers.\n' +
+    'Give each paper keywords that cover the disease or condition studied, the methods (study design, techniques, analyses, models or ' +
+    'organisms), the type of data and measurement (e.g. whole genome, transcriptome, epigenome) and the main topic, hypothesis and theory. ' +
+    'Rearrange and suggest new concepts and keywords, suggest moving keywords to new concepts, or merging keywords or concepts.';
   function guideOf(opt) { var g = String((opt && opt.guide) || '').trim(); return g || DEFAULT_GUIDE; }   // keywords the AI gives each paper, and how many of them at least are new
 
   // tags that say what to do with a paper rather than what it is about
