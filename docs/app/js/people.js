@@ -1899,6 +1899,43 @@
     var lib = (logic.journals || []).filter(function (x) { return x && x.kind === LIBRARY_KIND; })[0];
     return [plural(ppl, 'author'), plural(jn, 'journal')].concat(lib ? [keywordsLine(lib)] : []).join(', ');
   }
+  /**
+   * A reading logic as a tree to open and close in a conversation: Authors, Journals, then Keywords and Concepts; each
+   * author or journal opens to its keyword groups (any one of them lets a paper through; in a group, all its words).
+   */
+  function logicTree(logic) {
+    function branch(title, n, kids, open) {
+      var d = h('details.logic-tree-branch', h('summary', h('span.logic-tree-name', title), n === null ? null : h('span.logic-tree-count', String(n))), kids);
+      if (open) d.open = true;
+      return d;
+    }
+    function groupsOf(it) {
+      var g = (it.keywords || []).filter(Boolean);
+      return g.length ? h('ul.logic-tree-groups', g.map(function (x) { return h('li', String(x).replace(/^@/, '')); })) : h('p.logic-tree-none', 'Every paper');
+    }
+    function leaf(it) {
+      var g = (it.keywords || []).filter(Boolean);
+      return h('details.logic-tree-leaf', h('summary', h('span.logic-tree-name', it.label || ''), g.length ? h('span.logic-tree-count', String(g.length)) : null), groupsOf(it));
+    }
+    var people = (logic.people || []).filter(function (x) { return x && x.kind !== 'all-authors'; });
+    var allA = (logic.people || []).filter(function (x) { return x && x.kind === 'all-authors'; })[0];
+    var journals = (logic.journals || []).filter(function (x) { return x && x.kind !== 'all-journals' && x.kind !== LIBRARY_KIND; });
+    var allJ = (logic.journals || []).filter(function (x) { return x && x.kind === 'all-journals'; })[0];
+    var lib = (logic.journals || []).filter(function (x) { return x && x.kind === LIBRARY_KIND; })[0];
+    var root0 = h('div.logic-tree');
+    if (people.length || allA) root0.appendChild(branch('Authors', people.length, [allA ? h('details.logic-tree-leaf.is-global', h('summary', h('span.logic-tree-name', 'All authors')), groupsOf(allA)) : null].concat(people.map(leaf))));
+    if (journals.length || allJ) root0.appendChild(branch('Journals', journals.length, [allJ ? h('details.logic-tree-leaf.is-global', h('summary', h('span.logic-tree-name', 'All journals')), groupsOf(allJ)) : null].concat(journals.map(leaf))));
+    if (lib) {
+      var kws = (lib.keywords || []).filter(Boolean), cs = (lib.concepts || []).filter(function (c) { return c && c.name; });
+      if (cs.length) root0.appendChild(branch('Concepts', cs.length, cs.map(function (c) {
+        return h('details.logic-tree-leaf', h('summary', h('span.logic-tree-name', c.name), h('span.logic-tree-count', String((c.words || []).length))),
+          h('p.logic-tree-words', (c.words || []).join(', ')));
+      })));
+      if (kws.length) root0.appendChild(branch('Keywords', kws.length, [h('p.logic-tree-words', kws.join(', '))]));
+    }
+    if (!root0.children.length) root0.appendChild(h('p.logic-tree-none', 'Nothing in it'));
+    return root0;
+  }
   function keywordsLine(lib) {
     var k = (lib.keywords || []).length, c = (lib.concepts || []).length;
     return plural(k, 'keyword') + ', ' + plural(c, 'Concept');
@@ -2801,10 +2838,9 @@
         var last = i === msgs.length - 1;
         if (m.paper) { list.appendChild(paperBubble(m.paper)); return; }
         if (m.list) {
-          var np = (m.list.people || []).length, nj = (m.list.journals || []).length;
           list.appendChild(h('div.msg.msg-reading', { 'class': m.mine ? 'is-mine' : '' },
-            h('span.msg-reading-head', icon('tome', 20), h('span', m.mine ? 'You sent your reading list' : p.name + '\u2019s reading list')),
-            h('span.msg-body', np + (np === 1 ? ' person' : ' people') + ', ' + nj + (nj === 1 ? ' journal' : ' journals')),
+            h('span.msg-reading-head', icon('tome', 20), h('span', m.mine ? 'You sent your reading logic' : p.name + '\u2019s reading logic')),
+            logicTree(m.list),
             m.mine ? null : h('button.btn.btn-outline.btn-small', { type: 'button', onclick: ui.guard(function () { importReading(m.list, p); }) }, 'See and import'),
             h('span.msg-time', new Date(m.at).toTimeString().slice(0, 5))));
           return;

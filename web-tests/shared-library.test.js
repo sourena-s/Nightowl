@@ -238,6 +238,13 @@ function oa(id, title, date) {
   // and received: the tick at the bottom, and taken
   await page.evaluate((list) => { const net = window.Android.__net; net.messages.push({ id: 999, sender: '11111111-2222-3333-4444-555555555555', recipient: net.session.user, body: 'Sent you their reading list', list: { people: [], journals: [{ kind: 'library', label: 'Keywords and concepts', keywords: ['Glymphatics', 'Spindles'], concepts: [{ name: 'Fluid', words: ['Glymphatics'] }] }] }, at: new Date().toISOString(), read: false }); });
   await page.evaluate(() => TESS.people.openThread({ id: '11111111-2222-3333-4444-555555555555', name: 'Owen Owner', messages_on: true })); await wait(900);
+  // in the conversation: a tree that opens and closes
+  const tree = page.locator('.msg-reading').last().locator('.logic-tree');
+  ok(await tree.count() === 1 && await tree.locator('details.logic-tree-branch').count() >= 1, 'in the conversation: the reading logic as a tree');
+  ok(!(await tree.locator('details').first().evaluate((d) => d.open)), 'closed at first');
+  await tree.locator('details.logic-tree-branch > summary').first().click(); await wait(200);
+  ok(await tree.locator('details').first().evaluate((d) => d.open), 'tapped: it opens');
+  ok(/Fluid/.test(await tree.textContent()) && /Glymphatics/.test(await tree.textContent()), 'with their Concepts and keywords in it');
   await page.locator('button', { hasText: 'See and import' }).last().click(); await wait(500);
   ok(/Keywords and concepts/.test(await page.$eval('.rl-extra', (x) => x.textContent)), 'received: Keywords and concepts at the bottom');
   await page.locator('.btn-primary.btn-block', { hasText: /Read this one|Read these/ }).last().click(); await wait(500);

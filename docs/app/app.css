@@ -2081,3 +2081,19 @@ html[data-theme="day"] .pcard .ltag:not(.ltag-add):not(.pcard-note-add), html[da
 .filter-head.kw-head + .filter-body { padding-right: 30px; }
 /* how recent, now above the chips: a little room under it */
 .labels-inner > .lib-span:first-child { margin-bottom: 6px; }
+/* someone without a photo: the tesseract alone, no circle, border or ring behind it */
+.avatar.is-placeholder, .person-row .avatar.is-placeholder, .person-row.is-member .avatar.is-placeholder { background: transparent; box-shadow: none; border: 0; }
+
+/* a reading logic in a conversation: a tree that opens and closes */
+.logic-tree { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 8px; font-size: 14px; text-align: left; }
+.logic-tree summary { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; cursor: pointer; list-style: none; }
+.logic-tree summary::-webkit-details-marker { display: none; }
+.logic-tree summary::before { content: '\25B8'; flex: none; width: 12px; color: var(--text-3); transition: transform .15s; display: inline-block; }
+.logic-tree details[open] > summary::before { transform: rotate(90deg); }
+.logic-tree-branch > summary .logic-tree-name { font-weight: 600; color: var(--text); }
+.logic-tree-branch > :not(summary) { margin-left: 16px; }
+.logic-tree-leaf > :not(summary) { margin-left: 20px; }
+.logic-tree-leaf.is-global > summary .logic-tree-name { font-style: italic; }
+.logic-tree-count { color: var(--text-3); font-size: 12px; }
+.logic-tree-groups { margin: 0 0 4px; padding-left: 14px; color: var(--text-2); font-size: 13px; }
+.logic-tree-words, .logic-tree-none { margin: 0 0 6px; color: var(--text-2); font-size: 13px; line-height: 1.4; }
