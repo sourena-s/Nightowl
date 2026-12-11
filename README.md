@@ -110,7 +110,7 @@ same institution whom that corresponding author approves.
 
 ### To do on the server (backend)
 
-**Deployed by hand on 10 December 2026** (all migrations through `20261210300000`, both functions). The *Deploy the network* workflow has still never deployed: without the secrets
+**Deployed by hand on 11 December 2026** (all migrations through `20261211100000`, functions `tesseract`, `nightowl` and `endorse`). The *Deploy the network* workflow has still never deployed: without the secrets
 `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` and the variable `SUPABASE_PROJECT_REF` it skips every step but
 still shows success. Until they are added, each server change must be deployed by hand from a computer with the Supabase CLI,
 signed in (`supabase login`) and linked (`supabase link --project-ref <reference>`):
@@ -133,7 +133,7 @@ Migrations added since the last deploy (6 December): `20261208120000_backup_ofte
 too (terms, invites, profile bio, `open_library`).
 
 - [x] Deploy the migrations and both functions (above).
-- [ ] **Your name, changed a little (11 December 2026):** push `20261211100000_edit_name` (`members.paper_name`,
+- [x] **Your name, changed a little (11 December 2026, deployed):** push `20261211100000_edit_name` (`members.paper_name`,
       `name_change_ok`, `set_name`, `my_paper_name`). Until then the pencil by your name says the server cannot change
       names yet.
 - [ ] **Supabase dashboard, Authentication, Emails, SMTP Settings: Sender name "Tesseract"** (it still says Nightowl, so
@@ -169,7 +169,9 @@ New with the Tesseract version (8 December 2026):
         uninstall the old Tesseract. Best released together with the new signing key (*Later*), so it is one reinstall;
       - the browser version moves its library and keys to the new storage names by itself on first load;
       - the Supabase project is still called `nightowl` in the dashboard (Project settings, General, to rename).
-- [ ] **Deploy the functions again** so their emails say Tesseract (sign-in codes, invites, endorsements).
+- [x] **Deploy the functions again** so their emails say Tesseract (codes for addresses, invites, endorsements;
+      deployed 11 December 2026, with the new invite text). The sign-in code email itself is sent by Supabase: see
+      *Sender name* above.
 - [ ] **Terms of Use and Privacy Notice** (`docs/terms.html`, version `2026-12-09`, published at
       `sourena-s.github.io/Tesseract/terms.html`): accepted with a tick before the sign-up code is sent, recorded on the
       account (`terms_acceptances`, migration `20261209200000_terms.sql`); the server makes nobody a member without it,
@@ -240,7 +242,7 @@ Done before:
 
 ### To do on the server: review (10 December 2026)
 
-- [ ] **Functions**: deploy `tesseract`, `nightowl` and `endorse` again (`supabase functions deploy ... --remote`, as
+- [x] **Functions** (deployed 11 December 2026): deploy `tesseract`, `nightowl` and `endorse` again (`supabase functions deploy ... --remote`, as
       above). Signing in with a personal address now takes at most 10 passwords an hour per address, from any
       connection (before, only per connection, so many connections could keep guessing an account's password); and
       the limits before sign-up use Cloudflare's address of the caller (`cf-connecting-ip`), which the caller cannot
