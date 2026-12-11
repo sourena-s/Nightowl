@@ -15,6 +15,8 @@
   var GRAPH_READ = 24;      // at most this many authors you read in the graph
   var GRAPH_SUGGEST = 16;   // and this many you do not read yet
   var LINKS_EACH = 4;       // each author keeps their strongest links only
+  // drawing units: a label is LABEL high, a letter about CHAR wide; dots RMIN..RMIN+RADD across; GAP between boxes
+  var LABEL = 11, CHAR = 6.2, RMIN = 5, RADD = 9, GAP = 4, RING = 3.5;
 
   var STOP = ('a an and are as at be between by can do does for from has have how in into is it its of on or our than ' +
     'that the their these this those to using use via vs was we were what when which while who why with without ' +
@@ -127,22 +129,94 @@
       if (inGraph[ab[0]] && inGraph[ab[1]]) links.push({ a: ab[0], b: ab[1], n: pairs[id] });
     });
     links.sort(function (x, y) { return y.n - x.n; });
-    var count = {}, kept = [];
+    var count = {}, kept = [], up = {};
+    function find(k) { if (up[k] === undefined) up[k] = k; while (up[k] !== k) { up[k] = up[up[k]]; k = up[k]; } return k; }
+    function keep(l) { l.kept = true; kept.push(l); count[l.a] = (count[l.a] || 0) + 1; count[l.b] = (count[l.b] || 0) + 1; }
+    // first the strongest links that hold together whatever is connected (pruning never splits the graph), then
+    // each author's strongest links
+    links.forEach(function (l) { var a = find(l.a), b = find(l.b); if (a !== b) { up[a] = b; keep(l); } });
     links.forEach(function (l) {
-      // kept when it is among the strongest of either end
-      if ((count[l.a] || 0) < LINKS_EACH || (count[l.b] || 0) < LINKS_EACH) {
-        kept.push(l);
-        count[l.a] = (count[l.a] || 0) + 1;
-        count[l.b] = (count[l.b] || 0) + 1;
-      }
+      if (!l.kept && ((count[l.a] || 0) < LINKS_EACH || (count[l.b] || 0) < LINKS_EACH)) keep(l);
     });
+    kept.forEach(function (l) { delete l.kept; });
+    links.forEach(function (l) { delete l.kept; });
+    kept.sort(function (x, y) { return y.n - x.n; });
     var nodes = readList.concat(suggest).filter(function (p) { return p.read || count[p.key]; }).map(function (p) {
       return { key: p.key, name: p.name, papers: p.papers, ids: p.ids.slice(0, 3), read: p.read, links: count[p.key] || 0, degree: p.degree };
     });
     centrality(nodes, people);
     var groups = clusters(nodes, links);
-    layout(nodes, kept);
-    return { nodes: nodes, links: kept, clusters: groups };
+    var top = nodes.reduce(function (m, d) { return Math.max(m, d.papers); }, 1);
+    nodes.forEach(function (d) {
+      d.r = Math.round((RMIN + RADD * Math.sqrt(d.papers / top)) * 10) / 10;
+      d.label = M.nameParts(d.name).family;
+      d.lw = Math.round(d.label.length * CHAR + 2);
+    });
+    var parts = pieces(nodes, kept);
+    return { nodes: nodes, links: kept, clusters: groups, parts: parts };
+  }
+
+  /**
+   * The graph's unconnected pieces, largest first (then by papers); authors linked to nobody drawn make one last piece,
+   * 'alone'. Each piece is laid out on its own, nothing overlapping: { nodes, links, alone, box: { x0, y0, x1, y1 } }.
+   */
+  function pieces(nodes, links) {
+    var up = {};
+    function find(k) { while (up[k] !== k) { up[k] = up[up[k]]; k = up[k]; } return k; }
+    nodes.forEach(function (d) { up[d.key] = d.key; });
+    links.forEach(function (l) { var a = find(l.a), b = find(l.b); if (a !== b) up[a] = b; });
+    var by = {}, alone = [];
+    nodes.forEach(function (d) {
+      if (!d.links) { alone.push(d); return; }
+      var k = find(d.key);
+      (by[k] = by[k] || []).push(d);
+    });
+    var weight = function (list) { return list.reduce(function (m, d) { return m + d.papers; }, 0); };
+    var lists = Object.keys(by).map(function (k) { return by[k]; })
+      .sort(function (a, b) { return b.length - a.length || weight(b) - weight(a) || (a[0].name < b[0].name ? -1 : 1); });
+    if (alone.length) lists.push(alone);
+    return lists.map(function (list) {
+      var keys = {};
+      list.forEach(function (d) { keys[d.key] = true; });
+      var own = links.filter(function (l) { return keys[l.a]; });
+      layout(list, own);
+      var side = 60 * Math.sqrt(list.length);
+      list.forEach(function (d) { d.x *= side; d.y *= side; });
+      spread(list);
+      var box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      list.forEach(function (d) {
+        var b = boxOf(d);
+        box.x0 = Math.min(box.x0, b.x0); box.y0 = Math.min(box.y0, b.y0); box.x1 = Math.max(box.x1, b.x1); box.y1 = Math.max(box.y1, b.y1);
+      });
+      ['x0', 'y0', 'x1', 'y1'].forEach(function (k) { box[k] = Math.round(box[k]); });
+      return { nodes: list, links: own, alone: list === alone, box: box };
+    });
+  }
+
+  /** What a node takes: its dot, and its label under it. */
+  function boxOf(d) {
+    var r = d.r + (d.read ? RING : 0), half = Math.max(r, d.lw / 2);
+    return { x0: d.x - half, x1: d.x + half, y0: d.y - r, y1: d.y + r + 2 + LABEL };
+  }
+
+  /** Moves the nodes apart until no dot or label overlaps another (always the same way for the same graph). */
+  function spread(nodes) {
+    for (var round = 0; round < 400; round++) {
+      var moved = false;
+      for (var i = 0; i < nodes.length; i++) {
+        for (var j = i + 1; j < nodes.length; j++) {
+          var a = nodes[i], b = nodes[j], p = boxOf(a), q = boxOf(b);
+          var ox = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0) + GAP, oy = Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0) + GAP;
+          if (ox <= 0 || oy <= 0) continue;
+          moved = true;
+          // apart along the shorter way out; the same place: the later one goes right
+          if (ox < oy) { var sx = (a.x < b.x || (a.x === b.x && i < j)) ? -1 : 1; a.x += sx * ox / 2; b.x -= sx * ox / 2; }
+          else { var sy = (a.y < b.y || (a.y === b.y && i < j)) ? -1 : 1; a.y += sy * oy / 2; b.y -= sy * oy / 2; }
+        }
+      }
+      if (!moved) break;
+    }
+    nodes.forEach(function (d) { d.x = Math.round(d.x * 10) / 10; d.y = Math.round(d.y * 10) / 10; });
   }
 
   /**
@@ -325,5 +399,5 @@
     return { missing: missing, gaps: gaps.slice(0, 40) };
   }
 
-  TESS.reading = { authors: authors, keywords: keywords, personKey: personKey, libraryName: libraryName };
+  TESS.reading = { authors: authors, keywords: keywords, personKey: personKey, libraryName: libraryName, boxOf: boxOf, GAP: GAP, RING: RING, LABEL: LABEL };
 })(typeof window !== 'undefined' ? window : global);
