@@ -62,7 +62,7 @@
       var k = personKey(name);
       if (!k) return null;
       var p = people[k];
-      if (!p) p = people[k] = { key: k, name: name, papers: 0, ids: [], read: !!readKeys[k], score: 0, withMap: {}, links: {} };
+      if (!p) p = people[k] = { key: k, name: name, papers: 0, ids: [], read: !!readKeys[k], score: 0, withMap: {}, co: {} };
       if (name.length > p.name.length) p.name = name;   // the fullest form of the name
       return p;
     }
@@ -89,10 +89,12 @@
           var a = list[i].key < list[j].key ? list[i] : list[j], b = a === list[i] ? list[j] : list[i];
           var id = a.key + '\n' + b.key;
           pairs[id] = (pairs[id] || 0) + 1;
+          a.co[b.key] = true; b.co[a.key] = true;
         }
       }
     });
     var all = Object.keys(people).map(function (k) { return people[k]; });
+    all.forEach(function (p) { p.degree = Object.keys(p.co).length; });
     all.forEach(function (p) {
       p.with = sortBy(Object.keys(p.withMap).map(function (k) { return { name: people[k].name, n: p.withMap[k] }; }), function (x) { return x.n; })
         .map(function (x) { return x.name; });
@@ -135,15 +137,74 @@
       }
     });
     var nodes = readList.concat(suggest).filter(function (p) { return p.read || count[p.key]; }).map(function (p) {
-      return { key: p.key, name: p.name, papers: p.papers, ids: p.ids.slice(0, 3), read: p.read, links: count[p.key] || 0 };
+      return { key: p.key, name: p.name, papers: p.papers, ids: p.ids.slice(0, 3), read: p.read, links: count[p.key] || 0, degree: p.degree };
     });
+    centrality(nodes, people);
+    var groups = clusters(nodes, links);
     layout(nodes, kept);
-    return { nodes: nodes, links: kept };
+    return { nodes: nodes, links: kept, clusters: groups };
   }
 
   /**
-   * Places the nodes in a 0..1 square: linked ones pull together, all push apart, a light pull to the middle. The same
-   * graph always comes out the same (no randomness).
+   * Degree centrality: how many people each author wrote with in the whole library (papers of up to BIG_TEAM authors),
+   * as a share of everyone else (centrality, 0..1), and a step 0..4 for colour, relative to the most connected author
+   * in the graph.
+   */
+  function centrality(nodes, people) {
+    var everyone = Math.max(1, Object.keys(people).length - 1);
+    var most = nodes.reduce(function (m, d) { return Math.max(m, d.degree); }, 1);
+    nodes.forEach(function (d) {
+      d.centrality = Math.round(d.degree / everyone * 1000) / 1000;
+      d.step = Math.min(4, Math.floor(d.degree / most * 5));
+    });
+  }
+
+  /**
+   * Groups of authors who write together much more than with the rest (modularity, Louvain's local moves, weighted by
+   * the papers written together; all links between them count, not only those drawn). Sets d.cluster; returns the
+   * number of groups. The same graph always gives the same groups.
+   */
+  function clusters(nodes, links) {
+    var idx = {}, n = nodes.length;
+    nodes.forEach(function (d, i) { idx[d.key] = i; d.cluster = i; });
+    var adj = nodes.map(function () { return {}; }), k = nodes.map(function () { return 0; }), m2 = 0;
+    links.forEach(function (l) {
+      var a = idx[l.a], b = idx[l.b];
+      if (a === undefined || b === undefined) return;
+      adj[a][b] = (adj[a][b] || 0) + l.n; adj[b][a] = (adj[b][a] || 0) + l.n;
+      k[a] += l.n; k[b] += l.n; m2 += 2 * l.n;
+    });
+    if (!m2) return n;
+    var tot = k.slice(), cl = nodes.map(function (d, i) { return i; });
+    for (var round = 0, moved = true; moved && round < 50; round++) {
+      moved = false;
+      for (var i = 0; i < n; i++) {
+        var own = cl[i], w = {};
+        Object.keys(adj[i]).forEach(function (j) { w[cl[j]] = (w[cl[j]] || 0) + adj[i][j]; });
+        tot[own] -= k[i];
+        var best = own, gain = (w[own] || 0) - tot[own] * k[i] / m2;
+        Object.keys(w).forEach(function (c) {
+          c = Number(c);
+          var g = w[c] - tot[c] * k[i] / m2;
+          if (g > gain + 1e-12) { gain = g; best = c; }
+        });
+        tot[best] += k[i];
+        if (best !== own) { cl[i] = best; moved = true; }
+      }
+    }
+    // numbered 0, 1, ... by size
+    var size = {};
+    cl.forEach(function (c) { size[c] = (size[c] || 0) + 1; });
+    var order = Object.keys(size).map(Number).sort(function (a, b) { return size[b] - size[a] || a - b; }), num = {};
+    order.forEach(function (c, i) { num[c] = i; });
+    nodes.forEach(function (d, i) { d.cluster = num[cl[i]]; });
+    return order.length;
+  }
+
+  /**
+   * Places the nodes in a 0..1 square: linked ones pull together (strongly within a group, weakly between groups),
+   * each group pulls its members to its middle, groups push each other apart, and a light pull to the middle of the
+   * square. The same graph always comes out the same (no randomness).
    */
   function layout(nodes, links) {
     var n = nodes.length, at = {};
@@ -156,17 +217,27 @@
     var want = 0.9 / Math.sqrt(n);
     for (var step = 0; step < 300; step++) {
       var heat = 0.1 * (1 - step / 300) + 0.005;
-      nodes.forEach(function (d) { d.fx = (0.5 - d.x) * 0.02; d.fy = (0.5 - d.y) * 0.02; });
+      var mid = {};
+      nodes.forEach(function (d) {
+        var c = mid[d.cluster] || (mid[d.cluster] = { x: 0, y: 0, n: 0 });
+        c.x += d.x; c.y += d.y; c.n++;
+      });
+      nodes.forEach(function (d) {
+        var c = mid[d.cluster], pull = c.n > 1 ? 0.06 : 0;
+        d.fx = (0.5 - d.x) * 0.02 + (c.x / c.n - d.x) * pull;
+        d.fy = (0.5 - d.y) * 0.02 + (c.y / c.n - d.y) * pull;
+      });
       for (var i = 0; i < n; i++) {
         for (var j = i + 1; j < n; j++) {
           var a = nodes[i], b = nodes[j], dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy + 1e-6;
-          var f = want * want / d2 * 0.05;
+          var f = want * want / d2 * (a.cluster === b.cluster ? 0.035 : 0.06);
           a.fx += dx * f; a.fy += dy * f; b.fx -= dx * f; b.fy -= dy * f;
         }
       }
       links.forEach(function (l) {
         var a = at[l.a], b = at[l.b], dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) + 1e-6;
-        var f = (d - want) / d * 0.1 * Math.min(3, 1 + Math.log(l.n));
+        var same = a.cluster === b.cluster;
+        var f = (d - want * (same ? 0.6 : 1.3)) / d * (same ? 0.16 : 0.04) * Math.min(3, 1 + Math.log(l.n));
         a.fx += dx * f; a.fy += dy * f; b.fx -= dx * f; b.fy -= dy * f;
       });
       nodes.forEach(function (d) {

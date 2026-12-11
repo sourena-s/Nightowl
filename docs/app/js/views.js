@@ -2881,8 +2881,12 @@
 
       body.appendChild(h('h2.section-title', 'Graph'));
       body.appendChild(drawGraph(A.graph));
-      body.appendChild(h('p.reading-legend',
-        h('span.reading-key.is-read'), 'You read', h('span.reading-key.is-new'), A.fallback ? 'Most papers' : 'To read',
+      var most = A.graph.nodes.reduce(function (m, d) { return Math.max(m, d.degree); }, 0);
+      body.appendChild(h('div.reading-legend',
+        h('span.reading-legend-row', 'Co-authors', h('span.reading-ramp', [0, 1, 2, 3, 4].map(function (i) { return h('span.rg-swatch.rg-step' + i); })),
+          most ? 'up to ' + most : ''),
+        h('span.reading-legend-row', h('span.reading-key'), 'You read', h('span.reading-key.is-new'), A.fallback ? 'Most papers' : 'To read'),
+        A.graph.clusters > 1 && A.graph.clusters < A.graph.nodes.length ? h('span.reading-legend-note', plural(A.graph.clusters, 'group') + ' who write together are placed close') : null,
         h('span.reading-legend-note', 'Tap a name to open the author')));
 
       body.appendChild(h('h2.section-title', A.fallback ? 'Authors with the most papers here' : 'Authors to read'));
@@ -2932,13 +2936,15 @@
           'stroke-width': (1.5 + 6 * l.n / most).toFixed(1) }));
       });
       g.nodes.forEach(function (d) {
-        var gr = svgEl('g', { 'class': 'rg-node' + (d.read ? ' is-read' : ' is-new'), tabindex: '0' });
-        gr.appendChild(svgEl('circle', { cx: d.x * W, cy: d.y * W, r: d.r.toFixed(1) }));
-        var t = svgEl('text', { x: d.x * W, y: d.y * W + d.r + 34, 'text-anchor': 'middle' });
+        // colour: degree centrality (5 steps of one blue); a ring: an author you read
+        var gr = svgEl('g', { 'class': 'rg-node rg-step' + d.step + (d.read ? ' is-read' : ' is-new'), tabindex: '0' });
+        if (d.read) gr.appendChild(svgEl('circle', { 'class': 'rg-ring', cx: d.x * W, cy: d.y * W, r: (d.r + 9).toFixed(1) }));
+        gr.appendChild(svgEl('circle', { 'class': 'rg-dot', cx: d.x * W, cy: d.y * W, r: d.r.toFixed(1) }));
+        var t = svgEl('text', { x: d.x * W, y: d.y * W + d.r + (d.read ? 43 : 34), 'text-anchor': 'middle' });
         t.textContent = M.nameParts(d.name).family;
         gr.appendChild(t);
         var tip = svgEl('title');
-        tip.textContent = displayName(d.name) + ': ' + plural(d.papers, 'paper');
+        tip.textContent = displayName(d.name) + ': ' + plural(d.degree, 'co-author') + ', ' + plural(d.papers, 'paper') + (d.read ? ' (you read)' : '');
         gr.appendChild(tip);
         gr.addEventListener('click', guard(function () {
           openAuthorFrom(d);

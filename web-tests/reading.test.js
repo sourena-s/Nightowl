@@ -39,5 +39,18 @@ for (let i = 0; i < 80; i++) many.push({ id: i, authors: ['Smith, John', 'Person
 const g = R.authors(many, ['John Smith']).graph;
 eq(g.nodes.length <= 17, true, 'pruned: the author you read and at most 16 others');
 eq(g.links.every(function (l) { return l.n >= 1; }), true, 'links carry their paper count');
+// degree centrality and groups: two tight groups joined by one paper
+const two = [];
+['A', 'B', 'C', 'D'].forEach((x, i, l) => l.forEach((y, j) => { if (j > i) { two.push({ id: two.length, authors: ['Reader, Ruth', x + 'aa, Xavier', y + 'aa, Xavier'], title: '' }); } }));
+['P', 'Q', 'S', 'T'].forEach((x, i, l) => l.forEach((y, j) => { if (j > i) { for (let r = 0; r < 2; r++) two.push({ id: two.length, authors: ['Writer, Wil', x + 'pp, Xavier', y + 'pp, Xavier'], title: '' }); } }));
+two.push({ id: 99, authors: ['Reader, Ruth', 'Writer, Wil'], title: '' });
+const tg = R.authors(two, ['Ruth Reader', 'Wil Writer']).graph;
+const by = {}; tg.nodes.forEach((d) => { by[d.name] = d; });
+eq(by['Reader, Ruth'].degree, 5, 'degree: the distinct people one wrote with');
+eq(tg.nodes.every((d) => d.step >= 0 && d.step <= 4 && d.centrality > 0 && d.centrality <= 1), true, 'a colour step and a centrality for each');
+eq(tg.clusters >= 2, true, 'at least two groups (' + tg.clusters + ')');
+eq(by['Aaa, Xavier'].cluster === by['Baa, Xavier'].cluster && by['Ppp, Xavier'].cluster === by['Qpp, Xavier'].cluster && by['Aaa, Xavier'].cluster !== by['Ppp, Xavier'].cluster, true, 'the two tight groups apart');
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+eq(dist(by['Aaa, Xavier'], by['Baa, Xavier']) < dist(by['Aaa, Xavier'], by['Ppp, Xavier']), true, 'a group sits closer together than to the other group');
 console.log('reading: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

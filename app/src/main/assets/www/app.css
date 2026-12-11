@@ -2187,14 +2187,20 @@ html[data-theme="day"] .year-chip { --on: #55555c; }
 .reading-graph svg { display: block; width: 100%; height: auto; }
 .rg-link { stroke: var(--text-3); stroke-opacity: 0.45; stroke-linecap: round; }
 .rg-node { cursor: pointer; }
-.rg-node circle { stroke-width: 4; }
-.rg-node.is-read circle { fill: #39e27a; stroke: #39e27a; }
-.rg-node.is-new circle { fill: var(--surface); stroke: var(--amber); }
+/* degree centrality: one blue, 5 steps (validated: dark from the surface up, day from light to dark) */
+.rg-node, .rg-swatch { --rg: #1757ac; }
+.rg-step1 { --rg: #257de0; } .rg-step2 { --rg: #519ced; } .rg-step3 { --rg: #84b9f3; } .rg-step4 { --rg: #b6d5f8; }
+html[data-theme="day"] .rg-node, html[data-theme="day"] .rg-swatch { --rg: #84b9f3; }
+html[data-theme="day"] .rg-step1 { --rg: #519ced; } html[data-theme="day"] .rg-step2 { --rg: #257de0; }
+html[data-theme="day"] .rg-step3 { --rg: #1b64be; } html[data-theme="day"] .rg-step4 { --rg: #0e3d7e; }
+.rg-dot { fill: var(--rg); stroke: var(--surface); stroke-width: 3; }
+.rg-ring { fill: none; stroke: var(--text); stroke-width: 5; }
 .rg-node text { fill: var(--text); font-family: var(--sans); font-size: 34px; paint-order: stroke; stroke: var(--surface); stroke-width: 8px; stroke-linejoin: round; }
-.rg-node:active circle, .rg-node:focus circle { stroke-width: 8; }
-.reading-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 20px 0; font-size: 13.5px; color: var(--text-2); }
-.reading-key { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid; margin-left: 6px; }
-.reading-key:first-child { margin-left: 0; }
-.reading-key.is-read { background: #39e27a; border-color: #39e27a; }
-.reading-key.is-new { border-color: var(--amber); }
+.rg-node:active .rg-dot, .rg-node:focus .rg-dot { stroke: var(--text); }
+.reading-legend { display: flex; flex-direction: column; gap: 8px; padding: 10px 20px 0; font-size: 13.5px; color: var(--text-2); }
+.reading-legend-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.reading-ramp { display: inline-flex; gap: 2px; }
+.rg-swatch { display: inline-block; width: 18px; height: 12px; border-radius: 3px; background: var(--rg); }
+.reading-key { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--text); box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 8px #519ced; }
+.reading-key.is-new { border-color: transparent; box-shadow: inset 0 0 0 8px #519ced; margin-left: 8px; }
 .reading-legend-note { flex-basis: 100%; color: var(--text-3); }
