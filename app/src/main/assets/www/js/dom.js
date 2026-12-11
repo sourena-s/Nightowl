@@ -154,6 +154,12 @@
     return svg;
   }
   var PART_DIM = 0.62;   // the joining edges and the back edges, against the cubes
+  // the tesseract's 8 cubes (cells): each the 8 corners with one coordinate fixed, as [its bit, 1 or 0]. In the order they
+  // light one after another: round the view at rest (top, back, right, bottom, front, left), then the outer cube, the
+  // inner cube last
+  var T_CELLS = [[4, 0], [2, 0], [8, 1], [4, 1], [2, 1], [8, 0], [1, 1], [1, 0]];
+  var CELL_INNER = 7;
+  function inCell(v, c) { return !!(v & T_CELLS[c][0]) === !!T_CELLS[c][1]; }
   /**
    * A tesseract (a 4D cube: 16 corners, 32 edges) turning in 4D, drawn in perspective in bright yellow on a canvas: the
    * Public library's sign that it is searching. draw(angle) shows one moment; spin() turns it until stop().
@@ -161,7 +167,8 @@
   /**
    * opts: glow (the app icon's colours), parts (shaded by part as the placeholder: cubes full, joining and back edges
    * darker; else by depth), rest (at rest exactly as tesseract(size): the same place, size and line width, the turning
-   * free to reach past its box; else sized so no moment of the turning crosses it), half (the line half-width).
+   * free to reach past its box; else sized so no moment of the turning crosses it), half (the line half-width), lit
+   * (with parts: one of its 8 cubes bright and the rest darker, a number in T_CELLS; else shaded by part).
    */
   function tesseractSpinner(size, opts) {
     opts = opts || {};
@@ -177,6 +184,7 @@
     var frame = null, angle = 0, last = 0;
     // with parts: how coloured, 0 grey (as the placeholder) to 1 the app icon's colours
     var mix = opts.mix === undefined ? 1 : opts.mix;
+    var lit = opts.lit === undefined ? null : opts.lit;
     // seen as the photo placeholder and the app icon are (tools/icon/make_icons.py): turned 20 degrees in x-z and -24 in
     // y-z, then in perspective. Turning by a in x-w and y-z first: a quarter turn brings back the same picture, so a
     // pull starts and ends on that view and the turning passes through it every quarter turn
@@ -215,6 +223,16 @@
         // as the placeholder: the two cubes full, the joining and back edges darker; grey fading into the colours
         var bp = tesseractBands(P.map(function (p) { return [p[0], p[1]]; }), hwPx * dpr);
         var full = bp.inner.concat(bp.outer), dim = bp.links.concat(bp.back);
+        if (lit !== null) {
+          // one cube lit: its 12 edges and 8 corners full, the other 20 edges darker
+          full = []; dim = [];
+          ['links', 'back', 'inner', 'outer'].forEach(function (part) {
+            bp[part].forEach(function (bd) {
+              var on = bd.ends ? inCell(bd.ends[0], lit) && inCell(bd.ends[1], lit) : inCell(bd.corner, lit);
+              (on ? full : dim).push(bd);
+            });
+          });
+        }
         var fillSet = function (list) {
           ctx.beginPath();
           list.forEach(function (bd) { ctx.moveTo(bd[0][0], bd[0][1]); for (var n = 1; n < bd.length; n++) ctx.lineTo(bd[n][0], bd[n][1]); ctx.closePath(); });
@@ -281,6 +299,7 @@
     // toMix (with parts): the colour moves there along the turn (grey to the colours, or back)
     function turnOnce(quarters, ms, done, toMix) {
       if (once !== null) root.cancelAnimationFrame(once);
+      stopCells();
       var t0 = 0, total = (quarters || 2) * Math.PI / 2, m0 = mix, m1 = toMix === undefined ? mix : toMix;
       function step(t) {
         if (!t0) t0 = t;
@@ -291,9 +310,27 @@
       }
       once = root.requestAnimationFrame(step);
     }
+    // the 8 cubes lit one after another (at rest), `loops` times round, each for `ms`; it stops on the inner cube, which
+    // stays lit; done() after
+    var cellFrame = null;
+    function stopCells() { if (cellFrame !== null) root.cancelAnimationFrame(cellFrame); cellFrame = null; }
+    function lightCells(loops, ms, done) {
+      if (once !== null) { root.cancelAnimationFrame(once); once = null; }
+      stopCells();
+      var t0 = 0, total = (loops || 10) * T_CELLS.length;
+      function step(t) {
+        if (!t0) t0 = t;
+        var n = Math.floor((t - t0) / (ms || 250));
+        lit = n < total ? n % T_CELLS.length : CELL_INNER;
+        draw(0);
+        if (n < total) cellFrame = root.requestAnimationFrame(step); else { cellFrame = null; if (done) done(); }
+      }
+      cellFrame = root.requestAnimationFrame(step);
+    }
     return {
-      node: canvas, draw: draw, turnOnce: turnOnce,
-      setMix: function (m) { mix = m; if (once === null) draw(angle); },
+      node: canvas, draw: draw, turnOnce: turnOnce, lightCells: lightCells, inner: CELL_INNER,
+      setLit: function (c) { stopCells(); lit = c === undefined ? null : c; if (once === null) draw(angle); },
+      setMix: function (m) { mix = m; if (once === null && cellFrame === null) draw(angle); },
       mix: function () { return mix; },
       spin: function () { colour = null; if (frame === null) { last = 0; frame = root.requestAnimationFrame(tick); } },
       stop: function () { if (frame !== null) root.cancelAnimationFrame(frame); frame = null; colour = null; }

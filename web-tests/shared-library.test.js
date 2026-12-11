@@ -137,6 +137,19 @@ function oa(id, title, date) {
     let blue = 0, violet = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 100) continue; if (d[i + 1] > d[i]) blue++; else if (d[i] > d[i + 1] && d[i + 2] > 150) violet++; }
     return blue > 5 && violet > 5; }), 'in blue and violet');
   ok(await net().getAttribute('aria-checked') === 'true' && await netLabel() === 'Tesseract network is active', 'network on again');
+  // after the turn its 8 cubes light one after another, 4 a second, ten times round; it stops on the inner cube, which stays lit
+  const seenLit = new Set();
+  for (let k = 0; k < 8; k++) { seenLit.add(await look()); await wait(260); }
+  ok(seenLit.size >= 4, 'then its cubes light one after another (' + seenLit.size + ' pictures)');
+  await wait(18500);
+  const innerLit = () => page.evaluate(() => TESS.dom.tesseractSpinner(84, { parts: true, rest: true, cls: '.net-cube', mix: 1, lit: TESS.dom.tesseractSpinner(1).inner }).node.toDataURL());
+  const stopped = await look();
+  ok(stopped === await innerLit(), 'it stops with the inner cube lit');
+  await wait(300);
+  ok(await look() === stopped, 'and stays so');
+  await page.click('.tab[data-root=folders]'); await wait(400);
+  await page.click('.tab[data-root=network]'); await wait(800);
+  ok(await look() === stopped, 'left and came back: the inner cube still lit');
   await page.click('.tab[data-root=folders]'); await wait(500);
 
   // ---- sharing your library: in the menu, off at first
