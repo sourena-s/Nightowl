@@ -65,9 +65,8 @@ function oa(id, title, date) {
   await swipeIt();
   ok(await card.evaluate((x) => x.classList.contains('is-copied')) && !(await card.locator('.pcard-panel').count()), 'swiped right once: in the Private library, green, no panel');
   await swipeIt();
-  // swiped right again: its panel; a star tapped changes its stars
-  await card.locator('.panel-star').nth(1).click(); await wait(400);
-  ok(await card.evaluate((x) => x.classList.contains('is-copied')), 'swiped right, a star tapped: in the Private library');
+  // swiped right again: its panel
+  ok(await card.evaluate((x) => x.classList.contains('is-copied')) && await card.locator('.pcard-panel').count() === 1, 'swiped right again: in the Private library, its panel');
   ok(!(await card.locator('.feed-note-corner, .pcard-note-add').count()), 'no Write a note on the paper: the note is in its panel');
   await card.locator('.panel-note').fill('Read before the lab meeting'); await wait(900);
   await card.locator('.panel-done').click(); await wait(400);
@@ -144,7 +143,7 @@ function oa(id, title, date) {
   await page.click('.view-folders:not(.is-hidden) .ribbon-menu'); await wait(300);
   ok(/Off: only you/.test(await page.textContent('.sheet')), 'Share your library: off at first');
   await page.locator('.sheet .action', { hasText: 'Share your library' }).click(); await wait(300);
-  ok(/Never your notes, stars or PDFs/.test(await page.textContent('.sheet')), 'never notes, stars or PDFs');
+  ok(/Never your notes or PDFs/.test(await page.textContent('.sheet')), 'never notes or PDFs');
   ok(!/notes\b.*(on|off)/i.test(await page.$$eval('.sheet [role=radio]', (n) => n.map((x) => x.textContent).join(' '))), 'no choice about notes');
   await page.locator('.sheet [role=radio]', { hasText: 'Your followers' }).click(); await wait(500);
   ok(await page.evaluate(() => TESS.people.libraryShare()) === 'followers', 'shared with followers');
@@ -187,12 +186,11 @@ function oa(id, title, date) {
   await page.click('.is-visit .feed-boxes'); await wait(400);   // one by one
   const theirs = await page.$$eval('.is-visit .view-body .pcard-title', (n) => n.map((x) => x.textContent));
   ok(theirs.length === 2 && theirs.every((t) => /^Owen paper/.test(t)), 'his papers, not yours: ' + theirs);
-  ok(await page.$$eval('.is-visit .view-body .pcard .pcard-stars', (n) => n.length) === 0, 'his stars are not shown (not shared)');
-  ok(!(await page.isVisible('.is-visit .star-pick:not(.lib-pick)')), 'and no star filter');
+  ok(!/[\u2605\u2606]/.test(await page.textContent('.is-visit .view-body')), 'no stars');
   // sorted by my keywords: Spindles (mine, in his title), not Sleep (his keyword, not mine)
   const theirTags = await page.$$eval('.is-visit .view-body .pcard', (n) => n.map((x) => x.querySelector('.pcard-title').textContent + ':' + Array.from(x.querySelectorAll('.pcard-tags > .ltag')).map((t) => t.textContent).join(',')));
   ok(theirTags.indexOf('Owen paper on sleep spindles:Spindles') >= 0 && theirTags.indexOf('Owen paper on glial scars:') >= 0, 'his papers under my keywords: ' + theirTags);
-  // swiped right: in my library, with two stars, as from the Public library
+  // swiped right: in my library, as from the Public library
   const sp = page.locator('.is-visit .pcard', { hasText: 'glial scars' });
   const sb = await sp.boundingBox();
   await page.mouse.move(sb.x + 30, sb.y + 20); await page.mouse.down();
@@ -200,7 +198,7 @@ function oa(id, title, date) {
   await page.mouse.up(); await wait(500);
   ok(await sp.evaluate((x) => x.classList.contains('is-copied')), 'swiped right: green, in my Private library');
   const got = await page.evaluate(() => { const S = TESS.store; const r = S.list({ q: 'glial scars' }).rows[0]; return r ? S.get(r.id) : null; });
-  ok(got && got.priority >= 1 && !('notes' in got && got.notes), 'my copy, with the stars of the swipe: ' + (got && got.priority));
+  ok(got && !('notes' in got && got.notes), 'my copy, without his note');
   // a swipe to the left does nothing here
   const lb = await page.locator('.is-visit .pcard', { hasText: 'sleep spindles' }).boundingBox();
   await page.mouse.move(lb.x + 200, lb.y + 20); await page.mouse.down();

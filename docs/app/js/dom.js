@@ -360,8 +360,6 @@
     back: [['path', { d: 'M19 12H5M11 6l-6 6 6 6' }]],
     close: [['path', { d: 'M6 6l12 12M18 6L6 18' }]],
     more: [['circle', { cx: 12, cy: 5, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 12, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 19, r: 1.4, fill: 'currentColor' }]],
-    star: [['path', { d: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z' }]],
-    'star-fill': [['path', { d: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z', fill: 'currentColor' }]],
     edit: [['path', { d: 'M4 20h4L19.5 8.5l-4-4L4 16v4zM13.5 6.5l4 4' }]],
     share: [['circle', { cx: 18, cy: 5.5, r: 2.5 }], ['circle', { cx: 6, cy: 12, r: 2.5 }], ['circle', { cx: 18, cy: 18.5, r: 2.5 }], ['path', { d: 'M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1' }]],
     trash: [['path', { d: 'M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7M10 11v5M14 11v5' }]],

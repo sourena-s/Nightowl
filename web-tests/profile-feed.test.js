@@ -146,9 +146,8 @@ function oa(id, title, date, extra) {
     for (let i = 1; i <= 12; i++) { await page.mouse.move(box.x + 30 + i * 20, box.y + 20); await wait(16); }
     await page.mouse.up(); await wait(600);
   }
-  // swiped right: its panel; a star tapped saves it to the Private library
-  await second.locator('.panel-star').nth(1).click(); await wait(400);
-  ok(await second.evaluate((x) => x.classList.contains('is-copied')), 'swiped, a star tapped: copied, still in place');
+  // swiped right: saved to the Private library (and, again, its panel)
+  ok(await second.evaluate((x) => x.classList.contains('is-copied')), 'swiped: copied, still in place');
   ok(!(await page.$('.moved-part')), 'no moved group during this visit');
   await pullToRefresh(page); await wait(1200);
   ok(/Moved to Private library/.test(await page.textContent('.moved-part') || ''), 'after a refresh: the green Moved to Private library group');
