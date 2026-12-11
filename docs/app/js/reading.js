@@ -153,7 +153,8 @@
       d.lw = Math.round(d.label.length * CHAR + 2);
     });
     var parts = pieces(nodes, kept);
-    return { nodes: nodes, links: kept, clusters: groups, parts: parts };
+    var most = kept.reduce(function (m, l) { return Math.max(m, l.n); }, 0);
+    return { nodes: nodes, links: kept, clusters: groups, parts: parts, most: most };
   }
 
   /**
