@@ -1,5 +1,5 @@
 /*
- * Private library: holding the labels area edits the tags (rename, merge, delete, new); the PDF button and My note in
+ * Personal library: holding the labels area edits the tags (rename, merge, delete, new); the PDF button and My note in
  * a paper's corner; a PDF that is gone from the phone; Change tags while choosing. Run: node web-tests/tags.test.js
  */
 'use strict';

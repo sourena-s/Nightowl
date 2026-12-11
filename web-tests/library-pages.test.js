@@ -24,13 +24,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
   });
   await page.click('.tab[data-root=library]'); await wait(300); await page.click('.tab[data-root=folders]'); await wait(900);
 
-  // ---- Private library: the dots come before the chips
+  // ---- Personal library: the dots come before the chips
   const order = await page.evaluate(() => {
     const inner = document.querySelector('.view-folders .labels-inner');
     const kids = [...inner.children];
     return { pager: kids.findIndex((k) => k.classList.contains('lib-pager')), chips: kids.findIndex((k) => k.querySelector('.kw-pages')) };
   });
-  ok(!(await page.isVisible('.view-folders .lib-pager')), 'Private library: no page dots shown');
+  ok(!(await page.isVisible('.view-folders .lib-pager')), 'Personal library: no page dots shown');
   const box = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }, sel);
 
   // ---- the strip as high as the page shown

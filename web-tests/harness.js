@@ -27,7 +27,7 @@ async function openApp(options) {
   }, { night: options.night !== false, http: options.http || {}, cloud: options.cloud || null, tour: !!options.tour });
   if (options.cloudScript) await page.addInitScript({ content: options.cloudScript });
   await page.goto(INDEX);
-  await page.waitForSelector('.view-folders', { timeout: 15000 });   // the app opens on the Private library
+  await page.waitForSelector('.view-folders', { timeout: 15000 });   // the app opens on the Personal library
   if (!options.stayHome) {
     await goSearch(page, 'library');   // most tests start from Search, Papers
     await page.waitForSelector('.view-library:not(.is-hidden)', { timeout: 15000 });

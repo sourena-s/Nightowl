@@ -106,7 +106,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   ok(/#search$/.test(again.url()), 'key 3 opens Search, and the address names the tab');
   await again.keyboard.press('1');
   await again.waitForTimeout(300);
-  ok(/#private$/.test(again.url()), 'key 1 back to the Private library');
+  ok(/#private$/.test(again.url()), 'key 1 back to the Personal library');
   // opening a paper's screen and going Back
   await again.evaluate(() => window.__openDetailForTest(TESS.store.list({}).rows[0].id));
   await again.waitForTimeout(400);

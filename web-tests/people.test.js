@@ -84,7 +84,7 @@ async function makePhoto(page) {
   // ------------------------------------------------------------------ not set up: author search still works
   let app = await openApp();
   let page = app.page;
-  eq(await texts(page, '.tab-label'), ['Private library', 'Public library', 'Search', 'My network'], 'four tabs: one Search, and My network');
+  eq(await texts(page, '.tab-label'), ['Personal library', 'Public library', 'Search', 'My network'], 'four tabs: one Search, and My network');
   ok(!(await page.$('.view-library .modes')), 'no search modes in the library any more');
   await openAuthors(page);
   eq(await text(page, '.view-network .empty-title'), 'The network is not set up', 'without a project the network part says so');
@@ -451,7 +451,7 @@ async function makePhoto(page) {
   eq(await page.evaluate(() => window.Android.__net.sends.filter((x) => x.recipient === 'u-me').length), 0, 'removing deletes my copy on the server');
   await page.evaluate(() => { while (window.__tessBack()) { /* close everything */ } });
 
-  // choose several papers in the Private library and send them to Ann; they show in our message thread
+  // choose several papers in the Personal library and send them to Ann; they show in our message thread
   await page.evaluate(() => {
     TESS.store.insert({ type: 'article', title: 'Owl hearing', doi: '10.7777/hear', journal: 'Brain', year: 2024, authors: ['Strix, B'], tags: ['owls'] });
     TESS.store.insert({ type: 'article', title: 'Owl sight', doi: '10.7777/sight', journal: 'Brain', year: 2023, authors: ['Strix, B'], tags: ['owls'] });
@@ -495,7 +495,7 @@ async function makePhoto(page) {
   eq(await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'A paper for you' }).locator('.sender-note').textContent(), 'Read this', 'the note opens with the paper');
   await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'A paper for you' }).locator('.btn', { hasText: 'Add to library' }).click();
   await settle(page, 300);
-  ok(await page.evaluate(() => TESS.store.list({ q: 'A paper for you' }).rows.length === 1), 'added to the Private library from the thread');
+  ok(await page.evaluate(() => TESS.store.list({ q: 'A paper for you' }).rows.length === 1), 'added to the Personal library from the thread');
   eq(await page.evaluate(() => TESS.store.get(TESS.store.list({ q: 'A paper for you' }).rows[0].id).notes), 'From Ann M\u00fcller: Read this', 'their note is kept as the paper\u2019s note');
   eq(await page.locator('.view:not(.is-hidden) .msg-card', { hasText: 'A paper for you' }).locator('.pv-actions .btn').first().textContent(), 'In your library', 'then marked as in your library');
   await page.evaluate(() => { while (window.__tessBack()) { /* close everything */ } });

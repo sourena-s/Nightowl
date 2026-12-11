@@ -1,7 +1,7 @@
 /*
  * The speed changes keep everything safe and up to date: the backup to Download/Tesseract waits while the screen is in
- * use but is never lost (made when the app is put away, and after a quiet moment); the Private library still draws
- * again when a Concept is made; papers copied from the Public library still come to the Private library at once.
+ * use but is never lost (made when the app is put away, and after a quiet moment); the Personal library still draws
+ * again when a Concept is made; papers copied from the Public library still come to the Personal library at once.
  * Run: node web-tests/speed-safety.test.js   (Playwright; CHROME=/path/to/chrome to use an installed browser)
  */
 'use strict';
@@ -41,13 +41,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
   ok(await saves() === first + 2, 'put away: the backup is made at once, even right after a touch');
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
 
-  // ---- the Private library draws again when a Concept is made elsewhere
+  // ---- the Personal library draws again when a Concept is made elsewhere
   await page.click('.tab[data-root=library]'); await wait(300);
   await page.evaluate(() => TESS.store.setConcepts([{ name: 'Rest', words: ['Sleep'] }]));
   await page.click('.tab[data-root=folders]'); await wait(500);
   ok(/Rest/.test(await page.textContent('.view-folders .kw-page1')), 'the new Concept is on the Concepts page');
 
-  // ---- a paper added from elsewhere is in the Private library at once
+  // ---- a paper added from elsewhere is in the Personal library at once
   await page.click('.tab[data-root=library]'); await wait(300);
   await page.evaluate(() => TESS.store.importRefs([TESS.model.normalizeRef({ type: 'article', title: 'Paper four on glia', doi: '10.4444/s4', year: 2025, journal: 'Glia', authors: ['Roe, R.'], tags: ['Glia'] })]));
   await page.click('.tab[data-root=folders]'); await wait(500);

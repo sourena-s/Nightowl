@@ -245,7 +245,9 @@
    * all of them (once), then each one: its name (a tap turns notifying on or off); for authors All papers and a switch for any author position or only
    * first/senior author; Include global keywords; then its own keywords. At the bottom: send it.
    */
-  function readingPane(host, kind) {
+  function readingPane(host, kind, examples) {
+    // examples: the tour's own library, shown in place of yours (nothing is asked of the network or the phone for it)
+    var S = examples || TESS.store;
     var journal = kind === 'journal';
     var list = S.follows().filter(function (f) { return f.kind === kind; }).sort(function (a, b) { return a.label < b.label ? -1 : 1; });
     var global = (journal ? S.journalGroups() : S.authorGroups()).groups;
@@ -270,7 +272,7 @@
       drawRow(row, f);
     });
     // which authors have an active Tesseract account: asked of the server (kept a day), their rows redrawn
-    if (!journal && list.length) lookUpOnNetwork(list.map(function (f) { return ui.displayName(f.label); }), ui.guard(function () {
+    if (!journal && list.length && !examples) lookUpOnNetwork(list.map(function (f) { return ui.displayName(f.label); }), ui.guard(function () {
       rows.forEach(function (rf) { if (rf[0].isConnected) drawRow(rf[0], S.follows().filter(function (x) { return x.id === rf[1].id; })[0] || rf[1]); });
     }));
     // sending what you read: in the Search tab's menu. Journals: a list of a field's journals by impact, to tick
@@ -309,7 +311,8 @@
           S.setFollow(f.id, on ? oa : oa + ';senior', f.keywords);
           f = S.follows().filter(function (x) { return x.id === f.id; })[0] || f;
         } else S.setFollowOption(f.id, which, !on);
-        if (which === 'notify') { if (!on && ui.askNotify) ui.askNotify(); }
+        if (examples) { /* nothing to ask for */ }
+        else if (which === 'notify') { if (!on && ui.askNotify) ui.askNotify(); }
         else askSoon(nameOf(f));
         drawRow(row, f);
       }
@@ -972,9 +975,11 @@
       if (!err && fresh) { setMember(fresh); m = fresh; }
       poll();   // sets the starting point for "new" followers and messages
       render();
-      D.dialog({ title: 'Welcome, ' + m.name, cancel: 'Start',
-        body: 'You are verified as ' + (m.route === 'endorsed' ? 'a coauthor.' : 'a corresponding author.') + ' Find colleagues by name and follow them. ' +
-          (m.network_off === false ? 'Your Tesseract network is active.' : 'Your network is off until you switch it on in Profile: until then nobody can find you on Tesseract.') });
+      (ui.afterTour || function (fn) { fn(); })(function () {
+        D.dialog({ title: 'Welcome, ' + m.name, cancel: 'Start',
+          body: 'You are verified as ' + (m.route === 'endorsed' ? 'a coauthor.' : 'a corresponding author.') + ' Find colleagues by name and follow them. ' +
+            (m.network_off === false ? 'Your Tesseract network is active.' : 'Your network is off until you switch it on in Profile: until then nobody can find you on Tesseract.') });
+      });
     }));
   }
 
@@ -1296,7 +1301,7 @@
     }
     function sharedPane(host) {
       if (!shares) { host.appendChild(h('p.note-line', 'Loading\u2026')); return; }
-      if (!shares.length) { host.appendChild(h('p.note-line', 'You have not shared any papers. In your Private library, hold a paper to choose it, then tap Share publicly.')); return; }
+      if (!shares.length) { host.appendChild(h('p.note-line', 'You have not shared any papers. In your Personal library, hold a paper to choose it, then tap Share publicly.')); return; }
       var n = Object.keys(chosen).length;
       var all = n === shares.length;
       host.appendChild(n
@@ -1316,7 +1321,7 @@
       if (n) {
         host.appendChild(h('div.shared-foot', h('button.btn.btn-danger.btn-block', { type: 'button', onclick: ui.guard(function () {
           D.dialog({ title: 'Stop sharing ' + plural(n, 'paper') + '?',
-            body: [h('p', 'They leave your share history, and your followers no longer see them in their Public library from their next sync. Copies they already saved in their own Private library stay with them.')],
+            body: [h('p', 'They leave your share history, and your followers no longer see them in their Public library from their next sync. Copies they already saved in their own Personal library stay with them.')],
             confirm: 'Stop sharing', danger: true, onConfirm: ui.guard(function () {
               var ids = Object.keys(chosen);
               (function next(i) {
@@ -2133,7 +2138,7 @@
     /**
      * The network switch, small, under your name, after its label: on, the network is active and the tesseract (in the app icon's
      * colours) turns once; off (as after sign-up), an empty box, and others cannot find this profile, follow it or
-     * message you; connections stay. Sharing your library is in the Private library's menu.
+     * message you; connections stay. Sharing your library is in the Personal library's menu.
      */
     function networkToggle() {
       var on = !p.network_off;
@@ -2346,7 +2351,7 @@
 
 
     /**
-     * Your institute, from one of your papers: those you joined with, and those in your Private library with your family
+     * Your institute, from one of your papers: those you joined with, and those in your Personal library with your family
      * name among the authors; or any PMID or DOI. The server reads PubMed and takes your affiliation on that paper.
      */
     function pickInstitute() {
@@ -2942,10 +2947,10 @@
 
   TESS.people = { build: build, sendReading: function () { openSendReading(); }, findOnline: findOnline, syncFound: syncFound, readingPane: readingPane, openThread: function (p) { openThread(p); }, followingNames: followingNames, setSearch: setSearch, searchText: function () { return finder.input ? finder.input.value : ''; }, readingCount: function () { return S.follows().filter(function (f) { return f.kind === 'author'; }).length; }, badge: badge, render: function () { if (view) render(); }, annotateAuthor: annotateAuthor, poll: poll, onPhoto: onPhoto,
     myName: function () { var m = member(); return (m && m.name) || ''; },
-    // your Private library shared: 'off' (the start), 'followers' or 'everyone'; set(value, done)
+    // your Personal library shared: 'off' (the start), 'followers' or 'everyone'; set(value, done)
     libraryShare: function () { var m = member(); return (m && m.library_share) || 'off'; },
     setLibraryShare: function (value, done) { saveProfile({ library_share: value }, function () { if (done) done(); }); },
-    // the people you follow whose Private library is open to you: cb(err, [{ id, name }]) (none when not a member)
+    // the people you follow whose Personal library is open to you: cb(err, [{ id, name }]) (none when not a member)
     openLibraries: function (cb) {
       if (!canShare()) { cb(null, []); return; }
       C.rpc('my_network', {}, ui.guard(function (err, res) {

@@ -96,9 +96,9 @@ async function main() {
     results.push({ label, ms, prof, gen: await page.evaluate(() => TESS.store.generation()) });
   }
 
-  await time('Private library (first draw)', '.tab[data-root=folders]');
+  await time('Personal library (first draw)', '.tab[data-root=folders]');
   await time('Search tab', '.tab[data-root=library]');
-  await time('Private library again', '.tab[data-root=folders]');
+  await time('Personal library again', '.tab[data-root=folders]');
   await time('Private: one by one', '.view-folders .feed-boxes');
   await time('Private: back to boxes', '.view-folders .feed-boxes');
   await time('Private: open a box', '.view-folders .shelf-head');
@@ -115,7 +115,7 @@ async function main() {
   await time('Public: open a paper', '.view-feed .pcard .pcard-head');
   await time('My network', '.tab[data-root=network]', { settle: 50 });
   await time('Public library again', '.tab[data-root=feed]');
-  await time('Private library again 2', '.tab[data-root=folders]');
+  await time('Personal library again 2', '.tab[data-root=folders]');
   // the reading list and its switches (Search, Reading)
   await time('Search tab 2', '.tab[data-root=library]');
   await time('Search: Reading subtab', '.view-library .search-tabs button:not(.is-on)', { settle: 50 });

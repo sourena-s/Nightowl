@@ -85,7 +85,7 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   ok(dois.indexOf('10.9999/cited.1') < 0, 'not the DOI it cites');
   ok(!/No DOI/.test(await page.textContent('body')), 'no No DOI window');
 
-  // the Private library's chips: all off at first and every paper shown; a tap shows only that chip's papers (and those
+  // the Personal library's chips: all off at first and every paper shown; a tap shows only that chip's papers (and those
   // of the chips switched on with it); a page's name switches all of its chips on, then all off again
   await page.evaluate(() => { const M = TESS.model; TESS.store.importRefs([
     M.normalizeRef({ type: 'article', title: 'A paper on memory only', doi: '10.4444/m1', year: 2026, journal: 'Neuron', authors: ['Muller, A.'], tags: ['Memory'] }),
@@ -101,7 +101,7 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   const tap = async (pg, n) => { await chip(pg, n).evaluate((c) => c.click()); await wait(400); };
   const toPage = async (pg) => { await page.evaluate((i) => { const p = document.querySelector('.view-folders .kw-pages'); p.style.scrollBehavior = 'auto'; p.scrollLeft = p.children[i].offsetLeft - p.children[0].offsetLeft; p.dispatchEvent(new Event('scroll')); }, pg - 1); await wait(700); };
   const all3 = async () => { const t = await shown(); return /memory only/.test(t) && /spindles only/.test(t) && /by Berg/.test(t); };
-  ok(!(await isOn(2, 'Memory')) && !(await isOn(2, 'Spindles')), 'Private library: every chip off at first');
+  ok(!(await isOn(2, 'Memory')) && !(await isOn(2, 'Spindles')), 'Personal library: every chip off at first');
   ok(await all3(), 'and every paper shown');
   ok(await page.$eval('.view-folders .lib-span-tick.is-on', (b) => b.textContent) === 'All', 'the timeline at All');
   await tap(2, 'Memory');
@@ -129,7 +129,7 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   ok(await sq(2) === 'hidden' && await all3(), 'no chip on and nothing to bring back: no square');
   ok(!(await page.isVisible('.view-folders .labels-clear')), 'no X beside the search');
 
-  ok(!(await page.$('.view-folders .star-pick:not(.lib-pick)')), 'no stars button');
+  ok(!(await page.$('.view-folders .star-pick')), 'no stars button');
 
   // one page filters at a time; swiped to another, its chips all show off; a chip tapped there drops the other filter
   await toPage(3);

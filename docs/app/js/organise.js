@@ -1,5 +1,5 @@
 /*
- * Tidying the Private library's shelves (tags). Finds shelves to merge (the same topic spelled two ways, or two shelves
+ * Tidying the Personal library's shelves (tags). Finds shelves to merge (the same topic spelled two ways, or two shelves
  * holding nearly the same papers), names to clean up, and shelves for papers without keywords (an existing shelf named in the
  * paper, or a new one from keywords several papers share). An AI service can add its own proposals. Nothing changes
  * until the person accepts a proposal; apply() then works out one paper's new tags.

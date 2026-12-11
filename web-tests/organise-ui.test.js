@@ -1,5 +1,5 @@
 /*
- * Private library: Organise (proposals to merge, rename and fill shelves) and moving chosen papers between shelves.
+ * Personal library: Organise (proposals to merge, rename and fill shelves) and moving chosen papers between shelves.
  * Run: node web-tests/organise-ui.test.js
  */
 'use strict';

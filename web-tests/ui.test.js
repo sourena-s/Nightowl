@@ -432,8 +432,8 @@ async function main() {
   eq(await page.evaluate(() => Array.from(document.querySelectorAll('.sheet .chip')).map(c => c.textContent + (c.classList.contains('is-on') ? '+' : '-'))), ['to read+', 'owls+'], 'a new reference gets suggestions without asking');
   await page.click('.sheet .btn-primary'); await settle();
   await back(); await settle();
-  // the Private library: every label on top, the papers below, narrowed by the labels switched on
-  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.tab-label')).map(e => e.textContent)), ['Private library', 'Public library', 'Search', 'My network'], 'tabs in order');
+  // the Personal library: every label on top, the papers below, narrowed by the labels switched on
+  eq(await page.evaluate(() => Array.from(document.querySelectorAll('.tab-label')).map(e => e.textContent)), ['Personal library', 'Public library', 'Search', 'My network'], 'tabs in order');
   await page.click('.tab[data-root=folders]'); await settle();
   const topLabels = () => page.evaluate(() => Array.from(document.querySelectorAll('.view-folders .label-chip:not(.year-chip)')).map(e => e.textContent));
   eq((await topLabels()).slice(0, 2), ['to read', 'deep learning'], 'labels on top, most used first, no counts');
@@ -456,7 +456,7 @@ async function main() {
   eq(await back(), true, 'back switches the labels off');
   await settle();
   eq((await cards()).length, all, 'all papers again');
-  eq(await back(), false, 'the Private library is the home screen');
+  eq(await back(), false, 'the Personal library is the home screen');
   await goSearch(page, 'library'); await settle();
   eq(await $count('.view-library:not(.is-hidden)'), 1, 'paper search again');
 
@@ -628,11 +628,11 @@ async function main() {
   await page.locator('.view-feed .pcard', { hasText: 'Owl vision' }).click(); await settle(300);
   ok(await page.evaluate(() => document.querySelector('.view-feed .pcard.is-open .pcard-title').textContent === 'Owl vision preprint'), 'tapping a paper opens its preview');
   await page.locator('.view-feed .pcard.is-open .pv-actions .btn', { hasText: 'Add to library' }).click(); await settle();
-  ok((await toast()) !== 'Added to your Private library', 'no message when a paper is added');
+  ok((await toast()) !== 'Added to your Personal library', 'no message when a paper is added');
   ok(await page.evaluate(() => TESS.store.list({ q: 'Owl vision preprint' }).rows.length === 1), 'it is in the library');
   eq(await feedTitles(), ['Owls at dusk', 'Owl vision preprint'], 'added paper stays in the public library, where it was');
   await shot('23b-copied-to-private');
-  ok(await page.evaluate(() => { const c = document.querySelector('.view-feed .pcard.is-copied'); return !!c && c.classList.contains('is-open') && /Copied to your Private library/.test(c.textContent); }), 'open still, with a green border saying it was copied');
+  ok(await page.evaluate(() => { const c = document.querySelector('.view-feed .pcard.is-copied'); return !!c && c.classList.contains('is-open') && /Copied to your Personal library/.test(c.textContent); }), 'open still, with a green border saying it was copied');
   await page.evaluate(() => TESS.views && 0); await page.click('.tab[data-root=folders]'); await settle(); await page.click('.tab[data-root=feed]'); await settle(300);
   ok(await page.evaluate(() => { const c = Array.from(document.querySelectorAll('.view-feed .pcard')).filter(e => /Owl vision preprint/.test(e.textContent))[0]; return !!c && c.classList.contains('is-copied'); }), 'and still marked on the next visit');
   await goSearch(page, 'library'); await settle();
@@ -785,9 +785,9 @@ async function main() {
   eq(await toast(), 'The file could not be read.', 'native errors surface as a message');
 
   // ---------------------------------------------------------------- back button at the root, a large library
-  eq(await back(), true, 'back from Paper search goes to the Private library');
+  eq(await back(), true, 'back from Paper search goes to the Personal library');
   await settle();
-  eq(await back(), false, 'back on the Private library lets the app close');
+  eq(await back(), false, 'back on the Personal library lets the app close');
   await goSearch(page, 'library'); await settle();
   let ris = '';
   for (let i = 0; i < 3000; i++) {
