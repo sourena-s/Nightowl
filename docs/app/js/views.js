@@ -6645,13 +6645,46 @@
       var lines = chosen.map(function (it) {
         if (it.chip) return (it.p.kind === 'shelve' ? 'Add ' : '') + chipText(it.p, it.input.value) + (it.p.kind === 'shelve' ? ' papers' : '');
         var v = it.input.value.trim(), hd = it.card.querySelector('.org-head').textContent;
+        // short: the keywords and an arrow
+        if (it.p.kind === 'merge' && it.p.from) return it.p.from.join(' + ') + ' \u2192 ' + (v || it.p.into);
+        if (it.p.kind === 'rename' && it.p.from) return it.p.from + ' \u2192 ' + (v || it.p.to);
+        if (it.p.kind === 'delete' && it.p.tag) return 'Delete ' + it.p.tag;
         if (it.p.kind === 'concept-rename') return hd + ' to \u201c' + v + '\u201d';
         if (it.p.kind === 'concept') return hd + (v && v !== it.p.name ? ', named \u201c' + v + '\u201d' : it.p.was ? '' : ', named \u201c' + it.p.name + '\u201d');
         return hd + (it.p.kind === 'delete' || it.p.manual ? '' : ': ' + v);
       });
-      D.dialog({ title: 'Apply ' + plural(chosen.length, 'change') + '?', confirm: 'Apply',
-        body: h('ul.org-confirm', lines.map(function (l) { return h('li', l); })),
-        onConfirm: guard(run) });
+      // a compact row per change, each with its tick: untick here what not to apply (it is unticked in the list too)
+      function setOn(it, on) {
+        it.on = on;
+        if (it.chip) { if (it.refresh) it.refresh(); }
+        else { it.check.checked = on; it.card.classList.toggle('is-off', !on); }
+      }
+      var ticks = [], applyBtn = null, title = h('span');
+      function recount() {
+        var n = chosen.filter(function (it) { return it.on; }).length;
+        title.textContent = 'Apply ' + plural(n, 'change') + '?';
+        if (applyBtn) { applyBtn.disabled = !n; applyBtn.textContent = n ? 'Apply ' + n : 'Apply'; }
+        allBtn.textContent = n === chosen.length ? 'Untick all' : 'Tick all';
+        count();
+      }
+      var allBtn = h('button.inline-link.org-confirm-all', { type: 'button', onclick: function () {
+        var on = !chosen.every(function (it) { return it.on; });
+        chosen.forEach(function (it, i) { setOn(it, on); ticks[i].checked = on; });
+        recount();
+      } }, 'Untick all');
+      var rows = h('ul.org-confirm', chosen.map(function (it, i) {
+        var tick = h('input', { type: 'checkbox', 'aria-label': lines[i] });
+        tick.checked = true;
+        tick.addEventListener('change', function () { setOn(it, tick.checked); recount(); });
+        ticks.push(tick);
+        return h('li', h('label.org-confirm-row', tick, h('span', lines[i])));
+      }));
+      D.dialog({ title: '', confirm: 'Apply', body: h('div.org-confirm-box', h('div.org-confirm-head', h('b.org-confirm-title', title), allBtn), rows),
+        onConfirm: guard(function () { if (items.some(function (it) { return it.on; })) run(); }) });
+      var dlg = doc.querySelectorAll('.overlay-dialog');
+      dlg = dlg[dlg.length - 1];
+      applyBtn = dlg ? dlg.querySelector('.dialog-buttons .btn-primary') : null;
+      recount();
     }
     function run() {
       var chosen = items.filter(function (it) { return it.on; }).map(chosenOf);

@@ -48,6 +48,12 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   ok(asked.indexOf('gemini:combine') >= 0 && asked.indexOf('mistral:combine') > asked.indexOf('gemini:combine'), 'Gemini first to combine; failing, Mistral combines');
   const logLines = await page.$$eval('.org-log li', (n) => n.map((x) => x.textContent));
   ok(logLines.length > 0 && logLines.every((t) => !/failed/.test(t)), 'every step answered, combined: ' + logLines.join(' / '));
+  // applying: a ticked compact row per change; unticking one counts down
+  await page.evaluate(() => [...document.querySelectorAll('.view:not(.is-hidden) .btn-primary.btn-block')].pop().click()); await page.waitForTimeout(400);
+  const rows = await page.$$eval('.org-confirm input', (x) => x.map((i) => i.checked));
+  ok(rows.length > 0 && rows.every(Boolean), 'the confirmation: a tick for each change, all ticked (' + rows.length + ')');
+  await page.locator('.org-confirm input').first().click(); await page.waitForTimeout(200);
+  ok(/Apply (\d+) change/.test(await page.textContent('.org-confirm-title')) && Number(/Apply (\d+)/.exec(await page.textContent('.org-confirm-title'))[1]) === rows.length - 1, 'unticked one: one fewer to apply');
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();
   console.log('organise-parallel: ' + passed + ' passed, ' + failed + ' failed');
