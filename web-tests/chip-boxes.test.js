@@ -90,6 +90,14 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
     await flick(v, 30); await wait(900);
     ok(await at(v) === 'Journals', v + ': and back: Journals');
   }
+  // the slide between topic pages is quick: about 110ms (the browser's own smooth scroll takes about three times that)
+  const took = await page.evaluate(() => new Promise((done) => {
+    const p = document.querySelector('.view-feed .kw-pages'), at = Math.round(p.scrollLeft / p.clientWidth), i = at >= 2 ? at - 1 : at + 1;
+    const to = p.children[i].offsetLeft - p.children[0].offsetLeft, t0 = performance.now();
+    p.slideTo(i);
+    (function f() { if (Math.abs(p.scrollLeft - to) < 1) done(Math.round(performance.now() - t0)); else if (performance.now() - t0 > 2000) done(-1); else requestAnimationFrame(f); })();
+  }));
+  ok(took > 0 && took < 200, 'the slide to the next topics takes ' + took + 'ms');
   // your own reading logic (Search logic): each author with the quill, each journal with the open book
   await page.evaluate(() => { TESS.store.addFollow({ kind: 'journal', label: 'Brain', oa: 'filter=primary_location.source.id:S1', keywords: [] }); });
   await page.click('.tab[data-root=library]'); await wait(800);

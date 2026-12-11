@@ -4175,7 +4175,7 @@
       // the topic slider: that page's chips, and the boxes by it
       if (i === feedPage) return;
       var pg = feedPagesNow;
-      if (pg && pg.isConnected && pg.clientWidth) { pg.scrollTo({ left: pg.children[i].offsetLeft - pg.children[0].offsetLeft, behavior: 'smooth' }); return; }
+      if (pg && pg.isConnected && pg.clientWidth && pg.slideTo) { pg.slideTo(i); return; }
       feedPage = i;   // the filters folded away: the papers alone
       draw(lastItems, lastWaiting, true, true);
     }));
@@ -4262,8 +4262,11 @@
       if (!boxView || feedQuery) return;
       var i = Math.max(0, Math.min(3, (feedPage < 0 ? 0 : feedPage) + dir));
       if (i === feedPage) return;
+      body.scrollTop = 0;
+      var pg = feedPagesNow;
+      if (pg && pg.isConnected && pg.clientWidth && pg.slideTo) { pg.slideTo(i); return; }   // the strip slides; the papers follow
       feedPage = i;
-      draw(lastItems, lastWaiting); body.scrollTop = 0;
+      draw(lastItems, lastWaiting, true, true);
     });
     var renderSeq = 0;
     var PAGE = 40;            // papers drawn at first (more as you scroll): a quick first screen
@@ -5623,12 +5626,38 @@
       setH(Math.max(kids[i].offsetHeight, kids[Math.min(kids.length - 1, i + 1)].offsetHeight));
     }
     function settle() {
+      if (sliding) return;   // our own slide: settled when it ends
       root.clearTimeout(settleT); settleT = null;
       aim = null;
       fit(true);
       settled.forEach(function (cb) { cb(); });
     }
     pages.onSettle = function (cb) { settled.push(cb); };
+    /**
+     * To page i, fast (110ms, easing out; the browser's own smooth scroll takes about three times as long). The snap is
+     * off while it slides (it would pull against it), and the strip settles when it arrives.
+     */
+    var sliding = null;
+    pages.slideTo = function (i) {
+      var kids = pages.children;
+      if (!kids.length) return;
+      i = Math.max(0, Math.min(kids.length - 1, i));
+      var to = kids[i].offsetLeft - kids[0].offsetLeft, from = pages.scrollLeft, t0 = 0, MS = 110;
+      if (!pages.clientWidth) { pages.scrollLeft = to; return; }
+      aim = i;
+      if (sliding) root.cancelAnimationFrame(sliding);
+      pages.style.scrollSnapType = 'none';
+      function step(t) {
+        if (!t0) t0 = t;
+        var k = Math.min(1, (t - t0) / MS), e = 1 - Math.pow(1 - k, 3);
+        pages.scrollLeft = from + (to - from) * e;
+        if (k < 1) { sliding = root.requestAnimationFrame(step); return; }
+        sliding = null;
+        pages.style.scrollSnapType = '';
+        settle();
+      }
+      sliding = root.requestAnimationFrame(step);
+    };
     if ('onscrollend' in root) pages.addEventListener('scrollend', settle);
     pages.addEventListener('scroll', function () { root.clearTimeout(settleT); settleT = root.setTimeout(settle, 'onscrollend' in root ? 400 : 140); }, { passive: true });
     pages.addEventListener('scroll', fit, { passive: true });
@@ -5649,8 +5678,7 @@
       swipedAt = Date.now();   // a swipe, not a tap on the chip it began on
       var i = Math.max(0, Math.min(pages.children.length - 1, from + (dx < 0 ? 1 : -1)));
       if (i === from) return;
-      aim = i;
-      pages.scrollTo({ left: pages.children[i].offsetLeft - pages.children[0].offsetLeft, behavior: 'smooth' });
+      pages.slideTo(i);
     }, { passive: true });
     pages.addEventListener('touchcancel', function () { tst = null; }, { passive: true });
     pages.addEventListener('pointerdown', function (e) { st = e.button === 0 && e.pointerType !== 'touch' ? { x: e.clientX, y: e.clientY, at: pages.scrollLeft, id: e.pointerId } : null; });
@@ -5663,8 +5691,7 @@
       swipedAt = Date.now();   // a swipe, not a tap on the chip it began on
       if (moved) return;       // the strip moved by itself
       var w = pages.clientWidth || 1, i = Math.round(pages.scrollLeft / w) + (dx < 0 ? 1 : -1);
-      i = Math.max(0, Math.min(pages.children.length - 1, i));
-      pages.scrollTo({ left: pages.children[i].offsetLeft - pages.children[0].offsetLeft, behavior: 'smooth' });
+      pages.slideTo(i);
     });
     pages.addEventListener('click', function (e) { if (Date.now() - swipedAt < 400) { e.preventDefault(); e.stopPropagation(); } }, true);
     if (root.ResizeObserver) {
@@ -5805,7 +5832,7 @@
       // the topic slider: that page's chips slide in (the swipe's own way), and the shelves follow
       if (i === libPage) return;
       var to = kwPages.children[i].offsetLeft - kwPages.children[0].offsetLeft;
-      if (kwPages.clientWidth) { kwPages.scrollTo({ left: to, behavior: 'smooth' }); return; }   // the scroll does the rest
+      if (kwPages.clientWidth) { kwPages.slideTo(i); return; }   // the scroll does the rest
       libPage = i; paintPager(); kwPages.scrollLeft = to; render(true);   // the filters folded away: the papers alone
     }));
     // whose library this is (yours, or someone's shared with you) is chosen in the three-stripe menu: My library.
@@ -5896,9 +5923,11 @@
     topicSwipe(body, function (dir) {
       var i = Math.max(0, Math.min(PAGES.length - 1, libPage + dir));
       if (i === libPage) return;
+      body.scrollTop = 0;
+      if (kwPages.clientWidth) { kwPages.slideTo(i); return; }   // the strip slides; the shelves follow
       libPage = i; paintPager();
-      kwPages.scrollLeft = kwPages.children[i].offsetLeft;
-      render(); body.scrollTop = 0;
+      kwPages.scrollLeft = kwPages.children[i].offsetLeft - kwPages.children[0].offsetLeft;
+      render(true);
     });
     function paintFilter() {
       var on = path.length > 0 || SPANS[span][0] > 0;
