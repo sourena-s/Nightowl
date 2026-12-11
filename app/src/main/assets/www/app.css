@@ -1497,8 +1497,8 @@ button.badge-preprint.is-link { background: color-mix(in srgb, #9B8CFF 16%, tran
 .labels-top.filter-panel.is-open { padding-bottom: 4px; }
 .filter-panel .filter-head.is-toggle { padding: 2px 2px 2px; }
 .kw-page { max-height: calc((100vh - 150px) / 3 - 40px); max-height: calc((100dvh - 150px) / 3 - 40px); min-height: 44px; }
-/* every topic page, the first too, with a faint line at its left */
-.kw-page { border-left: 2px solid var(--line); padding-left: 10px; }
+/* no line at the side of the topic pages */
+.kw-page { padding-left: 10px; }
 .kw-page.kw-page1 { flex-basis: calc(100% - 10px); padding-right: 8px; }
 /* the page dots sit above the chips */
 .lib-pager { display: flex; justify-content: center; gap: 5px; margin: 2px 0 5px; }
