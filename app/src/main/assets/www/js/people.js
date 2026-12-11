@@ -2161,18 +2161,15 @@
      */
     var emailInfo = null, emailAt = 0;
     var netSpin = null, netTurning = false;   // your tesseract above your name, and whether it is turning
-    var secBody = null;   // Account security's dialog, while it is open: its body
+    var secBody = null, secEntry = null;   // Account security's dialog, while it is open: its body
     // a line each: its name, the address, and a small Edit
     function fieldRow(label, value, onclick) {
       return h('div.profile-field', h('span.profile-field-label', label), value ? h('span.profile-field-value', value) : null, editTag(onclick, 'Change ' + label.toLowerCase()));
     }
     function emailsBox() {
       var box = h('div.profile-emails');
-      // Account security: only a label; tapped, its options (personal email, password) open in a dialog of their own
-      function securityLabel() {
-        box.appendChild(h('button.profile-security', { type: 'button', 'aria-haspopup': 'dialog', onclick: ui.guard(openSecurity) }, 'Account security'));
-      }
-      securityLabel();
+      // Account security: in the menu (three stripes), a dialog of its own
+      securityOf = { open: openSecurity, head: head };
       drawSecurity(emailInfo);   // the dialog, when open, follows the profile (a change begun, saved or cancelled)
       if (!emailInfo || Date.now() - emailAt > 20000) {
         C.fn('emails', null, ui.guard(function (err, e) {
@@ -2190,8 +2187,8 @@
     function openSecurity() {
       if (secBody) return;
       secBody = h('div.security-body');
-      D.dialog({ title: 'Account security', cancel: 'Close', body: secBody, onClose: function () {
-        secBody = null;
+      secEntry = D.dialog({ title: 'Account security', cancel: 'Close', body: secBody, onClose: function () {
+        secBody = null; secEntry = null;
         if (editing === 'password' || editing === 'email-personal' || editing === 'email-institution') endEdit();
       } });
       drawSecurity(emailInfo);
@@ -2218,6 +2215,13 @@
         if (e.personal && editing === 'email-personal' && editPad) secBody.appendChild(editPad);
       }
       secBody.appendChild(slot('password', S.getMeta('has_password', '') ? addRow('Change password', editPassword, 'edit') : addRow('Set a password', editPassword)));
+      // the account itself: blocked people, signing out, deleting it (the dialog closes first)
+      function then(fn) { return ui.guard(function () { if (secEntry) secEntry.close(); fn(); }); }
+      var blocked = S.getMeta('people_blocked', '');
+      secBody.appendChild(h('div.security-actions',
+        blocked && JSON.parse(blocked).length ? h('button.btn.btn-outline.btn-block', { type: 'button', onclick: then(openBlocked) }, icon('close', 16), 'Blocked people') : null,
+        h('button.btn.btn-outline.btn-block', { type: 'button', onclick: then(signOut) }, icon('export', 16), 'Sign out', h('span.security-hint', C.state().email || '')),
+        h('button.btn.btn-outline.btn-block.security-delete', { type: 'button', onclick: then(deleteAccount) }, icon('trash', 16), 'Delete my account')));
     }
     function reloadEmails() { emailAt = 0; paint(); }
     /** Your password, typed in place. */
@@ -2740,18 +2744,22 @@
     }));
   }
 
+  // the open own profile's Account security (set when your profile is drawn)
+  var securityOf = null;
+  function openSecurityFromMenu() {
+    if (!securityOf || !root.document.body.contains(securityOf.head)) openOwnProfile();
+    if (securityOf) securityOf.open();
+  }
   function openAccount() {
     var st = C.state();
     var m = member();
     var items = [];
-    items.push({ icon: 'sparkle', label: 'AI models and services', action: ui.guard(function () { ui.openTagSetup(); }) });
-    if (st.signedIn && m) items.push({ icon: 'tome', label: 'Send your reading list', hint: 'The people and journals you read, with their keywords, to someone on Tesseract', action: ui.guard(openSendReading) });
     if (st.signedIn && m && isDeveloper(st.email)) items.push({ icon: 'envelope', label: 'Send invites (developer)', hint: 'Any address, as many as you like', action: ui.guard(openDeveloperInvite) });
     if (st.signedIn && m && m.route === 'author') items.push({ icon: 'envelope', label: 'Invite researchers', hint: 'Co-authors and colleagues at your institution, up to seven', action: ui.guard(openInvite) });
     if (st.signedIn && m) items.push({ icon: 'person', label: 'Your profile', hint: m.name, action: ui.guard(function () { openMember(m.id ? m : { id: st.user, name: m.name, affiliation: m.affiliation, route: m.route, pmids: m.pmids }); }) });
-    var blocked = S.getMeta('people_blocked', '');
-    if (st.signedIn && blocked && JSON.parse(blocked).length) items.push({ icon: 'close', label: 'Blocked people', action: ui.guard(openBlocked) });
-    if (st.signedIn) {
+    // a member: Account security holds the addresses, the password, blocked people, signing out and deleting
+    if (st.signedIn && m) items.push({ icon: 'person', label: 'Account security', hint: 'Email addresses, password, blocked people, sign out', action: ui.guard(openSecurityFromMenu) });
+    else if (st.signedIn) {
       items.push({ icon: 'export', label: 'Sign out', hint: st.email, action: ui.guard(signOut) });
       items.push({ icon: 'trash', label: 'Delete my account', hint: 'Removes your membership, follows and messages', action: ui.guard(deleteAccount) });
     }
