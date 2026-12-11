@@ -47,7 +47,17 @@ function oa(id, title, date, extra) {
   ok(!/publication record/.test(await page.textContent('.view-network .profile')), 'no description on the page');
   ok(await page.$eval('.view-network .net-toggle + .net-what', (b) => b.textContent) === '(What\u2019s this?)', "(What's this?) under the switch");
   ok(await page.$eval('.view-network .profile-top', (t) => { const a = t.querySelector('.profile-photo').getBoundingClientRect(), b = t.querySelector('.net-side').getBoundingClientRect(); return b.left >= a.right; }), 'the switch is on the right of the tesseract');
-  ok(await page.$eval('.view-network .profile-security', (b) => getComputedStyle(b).color) === await page.$eval('.view-network .profile-add', (b) => getComputedStyle(b).color), 'Account security in the colour of the other items');
+  ok(!(await page.$('.view-network .profile-security')), 'Account security is not on the profile (it is in the menu)');
+  await page.click('.view-network .ribbon-menu'); await wait(300);
+  const netMenu = await page.$$eval('.sheet .action-label', (n) => n.map((x) => x.textContent));
+  ok(netMenu.indexOf('Account security') >= 0 && netMenu.indexOf('AI models and services') < 0 && netMenu.indexOf('Send your reading list') < 0 && netMenu.indexOf('Sign out') < 0, 'the network menu: Account security; no AI models, reading list or Sign out: ' + netMenu.join(', '));
+  await page.keyboard.press('Escape'); await wait(300);
+  ok(!(await page.$('.view-feed .ribbon-menu')), 'the Public library: no menu (pulling looks for new papers)');
+  await page.click('.tab[data-root=library]'); await wait(300);
+  await page.click('.view-library .ribbon-menu'); await wait(300);
+  ok(!/Library tools/.test(await page.textContent('.sheet')), 'the Search menu: no Library tools');
+  await page.keyboard.press('Escape'); await wait(300);
+  await page.click('.tab[data-root=network]'); await wait(400);
   await page.click('.view-network .net-what'); await wait(300);
   ok(/publication record/.test(await page.textContent('.overlay-dialog')), 'it opens a window explaining the network');
   await page.keyboard.press('Escape'); await wait(300);

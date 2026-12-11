@@ -164,7 +164,7 @@
     });
     var node = h('header.bar.ribbon', h('div.search.ribbon-search', icon('search', 20), input, clear),
       extras || null, helpButton(),
-      D.iconButton('menu', menuLabel || 'Menu', guard(onMenu), 'ribbon-menu'));
+      onMenu ? D.iconButton('menu', menuLabel || 'Menu', guard(onMenu), 'ribbon-menu') : null);
     return { node: node, input: input, set: function (t) { input.value = t; clear.hidden = !t; } };
   }
 
@@ -257,7 +257,7 @@
     { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Menu', text: 'Import papers, organise keywords, AI, settings and library tools.' },
     { tab: 'feed', sel: '.tab[data-root=feed]', title: 'Public library', text: 'Tab 2: new papers of the authors, journals and searches you read, and papers shared by people you follow.' },
     { tab: 'feed', sel: '.view-feed .view-body .pcard', title: 'A new paper', text: 'Swipe right: saved to your Private library (green). Again: share it (yellow). Swipe left: out of scope (red).' },
-    { tab: 'feed', sel: '.view-feed .ribbon-menu', title: 'What you read', text: 'Read authors, journals and searches, and choose how often to look for new papers.' },
+    { tab: 'feed', sel: '.view-feed .ribbon-search', title: 'New papers', text: 'Search them here. Pull the papers down to look for new ones now.' },
     { tab: 'library', sel: '.tab[data-root=library]', title: 'Search', text: 'Tab 3: find any paper by its title, DOI or PubMed ID, and add it.' },
     { tab: 'library', sel: '.view-library [data-sub=authors]', title: 'What you read', text: 'The authors and journals you read, with their keywords.' },
     { tab: 'network', sel: '.tab[data-root=network]', title: 'My network', text: 'Tab 4 (optional): your profile, the people you follow, messages and shared libraries.' },
@@ -728,9 +728,8 @@
       D.iconButton('menu', 'Search menu', guard(function () {
         D.actionSheet('Search', [
           TESS.people && TESS.people.sendReading ? { icon: 'envelope', label: 'Send my reading logic and keywords to a follower', hint: 'The authors and journals you read, and your keywords and Concepts, as a message',
-            action: guard(function () { if (needNetwork(false)) return; TESS.people.sendReading(); }) } : null,
-          { icon: 'more', label: 'Library tools', hint: 'Export, back up, import and more', action: guard(openTools) }
-        ]);
+            action: guard(function () { if (needNetwork(false)) return; TESS.people.sendReading(); }) } : null
+        ]);   // (Library tools: in the Private library's menu)
       }), 'ribbon-menu'));
     var fab = h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28));
     function showSub(name) {
@@ -3801,7 +3800,7 @@
     var boxBtn = D.iconButton('groups', 'Show the papers in boxes', guard(function () {
       boxView = !boxView; S.setMeta('public_boxes', boxView ? '1' : ''); draw(lastItems, lastWaiting); body.scrollTop = 0;
     }), 'feed-boxes');
-    var top = ribbon('Search papers', function (q) { feedQuery = q; render(); }, function () { openMenu(); }, 'Public library menu',
+    var top = ribbon('Search papers', function (q) { feedQuery = q; render(); }, null, null,
       [boxBtn]);
     var cloud = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read and follow' });
     var timeRow = h('div.label-cloud.year-row', { role: 'group', 'aria-label': 'How recent' });
@@ -3878,11 +3877,6 @@
     }
     var lastShownAll = true;
 
-    function openMenu() {
-      D.actionSheet('Public library', [
-        { icon: 'refresh', label: 'Check for new papers now', action: guard(function () { refreshing = true; render(); feedNow('when you asked'); }) }
-      ]);
-    }
 
     /** Follow one journal: optional keywords (any one in the title or abstract), then its new papers come here. */
     function followSource(j) {

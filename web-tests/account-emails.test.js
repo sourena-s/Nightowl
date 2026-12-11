@@ -30,19 +30,21 @@ const NET = `window.__netFn = {
   while (await page.$('.overlay-dialog')) { await page.keyboard.press('Escape'); await wait(200); }
   const emails = () => page.textContent('.view-network .profile-emails');
   // the addresses are in Account security's dialog: opened, read, closed
-  const sec = async () => { if (!(await page.$('.overlay-dialog .security-body'))) { await page.click('.profile-security'); await wait(300); } return page.textContent('.overlay-dialog .security-body'); };
+  // Account security: in the menu (three stripes)
+  const openSec = async () => { await page.click('.view-network .ribbon-menu'); await wait(300); await page.locator('.sheet .action', { hasText: 'Account security' }).click(); await wait(400); };
+  const sec = async () => { if (!(await page.$('.overlay-dialog .security-body'))) { await openSec(); } return page.textContent('.overlay-dialog .security-body'); };
   ok(!/Institutional email/.test(await emails()), 'the Profile itself shows no address');
   ok(/Institutional email\s*a\.muller@erasmusmc\.nl/.test(await sec()), 'Account security: the institutional email');
   await page.keyboard.press('Escape'); await wait(300);
 
   // ---- a personal address: a code, then it is on the account
-  // Account security: only a label on the Profile; tapped, the personal email and the password in a dialog of their own
-  ok(!(await page.$('.profile-emails .profile-add')) && /^Account security$/.test((await page.textContent('.profile-security')).trim()), 'Account security: a label, nothing under it');
-  ok(!(await page.$('.profile-security svg')) && await page.getAttribute('.profile-security', 'aria-haspopup') === 'dialog', 'no arrow: it opens a dialog');
-  await page.click('.profile-security'); await wait(300);
+  // Account security: not on the Profile; in the menu, the personal email, the password and the account in a dialog
+  ok(!(await page.$('.profile-emails .profile-add')) && !(await page.$('.profile-security')), 'nothing of it on the Profile');
+  await openSec();
   const dlg = '.overlay-dialog .security-body';
   ok(/Account security/.test(await page.textContent('.overlay-dialog .dialog-title')), 'tapped: a dialog titled Account security');
   ok(/Set a password|Change password/.test(await page.textContent(dlg)) && /Personal email/.test(await page.textContent(dlg)), 'in it: the password and the personal email');
+  ok(/Sign out/.test(await page.textContent(dlg)) && /Delete my account/.test(await page.textContent(dlg)), 'and Sign out and Delete my account');
   ok(!/Set a password|Change password/.test(await emails()), 'not on the Profile itself');
   await page.locator(dlg + ' .profile-add', { hasText: 'Personal email' }).click(); await wait(300);
   await page.fill(dlg + ' .inline-edit input[type=email]', 'Ann.Home@gmail.com');
@@ -59,7 +61,7 @@ const NET = `window.__netFn = {
   ok(await page.$(dlg + ' .inline-edit input[type=password]'), 'the password is typed in the dialog');
   await page.locator('.overlay-dialog .dialog-buttons button', { hasText: 'Close' }).click(); await wait(400);
   ok(!(await page.$('.overlay-dialog')) && !(await page.$('.view-network .inline-edit')), 'Close: the dialog and the unsaved change are gone');
-  await page.click('.profile-security'); await wait(300);
+  await openSec();
   ok(!(await page.$(dlg + ' .inline-edit')) && /Personal email\s*ann\.home@gmail\.com/.test(await page.textContent(dlg)), 'opened again: the rows, the personal email kept');
   await page.keyboard.press('Escape'); await wait(300);
   ok(!(await page.$('.overlay-dialog')), 'Esc closes it too');
