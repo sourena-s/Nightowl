@@ -486,6 +486,7 @@
     if (!visiting) items.push(
       { icon: 'sparkle', label: 'AI services', hint: T.configured() ? T.picked().map(function (p) { return p.name; }).join(', ') : 'Not set up', action: guard(openTagSetup) },
       { icon: 'more', label: 'Export and settings', hint: 'Back up, save folder, theme', action: guard(openTools) }, sep);
+    items.push({ icon: 'network', label: 'Reading network', hint: 'Authors to read, keywords you miss', action: guard(openReadingNetwork) }, sep);
     if (P && P.menuItems) items = items.concat(P.menuItems(), [sep]);
     items.push(tourItem() || { icon: 'help', label: 'Tour', hint: 'Take the tour', action: guard(startTour) });
     if (P && P.termsItem) items.push(P.termsItem());
@@ -2839,6 +2840,148 @@
     else if (kind === 'enw') bridge.saveText('tesseract-library-' + day + '.enw', 'application/x-endnote-refer', X.libraryToEndnote(refs));
     else if (kind === 'csl') bridge.saveText('tesseract-library-' + day + '.json', 'application/vnd.citationstyles.csl+json', X.libraryToCsl(refs));
     else bridge.saveText('tesseract-library-' + day + '.ris', 'application/x-research-info-systems', X.libraryToRis(refs));
+  }
+
+  // =====================================================================
+  // Reading network (three-stripe menu): whom to read and which keywords you may be missing
+  // =====================================================================
+
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function svgEl(name, attrs) {
+    var el = doc.createElementNS(SVGNS, name);
+    Object.keys(attrs || {}).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+    return el;
+  }
+
+  /**
+   * The authors you read and those they write with (from the papers in this library), drawn as a graph pruned to the
+   * strongest links; who else to read; keywords the papers carry that you do not have, and papers that mention one of
+   * your keywords without having it.
+   */
+  function openReadingNetwork() {
+    var R = TESS.reading;
+    var body = h('div.reading');
+    var view = frame('Reading network', null, body);
+    push(view);
+    function mine() {
+      var ks = S.tagCounts().map(function (t) { return t.tag; });
+      return ks;
+    }
+    function own() { return !(visit && S === visit.store); }
+    function render() {
+      D.clear(body);
+      var refs = S.all().map(function (r) {
+        return { id: r.id, authors: r.authors || [], tags: r.tags || [], keywords: r.keywords || [], title: r.title || '', abstract: r.abstract || '' };
+      });
+      if (!refs.length) { body.appendChild(h('p.sheet-note.reading-empty', 'Add papers to your library to see your reading network.')); return; }
+      var reading = S.follows().filter(function (f) { return f.kind === 'author'; }).map(function (f) { return f.label; });
+      var A = R.authors(refs, reading), K = R.keywords(refs, mine());
+      body.appendChild(h('p.sheet-note.reading-sum', plural(A.papers, 'paper') + ', ' + plural(A.authors, 'author') + '. ' +
+        (reading.length ? 'You read ' + plural(reading.length, 'author') + '; ' + A.read.length + ' of them ' + (A.read.length === 1 ? 'is' : 'are') + ' in these papers.' : 'You read no authors yet.')));
+
+      body.appendChild(h('h2.section-title', 'Graph'));
+      body.appendChild(drawGraph(A.graph));
+      body.appendChild(h('p.reading-legend',
+        h('span.reading-key.is-read'), 'You read', h('span.reading-key.is-new'), A.fallback ? 'Most papers' : 'To read',
+        h('span.reading-legend-note', 'Tap a name to open the author')));
+
+      body.appendChild(h('h2.section-title', A.fallback ? 'Authors with the most papers here' : 'Authors to read'));
+      if (A.fallback) body.appendChild(h('p.sheet-note', reading.length ? 'None of the authors you read is in this library yet.' : 'Read an author to see who writes with them.'));
+      if (!A.suggest.length) body.appendChild(h('p.sheet-note', 'No suggestions yet.'));
+      A.suggest.slice(0, 25).forEach(function (p) {
+        var hint = (p.with.length ? 'With ' + p.with.slice(0, 3).map(displayName).join(', ') + (p.with.length > 3 ? ' and ' + (p.with.length - 3) + ' more' : '') + ' \u2013 ' : '') +
+          plural(p.papers, 'paper') + ' in your library';
+        body.appendChild(row('person', displayName(p.name), hint, function () { openAuthorFrom(p); }));
+      });
+      if (A.read.length) {
+        body.appendChild(h('h2.section-title', 'Authors you read'));
+        A.read.forEach(function (p) { body.appendChild(row('person', displayName(p.name), plural(p.papers, 'paper') + ' in your library', function () { openAuthorFrom(p); })); });
+      }
+
+      body.appendChild(h('h2.section-title', 'Keywords you may be missing'));
+      if (!K.missing.length) body.appendChild(h('p.sheet-note', 'None found: your keywords cover the papers\u2019 own.'));
+      else body.appendChild(h('p.sheet-note', 'Words in your papers\u2019 keywords or titles that are not among your keywords.'));
+      K.missing.forEach(function (m) {
+        body.appendChild(row('tag', m.name, plural(m.papers, 'paper') + (m.from === 'titles' ? ', in titles' : ''), function () { offerKeyword(m.name, m.ids, true); }));
+      });
+
+      body.appendChild(h('h2.section-title', 'Papers missing your keywords'));
+      if (!K.gaps.length) body.appendChild(h('p.sheet-note', 'Every paper that mentions one of your keywords has it.'));
+      else body.appendChild(h('p.sheet-note', 'They mention the keyword in the title, abstract or keywords, but do not have it.'));
+      K.gaps.forEach(function (g) {
+        body.appendChild(row('tag', g.name, plural(g.ids.length, 'paper') + ' without it', function () { offerKeyword(g.name, g.ids, false); }));
+      });
+    }
+    function row(ic, label, hint, action) {
+      return h('button.tool', { type: 'button', onclick: guard(action) },
+        icon(ic), h('span.tool-text', h('span.tool-label', label), hint ? h('span.tool-hint', hint) : null));
+    }
+    // the author is found online through one of their papers here, so namesakes are left out
+    function openAuthorFrom(p) { openAuthor(p.name, p.ids.length ? S.get(p.ids[0]) : null); }
+    function drawGraph(g) {
+      var box = h('div.reading-graph');
+      if (!g.nodes.length) { box.appendChild(h('p.sheet-note', 'Nothing to draw yet.')); return box; }
+      var W = 1000, at = {};
+      var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + W, role: 'img', 'aria-label': 'Reading network graph' });
+      var top = g.nodes.reduce(function (m, d) { return Math.max(m, d.papers); }, 1);
+      g.nodes.forEach(function (d) { at[d.key] = d; d.r = 12 + 18 * Math.sqrt(d.papers / top); });
+      var most = g.links.reduce(function (m, l) { return Math.max(m, l.n); }, 1);
+      g.links.forEach(function (l) {
+        var a = at[l.a], b = at[l.b];
+        svg.appendChild(svgEl('line', { x1: a.x * W, y1: a.y * W, x2: b.x * W, y2: b.y * W, 'class': 'rg-link',
+          'stroke-width': (1.5 + 6 * l.n / most).toFixed(1) }));
+      });
+      g.nodes.forEach(function (d) {
+        var gr = svgEl('g', { 'class': 'rg-node' + (d.read ? ' is-read' : ' is-new'), tabindex: '0' });
+        gr.appendChild(svgEl('circle', { cx: d.x * W, cy: d.y * W, r: d.r.toFixed(1) }));
+        var t = svgEl('text', { x: d.x * W, y: d.y * W + d.r + 34, 'text-anchor': 'middle' });
+        t.textContent = M.nameParts(d.name).family;
+        gr.appendChild(t);
+        var tip = svgEl('title');
+        tip.textContent = displayName(d.name) + ': ' + plural(d.papers, 'paper');
+        gr.appendChild(tip);
+        gr.addEventListener('click', guard(function () {
+          openAuthorFrom(d);
+        }));
+        svg.appendChild(gr);
+      });
+      box.appendChild(svg);
+      return box;
+    }
+    function offerKeyword(name, ids, isNew) {
+      if (!own()) { D.toast('Go back to your own library first'); return; }
+      var items = [{ icon: 'tag', label: 'Add to ' + plural(ids.length, 'paper'), hint: example(ids[0]), action: guard(function () { tagPapers(name, ids); }) }];
+      if (isNew) items.push({ icon: 'plus', label: 'Add to my keywords only', hint: 'On no paper yet', action: guard(function () {
+        D.toast(S.addTag(name) ? '\u201c' + name + '\u201d added to your keywords' : 'Already one of your keywords');
+        render();
+      }) });
+      D.actionSheet(name, items);
+    }
+    function example(id) { var r = S.get(id); return r && r.title ? 'Such as \u201c' + (r.title.length > 70 ? r.title.slice(0, 68) + '\u2026' : r.title) + '\u201d' : ''; }
+    function tagPapers(name, ids) {
+      var before = {}, changed = 0;
+      ids.forEach(function (id) {
+        var ref = S.get(id);
+        if (!ref) return;
+        var old = (ref.tags || []).slice();
+        if (old.some(function (t) { return U.fold(t) === U.fold(name); })) return;
+        before[id] = old;
+        ref.tags = old.concat([U.capital(name)]);
+        S.update(id, ref);
+        changed++;
+      });
+      function after() { refreshLibrary(false); if (roots.folders && roots.folders.render) roots.folders.render(); render(); }
+      after();
+      if (!changed) { D.toast('Nothing to change'); return; }
+      D.toast('\u201c' + U.capital(name) + '\u201d added to ' + plural(changed, 'paper'), 'Undo', guard(function () {
+        Object.keys(before).forEach(function (id) { var r = S.get(Number(id)); if (r) { r.tags = before[id]; S.update(Number(id), r); } });
+        after();
+      }));
+    }
+    var seenGen = null;
+    view.onShow = function () { if (seenGen !== S.generation()) { seenGen = S.generation(); render(); } };
+    seenGen = S.generation();
+    render();
   }
 
   function openTools() {
