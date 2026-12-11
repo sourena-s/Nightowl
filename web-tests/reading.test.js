@@ -68,5 +68,17 @@ ap.parts.forEach((p) => p.nodes.forEach((x, i) => p.nodes.forEach((y, j) => {
 })));
 eq(overlaps, 0, 'no dot or label overlaps another');
 eq(ap.parts[0].nodes.every((d) => d.label && d.lw > 0 && d.r > 0), true, 'each node has its surname as label');
+// the deep scan: people by OpenAlex id (namesakes apart), the scanned authors as anchors, institutions known
+const deep = [
+  { id: 'W1', authors: ['Wang, Li', 'Smith, Ann', 'Novak, Petr'], authorIds: ['A1', 'A2', 'A3'] },
+  { id: 'W2', authors: ['Wang, Li', 'Novak, Petr'], authorIds: ['A1', 'A3'] },
+  { id: 'W3', authors: ['Wang, Li', 'Kim, Jo'], authorIds: ['A9', 'A4'] }   // another Li Wang
+];
+const D = R.authors(deep, [], { readIds: ['A2'], anchors: ['A1'], inst: { A3: 'Charles University' } });
+eq(D.anchors.map((p) => p.oaId).sort(), ['A1', 'A2'], 'anchors: the author you read and the one scanned');
+eq(D.suggest[0].oaId, 'A3', 'to read: who writes most with the anchors');
+eq(D.suggest[0].inst, 'Charles University', 'with their institution');
+eq(D.suggest.some((p) => p.oaId === 'A4'), false, 'the namesake\u2019s co-author is not suggested');
+eq(D.graph.nodes.filter((n) => n.oaId === 'A1').length, 1, 'the scanned author in the graph');
 console.log('reading: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

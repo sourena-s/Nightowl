@@ -2871,8 +2871,12 @@
    * strongest links; who else to read; keywords the papers carry that you do not have, and papers that mention one of
    * your keywords without having it.
    */
+  // the last deep scan (while the app is open): { refs, anchors, readIds, inst, from, at, scanned, missed }
+  var deepScan = null;
+
   function openReadingNetwork() {
     var R = TESS.reading;
+    var mode = deepScan ? 'deep' : 'library';
     var body = h('div.reading');
     var view = frame('Reading network', null, body);
     push(view);
@@ -2888,18 +2892,28 @@
       });
       if (!refs.length) { body.appendChild(h('p.sheet-note.reading-empty', 'Add papers to your library to see your reading network.')); return; }
       var reading = S.follows().filter(function (f) { return f.kind === 'author'; }).map(function (f) { return f.label; });
-      var A = R.authors(refs, reading), K = R.keywords(refs, mine());
-      body.appendChild(h('p.sheet-note.reading-sum', plural(A.papers, 'paper') + ', ' + plural(A.authors, 'author') + '. ' +
+      var lib = R.authors(refs, reading), K = R.keywords(refs, mine());
+      var deep = mode === 'deep' && deepScan;
+      var A = deep ? R.authors(deepScan.refs, [], { readIds: deepScan.readIds, anchors: deepScan.anchors, inst: deepScan.inst, graphRead: 30, graphSuggest: 24 }) : lib;
+      where = deep ? ' since ' + deepScan.from : ' in your library';
+      if (deep) body.appendChild(h('p.sheet-note.reading-sum', 'Deep scan of ' + plural(deepScan.scanned, 'author') + ' (OpenAlex): ' +
+        plural(A.papers, 'paper') + ' since ' + deepScan.from + ', ' + plural(A.authors, 'author') + '.' + (deepScan.missed ? ' ' + plural(deepScan.missed, 'author') + ' not found.' : '')));
+      else body.appendChild(h('p.sheet-note.reading-sum', plural(A.papers, 'paper') + ', ' + plural(A.authors, 'author') + '. ' +
         (reading.length ? 'You read ' + plural(reading.length, 'author') + '; ' + A.read.length + ' of them ' + (A.read.length === 1 ? 'is' : 'are') + ' in these papers.' : 'You read no authors yet.')));
 
       body.appendChild(h('h2.section-title', 'Graph'));
+      body.appendChild(h('div.rg-mode',
+        deepScan ? h('div.rg-seg', { role: 'tablist' },
+          h('button.rg-seg-btn', { type: 'button', role: 'tab', 'aria-selected': deep ? 'false' : 'true', onclick: guard(function () { if (mode !== 'library') { mode = 'library'; partAt = 0; render(); } }) }, 'Your library'),
+          h('button.rg-seg-btn', { type: 'button', role: 'tab', 'aria-selected': deep ? 'true' : 'false', onclick: guard(function () { if (mode !== 'deep') { mode = 'deep'; partAt = 0; render(); } }) }, 'Deep scan')) : null,
+        h('button.btn.btn-quiet.rg-deep', { type: 'button', onclick: guard(function () { askDeepScan(lib); }) }, icon('search', 16), deepScan ? 'Scan again' : 'Deep scan')));
       body.appendChild(drawGraph(A.graph));
       var most = A.graph.nodes.reduce(function (m, d) { return Math.max(m, d.degree); }, 0);
       var together = A.graph.most;
       body.appendChild(h('div.reading-legend',
         h('span.reading-legend-row', 'Co-authors', h('span.reading-ramp', [0, 1, 2, 3, 4].map(function (i) { return h('span.rg-swatch.rg-step' + i); })),
           most ? 'up to ' + most : ''),
-        together ? h('span.reading-legend-row', h('span', 'Papers together'), h('span', '1'), h('span.reading-ramp', (together > 1 ? [0, 1, 2, 3, 4] : [0]).map(function (i) { return h('span.rg-eswatch.rg-e' + i); })),
+        together ? h('span.reading-legend-row', h('span', 'Papers together'), h('span', '1'), h('span.reading-ramp', (together > 1 ? [0, 1, 2, 3, 4] : [2]).map(function (i) { return h('span.rg-eswatch.rg-e' + i); })),
           together > 1 ? String(together) : '') : null,
         h('span.reading-legend-row', h('span.reading-key'), 'You read', h('span.reading-key.is-new'), A.fallback ? 'Most papers' : 'To read'),
         A.graph.clusters > 1 && A.graph.clusters < A.graph.nodes.length ? h('span.reading-legend-note', plural(A.graph.clusters, 'group') + ' who write together are placed close') : null,
@@ -2910,12 +2924,12 @@
       if (!A.suggest.length) body.appendChild(h('p.sheet-note', 'No suggestions yet.'));
       A.suggest.slice(0, 25).forEach(function (p) {
         var hint = (p.with.length ? 'With ' + p.with.slice(0, 3).map(displayName).join(', ') + (p.with.length > 3 ? ' and ' + (p.with.length - 3) + ' more' : '') + ' \u2013 ' : '') +
-          plural(p.papers, 'paper') + ' in your library';
+          plural(p.papers, 'paper') + where + (p.inst ? ' \u2013 ' + p.inst : '');
         body.appendChild(row('person', displayName(p.name), hint, function () { openAuthorFrom(p); }));
       });
       if (A.read.length) {
         body.appendChild(h('h2.section-title', 'Authors you read'));
-        A.read.forEach(function (p) { body.appendChild(row('person', displayName(p.name), plural(p.papers, 'paper') + ' in your library', function () { openAuthorFrom(p); })); });
+        A.read.forEach(function (p) { body.appendChild(row('person', displayName(p.name), plural(p.papers, 'paper') + where, function () { openAuthorFrom(p); })); });
       }
 
       body.appendChild(h('h2.section-title', 'Keywords you may be missing'));
@@ -2936,10 +2950,95 @@
       return h('button.tool', { type: 'button', onclick: guard(action) },
         icon(ic), h('span.tool-text', h('span.tool-label', label), hint ? h('span.tool-hint', hint) : null));
     }
-    // the author is found online through one of their papers here, so namesakes are left out
-    function openAuthorFrom(p) { openAuthor(p.name, p.ids.length ? S.get(p.ids[0]) : null); }
+    var where = ' in your library';
+    // the author is found online through one of their papers here, so namesakes are left out (a deep scan knows them)
+    function openAuthorFrom(p) {
+      if (p.oaId) { openPerson({ id: p.oaId, name: displayName(p.name), orcid: '', institution: p.inst || '', works: 0, topics: [] }, null); return; }
+      openAuthor(p.name, p.ids.length ? S.get(p.ids[0]) : null);
+    }
+    /**
+     * Deep scan: the most connected authors in your library and the authors you read, their papers of the last years
+     * from OpenAlex with all their co-authors, and the graph from those instead of your library alone.
+     */
+    function askDeepScan(lib) {
+      var st = { n: 20, years: 10 };
+      function choices(key, list, label) {
+        var row = h('div.chip-wrap.flush');
+        function sync() { Array.prototype.forEach.call(row.children, function (c) { c.classList.toggle('is-on', Number(c.getAttribute('data-v')) === st[key]); }); }
+        list.forEach(function (v) { row.appendChild(h('button.chip', { type: 'button', 'data-v': String(v), onclick: function () { st[key] = v; sync(); } }, label(v))); });
+        sync();
+        return row;
+      }
+      var reads = S.follows().filter(function (f) { return f.kind === 'author' && /author\.id:(A\d+)/.test(f.oa); });
+      var entry = D.sheet({ title: 'Deep scan' }, h('div.sheet-pad',
+        h('p.sheet-note.flush', 'The most connected authors in your library' + (reads.length ? ' and the ' + plural(reads.length, 'author') + ' you read' : '') +
+          ': all their papers of the last years and everyone they wrote them with, from OpenAlex. The graph is then drawn from those papers.'),
+        h('p.read-label.sheet-note.flush', 'Authors'), choices('n', [10, 20, 30, 50], function (v) { return String(v); }),
+        h('p.read-label.sheet-note.flush', 'Years'), choices('years', [5, 10, 20], function (v) { return 'Last ' + v; }),
+        h('p.sheet-note.flush', 'With many authors this takes a few minutes. A free OpenAlex key (AI services) raises the daily allowance.'),
+        h('div.sheet-buttons',
+          h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
+          h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { entry.close(); runDeepScan(lib, reads, st.n, st.years); }) }, 'Scan'))));
+    }
+    function runDeepScan(lib, reads, n, years) {
+      var from = new Date().getFullYear() - years + 1;
+      // who: the authors you read (their OpenAlex ids are known), then the most connected in your library
+      var todo = reads.map(function (f) { return { name: f.label, id: /author\.id:(A\d+)/.exec(f.oa)[1], read: true }; });
+      var readKeys = {};
+      lib.read.forEach(function (p) { readKeys[p.key] = true; });
+      lib.top.filter(function (p) { return !readKeys[p.key] && p.degree > 0; }).slice(0, n).forEach(function (p) {
+        todo.push({ name: p.name, ref: p.ids.length ? S.get(p.ids[0]) : null });
+      });
+      var works = {}, inst = {}, anchors = [], missed = 0, stopped = false, finished = false;
+      var line = h('p.rg-scan-line', 'Starting\u2026'), fill = h('span.rg-scan-fill'), counter = h('p.rg-scan-count', '');
+      var entry = D.sheet({ title: 'Deep scan', onClose: function () { if (!finished) stopped = true; } }, h('div.sheet-pad',
+        line, h('div.rg-scan-bar', fill), counter,
+        h('div.sheet-buttons', h('button.btn.btn-quiet', { type: 'button', onclick: function () { stopped = true; entry.close(); } }, 'Stop'))));
+      function papers() { return Object.keys(works).length; }
+      function step(i) {
+        if (stopped || i >= todo.length) { finish(); return; }
+        var t = todo[i];
+        line.textContent = (i + 1) + ' of ' + todo.length + ': ' + displayName(t.name);
+        fill.style.width = Math.round(i / todo.length * 100) + '%';
+        function scan(id) {
+          O.coauthorWorks(id, from, guard(function (res) {
+            if (res.works.length) anchors.push(id); else missed++;
+            res.works.forEach(function (w) {
+              if (!works[w.id]) works[w.id] = w;
+              w.authors.forEach(function (a) { if (a.inst && !inst[a.id]) inst[a.id] = a.inst; });
+            });
+            counter.textContent = plural(papers(), 'paper') + ' so far';
+            step(i + 1);
+          }));
+        }
+        if (t.id) { scan(t.id); return; }
+        O.resolveAuthor(t.ref, t.name, guard(function (res) {
+          if (res && res.author && res.author.id) scan(res.author.id);
+          else { missed++; step(i + 1); }
+        }));
+      }
+      function finish() {
+        if (finished) return;
+        finished = true;
+        entry.close();
+        var refs = Object.keys(works).map(function (k) {
+          var w = works[k];
+          return { id: w.id, authors: w.authors.map(function (a) { return R.libraryName(a.name); }), authorIds: w.authors.map(function (a) { return a.id; }) };
+        });
+        if (!refs.length) {
+          D.dialog({ title: 'Deep scan found nothing', body: missed ? 'OpenAlex could not be reached, or did not know these authors.' : 'Nothing was scanned.', cancel: 'Close' });
+          return;
+        }
+        deepScan = { refs: refs, anchors: anchors, readIds: reads.map(function (f) { return /author\.id:(A\d+)/.exec(f.oa)[1]; }), inst: inst, from: from, at: Date.now(),
+          scanned: anchors.length, missed: missed };
+        mode = 'deep'; partAt = 0;
+        render();
+        D.toast('Deep scan: ' + plural(refs.length, 'paper') + (stopped ? ' (stopped early)' : ''));
+      }
+      step(0);
+    }
     /** 0..4: the colour step of a link with n papers together, when the most any two wrote together is most. */
-    function linkStep(n, most) { return most <= 1 ? 0 : Math.round((n - 1) / (most - 1) * 4); }
+    function linkStep(n, most) { return most <= 1 ? 2 : Math.round((n - 1) / (most - 1) * 4); }
     // the piece of the graph shown (kept while the screen is open), and what was found online about each author
     var partAt = 0, found = {};
     /** The graph, one unconnected piece at a time (chosen above it, largest first); two fingers zoom and pan it. */
@@ -3064,9 +3163,9 @@
       var open = h('button.btn.btn-primary', { type: 'button' }, 'Open author');
       var entry = D.sheet({ title: displayName(d.name), onClose: onClose }, h('div.sheet-pad.rg-card',
         aff,
-        h('p.rg-card-sub', [d.read ? 'You read them' : 'You do not read them yet', plural(d.papers, 'paper') + ' in your library', plural(d.degree, 'co-author')].join(' \u2013 ')),
+        h('p.rg-card-sub', [d.read ? 'You read them' : 'You do not read them yet', plural(d.papers, 'paper') + where, plural(d.degree, 'co-author')].join(' \u2013 ')),
         h('div.sheet-buttons', h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Close'), open)));
-      var ref = d.ids && d.ids.length ? S.get(d.ids[0]) : null;
+      var ref = !d.oaId && d.ids && d.ids.length ? S.get(d.ids[0]) : null;
       function done(res) {
         found[d.key] = res;
         var a = res.author;
@@ -3077,10 +3176,12 @@
       }
       open.addEventListener('click', guard(function () {
         entry.close();
+        if (d.oaId) { openAuthorFrom(d); return; }
         var res = found[d.key];
         if (res && res.author) openPerson(res.author, ref); else openAuthor(d.name, ref);
       }));
-      if (found[d.key]) done(found[d.key]);
+      if (d.oaId) { aff.textContent = d.inst || 'No affiliation on record'; aff.classList.toggle('is-unknown', !d.inst); }
+      else if (found[d.key]) done(found[d.key]);
       else O.resolveAuthor(ref, d.name, guard(function (res) { done(res || {}); }));
     }
     function offerKeyword(name, ids, isNew) {

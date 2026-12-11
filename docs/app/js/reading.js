@@ -50,38 +50,49 @@
   }
 
   /**
-   * refs: [{ id, authors, tags, keywords, title, abstract, year }]; read: names of the authors you read.
-   * Returns { papers, authors, read: [person], suggest: [person], graph: { nodes, links } }.
-   * A person: { key, name, papers, ids, read, score, with: [names of authors you read they wrote with] }.
+   * refs: [{ id, authors, authorIds, tags, keywords, title, abstract, year }]; read: names of the authors you read.
+   * opts (the deep scan): { readIds: OpenAlex ids of the authors you read, anchors: ids of the authors scanned,
+   * inst: { id: institution }, graphRead, graphSuggest }. With authorIds a person is their OpenAlex id, not their name.
+   * Returns { papers, authors, read: [person], anchors: [person], suggest: [person], graph }.
+   * A person: { key, name, oaId, inst, papers, ids, read, anchor, score, with: [names of the anchors they wrote with] }.
+   * Anchors are the authors you read, and in a deep scan also those scanned: suggestions are who writes with them.
    */
-  function authors(refs, read) {
-    var people = {}, readKeys = {};
+  function authors(refs, read, opts) {
+    opts = opts || {};
+    var people = {}, readKeys = {}, anchorKeys = {};
     (read || []).forEach(function (label) {
       var k = personKey(libraryName(label));
       if (k) readKeys[k] = label;
     });
-    function person(name) {
-      var k = personKey(name);
+    (opts.readIds || []).forEach(function (id) { if (id) readKeys['oa:' + id] = id; });
+    (opts.anchors || []).forEach(function (id) { if (id) anchorKeys['oa:' + id] = true; });
+    var inst = opts.inst || {};
+    function person(name, oaId) {
+      var k = oaId ? 'oa:' + oaId : personKey(name);
       if (!k) return null;
       var p = people[k];
-      if (!p) p = people[k] = { key: k, name: name, papers: 0, ids: [], read: !!readKeys[k], score: 0, withMap: {}, co: {} };
+      if (!p) {
+        p = people[k] = { key: k, name: name, oaId: oaId || '', inst: (oaId && inst[oaId]) || '', papers: 0, ids: [], read: !!readKeys[k], score: 0, withMap: {}, co: {} };
+        p.anchor = p.read || !!anchorKeys[k];
+      }
       if (name.length > p.name.length) p.name = name;   // the fullest form of the name
       return p;
     }
     var pairs = {};
     refs.forEach(function (r) {
       var seen = {}, list = [];
-      (r.authors || []).forEach(function (a) {
-        var p = person(a);
+      (r.authors || []).forEach(function (a, i) {
+        var p = person(a, r.authorIds && r.authorIds[i]);
         if (p && !seen[p.key]) { seen[p.key] = true; list.push(p); }
       });
       list.forEach(function (p) { p.papers++; if (p.ids.length < 50) p.ids.push(r.id); });
       if (list.length < 2 || list.length > BIG_TEAM) return;
-      var readHere = list.filter(function (p) { return p.read; });
+      var readHere = list.filter(function (p) { return p.anchor; });
       var share = 1 / (list.length - 1);
       list.forEach(function (p) {
         if (p.read) return;
         readHere.forEach(function (q) {
+          if (q === p) return;
           p.score += share;
           p.withMap[q.key] = (p.withMap[q.key] || 0) + 1;
         });
@@ -102,9 +113,11 @@
         .map(function (x) { return x.name; });
     });
     var readList = sortBy(all.filter(function (p) { return p.read; }), function (p) { return p.papers; });
+    var anchorList = sortBy(all.filter(function (p) { return p.anchor; }), function (p) { return (p.read ? 1e6 : 0) + p.papers; });
     // whom to read: those who write with the authors you read most (shared papers, shared fairly in big teams); a
     // single paper with one of them counts less than several
     var suggest = all.filter(function (p) { return !p.read && p.score > 0; });
+    if (opts.anchors) suggest = suggest.filter(function (p) { return !p.anchor; });   // scanned authors are in the graph already
     suggest.forEach(function (p) { p.rank = p.score + 0.25 * p.with.length + 0.1 * Math.min(p.papers, 10); });
     sortBy(suggest, function (p) { return p.rank; });
     var fallback = false;
@@ -113,9 +126,14 @@
       fallback = true;
       suggest = sortBy(all.filter(function (p) { return !p.read && p.papers >= 2; }), function (p) { return p.papers; });
     }
-    var graph = buildGraph(readList.slice(0, GRAPH_READ), suggest.slice(0, GRAPH_SUGGEST), pairs, people);
-    var out = function (p) { return { key: p.key, name: p.name, papers: p.papers, ids: p.ids, read: p.read, score: Math.round(p.score * 100) / 100, with: p.with }; };
-    return { papers: refs.length, authors: all.length, read: readList.map(out), suggest: suggest.slice(0, 60).map(out),
+    var graph = buildGraph(anchorList.slice(0, opts.graphRead || GRAPH_READ), suggest.slice(0, opts.graphSuggest || GRAPH_SUGGEST), pairs, people);
+    var out = function (p) {
+      return { key: p.key, name: p.name, oaId: p.oaId, inst: p.inst, papers: p.papers, ids: p.ids, read: p.read, anchor: p.anchor,
+        score: Math.round(p.score * 100) / 100, with: p.with, degree: p.degree };
+    };
+    // the most connected authors (most people written with, then most papers): where a deep scan starts
+    var top = all.slice().sort(function (a, b) { return b.degree - a.degree || b.papers - a.papers || (a.name < b.name ? -1 : 1); }).slice(0, 100);
+    return { papers: refs.length, authors: all.length, read: readList.map(out), anchors: anchorList.map(out), suggest: suggest.slice(0, 60).map(out), top: top.map(out),
       readNames: Object.keys(readKeys).length, fallback: fallback, graph: graph };
   }
 
@@ -141,8 +159,9 @@
     kept.forEach(function (l) { delete l.kept; });
     links.forEach(function (l) { delete l.kept; });
     kept.sort(function (x, y) { return y.n - x.n; });
-    var nodes = readList.concat(suggest).filter(function (p) { return p.read || count[p.key]; }).map(function (p) {
-      return { key: p.key, name: p.name, papers: p.papers, ids: p.ids.slice(0, 3), read: p.read, links: count[p.key] || 0, degree: p.degree };
+    var nodes = readList.concat(suggest).filter(function (p) { return p.anchor || count[p.key]; }).map(function (p) {
+      return { key: p.key, name: p.name, oaId: p.oaId, inst: p.inst, papers: p.papers, ids: p.ids.slice(0, 3), read: p.read, anchor: p.anchor,
+        links: count[p.key] || 0, degree: p.degree };
     });
     centrality(nodes, people);
     var groups = clusters(nodes, links);

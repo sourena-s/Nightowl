@@ -2230,3 +2230,13 @@ html[data-theme="day"] .rg-step3 { --rg: #1b64be; } html[data-theme="day"] .rg-s
 .lib-top .label-chip.is-on, .feed-filters .label-chip.is-on, .label-chip.is-on, .chip.is-on { font-weight: inherit !important; }
 /* on, the border is 1px thicker: the padding 1px thinner, so a chip keeps its size and nothing moves */
 .lib-top .label-chip.is-on, .feed-filters .label-chip.is-on { padding: 2px 7px; }
+/* the reading network: your library or the deep scan, and the scan's progress */
+.rg-mode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 12px 8px; }
+.rg-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.rg-seg-btn { height: 30px; padding: 0 12px; font-size: 13.5px; color: var(--text-2); }
+.rg-seg-btn[aria-selected="true"] { background: var(--text); color: var(--bg); }
+.rg-deep { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; font-size: 13.5px; }
+.rg-scan-line { font-size: 15px; margin-bottom: 10px; }
+.rg-scan-bar { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.rg-scan-fill { display: block; height: 100%; width: 0; background: var(--amber); transition: width .3s; }
+.rg-scan-count { margin: 8px 0 14px; font-size: 13.5px; color: var(--text-2); }
