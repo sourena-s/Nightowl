@@ -289,7 +289,7 @@
       return box;
     }
     host.appendChild(h('button.person-row.all-row.logic-global', { type: 'button', role: 'listitem', onclick: ui.guard(journal ? ui.editJournalGroups : ui.editAuthorGroups) },
-      h('span.person-text', h('span.person-name', (journal ? 'All journals' : 'All authors') + ' \u2013 global keywords'),
+      h('span.person-text', h('span.person-name', h('span.logic-kind', { 'aria-hidden': 'true' }, icon(journal ? 'journal' : 'author', 18)), (journal ? 'All journals' : 'All authors') + ' \u2013 global keywords'),
         global.length ? h('span.person-sub.kw-line', groupsNode(global)) : h('span.person-sub', 'None yet: tap to add keyword groups that apply to every ' + kind))));
     if (!list.length) {
       host.appendChild(h('p.note-line', journal
@@ -363,7 +363,7 @@
           title: op.notify ? 'Notifying you of new papers: tap to stop' : 'Tap to be notified of new papers',
           'aria-label': 'Notify me of new papers from ' + nameText + (onNet ? ' (on Tesseract)' : ''),
           onclick: ui.guard(function (e) { e.stopPropagation(); change('notify', op.notify); }) },
-          onNet ? D.tesseractGlow(15, 'logic-net') : null, nameText),
+          h('span.logic-kind', { 'aria-hidden': 'true' }, icon(journal ? 'journal' : 'author', 18)), onNet ? D.tesseractGlow(15, 'logic-net') : null, nameText),
         f.fresh ? h('span.person-rel.logic-fresh', plural(f.fresh, 'new paper')) : null));
       if (op.notify) row.appendChild(h('div.logic-notify', '\ud83d\udd14 Notify me'));
       // authors: first the author position (it narrows their papers before any keyword), then all papers
@@ -1975,9 +1975,9 @@
       var g = (it.keywords || []).filter(Boolean);
       return g.length ? h('ul.logic-tree-groups', g.map(function (x) { return h('li', String(x).replace(/^@/, '')); })) : h('p.logic-tree-none', 'Every paper');
     }
-    function leaf(it) {
+    function leaf(it, kind) {
       var g = (it.keywords || []).filter(Boolean);
-      return h('details.logic-tree-leaf', h('summary', h('span.logic-tree-name', it.label || ''), g.length ? h('span.logic-tree-count', String(g.length)) : null), groupsOf(it));
+      return h('details.logic-tree-leaf', h('summary', h('span.logic-tree-name', kind ? icon(kind, 13) : null, it.label || ''), g.length ? h('span.logic-tree-count', String(g.length)) : null), groupsOf(it));
     }
     var people = (logic.people || []).filter(function (x) { return x && x.kind !== 'all-authors'; });
     var allA = (logic.people || []).filter(function (x) { return x && x.kind === 'all-authors'; })[0];
@@ -1985,8 +1985,8 @@
     var allJ = (logic.journals || []).filter(function (x) { return x && x.kind === 'all-journals'; })[0];
     var lib = (logic.journals || []).filter(function (x) { return x && x.kind === LIBRARY_KIND; })[0];
     var root0 = h('div.logic-tree');
-    if (people.length || allA) root0.appendChild(branch([icon('author', 14), 'Authors'], people.length, [allA ? h('details.logic-tree-leaf.is-global', h('summary', h('span.logic-tree-name', 'All authors')), groupsOf(allA)) : null].concat(people.map(leaf))));
-    if (journals.length || allJ) root0.appendChild(branch([icon('journal', 14), 'Journals'], journals.length, [allJ ? h('details.logic-tree-leaf.is-global', h('summary', h('span.logic-tree-name', 'All journals')), groupsOf(allJ)) : null].concat(journals.map(leaf))));
+    if (people.length || allA) root0.appendChild(branch([icon('author', 14), 'Authors'], people.length, [allA ? h('details.logic-tree-leaf.is-global', h('summary', h('span.logic-tree-name', icon('author', 13), 'All authors')), groupsOf(allA)) : null].concat(people.map(function (x) { return leaf(x, 'author'); }))));
+    if (journals.length || allJ) root0.appendChild(branch([icon('journal', 14), 'Journals'], journals.length, [allJ ? h('details.logic-tree-leaf.is-global', h('summary', h('span.logic-tree-name', icon('journal', 13), 'All journals')), groupsOf(allJ)) : null].concat(journals.map(function (x) { return leaf(x, 'journal'); }))));
     if (lib) {
       var kws = (lib.keywords || []).filter(Boolean), cs = (lib.concepts || []).filter(function (c) { return c && c.name; });
       if (cs.length) root0.appendChild(branch('Concepts', cs.length, cs.map(function (c) {
@@ -3247,5 +3247,5 @@
         cb(null, (res && res.following || []).filter(function (p) { return p.library_open; }).map(function (p) { return { id: p.id, name: p.name }; }));
       }));
     },
-    openMember: openMember, canShare: canShare, sharePaper: sharePaper, askShare: askShare, askSend: askSend, dropReceived: function (id, cb) { C.rpc('drop_received', { send_id: id }, ui.guard(function (err) { cb(err); })); }, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
+    logicTree: function (l) { return logicTree(l); }, openMember: openMember, canShare: canShare, sharePaper: sharePaper, askShare: askShare, askSend: askSend, dropReceived: function (id, cb) { C.rpc('drop_received', { send_id: id }, ui.guard(function (err) { cb(err); })); }, timeline: timeline, shareRef: shareRef, authorCard: authorCard, sharedSection: sharedSection, sharedUnseen: function () { return member() ? sharedUnseen : 0; } };
 })(window);

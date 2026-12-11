@@ -56,6 +56,25 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   const tk = await page.locator('.view-feed .fold-handle .lib-span-tick', { hasText: 'Journals' }).boundingBox();
   await page.mouse.click(tk.x + tk.width / 2, tk.y + tk.height / 2); await wait(900);
   ok(await page.textContent('.view-feed .fold-handle .lib-span-knob') === 'Journals' && (await names('.view-feed')).join() === 'Brain', 'the topic slider: Journals, and the boxes by journal');
+  // a swipe between topic pages: smooth (the strip's height changes only as pages are crossed, not every frame), and
+  // when it settles the chips are the same ones (not drawn again: no flash), the boxes following the page
+  for (const v of ['.view-feed', '.view-folders']) {
+    if (v === '.view-folders') { await page.click('.tab[data-root=folders]'); await wait(800); }
+    const r = await page.evaluate((v) => new Promise((done) => {
+      const pg = document.querySelector(v + ' .kw-pages'), chip = pg.querySelector('.label-chip'), hs = new Set();
+      const t0 = performance.now();
+      (function frame() { hs.add(pg.style.height); if (performance.now() - t0 < 1200) requestAnimationFrame(frame); else done({ heights: hs.size, same: chip.isConnected, at: Math.round(pg.scrollLeft / pg.clientWidth) }); })();
+      pg.scrollTo({ left: pg.children[1].offsetLeft - pg.children[0].offsetLeft, behavior: 'smooth' });
+    }), v);
+    ok(r.heights <= 3 && r.same && r.at === 1, v + ': swiped smoothly to Keywords, the chips kept (' + JSON.stringify(r) + ')');
+    ok(await page.textContent(v + ' .fold-handle .lib-span-knob') === 'Keywords', v + ': the topic slider follows');
+  }
+  // your own reading logic (Search logic): each author with the quill, each journal with the open book
+  await page.evaluate(() => { TESS.store.addFollow({ kind: 'journal', label: 'Brain', oa: 'filter=primary_location.source.id:S1', keywords: [] }); });
+  await page.click('.tab[data-root=library]'); await wait(800);
+  ok(await page.$$eval('.view:not(.is-hidden) .logic-name', (n) => n.length > 0 && n.every((x) => x.querySelector('.logic-kind svg'))), 'Reading authors: the quill before each');
+  await page.click('.search-tabs [data-sub=journals]'); await wait(600);
+  ok(await page.$$eval('.view:not(.is-hidden) .logic-name', (n) => n.length > 0 && n.every((x) => x.querySelector('.logic-kind svg'))), 'Reading journals: the book before each');
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();
   console.log('chip-boxes: ' + passed + ' passed, ' + failed + ' failed');

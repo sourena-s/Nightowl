@@ -2139,6 +2139,18 @@ html[data-theme="day"] .year-chip { --on: #55555c; }
 .chip-wrap.flush { padding: 5px 0; }
 .send-favs .field-label { width: 100%; margin-bottom: 0; }
 /* the line between the filters and the papers: the topic slider (as the time slider), the fold arrow at its end */
-.fold-handle.has-topics { height: 26px; gap: 10px; padding: 0 12px 0 14px; }
+.fold-handle.has-topics { height: 26px; gap: 10px; padding: 0 12px; }
 .fold-handle.has-topics .lib-span { flex: 1 1 auto; min-width: 0; margin: 0; }
 .fold-handle.has-topics .fold-btn { min-width: 34px; padding: 0 6px; }
+/* the strip of topic pages: its height eases to the page's own once a swipe has settled */
+.kw-pages { transition: height .18s ease; will-change: scroll-position; }
+@media (prefers-reduced-motion: reduce) { .kw-pages { transition: none; } }
+/* Personal library: the pen to edit a paper always there (not only while choosing); its Share button, swiped right */
+.view-folders .pick-tools { display: contents; }
+.pcard-sharebar { display: flex; width: 100%; margin-top: 6px; }
+/* Search logic: the way into the keywords and Concepts, above the subtabs */
+.define-kw { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 40px); margin: 6px 20px 10px; min-height: 38px; }
+/* reading logic: the quill before an author, the open book before a journal (your own logic, and one sent to you) */
+.logic-kind { display: inline-flex; vertical-align: -3px; margin-right: 8px; color: var(--text-2); }
+.logic-name .logic-kind { color: inherit; opacity: .8; }
+.logic-tree-name > .icon { vertical-align: -2px; margin-right: 6px; color: var(--text-2); }

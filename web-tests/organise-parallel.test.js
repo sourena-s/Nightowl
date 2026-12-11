@@ -33,8 +33,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   ok(await page.evaluate(() => TESS.tagger.chain().map((p) => p.id).join(',')) === 'gemini,mistral', 'two services ready');
   await goSearch(page, 'library'); await page.waitForTimeout(200);
   await page.click('.tab[data-root=folders]'); await page.waitForTimeout(200);
-  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150);
-  await page.locator('.sheet .action', { hasText: 'Organise keywords' }).click();
+  await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.click('.define-kw');
   await page.click('.org-tool.is-ai'); await page.waitForTimeout(300);
   const sheet = await page.textContent('.sheet');
   ok(/Combined by Google Gemini, else Mistral/.test(sheet) && !(await page.$('.sheet .ai-choose-row')), 'all asked, no ticks; the combining order shown');

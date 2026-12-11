@@ -296,9 +296,9 @@
       watch: function () { return String(roots.folders.peek().open); },
       prep: function () { tourLib({ clear: true, open: true }); } },
     { tab: 'folders', sel: '.view-folders .view-body .pcard', title: 'A paper box', far: true,
-      text: 'Tap to read a paper\u2019s abstract, and find/read the PDF if it could be found. Swipe right to add your note, send it to someone privately or share it publicly. Swipe left to remove it from your library. Hold to choose several papers and remove them together.',
-      tryIt: 'Try it on this paper: tap it to open it, and again to close it. Swipe it right, then close the share box. Swipe it left, then right to keep it.',
-      watch: function () { return tourCount('.view-folders .pcard.is-open') + tourCount('.sheet .pcard-panel') + tourCount('.view-folders .pcard.is-doomed'); },
+      text: 'Tap to read a paper\u2019s abstract, and find/read the PDF if it could be found. Swipe right for its Share button: your note, send it to someone privately or share it publicly. The pen edits it. Swipe left to remove it from your library. Hold to choose several papers and remove them together.',
+      tryIt: 'Try it on this paper: tap it to open it, and again to close it. Swipe it right and tap Share, then close the share box. Swipe it left, then right to keep it.',
+      watch: function () { return tourCount('.view-folders .pcard.is-open') + tourCount('.view-folders .pcard .copied-share') + tourCount('.sheet .pcard-panel') + tourCount('.view-folders .pcard.is-doomed'); },
       prep: function () { tourLib({ clear: true, open: false, boxes: false }); } },
     { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Menu',
       text: 'The same menu on every tab: import papers, organise your keywords by hand or with AI, libraries, AI services, settings and your account.',
@@ -480,8 +480,7 @@
     var items = [];
     if (visiting) items.push({ icon: 'back', label: 'Back to my library', hint: 'Leave ' + visit.name + '\u2019s library', action: guard(function () { endVisit(); }) }, sep);
     if (!visiting) items.push(
-      { icon: 'import', label: 'Import', hint: 'Links, DOIs, PDFs, or a file', action: guard(openImportPapers) },
-      { icon: 'shelf', label: 'Organise keywords', hint: 'By hand or with AI', action: guard(openOrganise) });
+      { icon: 'import', label: 'Import', hint: 'Links, DOIs, PDFs, or a file', action: guard(openImportPapers) });
     // My library: open the libraries of people you follow, and choose who sees yours
     items.push({ icon: 'person', label: 'My library', hint: 'Open others\u2019, share yours', action: guard(function () { openLibraries(); }) }, sep);
     if (!visiting) items.push(
@@ -1067,7 +1066,10 @@
       if (reading) lib.view.refresh();
     }
     var el = h('section.view.view-library',
-      h('header.lib-head', bar, seg),
+      h('header.lib-head', bar,
+        // the keywords and Concepts the reading logic is written with: made, merged and renamed here (by hand or with AI)
+        h('button.btn.btn-outline.define-kw', { type: 'button', onclick: guard(function () { openOrganise(); }) }, icon('shelf', 16), 'Define keywords and Concepts'),
+        seg),
       lib.body, readBody, fab);
     drawSeg();
     lib.view = {
@@ -3676,7 +3678,7 @@
       // Public library: the first swipe saves it (green, in your Personal library), the next opens its panel
       if (s0.dx > 0 && ctx.saveBySwipe && !card.querySelector('.pcard-panel') && !card.classList.contains('is-copied') && s0.level > 0) { ctx.add(x, card); return; }
       // swiped right again (Public library), or once (Personal library): the share box, with your note on the paper
-      if (s0.dx > 0 && ctx.panel && s0.level > 0) { if (ctx.saveBySwipe) togglePanel(card, x, ctx); else shareBox(card, x, ctx); return; }
+      if (s0.dx > 0 && ctx.panel && s0.level > 0) { if (ctx.saveBySwipe) togglePanel(card, x, ctx); else toggleShareButton(card, x, ctx); return; }
       if (s0.dx > 0 && !ctx.panel && s0.level > 0) ctx.add(x, card);
     }
     // a swipe starts on the paper's head or, when it is open, anywhere on it (not on its buttons, links or fields)
@@ -3878,6 +3880,21 @@
         h('button.btn.btn-outline.panel-done', { type: 'button', 'aria-label': 'Done', title: 'Done', onclick: guard(function () { onDone(); }) }, icon('check', 18)))));
     panel.flush = function () { if (timer) { root.clearTimeout(timer); guard(saveNote)(); } };
     return { panel: panel, pen: pen, pub: pub };
+  }
+
+  /**
+   * A Personal library paper swiped right: a Share button on it, as on a Public library paper once saved; tapped, the
+   * share box. Swiped right again, the button goes.
+   */
+  function toggleShareButton(card, x, ctx) {
+    var bar = card.querySelector('.pcard-sharebar');
+    if (bar) { bar.parentNode.removeChild(bar); return; }
+    var head = card.querySelector('.pcard-head');
+    if (!head) return;
+    head.appendChild(h('span.pcard-sharebar', h('button.copied-share', { type: 'button', 'aria-label': 'Share this paper', onclick: guard(function (e) {
+      if (e) e.stopPropagation();   // the paper itself does not open
+      shareBox(card, x, ctx);
+    }) }, icon('share', 13), 'Share')));
   }
 
   /** The same panel in a box of its own: a Public library paper's Share button (after it is saved by a swipe). */
@@ -4157,8 +4174,10 @@
     var fold = foldHandle(function () { filterOpen = !filterOpen; drawLabels(lastItems); }, ['Concepts', 'Keywords', 'Journals', 'Authors'], guard(function (i) {
       // the topic slider: that page's chips, and the boxes by it
       if (i === feedPage) return;
-      feedPage = i;
-      draw(lastItems, lastWaiting, true);
+      var pg = feedPagesNow;
+      if (pg && pg.isConnected && pg.clientWidth) { pg.scrollTo({ left: pg.children[i].offsetLeft - pg.children[0].offsetLeft, behavior: 'smooth' }); return; }
+      feedPage = i;   // the filters folded away: the papers alone
+      draw(lastItems, lastWaiting, true, true);
     }));
     // pulled down at the top of the papers: a yellow circle turns in the space opened above them while every author,
     // journal and keyword you read is searched online (as the menu's Check for new papers now)
@@ -4613,7 +4632,7 @@
       var authors = groups.published.concat(groups.shared);
       var PAGE_NAMES = ['Concepts', 'Keywords', 'Journals', 'Authors'];
       var lists = [cons, tags, groups.journal, authors];
-      var empty = ['No Concepts on these papers. Make Concepts in the Personal library (Organise keywords).', 'No keywords on these papers.', 'No journal here.', 'You do not read or follow any author yet. Find them in Search.'];
+      var empty = ['No Concepts on these papers. Make them in Search logic: Define keywords and Concepts.', 'No keywords on these papers.', 'No journal here.', 'You do not read or follow any author yet. Find them in Search.'];
       var secs = lists.map(function (list, i) {
         return section(PAGE_NAMES[i], list.length ? chipsOf(list, i) : [h('p.kw-hint', empty[i])], list, i);
       });
@@ -4626,18 +4645,21 @@
         if (i === feedPage || i < 0 || i >= secs.length) return;
         feedPage = i;
         fold.label(PAGE_NAMES[i]);
-        // once the swipe has settled (drawing again mid-swipe would stop it): this page's chips follow the others,
-        // and the boxes follow the page
-        root.clearTimeout(pageTimer);
-        pageTimer = root.setTimeout(guard(function () {
-          if (picked.length || within || (boxView && !feedQuery)) draw(lastItems, lastWaiting, true);
-        }), 260);
         Array.prototype.forEach.call(pager.children, function (d, j) { d.classList.toggle('is-on', j === i); });
       }, { passive: true });
+      // once the strip has stopped (drawing mid-swipe would stop it): the papers below follow the page; the chips
+      // stay as they are (they do not change with the page), so nothing flashes
+      fitPages(pages);
+      var bodyFor = feedPage;
+      pages.onSettle(guard(function () {
+        if (feedPage === bodyFor) return;
+        bodyFor = feedPage;
+        if (picked.length || within || (boxView && !feedQuery)) draw(lastItems, lastWaiting, true, true);
+      }));
+      feedPagesNow = pages;
       // the page dots above the chips, so the swipe is seen before the chips
       cloud.appendChild(pager);
       cloud.appendChild(h('div.feed-filters', h('div.filter-secs', pages)));
-      fitPages(pages);
       // drawn again on the page shown, at once and without animating there (else a tap shows Concepts for a moment,
       // then a fast swipe back); again a moment later if it was not laid out yet (the tab hidden)
       var startAt = feedPage;
@@ -4875,12 +4897,14 @@
     var headMemo = null;
     function isOn(k, i) { return activeAt === i && picked.indexOf(k) >= 0; }
 
-    function draw(items, waiting, keepScroll) {
+    var feedPagesNow = null;   // the strip of topic pages drawn last
+    /** bodyOnly: the papers alone, the chips above kept (the topic page changed, nothing else). */
+    function draw(items, waiting, keepScroll, bodyOnly) {
       lastItems = items; lastWaiting = waiting;
       var scroll = body.scrollTop;
       if (!keepScroll) shown = Math.max(PAGE, shown);
       D.clear(body);
-      drawLabels(items);
+      if (!bodyOnly || !feedPagesNow || !feedPagesNow.isConnected) drawLabels(items);
       if (!items.length) {
         if (!waiting && !refreshing) {
           body.appendChild(h('div.empty.bookcase-empty',
@@ -5532,7 +5556,7 @@
         meta || r.journal ? h('span.pcard-meta', meta, r.journal ? h('i', (meta ? ' ' : '') + r.journal) : null) : null,
         h('span.pcard-tags',
           (r.tags || []).map(function (t) { return h('span.ltag', { style: '--c:' + labelColour(t) }, t); }),
-        // while choosing (the paper held): a pen, to edit it
+        // a pen, to edit it (always there)
         h('span.pick-tools',
           quiet(h('button.pcard-edit', { type: 'button', 'aria-label': 'Edit this paper', title: 'Edit', onclick: guard(function () { endPick(); openEdit(r.id); }) }, icon('pencil', 16)))),
         // the PDF: on the journal and year's row when it fits there (placeCorner),
@@ -5553,18 +5577,34 @@
    * no empty band above the papers. While they are swiped, the height goes between those of the two pages in view, so
    * the papers under them follow the finger. A page whose chips change (drawn again) is measured again.
    */
+  /**
+   * The strip of topic pages: as high as the page shown. While it slides, as high as the higher of the two pages in
+   * view (so it changes only as a page is crossed, not every frame, and the papers below hold still); when it has
+   * settled, the page's own height (eased by CSS). pages.onSettle(cb): cb once the strip has stopped.
+   */
   function fitPages(pages) {
-    function fit() {
+    var settleT = null, settled = [];
+    function shown() {
+      var kids = pages.children, x0 = kids[0].offsetLeft, at = pages.scrollLeft, i = 0;
+      while (i < kids.length - 1 && kids[i + 1].offsetLeft - x0 <= at + 1) i++;
+      return i;
+    }
+    function setH(hgt) { if (hgt > 0 && pages.style.height !== hgt + 'px') pages.style.height = hgt + 'px'; }
+    function fit(still) {
       var kids = pages.children;
       if (!kids.length || !pages.clientWidth) return;   // not laid out (the tab hidden): measured when it is
-      var x0 = kids[0].offsetLeft, at = pages.scrollLeft, i = 0;
-      while (i < kids.length - 1 && kids[i + 1].offsetLeft - x0 <= at) i++;
-      var a = kids[i].offsetHeight, next = kids[Math.min(kids.length - 1, i + 1)];
-      var span = next.offsetLeft - kids[i].offsetLeft;
-      var t = span > 0 ? Math.max(0, Math.min(1, (at - (kids[i].offsetLeft - x0)) / span)) : 0;
-      var hgt = Math.round(a + (next.offsetHeight - a) * t);
-      if (hgt > 0 && pages.style.height !== hgt + 'px') pages.style.height = hgt + 'px';
+      var i = shown(), x0 = kids[0].offsetLeft, off = pages.scrollLeft - (kids[i].offsetLeft - x0);
+      if (still === true || off < 2) { setH(kids[i].offsetHeight); return; }
+      setH(Math.max(kids[i].offsetHeight, kids[Math.min(kids.length - 1, i + 1)].offsetHeight));
     }
+    function settle() {
+      root.clearTimeout(settleT); settleT = null;
+      fit(true);
+      settled.forEach(function (cb) { cb(); });
+    }
+    pages.onSettle = function (cb) { settled.push(cb); };
+    if ('onscrollend' in root) pages.addEventListener('scrollend', settle);
+    pages.addEventListener('scroll', function () { root.clearTimeout(settleT); settleT = root.setTimeout(settle, 'onscrollend' in root ? 400 : 140); }, { passive: true });
     pages.addEventListener('scroll', fit, { passive: true });
     var st = null, swipedAt = 0;
     pages.addEventListener('pointerdown', function (e) { st = e.button === 0 ? { x: e.clientX, y: e.clientY, at: pages.scrollLeft, id: e.pointerId } : null; });
@@ -5582,11 +5622,11 @@
     });
     pages.addEventListener('click', function (e) { if (Date.now() - swipedAt < 400) { e.preventDefault(); e.stopPropagation(); } }, true);
     if (root.ResizeObserver) {
-      var watch = new root.ResizeObserver(function () { if (!pages.isConnected) { watch.disconnect(); return; } fit(); });   // drawn anew: let go of the old pages
+      var watch = new root.ResizeObserver(function () { if (!pages.isConnected) { watch.disconnect(); return; } if (settleT === null) fit(true); });   // drawn anew: let go of the old pages
       // the pages only (their chips, or the phone turned): the strip itself changes height here, which is not watched
       Array.prototype.forEach.call(pages.children, function (k) { watch.observe(k); });
     }
-    root.setTimeout(fit, 0);
+    root.setTimeout(function () { fit(true); }, 0);
     return fit;
   }
 
@@ -5642,16 +5682,21 @@
   function foldHandle(onTap, names, onPick) {
     var label = h('span.fold-label');
     var btn = h('button.fold-btn', { type: 'button', onclick: guard(onTap) }, names ? null : label, icon('down', 16));
+    // with topics: the arrow at both ends of the slider, the same toggle
+    var btnL = names ? h('button.fold-btn.is-left', { type: 'button', onclick: guard(onTap) }, icon('down', 16)) : null;
+    var btns = btnL ? [btnL, btn] : [btn];
     var slider = names ? stepSlider(names.map(function (n) { return [n, n]; }), 0, function (i) { slider.paint(i); onPick(i); }, 'Topic') : null;
-    var node = names ? h('div.fold-handle.has-topics', slider.node, btn) : h('div.fold-handle', h('span.fold-line'), btn, h('span.fold-line'));
+    var node = names ? h('div.fold-handle.has-topics', btnL, slider.node, btn) : h('div.fold-handle', h('span.fold-line'), btn, h('span.fold-line'));
     return { node: node, label: function (t) {
       if (slider) { var i = names.indexOf(t); if (i >= 0) slider.paint(i); return; }
       label.textContent = t || ''; label.hidden = !t;
     }, paint: function (open, active) {
       node.classList.toggle('is-open', open);
       node.classList.toggle('has-filter', !!active && !open);
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      btn.setAttribute('aria-label', open ? 'Fold the filters away' : 'Show the filters');
+      btns.forEach(function (b) {
+        b.setAttribute('aria-expanded', open ? 'true' : 'false');
+        b.setAttribute('aria-label', open ? 'Fold the filters away' : 'Show the filters');
+      });
     } };
   }
 
@@ -5713,10 +5758,9 @@
     }, ['Concepts', 'Keywords', 'Journals', 'Authors'], guard(function (i) {
       // the topic slider: that page's chips slide in (the swipe's own way), and the shelves follow
       if (i === libPage) return;
-      libPage = i; paintPager();
-      var to = kwPages.children[i].offsetLeft;
-      if (kwPages.clientWidth) kwPages.scrollTo({ left: to, behavior: 'smooth' }); else kwPages.scrollLeft = to;
-      root.clearTimeout(pageTimer); pageTimer = root.setTimeout(guard(function () { render(); }), 260);
+      var to = kwPages.children[i].offsetLeft - kwPages.children[0].offsetLeft;
+      if (kwPages.clientWidth) { kwPages.scrollTo({ left: to, behavior: 'smooth' }); return; }   // the scroll does the rest
+      libPage = i; paintPager(); kwPages.scrollLeft = to; render(true);   // the filters folded away: the papers alone
     }));
     // whose library this is (yours, or someone's shared with you) is chosen in the three-stripe menu: My library.
     // Someone else's: the search box names them
@@ -5768,11 +5812,11 @@
     }
     kwPages.addEventListener('scroll', function () {
       var w = kwPages.clientWidth || 1, i = Math.round(kwPages.scrollLeft / w);
-      if (i !== libPage && i >= 0 && i < PAGES.length) {
-        libPage = i; paintPager();
-        root.clearTimeout(pageTimer); pageTimer = root.setTimeout(guard(function () { render(); }), 260);   // the shelves follow once it settles
-      }
+      if (i !== libPage && i >= 0 && i < PAGES.length) { libPage = i; paintPager(); }
     }, { passive: true });
+    // once the strip has stopped: the shelves follow the page (the chips above stay as they are, so nothing flashes)
+    var shelvesFor = 0;
+    kwPages.onSettle(guard(function () { if (libPage !== shelvesFor) render(true); }));
     var pagedOnce = false;
     // how recent on top, then the page dots and the chips
     var slider = spanSlider(span, function (i) { setSpan(i); });
@@ -5987,7 +6031,7 @@
       function byCount(a, b) { return counts[b] - counts[a] || String(names[a]).localeCompare(String(names[b])); }
       // Concepts, in the order they were made
       ix.concepts.forEach(function (c) { cloudC.appendChild(chip(c.name, c.key, isOn(c.key, 0), 'concept')); });
-      if (!ix.concepts.length) cloudC.appendChild(h('p.kw-hint', 'No Concepts yet. Hold a keyword and choose New Concept, or make them in Organise keywords.'));
+      if (!ix.concepts.length) cloudC.appendChild(h('p.kw-hint', 'No Concepts yet. Hold a keyword and choose New Concept, or make them in Search logic: Define keywords and Concepts.'));
       // Keywords: those these papers have, most papers first
       Object.keys(counts).filter(function (k) { return onPage(k, ''); }).sort(byCount)
         .forEach(function (k) { cloudK.appendChild(chip(names[k] || k, k, isOn(k, 1), null)); });
@@ -6126,10 +6170,11 @@
     var more = h('button.btn.btn-quiet.btn-block.pcard-more', { type: 'button', onclick: guard(function () { flatPage(); }) }, 'Show more');
 
     var drawnFor = null;   // the library's generation when the shelves were last drawn
-    function render() {
-      try { renderNow(); } finally { drawnFor = S.generation ? S.generation() : null; }
+    /** shelvesOnly: the papers below alone, the chips kept (only the topic page changed). */
+    function render(shelvesOnly) {
+      try { renderNow(shelvesOnly === true); } finally { drawnFor = S.generation ? S.generation() : null; shelvesFor = libPage; }
     }
-    function renderNow() {
+    function renderNow(shelvesOnly) {
       if (observer) { observer.disconnect(); observer = null; }
       D.clear(body);
       shown = 0;
@@ -6157,7 +6202,7 @@
       var inTime = ix.list.filter(function (p) { return !from || (p.date && p.date >= from); });
       // a paper stays if it has one of the chips switched on
       var inside = inTime.filter(keeps);
-      drawLabels(ix, inside);
+      if (!shelvesOnly) drawLabels(ix, inside);
       if (!inside.length) {
         body.appendChild(h('p.case-status.search-note', folderQuery ? 'Nothing matches \u201c' + folderQuery + '\u201d' + (path.length || SPANS[span][0] ? ' here.' : ', not even in the abstracts.')
           : SPANS[span][0] && !path.length ? 'No paper published in the ' + SPANS[span][2] + '.' : 'No paper with the chips switched on' + (SPANS[span][0] ? ' in this time.' : '.')));

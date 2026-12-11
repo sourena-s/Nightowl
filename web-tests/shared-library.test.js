@@ -245,6 +245,8 @@ function oa(id, title, date) {
   await tree.locator('details.logic-tree-branch > summary').first().click(); await wait(200);
   ok(await tree.locator('details').first().evaluate((d) => d.open), 'tapped: it opens');
   ok(/Fluid/.test(await tree.textContent()) && /Glymphatics/.test(await tree.textContent()), 'with their Concepts and keywords in it');
+  ok(await page.evaluate(() => { const t = TESS.people.logicTree({ people: [{ kind: 'author', label: 'Tyto Alba', keywords: ['Tau'] }, { kind: 'all-authors', keywords: ['Owls'] }], journals: [{ kind: 'journal', label: 'Brain', keywords: [] }] });
+    const names = [...t.querySelectorAll('.logic-tree-leaf > summary .logic-tree-name')]; return names.length === 3 && names.every((n) => n.querySelector('.icon')); }), 'a sent logic: each author and journal with its quill or book');
   await page.locator('button', { hasText: 'See and import' }).last().click(); await wait(500);
   ok(/Keywords and concepts/.test(await page.$eval('.rl-extra', (x) => x.textContent)), 'received: Keywords and concepts at the bottom');
   await page.locator('.btn-primary.btn-block', { hasText: /Read this one|Read these/ }).last().click(); await wait(500);

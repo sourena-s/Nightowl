@@ -42,8 +42,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
     };
     window.Android.secretSet('gemini_key', 'K');
   });
-  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(150);
-  await page.locator('.sheet .action', { hasText: 'Organise keywords' }).click();
+  await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.click('.define-kw');
   await page.click('.org-tool.is-ai'); await page.waitForTimeout(300); await page.click('.sheet .btn-primary');
   await page.waitForFunction(() => !document.querySelector('.org-progress'), null, { timeout: 15000 });
   const asked = await page.evaluate(() => window.__asked);
