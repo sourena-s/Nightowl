@@ -444,9 +444,10 @@
   var ICONS = {
     search: [['circle', { cx: 11, cy: 11, r: 6.5 }], ['path', { d: 'M20 20l-4.2-4.2' }]],
     plus: [['path', { d: 'M12 5v14M5 12h14' }]],
-    // the Search logic tab: A \u2229 B in the magnifier's glass
-    searchlogic: [['circle', { cx: 10, cy: 10, r: 8.8 }], ['path', { d: 'M16.6 16.6L22.5 22.5' }],
-      ['text', { x: 10, y: 12.6, 'text-anchor': 'middle', 'font-size': 7.4, 'letter-spacing': -0.3, 'font-weight': 700, 'font-family': 'system-ui, sans-serif', fill: 'currentColor', stroke: 'none' }, 'A\u2229B']],
+    // the Search logic tab: the magnifier, and A \u2229 B beside it, a little below the glass
+    searchlogic: [['circle', { cx: 14, cy: 8, r: 6 }], ['path', { d: 'M18.3 12.3l4.2 4.2' }],
+      ['text', { x: 0.3, y: 22, 'font-size': 8.4, 'font-weight': 700, 'font-family': 'system-ui, sans-serif', fill: 'currentColor', stroke: 'none' }, 'A'], ['path', { d: 'M6.6 22v-2.6a2 2 0 0 1 4 0V22', 'stroke-width': 1.5 }],
+      ['text', { x: 11.6, y: 22, 'font-size': 8.4, 'font-weight': 700, 'font-family': 'system-ui, sans-serif', fill: 'currentColor', stroke: 'none' }, 'B']],
     back: [['path', { d: 'M19 12H5M11 6l-6 6 6 6' }]],
     close: [['path', { d: 'M6 6l12 12M18 6L6 18' }]],
     more: [['circle', { cx: 12, cy: 5, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 12, r: 1.4, fill: 'currentColor' }], ['circle', { cx: 12, cy: 19, r: 1.4, fill: 'currentColor' }]],

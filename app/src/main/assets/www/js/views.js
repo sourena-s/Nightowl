@@ -6138,6 +6138,9 @@
       // the chips chosen are left out of the boxes (the boxes show what else these papers have); a journal is not: a
       // paper has one, so its papers would all be Uncategorized
       path.forEach(function (k) { if (prefix !== 'j:' || !onPage(k, 'j:')) skip[k] = 1; });
+      // authors or journals chosen: the boxes are those chosen (a paper by two of them is in both), not the others
+      // you read who share these papers
+      var chosenOnPage = (prefix === 'a:' || prefix === 'j:') ? path.filter(function (k) { return onPage(k, prefix); }) : [];
       var picks;
       if (prefix === '') {
         // keywords: the ones that together cover most of these papers
@@ -6145,7 +6148,10 @@
         picks = G.cover(kwOnly, ix.names, skip, 10);
       } else {
         var sets = {};
-        inside.forEach(function (p) { Object.keys(p.keys).forEach(function (k) { if (onPage(k, prefix) && !skip[k]) (sets[k] = sets[k] || []).push(p.id); }); });
+        inside.forEach(function (p) { Object.keys(p.keys).forEach(function (k) {
+          if (!onPage(k, prefix)) return;
+          if (chosenOnPage.length ? chosenOnPage.indexOf(k) >= 0 : !skip[k]) (sets[k] = sets[k] || []).push(p.id);
+        }); });
         var keys = prefix === 'c:' ? ix.concepts.map(function (c) { return c.key; }).filter(function (k) { return sets[k]; })
           : Object.keys(sets).sort(function (a, b) { return sets[b].length - sets[a].length || String(ix.names[a]).localeCompare(String(ix.names[b])); });
         picks = keys.map(function (k) { return { key: k, name: ix.names[k] || k.slice(2), ids: sets[k] }; });

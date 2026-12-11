@@ -15,6 +15,11 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
     const S = TESS.store;
     S.insert({ type: 'article', title: 'Amyloid and tau', doi: '10.1/a', journal: "Alzheimer's & Dementia", year: 2025, authors: ['Soheili, S'], tags: ['Tau'] });
     S.insert({ type: 'article', title: 'Owl sight', doi: '10.1/b', journal: 'Brain', year: 2023, authors: ['Strix, B'], tags: ['Vision'] });
+    // two authors you read, who also write together
+    S.insert({ type: 'article', title: 'Barn owl hearing', doi: '10.1/c', journal: 'Brain', year: 2024, authors: ['Alba, Tyto', 'Strix, Bubo'], tags: ['Hearing'] });
+    S.insert({ type: 'article', title: 'Tyto alone', doi: '10.1/d', journal: 'Brain', year: 2024, authors: ['Alba, Tyto'], tags: ['Hearing'] });
+    S.addFollow({ kind: 'author', label: 'Tyto Alba', oa: 'filter=author.id:A2', keywords: [] });
+    S.addFollow({ kind: 'author', label: 'Bubo Strix', oa: 'filter=author.id:A3', keywords: [] });
     const work = (id, title, journal) => JSON.stringify({ id: 'https://openalex.org/' + id, doi: 'https://doi.org/10.1234/' + id, display_name: title, publication_year: 2026, publication_date: '2026-12-08', type: 'article', authorships: [{ author: { id: 'A1', display_name: 'Athene Noctua' }, author_position: 'first' }], primary_location: { source: { display_name: journal } } });
     S.addFollow({ kind: 'author', label: 'Athene Noctua', oa: 'filter=author.id:A1', keywords: [] });
     // brought by the author you read, published in a journal you do not read
@@ -30,6 +35,12 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   await page.locator('.view-folders .kw-page3 .label-chip', { hasText: 'Alzheimer' }).evaluate((c) => c.click()); await wait(800);
   const pBody = await page.textContent('.view-folders .view-body');
   ok(/Soheili/.test(pBody) && !/Strix/.test(pBody) && !/Uncategorized/.test(pBody), 'chosen: its paper, in a box named by the journal: ' + pBody.slice(0, 80));
+  // authors: choosing one, the boxes are that author alone, not the others you read who wrote these papers with them
+  await page.locator('.view-folders .kw-page3 .label-chip', { hasText: 'Alzheimer' }).evaluate((c) => c.click()); await wait(500);
+  await pageTo('.view-folders', 3); await wait(800);
+  await page.locator('.view-folders .kw-page4 .label-chip', { hasText: 'Alba' }).first().evaluate((c) => c.click()); await wait(800);
+  const boxes = await page.$$eval('.view-folders .view-body .shelf-box .shelf-name', (n) => n.map((x) => x.textContent));
+  ok(boxes.length === 1 && /Alba/.test(boxes[0]), 'an author chosen: one box, theirs (' + boxes + ')');
   await page.click('.tab[data-root=feed]'); await wait(1500);
   await pageTo('.view-feed', 2); await wait(800);
   const fChips = await page.$$eval('.view-feed .feed-pages > :nth-child(3) .label-chip', (n) => n.map((x) => x.textContent));
