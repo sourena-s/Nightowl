@@ -1,0 +1,56 @@
+/* The reading network (js/reading.js): whom to read, the pruned graph, and keywords you may be missing. */
+'use strict';
+global.window = global;
+['util', 'model', 'reading'].forEach(function (m) { require('../app/src/main/assets/www/js/' + m + '.js'); });
+const R = global.TESS.reading;
+
+let passed = 0, failed = 0;
+function eq(a, e, label) {
+  if (JSON.stringify(a) === JSON.stringify(e)) { passed++; return; }
+  failed++;
+  console.log('FAIL  ' + label + '\n   expected ' + JSON.stringify(e) + '\n   actual   ' + JSON.stringify(a));
+}
+
+const refs = [
+  { id: 1, authors: ['Smith, John A.', 'Lee, Ann', 'Okafor, Chidi'], tags: ['Sleep'], keywords: ['Circadian rhythm', 'Melatonin'], title: 'Sleep and circadian rhythm in mice', abstract: '' },
+  { id: 2, authors: ['Smith, J.', 'Lee, A.', 'Brown, Tom'], tags: [], keywords: ['Circadian rhythm'], title: 'Sleep loss and memory', abstract: 'We studied sleep.' },
+  { id: 3, authors: ['Lee, Ann', 'Garcia, Maria'], tags: ['Memory'], keywords: ['Melatonin'], title: 'Memory traces', abstract: '' },
+  { id: 4, authors: ['Nobody, Else'], tags: [], keywords: [], title: 'Unrelated', abstract: '' }
+];
+const a = R.authors(refs, ['John Smith']);
+eq(R.personKey('Smith, John A.') === R.personKey('Smith, J.'), true, 'one person: family name and first initial');
+eq(R.libraryName('John A. Smith'), 'Smith, John A.', 'a name you read, as the library writes names');
+eq(a.read.map(function (p) { return [p.name, p.papers]; }), [['Smith, John A.', 2]], 'the author you read, found in two papers');
+eq(a.suggest[0].name, 'Lee, Ann', 'whom to read first: wrote with them twice');
+eq(a.suggest[0].with, ['Smith, John A.'], 'and with whom');
+eq(a.suggest.map(function (p) { return p.name; }).indexOf('Garcia, Maria'), -1, 'nobody who never wrote with an author you read');
+eq(a.graph.nodes.some(function (n) { return n.read; }), true, 'the graph has the author you read');
+eq(a.graph.nodes.every(function (n) { return n.x >= 0 && n.x <= 1 && n.y >= 0 && n.y <= 1; }), true, 'placed inside the square');
+eq(a.graph.links.filter(function (l) { return l.n === 2; }).length, 1, 'Smith and Lee: two papers together');
+eq(R.authors(refs, ['Somebody Unknown']).fallback, true, 'nobody you read in the library: the most frequent authors');
+
+const k = R.keywords(refs, ['Sleep', 'Memory']);
+eq(k.missing.slice(0, 2).map(function (m) { return [m.name, m.papers]; }), [['Circadian rhythm', 2], ['Melatonin', 2]], 'the papers\u2019 keywords you do not have');
+eq(k.gaps.map(function (g) { return [g.name, g.ids]; }), [['Memory', [2]], ['Sleep', [2]]], 'papers mentioning your keywords without having them');
+
+// a big graph stays small
+const many = [];
+for (let i = 0; i < 80; i++) many.push({ id: i, authors: ['Smith, John', 'Person' + i + ', A', 'Person' + (i + 1) + ', B'], tags: [], keywords: [], title: 'T' + i });
+const g = R.authors(many, ['John Smith']).graph;
+eq(g.nodes.length <= 17, true, 'pruned: the author you read and at most 16 others');
+eq(g.links.every(function (l) { return l.n >= 1; }), true, 'links carry their paper count');
+// degree centrality and groups: two tight groups joined by one paper
+const two = [];
+['A', 'B', 'C', 'D'].forEach((x, i, l) => l.forEach((y, j) => { if (j > i) { two.push({ id: two.length, authors: ['Reader, Ruth', x + 'aa, Xavier', y + 'aa, Xavier'], title: '' }); } }));
+['P', 'Q', 'S', 'T'].forEach((x, i, l) => l.forEach((y, j) => { if (j > i) { for (let r = 0; r < 2; r++) two.push({ id: two.length, authors: ['Writer, Wil', x + 'pp, Xavier', y + 'pp, Xavier'], title: '' }); } }));
+two.push({ id: 99, authors: ['Reader, Ruth', 'Writer, Wil'], title: '' });
+const tg = R.authors(two, ['Ruth Reader', 'Wil Writer']).graph;
+const by = {}; tg.nodes.forEach((d) => { by[d.name] = d; });
+eq(by['Reader, Ruth'].degree, 5, 'degree: the distinct people one wrote with');
+eq(tg.nodes.every((d) => d.step >= 0 && d.step <= 4 && d.centrality > 0 && d.centrality <= 1), true, 'a colour step and a centrality for each');
+eq(tg.clusters >= 2, true, 'at least two groups (' + tg.clusters + ')');
+eq(by['Aaa, Xavier'].cluster === by['Baa, Xavier'].cluster && by['Ppp, Xavier'].cluster === by['Qpp, Xavier'].cluster && by['Aaa, Xavier'].cluster !== by['Ppp, Xavier'].cluster, true, 'the two tight groups apart');
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+eq(dist(by['Aaa, Xavier'], by['Baa, Xavier']) < dist(by['Aaa, Xavier'], by['Ppp, Xavier']), true, 'a group sits closer together than to the other group');
+console.log('reading: ' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);
