@@ -1625,7 +1625,98 @@
     if (!picked) return;
     var r = picked.list;
     if (!myMessagesOn()) { D.toast('Turn on your messages in your profile first. Sending follows the message rules.'); return; }
-    choosePerson('Send privately', 'papers', function (p) { askSendNote(r, p, given); });
+    sendSheet(r, given || '');
+  }
+
+  // the people you send papers to most (kept on this phone: { id: { name, n, at } })
+  function sendHistory() { try { var o = JSON.parse(S.getMeta('send_history', '{}')); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+  function noteSent(p) {
+    var hist = sendHistory(), x = hist[p.id] || { name: p.name, n: 0 };
+    x.name = p.name; x.n++; x.at = Date.now();
+    hist[p.id] = x;
+    S.setMeta('send_history', JSON.stringify(hist));
+  }
+
+  /**
+   * Send privately, to one person or several: those you send to most, on top; a search among the people you follow,
+   * with suggestions as you type; the chosen ones as chips; your note, to change; then Send.
+   */
+  function sendSheet(rs, note) {
+    var chosen = [], following = null, entry = null;
+    var chips = h('div.send-chosen');
+    var favBox = h('div.send-favs');
+    var input = h('input.input.send-search', { type: 'search', autocomplete: 'off', placeholder: 'Search the people you follow', 'aria-label': 'Search the people you follow' });
+    var drop = h('div.send-drop', { role: 'listbox' });
+    var area = h('textarea.input.send-note', { rows: '3', maxlength: String(NOTE_MAX), placeholder: 'A note (optional)', 'aria-label': 'Note' });
+    area.value = String(note || '').slice(0, NOTE_MAX);
+    var go = h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(send) });
+    function isChosen(p) { return chosen.some(function (x) { return x.id === p.id; }); }
+    function toggle(p) {
+      if (p.messages_on === false) { D.toast(p.name + ' does not take messages, so you cannot send them papers.'); return; }
+      if (isChosen(p)) chosen = chosen.filter(function (x) { return x.id !== p.id; }); else chosen.push(p);
+      paint();
+    }
+    function paint() {
+      D.clear(chips);
+      chosen.forEach(function (p) {
+        chips.appendChild(h('button.send-chip.is-on', { type: 'button', 'aria-label': 'Remove ' + p.name, onclick: function () { toggle(p); } }, p.name, icon('close', 12)));
+      });
+      Array.prototype.forEach.call(favBox.querySelectorAll('.send-chip'), function (b) { b.classList.toggle('is-on', chosen.some(function (x) { return x.id === b.getAttribute('data-id'); })); });
+      go.textContent = chosen.length ? 'Send to ' + (chosen.length === 1 ? chosen[0].name : chosen.length + ' people') : 'Choose who gets it';
+      go.disabled = !chosen.length;
+      suggest();
+    }
+    // those you send to most (up to 6), above the search
+    var fav = Object.keys(sendHistory()).map(function (id) { var x = sendHistory()[id]; return { id: id, name: x.name, n: x.n, at: x.at }; })
+      .sort(function (a, b) { return b.n - a.n || b.at - a.at; }).slice(0, 6);
+    if (fav.length) {
+      favBox.appendChild(h('span.field-label', 'You often send to'));
+      favBox.appendChild(h('div.send-fav-row', fav.map(function (p) {
+        return h('button.send-chip', { type: 'button', 'data-id': p.id, onclick: function () { toggle({ id: p.id, name: p.name }); } }, p.name);
+      })));
+    }
+    // as you type: the people you follow whose name matches
+    function suggest() {
+      D.clear(drop);
+      var q = C.fold(input.value.trim());
+      if (!q) { drop.hidden = true; return; }
+      if (following === null) { drop.hidden = false; drop.appendChild(h('p.note-line.flush', 'Loading\u2026')); return; }
+      var hits = following.filter(function (p) { var n = C.fold(p.name); return n.indexOf(q) === 0 || n.split(/[\s-]+/).some(function (w) { return w.indexOf(q) === 0; }); }).slice(0, 8);
+      drop.hidden = false;
+      if (!hits.length) { drop.appendChild(h('p.note-line.flush', 'Nobody you follow by that name.')); return; }
+      hits.forEach(function (p) {
+        drop.appendChild(h('button.send-hit' + (isChosen(p) ? '.is-on' : ''), { type: 'button', role: 'option', 'aria-selected': isChosen(p) ? 'true' : 'false',
+          onclick: function () { toggle(p); input.value = ''; suggest(); input.focus(); } },
+          face(p, 28), h('span.person-text', h('span.person-name', p.name), p.affiliation ? h('span.person-sub', p.affiliation) : null),
+          isChosen(p) ? icon('check', 16) : null));
+      });
+    }
+    input.addEventListener('input', suggest);
+    C.rpc('my_network', {}, ui.guard(function (err, res) {
+      following = !err && res && Array.isArray(res.following) ? res.following : [];
+      suggest();
+    }));
+    function send() {
+      if (!chosen.length) return;
+      var text = area.value.replace(/\s+$/, '').slice(0, NOTE_MAX), people = chosen.slice(), sent = 0, again = 0;
+      entry.close();
+      (function next(k) {
+        if (k >= people.length) {
+          D.toast(sent ? (rs.length === 1 ? 'Sent to ' : many(rs.length, '1 paper') + ' sent to ') + (people.length === 1 ? people[0].name : people.length + ' people') : again ? 'Already sent' : 'Nothing sent');
+          return;
+        }
+        var p = people[k];
+        each(rs, function (r, cb) { C.rpc('send_paper', { to_member: p.id, paper: paperOf(r, text) }, cb); }, function (done, ag) {
+          if (done) { sent += done; noteSent(p); }
+          again += ag;
+          next(k + 1);
+        });
+      })(0);
+    }
+    entry = D.sheet({ title: 'Send privately' }, h('div.sheet-pad.send-sheet',
+      h('p.sheet-note.flush.send-what', rs.length === 1 ? rs[0].title : rs.length + ' papers'),
+      favBox, h('div.send-find', input, drop), chips, area, go));
+    paint();
   }
 
   /** Who gets something sent privately: people you have messaged, or anyone on Tesseract by name. */
@@ -2200,9 +2291,9 @@
           if (netSpin && !still) {
             netTurning = true;
             netSpin.setLit(null);
-            // switched on: the cubes light one after another all through the turn and on after it, three rounds,
+            // switched on: the cubes light one after another all through the turn and one round after it,
             // stopping on the inner cube; switched off: the turn alone, into grey
-            if (!on) netSpin.turnAndLight(2, 1300, 3, 83, 1, function () { netTurning = false; restSpin(); });
+            if (!on) netSpin.turnAndLight(2, 1300, 1, 83, 1, function () { netTurning = false; restSpin(); });
             else netSpin.turnOnce(2, 1300, function () { netTurning = false; restSpin(); }, 0);
           } else restSpin();
           saveSwitch(on ? { network_off: true, library_share: 'off' } : { network_off: false }, 'network_off', on, p, paint, function () {

@@ -1,6 +1,6 @@
 /*
- * Swiping papers. Right (both libraries): a panel under the title with the note, Send privately, Share
- * publicly and the note, kept as it is typed; swiped right again (or another paper tapped or swiped) it closes. Left
+ * Swiping papers. Right, Personal library: the share box (the note, Send privately, Share publicly; Send privately
+ * searches the people you follow, several at once). Public library: saved, then the panel or the Share button. Left
  * (Personal library): faint, a line saying it will be removed, removed when you leave the library; swiped right, kept.
  * Holding chooses papers to delete together (no Edit, no drag). The open paper's pen opens the form.
  * Run: node web-tests/swipe-panel.test.js   (Playwright; CHROME=/path/to/chrome to use an installed browser)
@@ -17,7 +17,11 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
 
 (async () => {
   const app = await openApp({ stayHome: true, cloudScript: ME, cloud: { code: '123456', session: { email: 'a.muller@erasmusmc.nl', user: 'u-ann' },
-    members: { 'u-ann': { name: 'Ann Muller', route: 'author', pmids: [111], domain: 'erasmusmc.nl', messages_on: true } } } });
+    members: { 'u-ann': { name: 'Ann Muller', route: 'author', pmids: [111], domain: 'erasmusmc.nl', messages_on: true },
+      'u-bob': { name: 'Bob Barnowl', route: 'author', pmids: [], domain: 'uu.nl', messages_on: true },
+      'u-cat': { name: 'Cat Catbird', route: 'author', pmids: [], domain: 'uu.nl', messages_on: true },
+      'u-dee': { name: 'Dee Dipper', route: 'author', pmids: [], domain: 'uu.nl', messages_on: true } },
+    follows: [['u-ann', 'u-bob', '2026-12-01T00:00:00Z'], ['u-ann', 'u-cat', '2026-12-01T00:00:00Z']] } });
   const page = app.page;
   await page.evaluate(() => {
     const S = TESS.store;
@@ -41,73 +45,57 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
     await page.mouse.up(); await wait(450);
   }
 
-  // ---- right: the panel, the abstract stays closed
+  // ---- right (Personal library): the share box at once, with the paper's note; the abstract stays closed
+  await page.evaluate(() => { const S = TESS.store; const r = S.all({}).find((x) => x.doi === '10.7777/owl'); r.notes = 'Read with the lab.'; S.update(r.id, r); });
   await swipe('Owl sight', 160);
-  ok(await card('Owl sight').locator('.pcard-panel').count() === 1, 'swiped right: the panel opens');
+  ok(await page.$('.sheet .pcard-panel') && await card('Owl sight').locator('.pcard-panel').count() === 0, 'swiped right: the share box opens (no panel on the paper)');
   ok(!(await card('Owl sight').evaluate((c) => c.classList.contains('is-open'))), 'the abstract stays closed');
-  ok(/Send privately/.test(await card('Owl sight').textContent()) && /Share publicly/.test(await card('Owl sight').textContent()), 'with Send privately and Share publicly');
-  ok(!(await card('Owl sight').locator('.panel-star, .pcard-stars, .stars').count()) && !/[\u2605\u2606]/.test(await card('Owl sight').textContent()), 'no stars anywhere');
-  await card('Owl sight').locator('.panel-note').fill('Compare with the barn owl.'); await wait(900);
+  ok(await page.inputValue('.sheet .panel-note') === 'Read with the lab.', 'with my note on the paper');
+  ok(/Send privately/.test(await page.textContent('.sheet')) && /Share publicly/.test(await page.textContent('.sheet')), 'with Send privately and Share publicly');
+  ok(!/[\u2605\u2606]/.test(await page.textContent('.sheet')), 'no stars');
+  await page.fill('.sheet .panel-note', 'Compare with the barn owl.'); await wait(900);
   ok((await ref('10.7777/owl')).notes === 'Compare with the barn owl.', 'the note is kept as it is typed');
-  ok(!(await page.$eval('.view-folders', (v) => v.classList.contains('has-filter-open'))), 'writing the note: the chips on top fold away');
-  ok(!(await card('Owl sight').locator('.pv-note-save, .pv-note-delete').count()), 'no save or delete buttons: kept as typed');
-  ok(await card('Owl sight').evaluate((c) => { const n = c.querySelector('.panel-note').getBoundingClientRect(), b = c.querySelector('.panel-send').getBoundingClientRect(); return b.top > n.bottom; }), 'Send and Share under the note');
-  ok(await card('Owl sight').locator('.panel-edit').isVisible(), 'a pen in the panel');
-  await card('Owl sight').locator('.panel-share').click(); await wait(400);
-  ok(/followers/.test(await page.textContent('.overlay-dialog')), 'Share publicly from the Personal library asks about a note');
+  await page.click('.sheet .panel-share'); await wait(400);
+  ok(/followers/.test(await page.textContent('.overlay-dialog')), 'Share publicly asks about a note');
   while (await page.$('.overlay')) { await page.keyboard.press('Escape'); await wait(200); }
-
   // ---- Send to third-party app: the phone's share, with the paper and how to join
-  if (!(await card('Owl sight').locator('.pcard-panel').count())) await swipe('Owl sight', 160);
-  ok(await card('Owl sight').locator('.panel-other').isVisible(), 'a third button, Send to third-party app');
-  await card('Owl sight').locator('.panel-other').click(); await wait(300);
+  await swipe('Owl sight', 160);
+  await page.click('.sheet .panel-other'); await wait(300);
   const shared = await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'shareText').pop());
-  ok(shared && /Owl sight in low light/.test(shared[2]) && /Join it/.test(shared[2]), 'it shares the paper with how to join');
-  // ---- tapped while open: only closes (no abstract), the note kept
-  await card('Owl sight').locator('.panel-note').fill('Compare with the barn owl. Again.');
-  await card('Owl sight').locator('.pcard-title').click(); await wait(400);
-  ok(await card('Owl sight').locator('.pcard-panel').count() === 0 && !(await card('Owl sight').evaluate((c) => c.classList.contains('is-open'))), 'tapped: the panel closes, no abstract');
-  ok((await ref('10.7777/owl')).notes === 'Compare with the barn owl. Again.', 'tapped: the note is saved');
-  await card('Owl sight').locator('.pcard-title').click(); await wait(400);
-  ok(await card('Owl sight').evaluate((c) => c.classList.contains('is-open')), 'tapped again: it opens as usual');
-  await card('Owl sight').locator('.pcard-title').click(); await wait(400);
-  // ---- open: no swiping (left or right); the tick closes it; no "Saved" while writing
-  await swipe('Owl sight', 160);
-  await swipe('Owl sight', -160);
-  ok(await card('Owl sight').locator('.pcard-panel').count() === 1 && !(await card('Owl sight').evaluate((c) => c.classList.contains('is-doomed'))), 'open: a swipe to the left does nothing');
-  await swipe('Owl sight', 160);
-  ok(await card('Owl sight').locator('.pcard-panel').count() === 1, 'open: a swipe to the right does nothing');
-  await card('Owl sight').locator('.panel-note').fill('Compare with the barn owl.'); await wait(900);
-  ok(!/Saved/.test(await card('Owl sight').textContent()), 'no Saved while writing');
-  await card('Owl sight').locator('.panel-note-x').click(); await wait(300);
-  ok((await ref('10.7777/owl')).notes === '' && await card('Owl sight').locator('.panel-note').inputValue() === '' && !(await card('Owl sight').locator('.panel-note-x').isVisible()), 'the cross over the box: the note removed');
-  await card('Owl sight').locator('.panel-note').fill('Compare with the barn owl.'); await wait(900);
-  ok(await card('Owl sight').evaluate((c) => { const a = c.querySelector('.panel-other').getBoundingClientRect(), b = c.querySelector('.panel-done').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && b.left > a.left; }), 'the tick beside Send to third-party app');
-  await card('Owl sight').locator('.panel-done').click(); await wait(300);
-  ok(await card('Owl sight').locator('.pcard-panel').count() === 0 && (await ref('10.7777/owl')).notes === 'Compare with the barn owl.', 'the tick: closed, the note kept');
-  // a tap outside the papers closes it too
-  await swipe('Owl sight', 160);
-  await page.mouse.click(5, 5); await wait(300);
-  ok(await card('Owl sight').locator('.pcard-panel').count() === 0, 'a tap elsewhere on the screen: closed');
-  // ---- the pen, and back: the panel open again, at the same scroll
-  await page.evaluate(() => { const v = document.querySelector('.view-folders .view-body'); v.style.maxHeight = '420px'; });
-  await swipe('Sleep and clearance', 160);
-  await page.evaluate(() => { const v = document.querySelector('.view-folders .view-body'); v.scrollTop = v.scrollHeight; });
-  const top0 = await page.evaluate(() => document.querySelector('.view-folders .view-body').scrollTop);
-  ok(top0 > 0, 'the list is scrolled (' + top0 + ')');
-  await card('Sleep and clearance').locator('.panel-edit').click(); await wait(500);
-  ok(/Edit reference/.test(await page.textContent('.view:not(.is-hidden)')), 'the panel\u2019s pen opens the form');
-  await page.locator('.view:not(.is-hidden) .bar .icon-btn').first().click(); await wait(600);
-  ok(await card('Sleep and clearance').locator('.pcard-panel').count() === 1, 'back from the form: the panel is open again');
-  ok(!(await card('Sleep and clearance').evaluate((c) => c.classList.contains('is-open'))), 'and its abstract closed');
-  ok(await page.evaluate(() => document.querySelector('.view-folders .view-body').scrollTop) === top0, 'at the same scroll');
-  await card('Sleep and clearance').locator('.panel-done').click(); await wait(300);
+  ok(shared && /Owl sight in low light/.test(shared[2]) && /^Ann shared this publication with you from their Tesseract library:/.test(shared[2]) && /Noctua A\. Owl sight in low light\./.test(shared[2]) && /Join on Android: https:\/\/github.com\/sourena-s\/Tesseract\/releases\/latest/.test(shared[2]) && /Or Web and iPhone: /.test(shared[2]), 'it shares the paper: my first name, its reference, what Tesseract is, where to get it');
+  await page.click('.sheet .panel-done'); await wait(300);
+  ok(!(await page.$('.sheet')), 'Done: the box closes');
 
-  // ---- another paper tapped: the panel closes (and nothing opens); swiped right again: closes
+  // ---- Send privately: search the people I follow (a list drops down as I type), several at once, my note along
   await swipe('Owl sight', 160);
-  await card('Tau seeds').locator('.pcard-title').click(); await wait(400);
-  ok(await page.locator(view + ' .pcard-panel').count() === 0, 'another paper tapped: the panel closes');
-  ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-open'))), 'and that paper does not open');
+  await page.click('.sheet .panel-send'); await wait(700);
+  ok(await page.$$eval('.sheet', (n) => n.length) === 1 && /Send privately/.test(await page.textContent('.sheet .sheet-title')), 'the share box gives way to Send privately (one box)');
+  ok(await page.inputValue('.sheet .send-note') === 'Compare with the barn owl.', 'my note, to change');
+  ok(!(await page.$('.send-favs .send-chip')), 'nobody sent to yet: no favourites');
+  await page.fill('.sheet .send-search', 'ba'); await wait(300);
+  let hits = await page.$$eval('.send-drop .send-hit .person-name', (n) => n.map((x) => x.textContent));
+  ok(hits.join() === 'Bob Barnowl', 'typing: the people I follow by that name drop down (' + hits + ')');
+  await page.fill('.sheet .send-search', 'dee'); await wait(300);
+  ok(/Nobody you follow/.test(await page.textContent('.send-drop')), 'only people I follow');
+  await page.fill('.sheet .send-search', 'b'); await wait(300);
+  await page.click('.send-drop .send-hit'); await wait(200);
+  await page.fill('.sheet .send-search', 'cat'); await wait(300);
+  await page.click('.send-drop .send-hit'); await wait(200);
+  ok((await page.$$eval('.send-chosen .send-chip', (n) => n.map((x) => x.textContent))).join() === 'Bob Barnowl,Cat Catbird', 'two chosen, as chips');
+  ok(/Send to 2 people/.test(await page.textContent('.sheet .btn-primary')), 'Send to 2 people');
+  await page.fill('.sheet .send-note', 'For you both.');
+  await page.click('.sheet .btn-primary'); await wait(1000);
+  const sends = await page.evaluate(() => window.Android.__net.sends.map((x) => x.recipient + ':' + x.doi + ':' + x.note));
+  ok(sends.indexOf('u-bob:10.7777/owl:For you both.') >= 0 && sends.indexOf('u-cat:10.7777/owl:For you both.') >= 0, 'sent to both, with the note: ' + sends.join(' | '));
+  // the next time: those I send to most, above the search
+  await swipe('Sleep and clearance', 160);
+  await page.click('.sheet .panel-send'); await wait(700);
+  const favs = await page.$$eval('.send-favs .send-chip', (n) => n.map((x) => x.textContent));
+  ok(favs.indexOf('Bob Barnowl') >= 0 && favs.indexOf('Cat Catbird') >= 0, 'the people I send to, above the search: ' + favs);
+  await page.locator('.send-favs .send-chip', { hasText: 'Cat Catbird' }).click(); await wait(200);
+  ok((await page.$$eval('.send-chosen .send-chip', (n) => n.map((x) => x.textContent))).join() === 'Cat Catbird', 'chosen from the favourites');
+  await page.click('.sheet .btn-primary'); await wait(900);
+  ok(await page.evaluate(() => window.Android.__net.sends.some((x) => x.recipient === 'u-cat' && x.doi === '10.7777/sleep')), 'sent');
 
   // ---- left: marked, faint, kept by swiping right; removed when leaving
   await swipe('Tau seeds', -160);
@@ -186,9 +174,9 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await page.mouse.move(ab.x + 20, ab.y + 5); await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(ab.x + 20 + 16 * i, ab.y + 5);
   await page.mouse.up(); await wait(450);
-  ok(await card('Owl sight').locator('.pcard-panel').count() === 1, 'swiped on the open abstract: the panel');
+  ok(await page.$('.sheet .pcard-panel'), 'swiped on the open abstract: the share box');
   ok(!(await card('Owl sight').evaluate((c) => c.classList.contains('is-open'))), 'and the abstract closes');
-  await card('Owl sight').locator('.pcard-title').click(); await wait(300);   // closed again
+  await page.click('.sheet .panel-done'); await wait(300);
   await card('Sleep and clearance').scrollIntoViewIfNeeded(); await wait(200);
   const hb2 = await card('Sleep and clearance').locator('.pcard-head').boundingBox();
   await page.mouse.move(hb2.x + 30, hb2.y + 15); await page.mouse.down(); await wait(700); await page.mouse.up(); await wait(400);

@@ -297,8 +297,8 @@
       prep: function () { tourLib({ clear: true, open: true }); } },
     { tab: 'folders', sel: '.view-folders .view-body .pcard', title: 'A paper box', far: true,
       text: 'Tap to read a paper\u2019s abstract, and find/read the PDF if it could be found. Swipe right to add your note, send it to someone privately or share it publicly. Swipe left to remove it from your library. Hold to choose several papers and remove them together.',
-      tryIt: 'Try it on this paper: tap it to open it, and again to close it. Swipe it right, then tap it to close the panel. Swipe it left, then right to keep it.',
-      watch: function () { return tourCount('.view-folders .pcard.is-open') + tourCount('.view-folders .pcard.has-panel') + tourCount('.view-folders .pcard.is-doomed'); },
+      tryIt: 'Try it on this paper: tap it to open it, and again to close it. Swipe it right, then close the share box. Swipe it left, then right to keep it.',
+      watch: function () { return tourCount('.view-folders .pcard.is-open') + tourCount('.sheet .pcard-panel') + tourCount('.view-folders .pcard.is-doomed'); },
       prep: function () { tourLib({ clear: true, open: false, boxes: false }); } },
     { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Menu',
       text: 'The same menu on every tab: import papers, organise your keywords by hand or with AI, libraries, AI services, settings and your account.',
@@ -904,16 +904,19 @@
   var GET_ANDROID = 'https://github.com/sourena-s/Tesseract/releases/latest';
   var GET_WEB = 'https://sourena-s.github.io/Tesseract/app/';
   /** A paper as a message for any app (WhatsApp, email...): who shares it, the paper and its link, and how to join. */
+  /**
+   * The text sent with a paper to another app: who shared it (your first name), the paper's full reference and link,
+   * what Tesseract is, and where to get it.
+   */
   function shareMessage(r) {
     var name = TESS.people && TESS.people.myName ? TESS.people.myName() : '';
-    var a = r.authors || [];
-    var who = a.length ? M.nameParts(a[0]).family + (a.length > 1 ? ' et al.' : '') : '';
-    var src = [who + (r.year ? ' (' + r.year + ')' : ''), r.journal ? M.cleanJournal(r.journal) : ''].filter(Boolean).join(', ');
-    var url = M.bestUrl(r);
-    return [(name || 'Someone') + ' shared this paper with you from their Tesseract library:', '',
-      r.title || 'Untitled', src, url, '',
-      'Tesseract is a free reference manager with a network for scholars. Join it:',
-      'Android: ' + GET_ANDROID, 'Web: ' + GET_WEB].filter(function (l, i, all) { return l || all[i - 1]; }).join('\n');
+    var first = String(name || '').trim().split(/\s+/)[0] || '';
+    var url = M.bestUrl(r), cite = M.formatCitation ? M.formatCitation(r) : (r.title || 'Untitled');
+    return [(first || 'Someone') + ' shared this publication with you from their Tesseract library:', '',
+      cite + (url && cite.indexOf(url) < 0 ? '\n' + url : ''), '',
+      'Tesseract is an open-source organiser for scholars to find papers, keep track of recent literature and sharing publications with their team.', '',
+      'Join on Android: ' + GET_ANDROID, '',
+      'Or Web and iPhone: ' + GET_WEB].join('\n');
   }
   function shareActions(refs, before) {
     var other = refs.length === 1 ? { icon: 'share', label: 'Share with another app', hint: 'WhatsApp, email and others, with the paper\u2019s link',
@@ -3670,7 +3673,8 @@
       if (s0.dx > 0 && s0.level > 0 && card.classList.contains('is-open')) card.classList.remove('is-open');   // the abstract closes
       // Public library: the first swipe saves it (green, in your Personal library), the next opens its panel
       if (s0.dx > 0 && ctx.saveBySwipe && !card.querySelector('.pcard-panel') && !card.classList.contains('is-copied') && s0.level > 0) { ctx.add(x, card); return; }
-      if (s0.dx > 0 && ctx.panel && s0.level > 0) { togglePanel(card, x, ctx); return; }
+      // swiped right again (Public library), or once (Personal library): the share box, with your note on the paper
+      if (s0.dx > 0 && ctx.panel && s0.level > 0) { if (ctx.saveBySwipe) togglePanel(card, x, ctx); else shareBox(card, x, ctx); return; }
       if (s0.dx > 0 && !ctx.panel && s0.level > 0) ctx.add(x, card);
     }
     // a swipe starts on the paper's head or, when it is open, anywhere on it (not on its buttons, links or fields)
@@ -3766,7 +3770,7 @@
   }
 
   /** The panel's parts: its note, Send privately, Share publicly, Send to third-party app and Done (onDone). */
-  function buildPanel(card, x, ctx, onDone) {
+  function buildPanel(card, x, ctx, onDone, boxed) {
     var pub = !!x.ref;                   // a Public library paper carries its reference
     var ref = pub ? x.ref : x;
     function mineId() {
@@ -3842,8 +3846,10 @@
       h('div.panel-buttons',
         h('button.btn.btn-outline.panel-send', { type: 'button', onclick: guard(function () {
           if (needNetwork(false)) return;
-          // from the Public library the note goes with it; from the Personal library you are asked, as before
-          TESS.people.askSend([ref], pub ? currentNote() : undefined);
+          // your note goes along, to change in the next step; from the box, the box closes first
+          var n0 = currentNote();
+          if (boxed) onDone();
+          TESS.people.askSend([ref], n0);
         }) }, icon('envelope', 16), 'Send privately'),
         h('button.btn.btn-outline.panel-share', { type: 'button', onclick: guard(function () {
           if (needNetwork(true)) return;
@@ -3876,7 +3882,7 @@
   function shareBox(card, x, ctx) {
     if (panelCard) closePanel(panelCard);
     var entry = null;
-    var built = buildPanel(card, x, ctx, function () { if (entry) entry.close(); });
+    var built = buildPanel(card, x, ctx, function () { if (entry) entry.close(); }, true);
     built.panel.classList.add('is-boxed');
     entry = D.sheet({ title: 'Share', onClose: function () { built.panel.flush(); } },
       h('div.sheet-pad', h('p.sheet-note.flush.share-box-title', (x.ref || x).title || ''), built.panel));

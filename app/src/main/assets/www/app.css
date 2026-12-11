@@ -2048,3 +2048,21 @@ html[data-theme="day"] .year-chip.is-on { border-color: #55555c; outline-color: 
 
 /* a line between the menu's groups */
 .actions .action-sep { border: 0; border-top: 1px solid var(--line); margin: 4px 16px; }
+
+/* Send privately: those you send to most, a search among the people you follow, the chosen ones, a note */
+.send-sheet { display: flex; flex-direction: column; gap: 10px; }
+.send-what { font-weight: 600; color: var(--text); }
+.send-favs .field-label { display: block; margin-bottom: 6px; }
+.send-fav-row, .send-chosen { display: flex; flex-wrap: wrap; gap: 9px; padding: 3px; }
+.send-chosen:empty { display: none; }
+.send-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 16px; border: 1.5px solid #39e27a; background: transparent; color: var(--text); font: inherit; font-size: 14px; }
+.send-chip.is-on { outline: 2px solid #39e27a; outline-offset: 1px; color: #6ff0a0; font-weight: 600; }
+.send-chip .icon { width: 12px; height: 12px; }
+.send-find { position: relative; }
+.send-drop { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; margin-top: 4px; max-height: 40vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--lift); padding: 4px; }
+.send-drop[hidden] { display: none; }
+.send-drop .note-line { padding: 8px; }
+.send-hit { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; }
+.send-hit.is-on, .send-hit:active { background: color-mix(in srgb, #39e27a 14%, transparent); }
+.send-hit .icon { margin-left: auto; color: #39e27a; }
+html[data-theme="day"] .send-chip.is-on { color: #157a3c; }

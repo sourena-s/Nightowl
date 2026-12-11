@@ -153,7 +153,7 @@ function oa(id, title, date, extra) {
   await page.click('.view-feed .pcard.is-open .pv-more'); await wait(300);
   await page.locator('.sheet .action', { hasText: 'Share with another app' }).click(); await wait(300);
   const shared = await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'shareText').pop());
-  ok(shared && /^Ann Muller shared this paper with you from their Tesseract library/.test(shared[2]) && /https:\/\/doi\.org\/10\.1234\/W1/.test(shared[2]) &&
+  ok(shared && /^Ann shared this publication with you from their Tesseract library:/.test(shared[2]) && /doi\.org\/10\.1234\/W1/i.test(shared[2]) &&
     /releases\/latest/.test(shared[2]) && /sourena-s\.github\.io\/Tesseract\/app/.test(shared[2]), 'the message: who, the paper and its link, how to join');
   // copied to the Personal library: it stays this visit; after a refresh, a green group at the bottom
   await page.evaluate(() => { const card = document.querySelector('.view-feed .pcard'); card.classList.remove('is-open'); });
