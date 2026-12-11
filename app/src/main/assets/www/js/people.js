@@ -1670,7 +1670,6 @@
     var fav = Object.keys(sendHistory()).map(function (id) { var x = sendHistory()[id]; return { id: id, name: x.name, n: x.n, at: x.at }; })
       .sort(function (a, b) { return b.n - a.n || b.at - a.at; }).slice(0, 6);
     if (fav.length) {
-      favBox.appendChild(h('span.field-label', 'You often send to'));
       favBox.appendChild(h('div.send-fav-row', fav.map(function (p) {
         return h('button.send-chip', { type: 'button', 'data-id': p.id, onclick: function () { toggle({ id: p.id, name: p.name }); } }, p.name);
       })));

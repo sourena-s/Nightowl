@@ -4135,22 +4135,13 @@
       if (card) markCopied(card, true);
       box.parentNode.replaceChild(feedPreview(x, ctx), box);
     }
-    var main;
-    if (have !== null && have !== undefined) {
-      main = h('button.btn.btn-outline.btn-small', { type: 'button', onclick: guard(function () { openDetail(have); }) }, icon('shelf', 12), 'In your library');
-    } else if (ctx.swipe) {
-      // swiping adds it (right) or puts it out of scope (left), with a finger or a mouse: no button here
-      main = null;
-    } else {
+    // no buttons under the abstract: saving is a swipe, sharing is the Share button and the swipe's panel, and the
+    // page and the sender are on the paper (where swiping is off, a plain Add stays)
+    var main = null;
+    if ((have === null || have === undefined) && !ctx.swipe) {
       main = h('button.btn.btn-primary.btn-small', { type: 'button', onclick: guard(function () { added(); }) }, icon('plus', 12), 'Add to library');
     }
-    var url = M.bestUrl(r);
-    box.appendChild(h('div.pv-actions', main, D.iconButton('more', 'More', guard(function () {
-      D.actionSheet('', shareActions([r]).concat([
-        url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null,
-        share && share.by ? { icon: 'person', label: share.by.name, hint: 'Their profile', action: guard(function () { TESS.people.openMember(share.by); }) } : null
-      ]));
-    }), 'pv-more')));
+    box.appendChild(h('div.pv-actions', main));
     box.addEventListener('click', function (e) { e.stopPropagation(); });
     root.setTimeout(function () { fillRecord(box, r); }, 0);
     return box;
@@ -4763,7 +4754,7 @@
     function isLow(x) { return !!low[keyOf(x)]; }
     function setLow(x, on, card) {
       var k = keyOf(x);
-      if (on) { low[k] = Date.now(); lowNow[k] = 1; } else { delete low[k]; delete lowNow[k]; }
+      if (on) { low[k] = Date.now(); lowNow[k] = 1; } else { delete low[k]; delete lowNow[k]; keepSaved(x, card); }
       var keys = Object.keys(low);
       if (keys.length > 5000) keys.sort(function (a, b) { return low[a] - low[b]; }).slice(0, keys.length - 5000).forEach(function (o) { delete low[o]; });
       S.setMeta('public_low', JSON.stringify(low));
@@ -4777,17 +4768,26 @@
         if (have !== null && have !== undefined) offerRemoval(x, have, card);
       }
     }
+    // a saved (green) paper swiped left: marked to leave your Personal library too, removed when you leave the Public
+    // library (as papers swiped left there); swiped right, it stays
     function offerRemoval(x, id, card) {
       var r = S.get(id);
       if (!r || heldUntil(r)) return;   // shared publicly this week: it stays
-      // removed from there too, without asking
-      var file = S.remove(id);
-      if (file) bridge.deleteFile(file);
-      x.have = null; x.copied = false;
-      delete copiedNow[keyOf(x)];
-      if (card) { card.classList.remove('is-copied'); var c = card.querySelector('.pcard-copied'); if (c) c.parentNode.removeChild(c); }
-      refreshLibrary(false);
-      syncTabs();
+      doomed[id] = 1;
+      if (card) {
+        // red, not green: the green line goes until it is swiped right again
+        card.classList.remove('is-copied');
+        var cp = card.querySelector('.pcard-copied');
+        if (cp) cp.parentNode.removeChild(cp);
+        var hd = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-doomline');
+        if (hd && !line) hd.appendChild(h('span.pcard-doomline', 'Also removed from your Personal library. Swipe right to keep it.'));
+      }
+    }
+    function keepSaved(x, card) {
+      var have = S.checkDuplicates([x.ref])[0];
+      if (have !== null && have !== undefined) delete doomed[have];
+      var line = card && card.querySelector('.pcard-doomline');
+      if (line) line.parentNode.removeChild(line);
     }
     var boxCtx = { scroller: body, onChange: function () { render(); }, remove: function (x) { removeItem(x); },
       swipe: true, saveWords: true, isLow: isLow, setLow: setLow, panel: true, saveBySwipe: true,
@@ -4942,6 +4942,7 @@
     view.onShow = guard(function () { render(); if (S.follows().length) checkFeed(false); });
     view.foldFilters = function () { if (filterOpen) { filterOpen = false; drawLabels(lastItems); } };
     view.onHide = function () {
+      removeDoomed();   // saved papers swiped left leave your Personal library now
       S.setFeedState(null, 1, 0);
       S.setMeta('feed_updates', '[]');
       lowNow = {}; lowOpen = false; copiedNow = {};   // what was marked low, or copied, goes down at the next visit

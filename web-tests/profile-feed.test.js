@@ -148,13 +148,6 @@ function oa(id, title, date, extra) {
   await page.click('.feed-load-more'); await wait(500);
   ok(await calls() === 1, 'Load more fetches older papers');
   ok(/You\u2019re all caught up/.test(await page.textContent('.view-feed')), 'nothing older: all caught up');
-  // Share with another app
-  await page.click('.view-feed .pcard'); await wait(400);
-  await page.click('.view-feed .pcard.is-open .pv-more'); await wait(300);
-  await page.locator('.sheet .action', { hasText: 'Share with another app' }).click(); await wait(300);
-  const shared = await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'shareText').pop());
-  ok(shared && /^Ann shared this publication with you from their Tesseract library:/.test(shared[2]) && /doi\.org\/10\.1234\/W1/i.test(shared[2]) &&
-    /releases\/latest/.test(shared[2]) && /sourena-s\.github\.io\/Tesseract\/app/.test(shared[2]), 'the message: who, the paper and its link, how to join');
   // copied to the Personal library: it stays this visit; after a refresh, a green group at the bottom
   await page.evaluate(() => { const card = document.querySelector('.view-feed .pcard'); card.classList.remove('is-open'); });
   const second = page.locator('.view-feed .pcard', { hasText: 'Second paper' });
@@ -247,6 +240,16 @@ function oa(id, title, date, extra) {
   const boxLook = await btnLook();
   ok(boxLook[0] === 'groups' && !boxLook[1] && boxLook[2] === flatLook[2], 'in boxes: the boxes icon, in the same colour');
 
+  await page.click('.tab[data-root=feed]'); await page.waitForTimeout(600);
+  // Share with another app (last: it saves the paper)
+  await page.click('.view-feed .pcard'); await wait(400);
+  ok(!(await page.$('.view-feed .pcard.is-open .pv-more')) && !/In your library|Add to library/.test(await page.textContent('.view-feed .pcard.is-open')), 'no buttons under the opened abstract');
+  await page.click('.view-feed .pcard'); await wait(300);
+  { const b = await page.locator('.view-feed .pcard').first().locator('.pcard-head').boundingBox();
+    await page.mouse.move(b.x + 20, b.y + 20); await page.mouse.down(); for (let i = 1; i <= 10; i++) await page.mouse.move(b.x + 20 + 16 * i, b.y + 20); await page.mouse.up(); await wait(500); }
+  await page.click('.view-feed .pcard .copied-share'); await wait(400);
+  await page.click('.sheet .panel-other'); await wait(300);
+  await page.click('.sheet .panel-done'); await wait(300);
   ok(!app.errors.length, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();
   console.log('profile-feed: ' + passed + ' passed, ' + failed + ' failed');

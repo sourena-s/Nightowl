@@ -184,7 +184,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await card('Sleep and clearance').locator('.pcard-edit').click({ timeout: 3000 }); await wait(500);
   ok(/Edit reference/.test(await page.textContent('.view:not(.is-hidden)')), 'the pen opens the form');
 
-  // ---- Public library, swiped left: also out of your Personal library, without a question
+  // ---- Public library, a saved paper swiped left: out of your Personal library too when you leave, unless swiped right
   await page.locator('.view:not(.is-hidden) .bar .icon-btn').first().click(); await wait(500);
   await page.evaluate(() => {
     const oa = JSON.stringify({ id: 'https://openalex.org/W2', doi: 'https://doi.org/10.1234/w2', display_name: 'Astrocytes clear tau at night', publication_year: 2026, publication_date: '2026-12-09', type: 'article', authorships: [{ author: { id: 'A1', display_name: 'Athene Noctua' }, author_position: 'first' }], primary_location: { source: { display_name: 'eLife' } } });
@@ -195,15 +195,20 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await swipe('Astrocytes clear', 160, fv);
   ok(await ref('10.1234/w2'), 'saved by a swipe');
   await swipe('Astrocytes clear', -160, fv);
-  ok(!(await page.$('.overlay-dialog')) && !(await ref('10.1234/w2')), 'swiped left: out of the Personal library, nothing asked');
+  ok(!(await page.$('.overlay-dialog')) && await ref('10.1234/w2') && /Also removed from your Personal library/.test(await card('Astrocytes clear', fv).textContent()), 'swiped left: marked to leave the Personal library too, nothing asked');
+  await swipe('Astrocytes clear', 160, fv);
+  ok(await card('Astrocytes clear', fv).evaluate((c) => c.classList.contains('is-copied') && !c.classList.contains('is-low')) && !/Also removed/.test(await card('Astrocytes clear', fv).textContent()), 'swiped right: kept, green again');
+  await swipe('Astrocytes clear', -160, fv);
   const ac = () => card('Astrocytes clear', fv);
   ok(await ac().evaluate((c) => c.classList.contains('is-low')) && /Swipe right to override\./.test(await ac().textContent()), 'red: swipe right to override');
   await swipe('Astrocytes clear', -160, fv);
-  ok(await ac().evaluate((c) => c.classList.contains('is-low')) && !(await ref('10.1234/w2')), 'red: a swipe to the left does nothing');
+  ok(await ac().evaluate((c) => c.classList.contains('is-low')), 'red: a swipe to the left does nothing');
   await swipe('Astrocytes clear', 160, fv);
   ok(await ac().evaluate((c) => c.classList.contains('is-copied') && !c.classList.contains('is-low')) && await ref('10.1234/w2'), 'red, swiped right: green, saved (not neutral)');
   await swipe('Astrocytes clear', -160, fv);
-  ok(await ac().evaluate((c) => c.classList.contains('is-low') && !c.classList.contains('is-copied')) && !(await ref('10.1234/w2')), 'green, swiped left: red at once (not neutral)');
+  ok(await ac().evaluate((c) => c.classList.contains('is-low') && !c.classList.contains('is-copied')) && await ref('10.1234/w2'), 'green, swiped left: red at once (not neutral), removed on leaving');
+  await page.click('.tab[data-root=folders]'); await wait(600); await page.click('.tab[data-root=feed]'); await wait(800);
+  ok(!(await ref('10.1234/w2')), 'left the Public library: out of the Personal library');
 
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();

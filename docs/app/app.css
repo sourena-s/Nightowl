@@ -2066,3 +2066,12 @@ html[data-theme="day"] .year-chip.is-on { border-color: #55555c; outline-color: 
 .send-hit.is-on, .send-hit:active { background: color-mix(in srgb, #39e27a 14%, transparent); }
 .send-hit .icon { margin-left: auto; color: #39e27a; }
 html[data-theme="day"] .send-chip.is-on { color: #157a3c; }
+/* paper boxes on black, open or closed; their chips are the coloured text alone, no box around it */
+html:not([data-theme="day"]) .pcard, html:not([data-theme="day"]) .pcard.is-open,
+html:not([data-theme="day"]) .pcard.is-open .pcard-head { background: #000; }
+.pcard .ltag:not(.ltag-add):not(.pcard-note-add), .pcard-tags .ltag:not(.ltag-add), .pcard-src .ltag {
+  background: transparent; border: 0; padding-left: 0; padding-right: 0; color: color-mix(in srgb, var(--c) 85%, white); }
+html[data-theme="day"] .pcard .ltag:not(.ltag-add):not(.pcard-note-add), html[data-theme="day"] .pcard-tags .ltag:not(.ltag-add), html[data-theme="day"] .pcard-src .ltag {
+  background: transparent; color: color-mix(in srgb, var(--c) 75%, black); }
+.pcard .ltag.is-dashed { border: 0; text-decoration: underline dashed color-mix(in srgb, var(--c) 70%, transparent); text-underline-offset: 3px; }
+.pcard-tags { column-gap: 10px; }
