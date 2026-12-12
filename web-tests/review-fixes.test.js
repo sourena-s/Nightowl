@@ -271,9 +271,55 @@ async function notices() {
   await app.browser.close();
 }
 
+async function conceptChanges() {
+  const app = await openApp({ stayHome: true });
+  const page = app.page;
+  await page.evaluate(() => {
+    const S = TESS.store, M = TESS.model;
+    S.importRefs([M.normalizeRef({ type: 'article', title: 'A', doi: '10.1/a', tags: ['Sleep', 'Memory', 'Tau', 'Glia'] })]);
+    S.setConcepts([{ name: 'Tumour', words: ['Tau'] }, { name: 'Rest', words: ['Sleep'] }, { name: 'Memory group', words: ['Memory'] }]);
+    const id = S.addFollow({ kind: 'journal', label: 'Brain', oa: 'filter=primary_location.source.id:S9' });
+    S.setFollowKeywords(id, ['@Tumor, Glia', '@Rest', '@Memory group, @Rest']);   // Tumor: the other spelling
+  });
+  await page.click('.tab[data-root=library]'); await page.waitForTimeout(600);
+  const chip = (name) => page.locator('.view-library .concept-chip', { hasText: name });
+  // a Concept tapped: its list right under it, the chips after it below the list
+  await chip('Tumour').click(); await page.waitForTimeout(200);
+  ok(await page.$eval('.view-library .org-concept-drop', (d) => d.parentNode.classList.contains('concept-cloud') && d.previousElementSibling.textContent.indexOf('Tumour') >= 0), 'a Concept tapped: its list right under its chip');
+  ok(await page.evaluate(() => { const d = document.querySelector('.org-concept-drop'), r = [...document.querySelectorAll('.concept-chip')].find((c) => /Rest/.test(c.textContent)); return r.getBoundingClientRect().top >= d.getBoundingClientRect().bottom - 1; }), 'the chips after it move below the list');
+  await page.locator('.org-concept-drop .btn-quiet', { hasText: 'Cancel' }).click(); await page.waitForTimeout(150);
+  async function nameIt(v) { await page.fill('.overlay-dialog input', v); await page.click('.overlay-dialog .btn-primary'); await page.waitForTimeout(250); }
+  // rename Tumour to Growth (held to choose it, then Rename beside the search box)
+  await chip('Tumour').dispatchEvent('contextmenu'); await page.waitForTimeout(150);
+  await page.click('.org-sel-tool.is-rename'); await nameIt('Growth');
+  // merge Rest and Memory group into a new name
+  await chip('Rest').dispatchEvent('contextmenu'); await page.waitForTimeout(150);
+  await chip('Memory group').click(); await page.waitForTimeout(150);
+  ok(await page.$eval('.org-sel-tool.is-merge', (b) => !b.disabled) && await page.$eval('.org-sel-tool.is-rename', (b) => b.disabled), 'two Concepts chosen: Merge, not Rename');
+  await page.click('.org-sel-tool.is-merge'); await nameIt('Rest and memory');
+  await page.click('.view-library .org-inline-apply button'); await page.waitForTimeout(300);
+  await page.click('.overlay-dialog .dialog-buttons .btn-primary'); await page.waitForTimeout(700);
+  let st = await page.evaluate(() => ({ cs: TESS.store.concepts().map((c) => c.name + ':' + c.words.join('+')).sort(), kw: TESS.store.follows()[0].keywords, tags: TESS.store.tagCounts().map((t) => t.tag) }));
+  ok(st.cs.join('|') === 'Growth:Tau|Rest and memory:Sleep+Memory', 'renamed, and merged with both their keywords: ' + st.cs);
+  ok(st.kw[0] === '@Growth, Glia', 'the logic follows the rename, whatever its spelling there (Tumor): ' + st.kw[0]);
+  ok(st.kw.length === 2 && st.kw[1] === '@Rest and memory', 'and the merge: a group holding both holds it once, and the same group twice is kept once: ' + st.kw.slice(1));
+  ok(st.tags.indexOf('Growth') >= 0 && st.tags.indexOf('Rest and memory') >= 0, 'the new names are keywords too');
+  // delete a Concept the logic still uses: done, and said
+  await chip('Growth').dispatchEvent('contextmenu'); await page.waitForTimeout(150);
+  await page.click('.org-sel-tool.is-delete'); await page.waitForTimeout(150);
+  await page.click('.view-library .org-inline-apply button'); await page.waitForTimeout(300);
+  await page.click('.overlay-dialog .dialog-buttons .btn-primary'); await page.waitForTimeout(400);
+  const toast = await page.textContent('.toast').catch(() => '');
+  st = await page.evaluate(() => TESS.store.concepts().map((c) => c.name));
+  ok(st.indexOf('Growth') < 0 && /matches nothing now/.test(toast), 'deleted; the search logic that used it is pointed out: ' + toast);
+  ok(!app.errors.length, 'no page errors: ' + app.errors.join('; '));
+  await app.browser.close();
+}
+
 (async () => {
   await phone();
   await notices();
+  await conceptChanges();
   await web();
   console.log('review-fixes: ' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);

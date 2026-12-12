@@ -2442,3 +2442,4 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .concept-drop-add { display: flex; margin: 6px 0 0; }
 .concept-drop-add .org-chip-edit { flex: 1 1 auto; width: auto !important; }
 .org-drop-delete { color: var(--danger); margin-right: auto; }
+.org-concept-drop.is-in-row { flex: 0 0 100%; box-sizing: border-box; margin: 2px 0 4px; }   /* under its chip, the rest below */

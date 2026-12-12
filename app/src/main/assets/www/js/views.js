@@ -7175,14 +7175,35 @@
     if (!c) root.setTimeout(function () { name.focus(); }, 80);
   }
 
+  /** Whether a part of a keyword group ("@Name") is the Concept named name, in any case or spelling. */
+  function isConceptPart(p, name) { p = String(p).trim(); return p.charAt(0) === '@' && sameName(p.slice(1), name); }
+  /**
+   * The reading logic follows a Concept renamed (or merged into another): every @from, in any spelling, becomes @to; a
+   * group that then holds the same Concept twice keeps it once. Only what changed is saved (saving starts the
+   * journals or authors afresh).
+   */
   function renameConceptInLogic(from, to) {
-    var re = new RegExp('(^|,)\\s*@' + from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*(?=,|$)', 'i');
-    function fix(groups) { return groups.map(function (g) { return g.replace(re, '$1 @' + to).replace(/^ /, ''); }); }
-    // only what changed is saved: saving starts the journals or authors afresh
+    function fixGroup(g) {
+      var parts = String(g).split(',').map(function (p) { return p.trim(); }).filter(Boolean), out = [];
+      parts.forEach(function (p) {
+        var q = isConceptPart(p, from) ? '@' + to : p;
+        if (!out.some(function (x) { return U.fold(x) === U.fold(q) || (q.charAt(0) === '@' && isConceptPart(x, q.slice(1))); })) out.push(q);
+      });
+      return out.join(', ');
+    }
+    function uses(groups) { return groups.some(function (g) { return String(g).split(',').some(function (p) { return isConceptPart(p, from); }); }); }
     var jg = S.journalGroups().groups, ag = S.authorGroups().groups;
-    if (jg.some(function (g) { return re.test(g); })) S.setJournalGroups(fix(jg));
-    if (ag.some(function (g) { return re.test(g); })) S.setAuthorGroups(fix(ag));
-    S.follows().forEach(function (f) { if (f.keywords.some(function (g) { return re.test(g); })) S.setFollowKeywords(f.id, fix(f.keywords)); });
+    if (uses(jg)) S.setJournalGroups(jg.map(fixGroup));
+    if (uses(ag)) S.setAuthorGroups(ag.map(fixGroup));
+    S.follows().forEach(function (f) { if (uses(f.keywords)) S.setFollowKeywords(f.id, f.keywords.map(fixGroup)); });
+  }
+  /** How many keyword groups in the reading logic use the Concept named name. */
+  function conceptUses(name) {
+    var n = 0;
+    function count(groups) { groups.forEach(function (g) { if (String(g).split(',').some(function (p) { return isConceptPart(p, name); })) n++; }); }
+    count(S.journalGroups().groups); count(S.authorGroups().groups);
+    S.follows().forEach(function (f) { count(f.keywords); });
+    return n;
   }
 
   /** Keywords and Concepts: in host (the Search logic subtab), else as a screen of its own. */
@@ -7214,7 +7235,7 @@
         holdOrTap(chip, function () { if (!choosing) { choosing = true; selC = [c.name]; redrawChoice(); } }, function () {
           if (choosing) { toggleSelC(c.name); redrawChoice(); return; }
           if (conceptDrop && conceptDrop.forName && U.fold(conceptDrop.forName) === U.fold(c.name)) { closeConceptDrop(); return; }
-          openConceptDrop(c.name, c);
+          openConceptDrop(c.name, c, chip);
         });
         row.appendChild(chip);
       });
@@ -7252,7 +7273,7 @@
      */
     var conceptDrop = null;
     function closeConceptDrop() { if (conceptDrop && conceptDrop.parentNode) conceptDrop.parentNode.removeChild(conceptDrop); conceptDrop = null; }
-    function openConceptDrop(n, c) {
+    function openConceptDrop(n, c, anchorChip) {
       closeConceptDrop();
       var picked = c ? c.words.slice() : [];
       function has(w) { return picked.some(function (x) { return U.fold(x) === U.fold(w); }); }
@@ -7320,7 +7341,10 @@
           }) }, 'Delete') : null,
           h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: closeConceptDrop }, 'Cancel'), save));
       conceptDrop.forName = c ? c.name : null;
-      conceptBox.appendChild(conceptDrop);
+      // right under the chip tapped: a full-width row in the chips, so the chips after it move down while it is open
+      var at = anchorChip && anchorChip.parentNode ? anchorChip : null;
+      if (at) { conceptDrop.classList.add('is-in-row'); at.parentNode.insertBefore(conceptDrop, at.nextSibling); }
+      else conceptBox.appendChild(conceptDrop);
       keepAboveKeyboard(conceptDrop);
     }
     drawConcepts();
@@ -7900,6 +7924,14 @@
     }
     function run() {
       var chosen = items.filter(function (it) { return it.on; }).map(chosenOf);
+      // Concepts: renamed first, then merged, then moved or revised, deleted last, so each finds the Concept it names
+      // (a change named after a Concept renamed or merged in this run follows it there)
+      var RANK = { 'concept-rename': 1, 'concept-merge': 2, 'concept-move': 3, concept: 3, 'concept-delete': 4 };
+      chosen = chosen.map(function (c, i) { return { c: c, i: i }; }).sort(function (a, b) {
+        var ra = RANK[a.c.kind] || 0, rb = RANK[b.c.kind] || 0;
+        return ra - rb || a.i - b.i;
+      }).map(function (x) { return x.c; });
+      conceptNotes = [];
       var before = {};
       S.all({}).forEach(function (ref) { before[ref.id] = (ref.tags || []).join('\n'); });
       chosen.forEach(function (c) {
@@ -7920,52 +7952,84 @@
       if (host) openOrganise(host); else pop();
       refreshLibrary(false);
       if (roots.folders && roots.folders.render) roots.folders.render();
-      D.toast(changed ? 'Keywords tidied: ' + plural(changed, 'paper') + ' changed' : 'Keywords updated');
+      var note = conceptNotes.length ? ' ' + conceptNotes.join(' ') : '';
+      D.toast((changed ? 'Keywords tidied: ' + plural(changed, 'paper') + ' changed.' : 'Keywords updated.') + note);
     }
+    var conceptNotes = [];
     // Concepts: a revised or new one replaces any of the same name; a new name carries the reading logic along
-    var renamedTo = {};
+    var renamedTo = {};   // folded old name -> the name it has now (renamed or merged in this run)
+    function currentName(n) {
+      var seen = {};
+      while (renamedTo[U.fold(n)] && !seen[U.fold(n)]) { seen[U.fold(n)] = 1; n = renamedTo[U.fold(n)]; }
+      return n;
+    }
+    function cleanName(n) { return U.capital(String(n || '').replace(/[,@]/g, ' ').replace(/\s+/g, ' ').trim()); }
+    // a Concept's name is a keyword too: an existing keyword of that name (any spelling) gives its spelling, else it is added
+    function asKeyword(n) {
+      var kw = S.tagCounts().filter(function (t) { return sameName(t.tag, n); })[0];
+      if (kw) return kw.tag;
+      S.addTag(n);
+      return n;
+    }
     function applyConcept(c) {
       var list = S.concepts();
-      function named(n) { return list.filter(function (x) { return U.fold(x.name) === U.fold(n); })[0]; }
-      if (c.kind === 'concept-delete') { S.setConcepts(list.filter(function (x) { return U.fold(x.name) !== U.fold(c.name); })); return; }
+      function named(n) { n = currentName(n); return list.filter(function (x) { return sameName(x.name, n); })[0]; }
+      if (c.kind === 'concept-delete') {
+        var gone = named(c.name);
+        if (!gone) return;
+        S.setConcepts(list.filter(function (x) { return x !== gone; }));
+        var used = conceptUses(gone.name);
+        if (used) conceptNotes.push('@' + gone.name + ' was in ' + plural(used, 'keyword group') + ' of your search logic: ' + (used === 1 ? 'it matches' : 'they match') + ' nothing now.');
+        return;
+      }
       if (c.kind === 'concept-merge') {
-        var into = String(c.into || '').replace(/[,@]/g, ' ').replace(/\s+/g, ' ').trim();
+        var into = cleanName(c.into);
         if (!into) return;
-        var seen = {}, words = [];
-        c.from.concat([into]).forEach(function (n) { var x = named(n); (x ? x.words : []).forEach(function (w) { if (!seen[U.fold(w)]) { seen[U.fold(w)] = 1; words.push(w); } }); });
-        list = list.filter(function (x) { return U.fold(x.name) !== U.fold(into) && !c.from.some(function (n) { return U.fold(n) === U.fold(x.name); }); });
+        var froms = c.from.map(named).filter(Boolean), target = named(into);
+        if (!froms.length) return;
+        // into an existing Concept (one of them, or another): it keeps its spelling; a new name: a keyword too
+        into = target ? target.name : asKeyword(into);
+        var words = [];
+        froms.concat(target && froms.indexOf(target) < 0 ? [target] : []).forEach(function (x) {
+          x.words.forEach(function (w) { if (!words.some(function (y) { return sameName(y, w); })) words.push(w); });
+        });
+        list = list.filter(function (x) { return x !== target && froms.indexOf(x) < 0; });
         list.push({ name: into, words: words });
         S.setConcepts(list);
         // the reading logic follows: each merged Concept's name becomes the new one
-        c.from.forEach(function (n) { if (U.fold(n) !== U.fold(into)) renameConceptInLogic(n, into); });
+        froms.forEach(function (x) { if (!sameName(x.name, into)) { renameConceptInLogic(x.name, into); renamedTo[U.fold(x.name)] = into; } });
         return;
       }
       if (c.kind === 'concept-move') {
         var from = named(c.from), to = named(c.to);
         if (!from) return;
-        from.words = from.words.filter(function (w) { return U.fold(w) !== U.fold(c.word); });
-        if (to) { if (!to.words.some(function (w) { return U.fold(w) === U.fold(c.word); })) to.words.push(c.word); }
-        else list.push({ name: String(c.to).replace(/[,@]/g, ' ').replace(/\s+/g, ' ').trim(), words: [c.word] });
+        from.words = from.words.filter(function (w) { return !sameName(w, c.word); });
+        if (to) { if (!to.words.some(function (w) { return sameName(w, c.word); })) to.words.push(c.word); }
+        else list.push({ name: asKeyword(cleanName(c.to)), words: [c.word] });
         S.setConcepts(list);
         return;
       }
       if (c.kind === 'concept-rename') {
-        if (list.some(function (x) { return U.fold(x.name) === U.fold(c.to); })) return;
-        list = list.map(function (x) { return U.fold(x.name) === U.fold(c.from) ? { name: c.to, words: x.words } : x; });
+        var old = named(c.from), newName = cleanName(c.to);
+        if (!old || !newName || sameName(old.name, newName)) return;
+        // a name another Concept has: not renamed (merge them instead), and said so
+        if (list.some(function (x) { return x !== old && sameName(x.name, newName); })) { conceptNotes.push(old.name + ' was not renamed: there is a Concept named ' + newName + ' (merge them instead).'); return; }
+        newName = asKeyword(newName);
+        list = list.map(function (x) { return x === old ? { name: newName, words: x.words } : x; });
         S.setConcepts(list);
-        renameConceptInLogic(c.from, c.to);
-        renamedTo[U.fold(c.from)] = c.to;
+        renameConceptInLogic(old.name, newName);
+        renamedTo[U.fold(old.name)] = newName;
         return;
       }
       // a Concept renamed in this same run is found, and kept, by its new name
-      var now = c.was ? renamedTo[U.fold(c.was)] || c.was : '';
-      var was = now && list.filter(function (x) { return U.fold(x.name) === U.fold(now); })[0];
-      var name = String(c.was && U.fold(c.name) === U.fold(c.was) ? now : c.name).replace(/[,@]/g, ' ').replace(/\s+/g, ' ').trim();
+      var now = c.was ? currentName(c.was) : '';
+      var was = now && list.filter(function (x) { return sameName(x.name, now); })[0];
+      var name = cleanName(c.was && sameName(c.name, c.was) ? now : c.name);
       if (!name) return;
-      list = list.filter(function (x) { return x !== was && U.fold(x.name) !== U.fold(name); });
+      list = list.filter(function (x) { return x !== was && !sameName(x.name, name); });
       list.push({ name: name, words: c.words });
       S.setConcepts(list);
-      if (was && U.fold(was.name) !== U.fold(name)) renameConceptInLogic(was.name, name);
+      if (was && !sameName(was.name, name)) renameConceptInLogic(was.name, name);
     }
     function keepColour(from, to) {
       labelColour(from);
