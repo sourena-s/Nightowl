@@ -71,7 +71,9 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await swipe('Owl sight', 160); await card('Owl sight').locator('.pcard-share-chip').click(); await wait(400);
   await page.click('.sheet .panel-other'); await wait(300);
   const shared = await page.evaluate(() => window.Android.__calls.filter((c) => c[0] === 'shareText').pop());
-  ok(shared && /Owl sight in low light/.test(shared[2]) && /^Ann shared this publication with you from their Tesseract library:/.test(shared[2]) && /Noctua A\. Owl sight in low light\./.test(shared[2]) && /Join on Android: https:\/\/github.com\/sourena-s\/Tesseract\/releases\/latest/.test(shared[2]) && /Or Web and iPhone: /.test(shared[2]), 'it shares the paper: my first name, its reference, what Tesseract is, where to get it');
+  ok(shared && /^Ann shared this publication with you from their personal Tesseract library:\n\nhttps:\/\/doi\.org\/\S+\n\nNoctua A\. Owl sight in low light\./.test(shared[2]) &&
+    /\n\n---\n\nTesseract is an open-source scientific literature organiser designed to help you collect, organise, and keep track of research publications\.\n\nConfigure it to automatically scan/.test(shared[2]) &&
+    /\n\n- Android app: https:\/\/github\.com\/sourena-s\/Tesseract\/releases\/latest\n\n- Web app \(for iPhone and desktop\): https:\/\/sourena-s\.github\.io\/Tesseract\/app\/$/.test(shared[2]), 'it shares the paper: my first name, its DOI link, its reference, what Tesseract is, where to get it (' + (shared && shared[2]) + ')');
   await page.click('.sheet .panel-done'); await wait(300);
   ok(!(await page.$('.sheet')), 'Done: the box closes');
 
