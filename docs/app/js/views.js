@@ -5447,7 +5447,7 @@
           D.clear(cites);
           items.slice(0, allCites ? items.length : CITES).forEach(function (x, i) {
             // a new paper (the ones the banner counts) stands out in bright yellow
-            cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', 'class': x.fresh ? 'is-fresh' : '', title: (x.fresh ? 'New: ' : '') + ((x.ref && x.ref.title) || ''), onclick: guard(function () {
+            cites.appendChild(h('button.shelf-cite', { type: 'button', role: 'listitem', 'class': (x.fresh ? 'is-fresh' : '') + (noticeOf(x) === 'withdrawal' ? ' is-withdrawn' : ''), title: (x.fresh ? 'New: ' : '') + ((x.ref && x.ref.title) || ''), onclick: guard(function () {
               open = true; openBoxes[key] = true; paint();
               var card = list.children[i];
               if (card) { if (!card.classList.contains('is-open')) toggleFeedPreview(card, x, boxCtx); root.setTimeout(function () { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60); }
@@ -5511,7 +5511,17 @@
         copiedNow[keyOf(x)] = 1;
         markCopied(card, true);
       } };
-    function feedCard(x) { return paperBox(x, boxCtx); }
+    function feedCard(x) {
+      var card = paperBox(x, boxCtx);
+      if (noticeOf(x) === 'withdrawal') card.classList.add('is-withdrawn');   // a withdrawal: all in red
+      return card;
+    }
+    /** A notice rather than a paper (a correction, a withdrawal ...): 'withdrawal', 'notice' or ''. */
+    function noticeOf(x) {
+      var r = x.ref || {};
+      if (r._notice === undefined) r._notice = TESS.logic.noticeKind(r.title, r._oaType);
+      return r._notice;
+    }
 
     /** How many new papers came, and what brought them (a change you made, or the regular check). */
     function updates() { try { var l = JSON.parse(S.getMeta('feed_updates', '[]')); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
@@ -5595,6 +5605,9 @@
         body.appendChild(h('p.case-status.search-note', feedQuery ? 'Nothing here matches \u201c' + feedQuery + '\u201d' + (waiting ? ' yet' : '') + '.' : 'No papers for these choices and times.'));
         return;
       }
+      // notices (corrections, withdrawals, expressions of concern ...): after everything else, in a box of their own
+      var notices = list.filter(function (x) { return noticeOf(x); });
+      if (notices.length) list = list.filter(function (x) { return !noticeOf(x); });
       var lowPart = list.filter(function (x) { var k = keyOf(x); return low[k] && !lowNow[k]; });
       list = list.filter(function (x) { var k = keyOf(x); return !(low[k] && !lowNow[k]); });
       // copied to the Personal library: it stays where it is during this visit (or until a refresh), then goes to the
@@ -5610,11 +5623,11 @@
       } else {
         // one by one, newest first: a paper once, however many brought it (in the boxes it may stand under each chip)
         list = sameOnce(list);
-        flat = { list: list, fresh: fresh, done: done, lowPart: lowPart };
+        flat = { list: list, fresh: fresh, done: done, lowPart: lowPart, notices: notices };
         lastShownAll = list.length <= shown;
         addCards(0, shown);
       }
-      if (lastShownAll) drawTail(done, lowPart);
+      if (lastShownAll) drawTail(done, lowPart, notices);
       body.scrollTop = scroll;
     }
     // the papers drawn one by one by the last draw, in order, and what comes after the last of them: kept, so that
@@ -5627,7 +5640,7 @@
       });
     }
     /** Under the last paper: older ones being fetched (or Load more, or caught up), then the papers moved to the Personal library and those out of scope. */
-    function drawTail(done, lowPart) {
+    function drawTail(done, lowPart, notices) {
       if (loadingMore) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding older papers\u2026')));
       else if (noMore && !feedQuery) body.appendChild(h('p.case-status.search-note.caught-up', icon('check', 14), 'You\u2019re all caught up'));
       else if (!feedQuery && bridge.feedMore && !demo) body.appendChild(h('button.btn.btn-quiet.btn-block.feed-load-more', { type: 'button', onclick: guard(loadOlder) }, 'Load more'));
@@ -5638,6 +5651,10 @@
       if (lowPart.length) {
         // out of scope: after the orange line, a grey box, folded to first author et al. (year) rows, opened to the papers
         body.appendChild(h('div.low-part', feedBox('Out of scope', '\u0000low', lowPart.slice(0, 300), true)));
+      }
+      if (notices && notices.length) {
+        // corrections, withdrawals and other notices, not papers: last, in a purple box folded to author et al. rows
+        body.appendChild(h('div.notice-part', feedBox('Corrections and notices', '\u0000notices', sameOnce(notices).slice(0, 300), false, '#9b7cf0')));
       }
     }
     /**
@@ -5650,7 +5667,7 @@
       shown += PAGE;
       addCards(from, shown);
       lastShownAll = flat.list.length <= shown;
-      if (lastShownAll) drawTail(flat.done, flat.lowPart);
+      if (lastShownAll) drawTail(flat.done, flat.lowPart, flat.notices);
     }
 
 

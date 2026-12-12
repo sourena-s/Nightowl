@@ -224,8 +224,34 @@ async function web() {
   server.close();
 }
 
+async function notices() {
+  const app = await openApp({ stayHome: true });
+  const page = app.page;
+  // ---- the Public library: corrections and withdrawals last, in a box of their own; a withdrawal in red
+  await page.evaluate(() => {
+    const S = TESS.store, A = window.Android;
+    const fid = S.addFollow({ kind: 'journal', label: 'Nature', oa: 'filter=primary_location.source.id:S1' }); S.setReadsAll(fid, true); const f = { id: fid };
+    const add = (n, title, type) => A.dbExec('INSERT INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, ?, 0)', JSON.stringify([f.id, 'doi:10.7777/n' + n, 'openalex',
+      JSON.stringify({ id: 'https://openalex.org/WN' + n, doi: 'https://doi.org/10.7777/n' + n, display_name: title, type: type, publication_year: 2026, publication_date: '2026-12-11',
+        authorships: [{ author: { id: 'A1', display_name: 'Reader 1' }, author_position: 'first' }], primary_location: { source: { display_name: 'Nature' } }, abstract: 'Sleep' }), '2026-12-11', Date.now() + n]));
+    add(1, 'Author Correction: Sleep spindles in owls', 'erratum');
+    add(2, 'Retraction Note: Sleep and the barn owl', 'retraction');
+    add(3, 'Sleep spindles in barn owls', 'article'); add(4, 'Tau seeds in owls', 'article');
+  });
+  await page.click('.tab[data-root=library]'); await page.click('.tab[data-root=feed]'); await page.waitForTimeout(900);
+  for (let k = 0; k < 12 && !(await page.$('.view-feed .notice-part')); k++) { await page.evaluate(() => { const b = document.querySelector('.view-feed .view-body'); b.scrollTop = b.scrollHeight; b.dispatchEvent(new Event('scroll')); }); await page.waitForTimeout(400); }
+  const boxes = await page.$$eval('.view-feed .view-body .shelf-box .shelf-name', (n) => n.map((x) => x.textContent));
+  const topTitles = await page.$$eval('.view-feed .view-body > .pcard .pcard-title', (n) => n.slice(0, 40).map((x) => x.textContent));
+  ok(!topTitles.some((t) => /Correction|Retraction/.test(t)), 'no notice among the papers');
+  ok(boxes[boxes.length - 1] === 'Corrections and notices', 'notices in their own box, last: ' + boxes);
+  ok(await page.$eval('.view-feed .notice-part .shelf-cite.is-withdrawn', (e) => getComputedStyle(e).color) !== await page.$eval('.view-feed .notice-part .shelf-cite:not(.is-withdrawn)', (e) => getComputedStyle(e).color), 'the withdrawal in red');
+  ok(!app.errors.length, 'no page errors: ' + app.errors.join('; '));
+  await app.browser.close();
+}
+
 (async () => {
   await phone();
+  await notices();
   await web();
   console.log('review-fixes: ' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
