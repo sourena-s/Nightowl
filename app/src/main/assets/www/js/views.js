@@ -2394,17 +2394,38 @@
       var b = D.busy('Finding the paper on this page\u2026');
       L.idsFromPage(url, guard(function (found) {
         b.close();
-        if (found.dois.length || found.pmids.length) lookupFlow({ dois: found.dois.slice(0, 1), pmids: found.dois.length ? [] : found.pmids.slice(0, 1), urls: [url] }, joined);
-        else offerWebLink(url, rest[0]);
+        if (found.dois.length || found.pmids.length) { lookupFlow({ dois: found.dois.slice(0, 1), pmids: found.dois.length ? [] : found.pmids.slice(0, 1), urls: [url] }, joined); return; }
+        // no DOI on the page: its title (or the words shared with the link) looked up as written
+        var title = found.title || (rest[0] && rest[0].subject) || '';
+        if (!title) { var before = joined.split(url)[0].trim(); title = before.length > 3 && before.length < 300 ? before : ''; }
+        phraseFlow(title, function () { offerWebLink(url, rest[0]); });
       }));
       return;
     }
-    D.dialog({
-      title: 'Nothing to import',
-      body: 'This is not a BibTeX, RIS, EndNote or PubMed export, and it has no DOI or PubMed ID in it.',
-      confirm: 'Enter by hand', cancel: 'Close',
-      onConfirm: guard(function () { openEdit(null, { notes: joined.trim().slice(0, 600) }); })
+    // no DOI or PubMed ID: the text itself looked up as written, in titles, then in titles and abstracts
+    phraseFlow(joined, function () {
+      D.dialog({
+        title: 'Nothing to import',
+        body: 'This is not a BibTeX, RIS, EndNote or PubMed export, it has no DOI or PubMed ID, and no paper has these words in its title or abstract.',
+        confirm: 'Enter by hand', cancel: 'Close',
+        onConfirm: guard(function () { openEdit(null, { notes: joined.trim().slice(0, 600) }); })
+      });
     });
+  }
+
+  /** The words looked up as written (a title, or a line from a paper): the papers found to tick; none: otherwise(). */
+  function phraseFlow(text, otherwise) {
+    var q = String(text || '').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (q.length < 12) { otherwise(); return; }
+    var b = D.busy('Looking for \u201c' + (q.length > 60 ? q.slice(0, 57) + '\u2026' : q) + '\u201d\u2026');
+    L.searchPhrase(q, guard(function (refs) {
+      b.close();
+      if (!refs.length) { otherwise(); return; }
+      var dup = S.checkDuplicates(refs);
+      refs.forEach(function (r, k) { r._inLibrary = dup[k]; });
+      openPickList('Papers found', null, '', function (cb) { cb({ results: refs }); },
+        function (res) { return res.results[0]._from + ': ' + plural(res.results.length, 'paper'); }, { preselect: refs.length === 1 });
+    }));
   }
 
   function offerWebLink(url, item) {

@@ -149,7 +149,7 @@
    */
   function idsFromPage(url, done) {
     httpGet(url, 'text/html,application/xhtml+xml', function (ev) {
-      var out = { dois: [], pmids: [] };
+      var out = { dois: [], pmids: [], title: '' };
       if (!ev.status || ev.status >= 400 || !ev.body) { done(out); return; }
       var html = String(ev.body).slice(0, 600000);
       var head = html.split(/<\/head>/i)[0];
@@ -169,14 +169,45 @@
         if (DOI_TAGS.test(name)) doiIn(content);
         else if (/^citation_pmid$/i.test(name) && /^\d{1,9}$/.test(content.trim()) && out.pmids.indexOf(content.trim()) < 0) out.pmids.push(content.trim());
         else if (/^citation_arxiv_id$/i.test(name) && /^\d{4}\.\d{4,5}/.test(content.trim())) doiIn('10.48550/arXiv.' + content.trim().replace(/v\d+$/, ''));
+        // the paper's title, for a search when the page names no DOI: citation_title first, then og:title
+        if (/^(citation_title|dc\.title)$/i.test(name)) out.title = content.trim();
+        else if (/^og:title$/i.test(name) && !out.title) out.ogTitle = content.trim();
       });
+      if (!out.title) {
+        var t = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(head);
+        out.title = out.ogTitle || (t ? t[1].replace(/\s+/g, ' ').trim() : '');
+      }
+      out.title = unescapeHtml(out.title).slice(0, 300);
+      delete out.ogTitle;
       if (!out.dois.length) (head.match(/<link\b[^>]*>/gi) || []).forEach(function (tag) {
         if (/^canonical$/i.test(attr(tag, 'rel'))) doiIn(decodeURIComponentSafe(attr(tag, 'href')));
       });
       done(out);
     });
   }
+  function unescapeHtml(s) {
+    return String(s || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&#x27;|&apos;/g, "'")
+      .replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(Number(n)); });
+  }
+
+  /**
+   * Papers whose title, else whose title or abstract, has these words as written (the text in quotes), from OpenAlex.
+   * cb([ref]) with each ref's _from saying which matched; [] when nothing (or no connection).
+   */
+  function searchPhrase(text, cb) {
+    var q = String(text || '').replace(/https?:\/\/\S+/g, ' ').replace(/["\u201c\u201d,|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 250);
+    if (q.length < 12 || !TESS.online || !TESS.online.oaToRef) { cb([]); return; }
+    function ask(field, label, next) {
+      httpGet('https://api.openalex.org/works?per-page=10&filter=' + field + '.search:' + encodeURIComponent('"' + q + '"'), 'application/json', function (ev) {
+        var list = [];
+        try { list = ev.status === 200 ? (JSON.parse(ev.body).results || []) : []; } catch (e) { list = []; }
+        var refs = list.map(function (w) { var r = TESS.online.oaToRef(w); r._from = label; return r; }).filter(function (r) { return r && r.title; });
+        if (refs.length || !next) cb(refs); else next();
+      });
+    }
+    ask('title', 'Title matches', function () { ask('title_and_abstract', 'Title or abstract matches', null); });
+  }
   function decodeURIComponentSafe(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
 
-  TESS.lookup = { init: init, onHttpEvent: onHttpEvent, get: httpGet, idsFromPage: idsFromPage, lookupDoi: lookupDoi, lookupPmid: lookupPmid, pubmedFor: pubmedFor, resolve: resolve };
+  TESS.lookup = { init: init, onHttpEvent: onHttpEvent, get: httpGet, idsFromPage: idsFromPage, searchPhrase: searchPhrase, lookupDoi: lookupDoi, lookupPmid: lookupPmid, pubmedFor: pubmedFor, resolve: resolve };
 })(typeof window !== 'undefined' ? window : global);
