@@ -2508,3 +2508,7 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .org-main-pick { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .org-main-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); }
 .org-main-n { margin-left: auto; font-size: var(--fs-xs); color: var(--text-3); }
+/* after a keywords file: start from the file alone, in red */
+.org-from-file { margin: 0 0 8px; }
+.org-replace { color: var(--danger); border: 1px solid var(--danger); background: transparent; }
+.org-replace.is-on { background: color-mix(in srgb, var(--danger) 14%, transparent); }

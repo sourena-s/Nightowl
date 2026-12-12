@@ -7886,6 +7886,22 @@
     }
     drawConcepts();
     var bar = h('div.org-bar-tools');
+    // after a keywords file: start from the file alone (every keyword, Concept and alias not in it removed)
+    var fromFile = h('div.org-from-file', { hidden: 'hidden' });
+    function drawFromFile() {
+      var offs = items.filter(function (it) { return it.p.off; });
+      D.clear(fromFile);
+      fromFile.hidden = !offs.length;
+      if (!offs.length) return;
+      var all = offs.every(function (it) { return it.on; });
+      fromFile.appendChild(h('button.btn.btn-small.org-replace' + (all ? '.is-on' : ''), { type: 'button', 'aria-pressed': all ? 'true' : 'false', onclick: guard(function () {
+        if (all) { offs.forEach(function (it) { it.on = false; it.refresh(); }); count(); return; }
+        D.dialog({ title: 'Start from the file?', danger: true, confirm: 'Use only the file',
+          body: 'Every keyword, alias and Concept that is not in the file is removed, and each paper keeps only the keywords the file gives it. ' +
+            'The changes are ticked here; nothing happens until you apply them.',
+          onConfirm: guard(function () { offs.forEach(function (it) { it.on = true; it.refresh(); }); count(); }) });
+      }) }, all ? 'Keep what is not in the file' : 'Remove everything not in the file'));
+    }
     var tickAll = h('button.btn.btn-quiet.btn-small.org-tick-all', { type: 'button', onclick: guard(function () {
       var all = items.length && items.every(function (it) { return it.on; });
       items.forEach(function (it) { it.on = !all; it.check.checked = !all; if (it.chip) it.refresh(); else it.card.classList.toggle('is-off', all); });
@@ -7899,8 +7915,9 @@
       host ? h('button.btn.btn-quiet.btn-small.org-ai-models', { type: 'button', onclick: guard(openTagSetup) }, icon('sparkle', 16), 'Setup AI models') : null,
       h('h2.form-section', 'Your keywords'), cloud, aiRow,
       h('h2.form-section', 'Concepts'), conceptBox,
-      h('h2.form-section.org-changes-head', 'Changes', tickAll), list);
+      h('h2.form-section.org-changes-head', 'Changes', tickAll), fromFile, list);
     function count() {
+      drawFromFile();
       var n = items.filter(function (it) { return it.on; }).length;
       apply.textContent = 'Apply ' + plural(n, 'change');
       apply.disabled = !n;

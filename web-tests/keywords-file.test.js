@@ -67,6 +67,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(chips2.some((c) => /^\[x\] Synuclein \u00b7 1 paper: .Plaques one/.test(c)), 'a keyword for a paper, ticked: ' + chips2.join(' | '));
   ok(chips2.some((c) => /^\[ \] Tau \u00b7 1 paper: .Plaques one/.test(c)), 'a keyword the file leaves off a paper: offered, not ticked');
   ok(!chips2.some((c) => /^\[.\] AD \u00b7/.test(c)), 'an alias given to a paper counts as its main keyword');
+  // in red: start from the file alone; asked first, then every removal ticked; tapped again, they are unticked
+  ok(/Remove everything not in the file/.test(await page.textContent('.view-library .org-replace')), 'a red button to start from the file alone');
+  await page.click('.view-library .org-replace'); await wait(200);
+  ok(/Start from the file/.test(await page.textContent('.overlay-dialog')), 'asked first');
+  await page.locator('.overlay-dialog .dialog-buttons button', { hasText: 'Use only the file' }).click(); await wait(200);
+  const offTicked = await page.$$eval('.view-library .org-ai-chips .org-change', (n) => n.filter((w) => /Not in|not among/i.test(w.textContent) || /^Tau \u00b7 1 paper/.test(w.textContent)).map((w) => w.querySelector('input').checked));
+  ok(await page.locator('.view-library .org-ai-chips .org-change', { hasText: /^Tau \u00b7 1 paper/ }).locator('input').isChecked(), 'every removal ticked');
+  ok(/Keep what is not in the file/.test(await page.textContent('.view-library .org-replace')), 'and the button says how to go back');
+  await page.click('.view-library .org-replace'); await wait(200);
+  ok(!(await page.locator('.view-library .org-ai-chips .org-change', { hasText: /^Tau \u00b7 1 paper/ }).locator('input').isChecked()), 'tapped again: unticked');
   // the app's own suggestion (the two keywords are on the same papers: merge them) is not wanted here
   const own = page.locator('.view-library .org-ai-chips .org-change', { hasText: /\+ Tau \u2192/ });
   if (await own.count()) await own.first().locator('input').uncheck();
