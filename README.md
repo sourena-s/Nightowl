@@ -51,6 +51,7 @@ Needs Android 7.0 or newer.
   your network switches sharing off. *Libraries* in the three-stripe menu switches to a library
   you added with its **+** (*View libraries of people you follow*); their papers are sorted under your own keywords and Concepts, and
   swiping right adds one to yours.
+- **Preprints and their journal versions**: one paper, though their DOIs differ (the same title, years close, the same first author): the journal version's details first, the gaps filled from the preprint, keywords and notes of both, the preprint's DOI kept as its preprint. Joined when either arrives, and once at start for pairs already in the library.
 - **Your network in the Public library**: in the reading network, *Use this network in the Public library* chooses one of its networks (kept on this device only). The Public library then has a network button beside its search: the network in place of the chips and the topic slider (the timeline stays), the authors with papers there in red; tapping one shows only their papers, tapping again all of them.
 - **Notes on Public library papers**: after a right swipe, *Write a note*; a paper with a note keeps a yellow quill.
 - **Profile**: a short bio, keyword chips and an institute taken from one of your papers.
