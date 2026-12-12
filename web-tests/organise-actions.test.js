@@ -54,6 +54,22 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   ok(chipTexts.some((t) => /^Sleep \u00b7 1 paper/.test(t)), 'a keyword taken off a paper');
   ok(chipTexts.some((t) => /Brain ageing \+ Ageing brain \u2192 Brain ageing/.test(t)) && chipTexts.some((t) => /^Odds/.test(t)), 'Concepts merged and removed');
   ok(!(await page.$$eval('.org-chip.is-on', (n) => n.some((c) => getComputedStyle(c).backgroundColor === getComputedStyle(c).borderTopColor))), 'no chip filled solid');
+  // a tick box on the left of each change; the chip tapped opens what it does (the papers by full title, a Concept's keywords)
+  ok(await page.$$eval('.org-ai-chips .org-change', (n) => n.every((w) => w.firstElementChild.matches('input.org-change-tick') && w.firstElementChild.checked)), 'a ticked box on the left of each change');
+  const untag = page.locator('.org-ai-chips .org-change', { hasText: /^Sleep \u00b7 1 paper/ }).first();
+  await untag.locator('.org-chip').click(); await page.waitForTimeout(200);
+  ok(/Taken off these papers\s*Owl sight/.test(await untag.locator('.org-change-detail').textContent()), 'tapped: the paper by its title: ' + await untag.locator('.org-change-detail').textContent());
+  ok(await untag.locator('.org-change-tick').isChecked(), 'opening it does not untick it');
+  const merged = page.locator('.org-ai-chips .org-change', { hasText: /Brain ageing \+ Ageing brain/ }).first();
+  await merged.locator('.org-chip').click(); await page.waitForTimeout(200);
+  ok(/Atrophy/.test(await merged.locator('.org-change-detail').textContent()), 'a Concept merge: the keywords of each');
+  await untag.locator('.org-chip').click(); await page.waitForTimeout(200);
+  ok(!(await untag.locator('.org-change-detail').count()), 'tapped again: closed');
+  const n0 = await page.textContent('.view:not(.is-hidden) .btn-primary.btn-block:visible');
+  await untag.locator('.org-change-tick').uncheck(); await page.waitForTimeout(200);
+  const n1 = await page.textContent('.view:not(.is-hidden) .btn-primary.btn-block:visible');
+  ok(parseInt(n1.replace(/\D+/g, ''), 10) === parseInt(n0.replace(/\D+/g, ''), 10) - 1, 'the box unticked: one change fewer: ' + n0 + ' / ' + n1);
+  await untag.locator('.org-change-tick').check(); await page.waitForTimeout(200);
   await page.evaluate(() => [...document.querySelectorAll('.view:not(.is-hidden) .btn-primary.btn-block')].pop().click()); await page.waitForTimeout(400);
   const groups = await page.$$eval('.org-confirm .org-group-head b', (n) => n.map((x) => x.textContent));
   ok(['Merge keywords', 'Rename keywords', 'Remove keywords', 'Remove keywords from papers', 'Merge Concepts', 'Remove Concepts'].every((g) => groups.indexOf(g) >= 0), 'grouped: ' + groups.join(', '));
