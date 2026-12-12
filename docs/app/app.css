@@ -2465,3 +2465,9 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .feed-net-btn[hidden] { display: none; }
 .rg-use { display: inline-flex; align-items: center; gap: 6px; }
 .rg-use.is-on { color: #34c759; }
+/* a paper's chips: a Concept in italics (no dashed box), as plain as a keyword otherwise */
+.pcard .ltag.is-concept { border: 0 !important; border-style: none !important; font-style: italic; }
+.pcard-src .src-sep { color: var(--text-3); }
+/* the Public library's boxes: every coloured line in one place (New, Corrections, Moved and Out of scope included),
+   a chip chosen or not */
+.view-feed .shelf-box.feed-box { margin-left: 0; }

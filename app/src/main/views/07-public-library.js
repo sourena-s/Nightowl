@@ -572,7 +572,12 @@
       var out = [];
       (x.sources || []).forEach(function (src) {
         (src.matched || []).forEach(function (g) {
-          String(g).split(',').forEach(function (w) { w = U.capital(w.trim()); if (w && out.map(U.fold).indexOf(U.fold(w)) < 0) out.push(w); });
+          String(g).split(',').forEach(function (w) {
+            w = w.trim();
+            if (!w || w.charAt(0) === '@') return;   // a Concept the logic matched: among the Concepts, not the keywords
+            w = U.capital(w);
+            if (out.map(U.fold).indexOf(U.fold(w)) < 0) out.push(w);
+          });
         });
       });
       return out;

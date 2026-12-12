@@ -1066,7 +1066,7 @@
    * pages, date ...) first, the gaps filled from the preprint, keywords and notes of both; the preprint's DOI kept as
    * the record's preprint.
    */
-  function joinVersions(a, b) {
+  function mergeVersions(a, b) {
     var journal = isPre(a) ? b : a, pre = journal === a ? b : a;
     var out = M.mergeRefs(journal, pre).ref;
     if (pre.doi || pre.url) out.preprint = out.preprint || pre.doi || pre.url;
@@ -1125,7 +1125,7 @@
         if (!j) return;
         var a = get(j.id), b = get(p.id);
         if (!a || !b) return;
-        var out = joinVersions(a, b);
+        var out = mergeVersions(a, b);
         var stmts = [updateStatement(j.id, out)];
         if (!a.pdf && b.pdf) stmts.push({ sql: 'UPDATE refs SET pdf = ?, pdf_name = ?, pdf_size = ? WHERE id = ?', args: [b.pdf, b.pdfName || '', b.pdfSize || 0, j.id] });
         if ((b.priority || 0) > (a.priority || 0)) stmts.push({ sql: 'UPDATE refs SET starred = ? WHERE id = ?', args: [b.priority, j.id] });
@@ -1175,7 +1175,7 @@
       }
       if (dup < 0) {
         var p = pending[NEG - dup];
-        p.ref = isPre(p.ref) !== isPre(ref) ? joinVersions(p.ref, ref) : M.mergeRefs(p.ref, ref).ref;
+        p.ref = isPre(p.ref) !== isPre(ref) ? mergeVersions(p.ref, ref) : M.mergeRefs(p.ref, ref).ref;
         if (!p.extra.pdf && extra.pdf) { p.extra.pdf = extra.pdf; p.extra.pdfName = extra.pdfName; p.extra.pdfSize = extra.pdfSize; }
         slots.push({ pending: NEG - dup, repeat: true });
         return;
@@ -1183,7 +1183,7 @@
       var base = has(updates, dup) ? updates[dup] : { ref: get(dup), changed: false, pdf: null };
       if (!base.ref) { slots.push({ id: dup }); return; }
       if (isPre(base.ref) !== isPre(ref)) {
-        var joined = joinVersions(base.ref, ref);
+        var joined = mergeVersions(base.ref, ref);
         if (JSON.stringify(joined) !== JSON.stringify(base.ref)) base.changed = true;
         base.ref = joined;
       } else {
