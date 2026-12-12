@@ -2400,17 +2400,28 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .profile-switches .net-label { display: inline-block; width: 17.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-s); text-align: left; }
 .switch-what { flex: none; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid var(--text-3); background: none; color: var(--text-2);
   font-size: var(--fs-s); font-weight: 600; line-height: 22px; text-align: center; }
-.logic-bell-on { margin-right: 4px; font-size: var(--fs-s); }   /* notified: the bell before the name */
+.logic-bell-on { margin-left: 5px; font-size: var(--fs-s); }   /* notified: the bell after the name */
 /* the subtabs of Search logic and My network as high as they go, just clear of the search box; the network's empty
    search results take no room; the chips of both libraries at the same height */
 .author-results.local-results:empty { padding: 0; }
-.view-network .segment.net-tabs { margin-top: -2px; }
+.view-network .segment.net-tabs { margin-top: 0; }
+.view-network > .bar.ribbon { height: 42px; min-height: 42px; padding-top: 3px; padding-bottom: 1px; }   /* the subtabs right under it, as in Search logic, and not clipped */
 .lib-head > .segment.search-tabs { margin-top: -2px; }
 .view-library .lib-head > .ribbon { margin-bottom: 0; }
 .lib-top .filter-body { padding-top: 0; }
 /* the Public library's notices: a withdrawal all in red */
 .pcard.is-withdrawn .pcard-title, .pcard.is-withdrawn .pcard-meta, .pcard.is-withdrawn .pcard-meta i, .shelf-cite.is-withdrawn, .shelf-cite.is-withdrawn i { color: var(--danger) !important; }
-.notice-part { margin-top: 10px; }
+.notice-part { margin-top: 18px; border-top: 2px solid #9b7cf0; padding-top: 10px; }
+.notice-part .shelf-box { margin-left: 0; margin-right: 0; }   /* its coloured line where the other boxes have theirs */
 /* the profile's ? after each switch: a plain sign in the link colour (tappable, as the + items) */
 .switch-what { width: auto; height: auto; min-width: 24px; min-height: 32px; border: 0 !important; border-radius: 0; background: none; color: var(--link);
   font-size: var(--fs-body); font-weight: 700; line-height: 1; }
+/* the in-place add: a small green tick and a red cross after the box */
+.org-kw-ok, .org-kw-no { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; }
+.org-kw-ok { background: #34c759; color: #04210c; }
+.org-kw-no { background: var(--danger); color: #fff; }
+.org-kw-new { gap: 3px; }
+/* the Concept editor's chips: the standard size and spacing (as the topics) */
+.concept-pick { padding: 5px !important; }
+.org-inline-apply[hidden] { display: none; }
+.org-form .org-chip { max-width: 100%; white-space: normal; text-align: left; }   /* a change naming a paper may wrap */

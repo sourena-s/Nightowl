@@ -71,12 +71,12 @@
    * A Concept as a chip, wherever it appears (logic strings, matched keywords): a dashed border, and the number of
    * keywords it holds in front of its name. concepts: whose Concepts (someone else's shared logic), else yours.
    */
-  function conceptTag(name, spec, concepts) {
+  function conceptTag(name, spec, concepts, noCount) {
     var ck = TESS.logic.canonWords(name).join(' ');
     var c = (concepts || S.concepts()).filter(function (x) { return x && x.name && TESS.logic.canonWords(x.name).join(' ') === ck; })[0];
     var n = c ? (c.words || []).length : 0;
     return h(spec || 'span.kw-chip', { 'class': 'is-concept' + (c ? '' : ' is-missing'), style: '--c:' + labelColour(name),
-      title: c ? (c.words || []).join(', ') : 'No such Concept' }, h('span.concept-n', String(n)), c ? c.name : name);
+      title: c ? (c.words || []).join(', ') : 'No such Concept' }, noCount ? null : h('span.concept-n', String(n)), c ? c.name : name);
   }
 
   function sourceLines(x, noteFor, openNote) {
@@ -106,7 +106,7 @@
       } else who = [tags(list), h('span', ROLE[role])];
       lines.push(h('span.pcard-src',
         h('span.src-who', who),
-        words.length ? h('span.src-matched', words.map(function (w) { return w.charAt(0) === '@' ? conceptTag(w.slice(1), 'span.ltag') : h('span.ltag', { style: '--c:' + labelColour(w) }, w); })) : null));
+        words.length ? h('span.src-matched', words.map(function (w) { return w.charAt(0) === '@' ? conceptTag(w.slice(1), 'span.ltag', null, true) : h('span.ltag', { style: '--c:' + labelColour(w) }, w); })) : null));
     }
     var srcs = x.sources || [];
     pool('published', srcs.filter(function (s) { return s.role === 'published' || s.role === 'journal'; }));
@@ -380,7 +380,7 @@
     }
     // the note: kept as it is typed (a Public library paper is saved to your Personal library with it)
     var id0 = mineId(), mine0 = id0 === null ? null : S.get(id0);
-    var note = h('textarea.input.panel-note', { rows: '3', 'aria-label': 'Your note', placeholder: pub && id0 === null ? 'Write a note (saves the paper with it)' : 'Your note on this paper' });
+    var note = h('textarea.input.panel-note', { rows: '3', 'aria-label': 'Your note', placeholder: pub && id0 === null ? 'Write a note (saves the paper with it)' : 'Your note on this paper (optional)' });
     note.value = mine0 && mine0.notes ? mine0.notes : '';
     var timer = null, lastSaved = note.value;
     function saveNote() {
@@ -508,28 +508,18 @@
 
   /**
    * The one share sheet, wherever a paper is shared from (a paper box, a paper's page, a search result): who sees it
-   * first (one person, your followers, any app) with your note, then the paper as a citation or a file, then who can
-   * open your whole Personal library. x: a Personal library record, or { ref } for any other paper (ctx.add keeps it).
+   * (one person, your followers, any app) with your note, then who can open your whole Personal library. x: a Personal library record, or { ref } for any other paper (ctx.add keeps it).
    */
   function openShareSheet(card, x, ctx) {
     if (panelCard) closePanel(panelCard);
     var entry = null, r = x.ref || x;
     var built = buildPanel(card || h('div.pcard'), x, ctx || {}, function () { if (entry) entry.close(); }, true);
     built.panel.classList.add('is-boxed');
-    var citation = M.formatCitation ? M.formatCitation(r) : (r.title || '');
-    function fmt(ic, label, fn) { return h('button.btn.btn-outline.btn-small.share-fmt', { type: 'button', onclick: guard(fn) }, icon(ic, 15), label); }
-    var formats = h('div.share-formats',
-      fmt('copy', 'Copy citation', function () { bridge.copyText(citation); D.toast('Citation copied'); }),
-      fmt('share', 'Citation', function () { bridge.shareText(r.title || 'A paper', citation); }),
-      fmt('export', 'BibTeX', function () { bridge.shareText(r.title || 'A paper', X.toBibtex(r)); }),
-      fmt('export', 'RIS', function () { bridge.shareText(r.title || 'A paper', X.toRis(r)); }),
-      r.pdf && !x.ref ? fmt('file', 'PDF', function () { bridge.sharePdf(r.pdf, M.pdfDisplayName(r)); }) : null);
     var lib = libraryShareChoices();
     entry = D.sheet({ title: 'Share', onClose: function () { built.panel.flush(); } },
       h('div.sheet-pad.share-sheet',
         h('p.sheet-note.flush.share-box-title', r.title || ''),
         built.panel,
-        h('h2.form-section.share-sec', 'As a citation or a file'), formats,
         lib ? [h('h2.form-section.share-sec', 'Your whole Personal library'), lib] : null));
     return entry;
   }

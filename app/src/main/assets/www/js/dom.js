@@ -602,7 +602,8 @@
     root.requestAnimationFrame(function () {
       el.classList.add('is-open');
       if (!el.contains(doc.activeElement)) {
-        var first = el.querySelector('input:not([type=hidden]):not([disabled]), textarea') || el.querySelector(FOCUSABLE);
+        // data-no-focus: the box itself takes the focus, so no text field (and no phone keyboard) opens at once
+        var first = el.hasAttribute('data-no-focus') ? null : el.querySelector('input:not([type=hidden]):not([disabled]), textarea') || el.querySelector(FOCUSABLE);
         var box = el.firstChild;
         if (first && first.tagName !== 'BUTTON') { try { first.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
         else if (box && box.focus) { if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1'); try { box.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
@@ -656,7 +657,7 @@
       h('div.sheet-grip', { 'aria-hidden': 'true' }),
       opts.title ? h('h2.sheet-title', opts.title) : null,
       content);
-    var wrap = h('div.overlay.overlay-sheet', { onclick: function (e) { if (e.target === wrap) entry.close(); } }, box);
+    var wrap = h('div.overlay.overlay-sheet', { 'data-no-focus': opts.noFocus ? '1' : null, onclick: function (e) { if (e.target === wrap) entry.close(); } }, box);
     entry = openOverlay(wrap, opts.onClose);
     return entry;
   }
