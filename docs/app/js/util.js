@@ -187,11 +187,14 @@
 
   /**
    * A keyword or Concept starting with a capital letter: "microglia" -> "Microglia", "tau, sleep" -> "Tau, Sleep",
-   * "@memory" -> "@Memory". Acronyms in mixed case keep theirs (mRNA, fMRI, iPSC, eQTL: the second letter is a capital).
+   * "@memory" -> "@Memory". A word with a capital after its first letter keeps its own (mRNA, miRNA, lncRNA, fMRI,
+   * iPSC, scRNA-seq), and so do a lower-case letter before a digit (p53, n-3) and p-tau; x-ray is X-ray.
    */
   function capital(text) {
-    return String(text === null || text === undefined ? '' : text).replace(/(^|,\s*|@)([a-z\u00e0-\u00f6\u00f8-\u00fe])(?![A-Z])/g, function (all, before, c) {
-      return before + c.toUpperCase();
+    return String(text === null || text === undefined ? '' : text).replace(/(^|,\s*|@)([a-z\u00e0-\u00f6\u00f8-\u00fe])([^\s,]*)/g, function (all, before, c, rest) {
+      var word = /^[^\s-]*/.exec(rest)[0];
+      if (/[A-Z]/.test(word) || /^-?[0-9]/.test(rest) || (c === 'p' && rest.charAt(0) === '-')) return all;
+      return before + c.toUpperCase() + rest;
     });
   }
 

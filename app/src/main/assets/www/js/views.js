@@ -2899,7 +2899,7 @@
       });
       if (!refs.length) { body.appendChild(h('p.sheet-note.reading-empty', 'Add papers to your library to see your reading network.')); return; }
       var reading = S.follows().filter(function (f) { return f.kind === 'author'; }).map(function (f) { return f.label; });
-      var lib = R.authors(refs, reading), K = R.keywords(refs, mine());
+      var lib = R.authors(refs, reading), K = R.keywords(refs, mine().filter(function (k) { return !G.isStatus || !G.isStatus(k); }));
       lastLib = lib;
       var deep = mode === 'deep' && deepScan;
       var A = deep ? R.authors(deepScan.refs, [], { readIds: deepScan.readIds, anchors: deepScan.anchors, inst: deepScan.inst, graphRead: 30, graphSuggest: 24 }) : lib;
@@ -5108,9 +5108,16 @@
       if (x._ck) return x._ck;
       var cs = S.concepts();
       if (!cs.length) return (x._ck = []);
-      var tags = tagsOf(x).map(U.fold);
+      var tags = tagsOf(x).map(U.fold), L = TESS.logic;
+      // in the text: whole words, British and American alike, as the reading logic matches (Tau is not Taurine)
+      var said = null;
       var out = cs.filter(function (c) {
-        return c.words.some(function (w) { w = U.fold(w); return w && (tags.indexOf(w) >= 0 || (x.text || '').indexOf(w) >= 0); });
+        return c.words.some(function (w) {
+          if (!w) return false;
+          if (tags.indexOf(U.fold(w)) >= 0) return true;
+          if (said === null) said = L.canon(x.text || '');
+          return L.keyForms(w).some(function (f) { return L.hasPhrase(said, f); });
+        });
       }).map(function (c) { return 'c:' + U.fold(c.name); });
       return (x._ck = out);
     }

@@ -150,7 +150,7 @@
         var k = key(w);
         if (!k || k.length < 3 || seen[k] || STATUS[k]) return;
         seen[k] = true;
-        if (!kw[k]) { kw[k] = { name: U.capital(String(w).trim().toLowerCase()), refs: [] }; kwOrder.push(k); }
+        if (!kw[k]) { kw[k] = { name: U.capital(String(w).trim()), refs: [] }; kwOrder.push(k); }   // as written (mRNA, DNA stay so)
         kw[k].refs.push(r);
       });
     });
@@ -634,5 +634,5 @@
     return picks;
   }
 
-  TESS.organise = { OPS: OPS, STEP_OPS: STEP_OPS, actionsIn: actionsIn, DEFAULT_GUIDE: DEFAULT_GUIDE, fullTextPrompt: fullTextPrompt, cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
+  TESS.organise = { isStatus: function (t) { return !!STATUS[String(t || '').toLowerCase().trim()]; }, OPS: OPS, STEP_OPS: STEP_OPS, actionsIn: actionsIn, DEFAULT_GUIDE: DEFAULT_GUIDE, fullTextPrompt: fullTextPrompt, cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
 })(typeof window !== 'undefined' ? window : global);
