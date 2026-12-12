@@ -119,8 +119,13 @@
     }
     function from(name) { if (rec.sources.indexOf(name) < 0) rec.sources.push(name); }
 
+    // OpenAlex and Crossref asked at the same time (not one after the other), then read in that order (OpenAlex's
+    // abstract first)
     if (doi) steps.push(function (next) {
-      getJson(OA + 'works/doi:' + doiPath(doi) + '?select=' + OA_SELECT, function (w) {
+      var got = 0, oaW = null, crM = null, both = /^10\.48550\//i.test(doi) ? 1 : 2;
+      function done() {
+        if (++got < both) return;
+        var w = oaW;
         if (w) {
           from('OpenAlex');
           rec.abstract = invertedAbstract(w.abstract_inverted_index);
@@ -130,12 +135,7 @@
           rec.pdf = (w.best_oa_location && w.best_oa_location.pdf_url) || '';
           (w.authorships || []).forEach(function (a) { if (a.author) orcid(a.author.display_name, a.author.orcid); });
         }
-        next();
-      });
-    });
-    if (doi && !/^10\.48550\//i.test(doi)) steps.push(function (next) {
-      getJson('https://api.crossref.org/works/' + doiPath(doi), function (o) {
-        var m = o && o.message;
+        var m = crM;
         if (m) {
           crossref = m;
           from('Crossref');
@@ -147,10 +147,20 @@
           (rel['has-preprint'] || []).forEach(function (r) { if (r['id-type'] === 'doi' && r.id && !otherDoi.preprint) otherDoi.preprint = U.cleanDoi(r.id); });
         }
         next();
-      });
+      }
+      getJson(OA + 'works/doi:' + doiPath(doi) + '?select=' + OA_SELECT, function (w) { oaW = w; done(); });
+      if (both === 2) getJson('https://api.crossref.org/works/' + doiPath(doi), function (o) { crM = o && o.message; done(); });
     });
     // notices: retractions, corrections, the journal version of a preprint (bioRxiv, arXiv)
-    if (doi && TESS.notices) steps.push(function (next) {
+    // (a paper of your library checked in the last 14 days: its notices as they are, not asked again)
+    var fresh = ref.checked && Date.now() - Number(ref.checked) < 14 * 86400000 && Array.isArray(ref.notices);
+    if (doi && TESS.notices && fresh) steps.push(function (next) {
+      rec.notices = ref.notices.slice();
+      if (rec.notices.some(function (n) { return n.type === 'retraction' || n.type === 'withdrawal' || n.type === 'removal'; })) rec.retracted = true;
+      rec.notices.forEach(function (n) { if (n.type === 'published' && n.doi && !otherDoi.published) otherDoi.published = n.doi; });
+      next();
+    });
+    if (doi && TESS.notices && !fresh) steps.push(function (next) {
       TESS.notices.check({ doi: doi, journal: ref.journal, publisher: ref.publisher }, function (list) {
         rec.notices = list || [];
         if (rec.notices.some(function (n) { return n.type === 'retraction' || n.type === 'withdrawal' || n.type === 'removal'; })) rec.retracted = true;

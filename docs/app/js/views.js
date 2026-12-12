@@ -254,7 +254,9 @@
   function feedNow(reason) {
     if (demo) return;
     S.setMeta('feed_reason', reason || '');
-    checkFeed(true);
+    // only what changed is asked for: a changed author or journal starts afresh (not checked yet), the others wait for
+    // their own time (one request instead of one per author and journal you read)
+    checkFeed(false);
   }
   // the phone's check for new papers, and its schedule: yours, so never asked for while the tour shows its examples
   function checkFeed(now) { if (!demo) bridge.checkFeed(now); }
@@ -3033,11 +3035,17 @@
         line, h('div.rg-scan-bar', fill), counter,
         h('div.sheet-buttons', h('button.btn.btn-quiet', { type: 'button', onclick: function () { stopped = true; entry.close(); } }, 'Stop'))));
       function papers() { return Object.keys(works).length; }
-      function step(i) {
-        if (stopped || i >= todo.length) { finish(); return; }
+      // three authors at a time (OpenAlex answers them side by side; one after another took minutes)
+      var nextAt = 0, running = 0, over = 0;
+      function launch() {
+        while (running < 3 && nextAt < todo.length && !stopped) run(nextAt++);
+        if ((stopped || over >= todo.length) && running === 0) finish();
+      }
+      function run(i) {
         var t = todo[i];
-        line.textContent = (i + 1) + ' of ' + todo.length + ': ' + displayName(t.name);
-        fill.style.width = Math.round(i / todo.length * 100) + '%';
+        running++;
+        line.textContent = (over + running) + ' of ' + todo.length + ': ' + displayName(t.name);
+        function one() { running--; over++; fill.style.width = Math.round(over / todo.length * 100) + '%'; launch(); }
         function scan(id) {
           O.coauthorWorks(id, from, guard(function (res) {
             if (res.works.length) anchors.push(id); else missed++;
@@ -3046,15 +3054,16 @@
               w.authors.forEach(function (a) { if (a.inst && !inst[a.id]) inst[a.id] = a.inst; });
             });
             counter.textContent = plural(papers(), 'paper') + ' so far';
-            step(i + 1);
+            one();
           }));
         }
         if (t.id) { scan(t.id); return; }
         O.resolveAuthor(t.ref, t.name, guard(function (res) {
           if (res && res.author && res.author.id) scan(res.author.id);
-          else { missed++; step(i + 1); }
+          else { missed++; one(); }
         }));
       }
+      function step() { launch(); }
       function finish() {
         if (finished) return;
         finished = true;

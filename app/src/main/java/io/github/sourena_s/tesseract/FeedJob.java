@@ -7,7 +7,7 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 
-/** Twice a day, with any network, checks what the user follows and notifies about new papers. */
+/** Twice a day, with any network and the battery not low, checks what the user follows and notifies about new papers. */
 public class FeedJob extends JobService {
 
     private static final int JOB_ID = 4711;
@@ -19,9 +19,13 @@ public class FeedJob extends JobService {
             js.cancel(JOB_ID);
             return;
         }
+        // the same job already waiting: left as it is (scheduling again would start its wait afresh at every launch)
+        JobInfo had = js.getPendingJob(JOB_ID);
+        if (had != null && had.isPeriodic() && had.getIntervalMillis() == 12L * 3600 * 1000) return;
         JobInfo info = new JobInfo.Builder(JOB_ID, new ComponentName(context, FeedJob.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPeriodic(12L * 3600 * 1000)
+                .setRequiresBatteryNotLow(true)
+                .setPeriodic(12L * 3600 * 1000, 2L * 3600 * 1000)
                 .setPersisted(true)
                 .build();
         js.schedule(info);
