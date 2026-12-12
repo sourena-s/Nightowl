@@ -43,8 +43,11 @@ final class Feed {
     static final String SCHEMA_FEED = "CREATE TABLE IF NOT EXISTS feed (follow_id INTEGER NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '', "
             + "raw TEXT NOT NULL DEFAULT '', pubdate TEXT NOT NULL DEFAULT '', found INTEGER NOT NULL DEFAULT 0, state INTEGER NOT NULL DEFAULT 0, "
             + "PRIMARY KEY (follow_id, key))";
+    /** Papers removed from the Public library: they stay removed whoever brings them (as store.js). */
+    static final String SCHEMA_DISMISSED = "CREATE TABLE IF NOT EXISTS dismissed (key TEXT PRIMARY KEY, at INTEGER NOT NULL DEFAULT 0)";
 
-    /** state: 0 new, 1 seen, 2 added or dismissed, 3 older than the follow (kept only so it never shows as new), 4 copied to the Personal library (stays, marked) */
+    /** state: 0 new, 1 seen, 2 removed by you, 3 older than the follow (kept only so it never shows as new), 4 in the
+     *  Personal library (shown, marked), 5 not wanted by that follow's keywords (judged again when keywords change) */
     /** A follow is asked again after six hours; the refresh button asks every one at once. */
     private static final long MIN_GAP = 6L * 3600 * 1000;
     private static final long BASELINE = 30L * 24 * 3600 * 1000;
@@ -61,6 +64,7 @@ final class Feed {
     private static void ensure(SQLiteDatabase db) {
         db.execSQL(SCHEMA_FOLLOWS);
         db.execSQL(SCHEMA_FEED);
+        db.execSQL(SCHEMA_DISMISSED);
         Cursor c = db.rawQuery("PRAGMA table_info(follows)", null);
         boolean oa = false, kw = false;
         try {
@@ -276,6 +280,11 @@ final class Feed {
         }
     }
 
+    private static boolean dismissed(SQLiteDatabase db, String key) {
+        Cursor c = db.rawQuery("SELECT 1 FROM dismissed WHERE key = ? LIMIT 1", new String[] { key });
+        try { return c.moveToFirst(); } finally { c.close(); }
+    }
+
     private static boolean inLibrary(SQLiteDatabase db, String key) {
         String sql;
         String arg;
@@ -321,7 +330,9 @@ final class Feed {
     private static int store(SQLiteDatabase db, long follow, String key, String kind, String raw, String date, boolean first, long now, boolean wanted,
                              boolean countShown) {
         int state;
-        if (!wanted || inLibrary(db, key)) state = 2;
+        if (!wanted) state = 5;
+        else if (dismissed(db, key)) state = 2;
+        else if (inLibrary(db, key)) state = 4;
         else if (first && old(date, now)) state = 1;
         else state = 0;
         ContentValues v = new ContentValues();
@@ -334,7 +345,7 @@ final class Feed {
         v.put("state", state);
         long row = db.insertWithOnConflict("feed", null, v, SQLiteDatabase.CONFLICT_IGNORE);
         if (row == -1) return 0;
-        return countShown ? (state != 2 ? 1 : 0) : (state == 0 ? 1 : 0);
+        return countShown ? (state != 2 && state != 5 ? 1 : 0) : (state == 0 ? 1 : 0);
     }
 
     private static int epmc(SQLiteDatabase db, long follow, String query, Plan plan, boolean first, long now, String agent) throws Exception {

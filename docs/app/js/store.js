@@ -71,8 +71,13 @@
       "checked INTEGER NOT NULL DEFAULT 0, q_openalex TEXT NOT NULL DEFAULT '', keywords TEXT NOT NULL DEFAULT '')",
     "CREATE TABLE IF NOT EXISTS feed (follow_id INTEGER NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '', " +
       "raw TEXT NOT NULL DEFAULT '', pubdate TEXT NOT NULL DEFAULT '', found INTEGER NOT NULL DEFAULT 0, state INTEGER NOT NULL DEFAULT 0, " +
-      "PRIMARY KEY (follow_id, key))"
+      "PRIMARY KEY (follow_id, key))",
+    // papers you removed from the Public library: they stay removed whoever brings them, also after reading an author
+    // again (kept identical in Feed.java and webbridge.js, which create it too)
+    "CREATE TABLE IF NOT EXISTS dismissed (key TEXT PRIMARY KEY, at INTEGER NOT NULL DEFAULT 0)"
   ];
+  // feed states: 0 new, 1 seen, 2 removed by you (or not a paper), 3 older than the follow, 4 in your Personal library,
+  // 5 not wanted by that follow's keywords (judged again whenever keywords change)
 
   /** Columns added after the first release; older databases get them on start. */
   var ADDED_COLUMNS = [
@@ -500,8 +505,9 @@
     var out = [];
     rows.forEach(function (row) {
       var id = Number(row.id);
-      var d = /^\d{4}-\d{2}(-\d{2})?/.test(String(row.date || '')) ? String(row.date).slice(0, 10) : (row.year ? String(row.year) + '-07-01' : '');
-      if (d.length === 7) d += '-15';
+      // a paper with only a year or a month counts as its period's last day (so the time slider keeps it all that time)
+      var d = /^\d{4}-\d{2}(-\d{2})?/.test(String(row.date || '')) ? String(row.date).slice(0, 10) : (row.year ? String(row.year) + '-12-31' : '');
+      if (d.length === 7) d += '-31';
       if (opts.since && (!d || d < opts.since)) return;
       out.push({ id: id, tags: String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); }), date: d,
         journal: String(row.journal || '').trim(), authors: row.authors ? String(row.authors).split('\n').filter(Boolean) : [], priority: priorityOf(row.starred) });
@@ -953,8 +959,11 @@
 
   /** Feed entries to show (new and seen), newest first, one per paper. */
   function feedItems(limit) {
+    // as many papers as asked (not rows: a paper several follows brought is one), newest first
     var rows = query('SELECT feed.key, feed.kind, feed.raw, feed.pubdate, feed.state, follows.label, follows.kind AS fkind FROM feed ' +
-      'JOIN follows ON follows.id = feed.follow_id WHERE feed.state IN (0, 1, 4) ORDER BY feed.pubdate DESC, feed.found DESC LIMIT ' + (limit || 300));
+      'JOIN follows ON follows.id = feed.follow_id WHERE feed.state IN (0, 1, 4) AND feed.key IN (SELECT f2.key FROM feed f2 JOIN follows o2 ON o2.id = f2.follow_id ' +
+      'WHERE f2.state IN (0, 1, 4) GROUP BY f2.key ORDER BY MAX(f2.pubdate) DESC, MAX(f2.found) DESC LIMIT ' + Math.max(1, limit || 300) + ') ' +
+      'ORDER BY feed.pubdate DESC, feed.found DESC');
     var seen = {}, out = [];
     rows.forEach(function (r) {
       if (has(seen, r.key)) { seen[r.key].via.push(r.label); if (Number(r.state) === 0) seen[r.key].fresh = true; if (Number(r.state) === 4) seen[r.key].copied = true; return; }
@@ -969,8 +978,12 @@
   }
 
   function setFeedState(key, state, onlyFrom) {
-    if (key === null) exec('UPDATE feed SET state = ? WHERE state = ?', [state, onlyFrom]);
-    else exec('UPDATE feed SET state = ? WHERE key = ?', [state, key]);
+    if (key === null) { exec('UPDATE feed SET state = ? WHERE state = ?', [state, onlyFrom]); return; }
+    // removed: everywhere it came from, and remembered (it stays removed after reading an author again)
+    if (state === 2) { batch([{ sql: 'UPDATE feed SET state = 2 WHERE key = ?', args: [key] }, { sql: 'INSERT OR REPLACE INTO dismissed (key, at) VALUES (?, ?)', args: [key, Date.now()] }]); return; }
+    // copied to the Personal library: only where it was shown (not where a follow's keywords turned it down)
+    if (state === 4) { exec('UPDATE feed SET state = 4 WHERE key = ? AND state IN (0, 1)', [key]); return; }
+    exec('UPDATE feed SET state = ? WHERE key = ?', [state, key]);
   }
 
   // ---------------------------------------------------------------- duplicates and import

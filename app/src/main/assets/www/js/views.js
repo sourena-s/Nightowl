@@ -3872,6 +3872,13 @@
     var t = Date.parse(/^\d{4}$/.test(at || '') ? at + '-07-01' : /^\d{4}-\d{2}$/.test(at || '') ? at + '-15' : at);
     return (whenMemo[k] = isNaN(t) ? 0 : t);
   }
+  /** For the time slider: when a date's period ends (a year: its last day, a month: its last day; a full date: that day),
+   *  so a paper dated only 2026 counts as recent all year. 0 when there is no date. */
+  function endOf(at) {
+    var s = String(at === null || at === undefined ? '' : at);
+    var t = /^\d{4}$/.test(s) ? Date.parse(s + '-12-31') : /^\d{4}-\d{2}$/.test(s) ? Date.parse(s + '-01') + 31 * 86400000 - 1 : Date.parse(s);
+    return isNaN(t) ? 0 : t;
+  }
 
   var ROLE = { shared: 'shared this', sent: 'sent this', published: 'published this', journal: 'published this', search: 'matched this' };
 
@@ -4883,8 +4890,9 @@
         // a review or an author response fetched before this check existed: dropped, as if never come
         if (!r._item.copied && TESS.logic.reviewPiece(r.title, r.type, r.doi)) { S.setFeedState(r._item.key, 2); return false; }
         if (dups[i] === null || r._item.copied) return true;   // copied to the Personal library from here: it stays, marked
-        S.setFeedState(r._item.key, 2);
-        return false;
+        // already in your Personal library: shown, marked as there (green), not hidden
+        S.setFeedState(r._item.key, 4); r._item.copied = true;
+        return true;
       }).map(function (r) {
         var said = null;
         return { ref: r, at: r._item.date || '', fresh: r._item.fresh, copied: !!r._item.copied, text: U.fold([r.title, r.abstract, r.journal].join(' ')), feed: true,
@@ -4943,6 +4951,19 @@
         drop[pre] = 1;
       });
       return items.filter(function (x, i) { return !drop[i]; });
+    }
+
+    /** The same paper (by DOI, else by title) once: the first kept, with every source, new if any copy is. */
+    function sameOnce(list) {
+      var at = {}, out = [];
+      list.forEach(function (x) {
+        var r = x.ref || {}, k = r.doi ? 'doi:' + U.fold(U.cleanDoi(r.doi)) : r.title ? 't:' + U.titleKey(r.title) : '';
+        var first = k ? at[k] : null;
+        if (!first) { if (k) at[k] = x; out.push(x); return; }
+        (x.sources || []).forEach(function (src) { if (!(first.sources || []).some(function (o) { return o.key === src.key; })) (first.sources = first.sources || []).push(src); });
+        if (x.fresh) first.fresh = true;
+      });
+      return out;
     }
 
     function render() {
@@ -5365,7 +5386,7 @@
       if (picked.length) list = list.filter(passes);
       if (within) {
         var since = Date.now() - within * 86400000;
-        list = list.filter(function (x) { return whenOf(x.at) >= since; });
+        list = list.filter(function (x) { return endOf(x.at) >= since; });
       }
       // new papers of this update first (whatever their date), then the rest by date; low priority at the bottom
       list.sort(function (a, b) { return (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || whenOf(b.at) - whenOf(a.at); });
@@ -5386,6 +5407,8 @@
         lastShownAll = true;
         drawBoxes(list);
       } else {
+        // one by one, newest first: a paper once, however many brought it (in the boxes it may stand under each chip)
+        list = sameOnce(list);
         lastShownAll = list.length <= shown;
         list.slice(0, shown).forEach(function (x, i) {
           if (fresh && i === fresh && !feedQuery) body.appendChild(h('div.fresh-end', { 'aria-hidden': 'true' }));

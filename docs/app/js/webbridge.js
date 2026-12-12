@@ -409,6 +409,9 @@
       if (!plan.notify) return null;
       return { follow: f.label || '', title: title || '', journal: journal || '', words: plan.all ? [] : plan.rule.words(text) };
     }
+    function dismissedKey(key) {
+      try { return rows('SELECT 1 FROM dismissed WHERE key = ? LIMIT 1', [key]).length > 0; } catch (e) { return false; }
+    }
     function inLibrary(key) {
       try {
         if (key.indexOf('doi:') === 0) return rows('SELECT 1 FROM refs WHERE doi_key = ? LIMIT 1', [key.slice(4)]).length > 0;
@@ -424,12 +427,13 @@
     }
     // first: older papers come in as already seen (shown, not counted as new); countShown: count every paper shown
     function store(follow, key, kindName, raw, date, first, now, want, countShown, note) {
-      var state = (!want || inLibrary(key)) ? 2 : (first && isOld(date, now) ? 1 : 0);
+      // as Feed.java: 5 not wanted by the keywords, 2 removed by you, 4 in the Personal library (shown, marked)
+      var state = !want ? 5 : dismissedKey(key) ? 2 : inLibrary(key) ? 4 : (first && isOld(date, now) ? 1 : 0);
       var had = rows('SELECT 1 FROM feed WHERE follow_id = ? AND key = ?', [follow, key]).length > 0;
       if (had) return 0;
       db.run('INSERT OR IGNORE INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, ?, ?)', [follow, key, kindName, raw, date || '', now, state]);
       if (state === 0 && note && !first && !countShown) notes.push(note);
-      return countShown ? (state !== 2 ? 1 : 0) : (state === 0 ? 1 : 0);
+      return countShown ? (state !== 2 && state !== 5 ? 1 : 0) : (state === 0 ? 1 : 0);
     }
     var quota = false;   // OpenAlex refused: the day's allowance is used up
     function getJson(url) { return fetch(url, { headers: { Accept: 'application/json' } }).then(function (r) { if (r.status === 429 && /openalex/.test(url)) quota = true; if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
