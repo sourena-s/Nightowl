@@ -5011,8 +5011,9 @@
           else if (headMemo) { picked = headMemo.keys; activeAt = headMemo.at; headMemo = null; }
           redraw();
         }));
-        box.paint(activeAt === i && picked.length ? 'on' : headMemo && headMemo.at === i ? 'off' : '', title);
-        var head = h('div.filter-head.is-toggle.kw-head', { 'class': activeAt === i && picked.length ? 'has-on' : '' }, box);
+        // one state for every topic: a cross while chips are on (on any topic), the round arrow while they can come back
+        box.paint(picked.length ? 'on' : headMemo ? 'off' : '', title);
+        var head = h('div.filter-head.is-toggle.kw-head', { 'class': picked.length ? 'has-on' : '' }, box);
         return h('div.filter-sec.is-open', head, h('div.label-cloud.filter-body', chips));
       }
       // every chip starts off (outlined) and nothing is filtered; tapping one switches it on: only its papers, and
@@ -6010,8 +6011,8 @@
     function fit() {
       var kids = pages.children;
       if (!kids.length || !pages.clientWidth) return;   // not laid out (the tab hidden): measured when it is
-      var hgt = kids[shown()].offsetHeight;
-      if (hgt > 0 && pages.style.height !== hgt + 'px') pages.style.height = hgt + 'px';
+      // as high as an open chip window always is, whichever topic and however few chips (app.css): the split stays put
+      if (pages.style.height) pages.style.height = '';
     }
     pages.onSettle = function (cb) { settled.push(cb); };
     pages.slideTo = function (i) {
@@ -6078,14 +6079,15 @@
    */
   function foldHandle(onTap, names, onPick) {
     var label = h('span.fold-label');
-    // the grip: dragged down it opens the chips, dragged up it folds them away; a tap only nudges it (no accidental
-    // jumps). From the keyboard, Enter or Space still toggles it.
+    // the grip: a tap or a drag down opens the chips; only a drag up folds them away (a tap on the open grip only
+    // nudges it: no accidental jumps). From the keyboard, Enter or Space still toggles it.
     var grip = h('span.fold-grip', { 'aria-hidden': 'true' }, h('span.fold-grip-bar'), h('span.fold-grip-bar'));
     var btn = h('button.fold-btn', { type: 'button' }, names ? null : label, grip, icon('down', 14));
     var drag = null, isOpen = false;
     btn.addEventListener('click', guard(function (e) {
       if (e.detail === 0) { onTap(); return; }   // the keyboard
       if (drag && drag.done) return;
+      if (!isOpen) { onTap(); return; }   // folded, a tap opens the chips; open, only a drag folds them
       btn.classList.remove('is-nudge'); void btn.offsetWidth; btn.classList.add('is-nudge');
     }));
     btn.addEventListener('pointerdown', function (e) {
@@ -6119,7 +6121,7 @@
       node.classList.toggle('has-filter', !!active && !open);
       btns.forEach(function (b) {
         b.setAttribute('aria-expanded', open ? 'true' : 'false');
-        b.setAttribute('aria-label', open ? 'Drag up to fold the filters away' : 'Drag down to show the filters');
+        b.setAttribute('aria-label', open ? 'Drag up to fold the filters away' : 'Show the filters');
       });
     } };
   }
@@ -6440,8 +6442,9 @@
     function drawLabels(ix, inside) {
       [cloudC, cloudK, cloudJ, cloudA].forEach(D.clear);
       var names = ix.names;
-      var memoAt = headMemo && headMemo.length ? pageOf(headMemo[0]) : -1;
-      PAGES.forEach(function (pg, i) { heads[i].classList.toggle('has-on', activePage() === i); heads[i].box.paint(activePage() === i ? 'on' : memoAt === i ? 'off' : '', pg[1]); });
+      // one state for every topic: a cross while chips are on (on any topic), the round arrow while they can come back
+      var headState = path.length ? 'on' : headMemo ? 'off' : '';
+      PAGES.forEach(function (pg, i) { heads[i].classList.toggle('has-on', !!path.length); heads[i].box.paint(headState, pg[1]); });
       // every chip of the papers in view stays, chosen or not (as in the Public library), in a steady order:
       // how many of these papers carry it (and those chosen, even at none)
       var counts = {};
