@@ -69,8 +69,7 @@ const CSL = JSON.stringify({ type: 'article-journal', title: 'Sleep and the brai
   ok(await row('Owen Owner').locator('.logic-name .logic-net').count() === 1, 'Owen Owner (active on Tesseract): the tesseract before the name');
   ok(await row('Dee Dormant').locator('.logic-net').count() === 0, 'Dee Dormant (network off): none');
   ok(await row('Zed Nobody').locator('.logic-net').count() === 0, 'not on Tesseract: none');
-  ok((await row('Owen Owner').locator('.logic-notify').textContent()) === '\ud83d\udd14 Notify me', 'Notify me with the bell, without brackets');
-  ok(await row('Owen Owner').locator('.logic-notify').evaluate((x) => !x.closest('.logic-name') && x.getBoundingClientRect().top >= x.parentNode.querySelector('.logic-name').getBoundingClientRect().bottom - 1), 'on a line below the name');
+  ok(await row('Owen Owner').locator('.logic-name .logic-bell-on').count() === 1 && !/Notify me/.test(await row('Owen Owner').textContent()), 'notified: the bell before the name, no Notify me line');
 
   // the search boxes: a word or two
   const holders = await page.$$eval('.search-input', (xs) => xs.map((x) => x.placeholder).filter(Boolean));

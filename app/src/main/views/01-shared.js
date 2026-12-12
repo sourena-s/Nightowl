@@ -811,3 +811,18 @@
     });
   }
 
+
+  /**
+   * A box being typed in (or a list opened in place) stays in sight above the phone's keyboard: scrolled to the middle
+   * of what is left of the screen once the keyboard is up (the page shrinks for it: adjustResize), and at once.
+   */
+  function keepAboveKeyboard(el) {
+    function show() { try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); } }
+    root.setTimeout(show, 60);
+    root.setTimeout(show, 380);   // after the keyboard has come up
+    if (root.visualViewport) {
+      var once = function () { root.visualViewport.removeEventListener('resize', once); root.setTimeout(show, 60); };
+      root.visualViewport.addEventListener('resize', once);
+      root.setTimeout(function () { root.visualViewport.removeEventListener('resize', once); }, 1500);
+    }
+  }

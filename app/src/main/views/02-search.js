@@ -260,23 +260,120 @@
    * with its count, standing for any one of its keywords. paren: in brackets (when it is joined to other groups by "or"
    * and has more than one word). concepts: whose Concepts, else yours.
    */
-  function groupNode(g, paren, concepts) {
+  function groupNode(g, paren, concepts, expand) {
     var words = String(g).split(',').map(function (w) { return w.trim(); }).filter(Boolean);
     var wrap = paren === undefined ? words.length > 1 : paren && words.length > 1;
     var box = h('span.kw-group', wrap ? h('span.kw-brace', '(') : null);
     words.forEach(function (w, i) {
       if (i) box.appendChild(h('span.kw-and', 'and'));
-      if (w.charAt(0) === '@') box.appendChild(conceptTag(w.slice(1), 'span.kw-chip.kw-concept', concepts));
+      if (w.charAt(0) === '@') {
+        var tag = conceptTag(w.slice(1), 'span.kw-chip.kw-concept', concepts);
+        if (expand && !tag.classList.contains('is-missing')) expandable(tag, w.slice(1));
+        box.appendChild(tag);
+      }
       else box.appendChild(h('span.kw-chip', { style: '--c:' + labelColour(w) }, w));
     });
     if (wrap) box.appendChild(h('span.kw-brace', ')'));
     return box;
   }
   /** Keyword groups joined by "or": brackets only around a group of several words, and only when there are several groups. */
-  function groupsLine(groups, concepts) {
+  function groupsLine(groups, concepts, expand) {
     var box = h('span.kw-groups-inline');
-    groups.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', 'or')); box.appendChild(groupNode(g, groups.length > 1, concepts)); });
+    groups.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', 'or')); box.appendChild(groupNode(g, groups.length > 1, concepts, expand)); });
     return box;
+  }
+
+  // ---- a Concept chip in a logic line, tapped: its keywords open in the rows below (the rest moves down), each to switch
+  // in or out of the Concept, and a + chip that opens your other keywords with ticks, in place. Saved a moment after the
+  // last change (each change of a Concept starts afresh the authors and journals that use it), and when it closes.
+  var openConcept = null;   // { chip, panel, flush }
+  function closeConceptPanel() {
+    if (!openConcept) return;
+    var o = openConcept; openConcept = null;
+    o.flush();
+    if (o.panel.parentNode) o.panel.parentNode.removeChild(o.panel);
+    o.chip.classList.remove('is-expanded'); o.chip.setAttribute('aria-expanded', 'false');
+  }
+  function expandable(chip, name) {
+    chip.setAttribute('role', 'button');
+    chip.setAttribute('tabindex', '0');
+    chip.setAttribute('aria-expanded', 'false');
+    function toggle(e) {
+      e.stopPropagation(); e.preventDefault();   // the row it sits in does not open
+      var same = openConcept && openConcept.chip === chip;
+      closeConceptPanel();
+      if (!same) conceptPanel(chip, name);
+    }
+    chip.addEventListener('click', guard(toggle));
+    chip.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') guard(toggle)(e); });
+  }
+  function conceptPanel(chip, name) {
+    var c = S.concepts().filter(function (x) { return TESS.logic.canonWords(x.name).join(' ') === TESS.logic.canonWords(name).join(' '); })[0];
+    if (!c) return;
+    var words = c.words.slice(), shown = c.words.slice(), timer = null, dirty = false;
+    function has(w) { return words.some(function (x) { return U.fold(x) === U.fold(w); }); }
+    function save() {
+      timer = null;
+      if (!dirty) return;
+      dirty = false;
+      var list = S.concepts().map(function (x) { return U.fold(x.name) === U.fold(c.name) ? { name: x.name, words: words.slice() } : x; });
+      S.setConcepts(list);
+      // every chip of this Concept shows its new count
+      Array.prototype.forEach.call(doc.querySelectorAll('.is-concept'), function (el) {
+        var n = el.querySelector('.concept-n');
+        if (n && el.lastChild && U.fold(el.lastChild.textContent || '') === U.fold(c.name)) n.textContent = String(words.length);
+      });
+    }
+    function changed() { dirty = true; if (timer) root.clearTimeout(timer); timer = root.setTimeout(guard(save), 1500); }
+    function set(w, on) {
+      if (on && !has(w)) words.push(w);
+      if (!on) {
+        if (words.length === 1 && has(w)) { D.toast('A Concept keeps at least one keyword'); return false; }
+        words = words.filter(function (x) { return U.fold(x) !== U.fold(w); });
+      }
+      if (!shown.some(function (x) { return U.fold(x) === U.fold(w); })) shown.push(w);
+      changed();
+      return true;
+    }
+    var chips = h('div.label-cloud.org-cloud.concept-words');
+    var drop = null;
+    function draw() {
+      D.clear(chips);
+      shown.forEach(function (w) {
+        var on = has(w);
+        var k = h('button.label-chip', { type: 'button', 'class': on ? 'is-on' : 'is-out', 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(w),
+          title: on ? 'In ' + c.name + ': tap to take it out' : 'Not in ' + c.name + ': tap to put it back',
+          onclick: guard(function () { if (set(w, !has(w))) draw(); }) }, w);
+        chips.appendChild(k);
+      });
+      chips.appendChild(h('button.label-chip.label-add.concept-add-kw', { type: 'button', 'aria-expanded': drop ? 'true' : 'false', onclick: guard(toggleDrop) }, icon('plus', 14), 'Add keyword'));
+    }
+    // your other keywords, ticked or not, in place under the chips
+    function toggleDrop() {
+      if (drop) { drop.parentNode.removeChild(drop); drop = null; draw(); return; }
+      var rows = h('div.concept-drop-list', { role: 'group', 'aria-label': 'Keywords to add to ' + c.name });
+      S.tagCounts().forEach(function (t) {
+        var w = t.tag;
+        if (shown.some(function (x) { return U.fold(x) === U.fold(w); }) && has(w)) return;
+        var box = h('input', { type: 'checkbox' });
+        box.checked = has(w);
+        box.addEventListener('change', guard(function () { if (!set(w, box.checked)) box.checked = has(w); draw(); }));
+        rows.appendChild(h('label.concept-drop-row', box, h('span.ltag', { style: '--c:' + labelColour(w) }, w), h('span.concept-drop-n', String(t.count))));
+      });
+      if (!rows.children.length) rows.appendChild(h('p.note-line.flush', 'Every keyword you have is in this Concept.'));
+      drop = h('div.concept-drop', rows);
+      panel.appendChild(drop);
+      draw();
+      keepAboveKeyboard(drop);
+    }
+    var panel = h('div.concept-panel', { role: 'region', 'aria-label': c.name + ': its keywords' },
+      h('p.concept-panel-head', 'Keywords in ', h('b', c.name), ': tap to take one out or put it back'), chips);
+    draw();
+    // under the line it sits in: the row's button (a logic row), else the group's row or line
+    var anchor = chip.closest('button.person-row') || chip.closest('.kw-group-row') || chip.closest('.kw-line') || chip.parentNode;
+    anchor.parentNode.insertBefore(panel, anchor.nextSibling);
+    chip.classList.add('is-expanded'); chip.setAttribute('aria-expanded', 'true');
+    openConcept = { chip: chip, panel: panel, flush: function () { if (timer) { root.clearTimeout(timer); } save(); } };
   }
 
   /**

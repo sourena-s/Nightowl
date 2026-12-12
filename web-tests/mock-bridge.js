@@ -297,7 +297,9 @@
       return { id: id, name: m.name, affiliation: m.affiliation || null, route: m.route, pmids: m.pmids || [], endorsed_by: m.endorsed_by || null,
         domain: m.domain || null, orcid: m.orcid || null, scholar: m.scholar || null, photo: m.photo || null, messages_on: !!m.messages_on, network_off: !!m.network_off,
         bio: m.bio || null, keywords: m.keywords || [], library_open: !!m.library_open, library_share: m.library_share || 'off',
-        logic_open: !!m.logic_open, logic: id === me || (m.logic_open && !m.network_off) ? (m.logic || null) : null,
+        logic_share: id === me ? (m.logic_share || (m.logic_open ? 'everyone' : 'off')) : undefined,
+        logic_open: !!m.logic_open && (id === me || m.logic_share !== 'followers' || follows(me, id)),
+        logic: id === me || (m.logic_open && !m.network_off && (m.logic_share !== 'followers' || follows(me, id))) ? (m.logic || null) : null,
         i_follow: follows(me, id), follows_me: follows(id, me),
         follow_pending: (net.requests || []).some(function (q) { return q.requester === me && q.target === id && !q.answered; }),
         reading_shares: net.follows.some(function (x) { return x[0] === me && x[1] === id && x[3] !== false; }) };
@@ -404,7 +406,8 @@
           if (ch.orcid && !/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(ch.orcid)) return [400, { code: 'P0001', message: 'An ORCID looks like 0000-0002-1825-0097' }];
           if (ch.library_share && ch.library_share !== 'off' && ('network_off' in ch ? ch.network_off : mine.network_off)) return [400, { code: 'P0001', message: 'Switch your network on first' }];
           ['messages_on', 'orcid', 'scholar', 'photo', 'bio', 'keywords', 'affiliation', 'library_share', 'logic'].forEach(function (k) { if (k in ch) mine[k] = k === 'messages_on' ? !!ch[k] : (ch[k] || null); });
-          if ('logic_open' in ch) mine.logic_open = !!ch.logic_open;
+          if ('logic_share' in ch) { mine.logic_share = ch.logic_share; mine.logic_open = ch.logic_share !== 'off'; }
+          else if ('logic_open' in ch) { mine.logic_open = !!ch.logic_open; mine.logic_share = ch.logic_open ? 'everyone' : 'off'; }
           if ('network_off' in ch) { mine.network_off = !!ch.network_off; mine.messages_on = !mine.network_off; if (mine.network_off) mine.library_share = 'off'; }   // as the server: the network switch carries messages, and sharing
           net.profileChanges = (net.profileChanges || []).concat([ch]);
           var answer = personRow(me);

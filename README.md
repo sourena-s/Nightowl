@@ -254,6 +254,13 @@ Done before:
       with a password for another person's address and the account counts as confirmed. The function now refuses to
       make such a session a member, but the account itself would still exist. Sign-in codes keep working with it on.
 
+### To do on the server: reading logic for followers (12 December 2026)
+
+- [ ] **Database**: `20261212100000_logic_share.sql` (`supabase db push --remote --include-all`). The reading logic can be
+      shared with your followers only, or with everyone (`logic_share`: off, followers, everyone); `logic_open` stays for
+      older apps. Until it is deployed, choosing *Your followers* says the server does not have the setting yet and
+      changes nothing; *Everyone* works as before. No function to deploy.
+
 ### To do on the server: review (10 December 2026)
 
 - [x] **Functions** (deployed 11 December 2026): deploy `tesseract`, `nightowl` and `endorse` again (`supabase functions deploy ... --remote`, as

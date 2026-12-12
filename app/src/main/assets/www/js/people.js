@@ -283,7 +283,7 @@
     var journal = kind === 'journal';
     var list = S.follows().filter(function (f) { return f.kind === kind; }).sort(function (a, b) { return a.label < b.label ? -1 : 1; });
     var global = (journal ? S.journalGroups() : S.authorGroups()).groups;
-    function groupsNode(groups) { return ui.groupsLine(groups, examples ? S.concepts() : null); }
+    function groupsNode(groups) { return ui.groupsLine(groups, examples ? S.concepts() : null, !examples); }
     host.appendChild(h('button.person-row.all-row.logic-global', { type: 'button', role: 'listitem', onclick: ui.guard(journal ? ui.editJournalGroups : ui.editAuthorGroups) },
       h('span.person-text', h('span.person-name', h('span.logic-kind', { 'aria-hidden': 'true' }, icon(journal ? 'journal' : 'author', 18)), (journal ? 'All journals' : 'All authors') + ' \u2013 global keywords'),
         global.length ? h('span.person-sub.kw-line', groupsNode(global)) : h('span.person-sub', 'None yet: tap to add keyword groups that apply to every ' + kind))));
@@ -359,9 +359,9 @@
           title: op.notify ? 'Notifying you of new papers: tap to stop' : 'Tap to be notified of new papers',
           'aria-label': 'Notify me of new papers from ' + nameText + (onNet ? ' (on Tesseract)' : ''),
           onclick: ui.guard(function (e) { e.stopPropagation(); change('notify', op.notify); }) },
-          h('span.logic-kind', { 'aria-hidden': 'true' }, icon(journal ? 'journal' : 'author', 18)), onNet ? D.tesseractGlow(15, 'logic-net') : null, nameText),
+          h('span.logic-kind', { 'aria-hidden': 'true' }, icon(journal ? 'journal' : 'author', 18)), onNet ? D.tesseractGlow(15, 'logic-net') : null,
+          op.notify ? h('span.logic-bell-on', { 'aria-hidden': 'true' }, '\ud83d\udd14') : null, nameText),
         f.fresh ? h('span.person-rel.logic-fresh', plural(f.fresh, 'new paper')) : null));
-      if (op.notify) row.appendChild(h('div.logic-notify', '\ud83d\udd14 Notify me'));
       // authors: first the author position (it narrows their papers before any keyword), then all papers
       if (!journal) {
         var senior = !!f.senior;
@@ -2312,18 +2312,19 @@
           onclick: ui.guard(function () {
             if (p.network_off || netTurning || !netSpin) return;
             netSpin.lightCells(1, 83, restSpin);
-          }) }, spot), netSide()));
+          }) }, spot)));
       } else if (mine) head.appendChild(h('div.profile-top', h('button.profile-photo.is-mine', { type: 'button', 'class': p.photo ? '' : 'is-placeholder', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16))), netSide()));
       else head.appendChild(p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
         : h('div.profile-photo', pic));
       if (editing === 'name') head.appendChild(editPad);
       else head.appendChild(h('h2.profile-name', p.name, mine ? editTag(editName, 'Change your name') : null));
-      // on the right of your tesseract (or photo): the network switch, and under it a small (What's this?)
-      function netSide() {
-        return h('div.net-side', networkToggle(), h('button.inline-link.setting-what.net-what', { type: 'button', onclick: ui.guard(function () {
-          D.dialog({ title: 'Tesseract network', cancel: 'Close',
-            body: 'Deactivated, other users cannot find your Tesseract profile, follow you or send you messages. Like any other scientist, they can still find your name through your publication record and read your papers. The people who already follow you, and those you follow, stay connected, but nobody can message you. You cannot share new papers with your followers, and the papers the people you follow share publicly no longer come to you.' });
-        }) }, '(What\u2019s this?)'));
+      // a ? after each switch: what it does
+      function what(title, body) {
+        return h('button.switch-what', { type: 'button', 'aria-label': 'What is this: ' + title, title: 'What is this?',
+          onclick: ui.guard(function () { D.dialog({ title: title, cancel: 'Close', body: body }); }) }, '?');
+      }
+      function netWhat() {
+        return what('Tesseract network', 'Deactivated, other users cannot find your Tesseract profile, follow you or send you messages. Like any other scientist, they can still find your name through your publication record and read your papers. The people who already follow you stay connected, and your library on this phone is not touched.');
       }
       if (p.affiliation) head.appendChild(mine ? h('button.profile-sub.profile-inst', { type: 'button', 'aria-label': 'Change your institute', onclick: ui.guard(pickInstitute) }, p.affiliation)
         : h('p.profile-sub', p.affiliation));
@@ -2344,8 +2345,12 @@
       if (editing === 'orcid' || editing === 'scholar') head.appendChild(editPad);
 
       if (mine) {
-        head.appendChild(logicToggle());
-        head.appendChild(libraryToggle());
+        // the three switches in one column, their switches lined up (each label has room for its longest wording, so
+        // nothing moves when it changes), a ? after each: the reading logic, the Personal library, then the network
+        head.appendChild(h('div.profile-switches',
+          h('div.switch-row', logicToggle(), what('Reading logic', 'The authors and journals you read, with their keywords, and your keywords and Concepts. Shared, it shows on your profile for your followers or for everyone, and they can save what they want of it. Private, only you see it.')),
+          h('div.switch-row', libraryToggle(), what('Personal library', 'Your papers, read only: never your notes or PDFs. Open to your followers or to everyone, they can open it under Libraries and add papers from it to their own.')),
+          h('div.switch-row', networkToggle(), netWhat())));
         head.appendChild(emailsBox());
         return;
       }
@@ -2377,18 +2382,32 @@
      */
     /** Share your reading logic openly: others see it on your profile and can save it for themselves. */
     function logicToggle() {
-      var on = !!p.logic_open;
+      // off, followers or everyone (a server from before followers: everyone, as logic_open)
+      var now = p.logic_share || (p.logic_open ? 'everyone' : 'off'), on = now !== 'off';
       var box = h('span.switch-track', h('span.switch-knob'));
+      function set(v) {
+        var was = { logic_share: p.logic_share, logic_open: p.logic_open };
+        p.logic_share = v; p.logic_open = v !== 'off';
+        paint();
+        function undo() { p.logic_share = was.logic_share; p.logic_open = was.logic_open; }
+        if (v === 'off') { saveSwitch({ logic_share: 'off', logic_open: false }, 'logic_open', false, p, paint, undo); return; }
+        myLogic(function (logic) {
+          // followers only: asked of the server as logic_share alone (a server without it changes nothing and says so)
+          if (v === 'followers') saveSwitch({ logic_share: v, logic: logic }, 'logic_share', v, p, paint, undo);
+          else saveSwitch({ logic_share: v, logic_open: true, logic: logic }, 'logic_open', true, p, paint, undo);
+        });
+      }
       return h('button.logic-toggle', { type: 'button', role: 'switch', 'aria-checked': on ? 'true' : 'false', 'class': on ? 'is-on' : '',
         onclick: ui.guard(function () {
-          var was = p.logic_open;
-          p.logic_open = !on;
-          paint();
-          if (on) { saveSwitch({ logic_open: false }, 'logic_open', false, p, paint, function () { p.logic_open = was; }); return; }
-          myLogic(function (logic) {
-            saveSwitch({ logic_open: true, logic: logic }, 'logic_open', true, p, paint, function () { p.logic_open = was; });
-          });
-        }) }, h('span.net-label', on ? 'Reading logic open to all' : 'Reading logic private'), box);
+          if (on) { set('off'); return; }
+          if (p.network_off) { D.toast('Switch your network on first'); return; }
+          var entry = D.sheet({ title: 'Share your reading logic' }, h('div.sheet-pad',
+            h('p.sheet-note.flush', 'The authors and journals you read with their keywords, and your keywords and Concepts.'),
+            h('div.actions', { role: 'radiogroup' }, [['followers', 'Your followers', 'On your profile, for people who follow you'], ['everyone', 'Everyone on Tesseract', 'On your profile, for any member']].map(function (c) {
+              return h('button.action', { type: 'button', role: 'radio', 'aria-checked': 'false', onclick: ui.guard(function () { entry.close(); set(c[0]); }) },
+                h('span.action-icon', h('span.radio-dot')), h('span.action-text', h('span.action-label', c[1]), h('span.action-hint', c[2])));
+            }))));
+        }) }, h('span.net-label', now === 'everyone' ? 'Reading logic open to all' : now === 'followers' ? 'Reading logic open to followers' : 'Reading logic private'), box);
     }
 
     /**
@@ -2410,7 +2429,7 @@
           if (p.network_off) { D.toast('Switch your network on first'); return; }
           var entry = D.sheet({ title: 'Open your Personal library' }, h('div.sheet-pad',
             h('p.sheet-note.flush', 'Your papers, read only. Never your notes or PDFs.'),
-            h('div.actions', { role: 'radiogroup' }, [['followers', 'Your followers', 'They can add it to their My library'], ['everyone', 'Everyone on Tesseract', 'Any member can open it']].map(function (c) {
+            h('div.actions', { role: 'radiogroup' }, [['followers', 'Your followers', 'They can add it to their Libraries'], ['everyone', 'Everyone on Tesseract', 'Any member can open it']].map(function (c) {
               return h('button.action', { type: 'button', role: 'radio', 'aria-checked': 'false', onclick: ui.guard(function () { entry.close(); set(c[0]); }) },
                 h('span.action-icon', h('span.radio-dot')), h('span.action-text', h('span.action-label', c[1]), h('span.action-hint', c[2])));
             }))));

@@ -140,6 +140,33 @@ async function phone() {
   await page.locator('.org-concept-drop .btn-primary').click(); await page.waitForTimeout(300);
   ok(await page.evaluate(() => TESS.store.concepts().filter((c) => /big papers/i.test(c.name)).length) === 1, 'the same name again: not made twice');
   await page.screenshot({ path: '/tmp/kw-tab.png' });
+  // a new keyword: a green tick beside the box saves it
+  await page.click('.view-library .org-new-kw'); await page.waitForTimeout(200);
+  ok(await page.isVisible('.view-library .org-kw-new .org-kw-ok'), 'New keyword: a box with a green tick');
+  await page.fill('.view-library .org-kw-new input', 'Barn owls'); await page.click('.view-library .org-kw-ok'); await page.waitForTimeout(300);
+  ok(/Barn owls/.test(await page.textContent('.view-library .org-list')), 'the tick saves it as a change');
+  // a Concept in a logic line: its keywords open below it, in place; switched and added there
+  await page.evaluate(() => {
+    const S = TESS.store;
+    S.addTag('Microglia');
+    S.setConcepts(S.concepts().concat([{ name: 'Rest', words: ['Tau', 'Big papers'] }]));
+    const id = S.addFollow(TESS.online.authorFollow({ id: 'A77', name: 'Strix Varia' }, []));
+    S.setFollowKeywords(id, ['@Rest, Owl vision']);
+  });
+  await page.click('.search-tabs [data-sub=authors]'); await page.waitForTimeout(500);
+  const row = page.locator('.view-library .logic-row', { hasText: 'Strix Varia' });
+  await row.locator('.kw-concept').first().click(); await page.waitForTimeout(300);
+  ok(await page.isVisible('.view-library .concept-panel') && !(await page.$('.sheet')) && !(await page.$('.view:not(.is-hidden) .bar-back')), 'Concept tapped: its keywords below the line, no sheet, no new screen');
+  await page.locator('.concept-panel .label-chip', { hasText: 'Big papers' }).click();
+  await page.locator('.concept-add-kw').click(); await page.waitForTimeout(200);
+  const other = page.locator('.concept-drop-row').filter({ hasNotText: 'Big papers' }).first();
+  const otherName = (await other.locator('.ltag').textContent()).trim();
+  await other.locator('input').check();
+  await page.waitForTimeout(1800);
+  const rest = await page.evaluate(() => TESS.store.concepts().filter((c) => c.name === 'Rest')[0].words);
+  ok(rest.indexOf('Big papers') < 0 && rest.indexOf('Tau') >= 0 && rest.indexOf(otherName) >= 0 && rest.length === 2, 'one taken out, one ticked in: ' + rest);
+  await row.locator('.kw-concept').first().click(); await page.waitForTimeout(200);
+  ok(!(await page.$('.concept-panel')), 'tapped again: it closes');
   ok(!app.errors.length, 'no page errors: ' + app.errors.join('; '));
   await app.browser.close();
 }
