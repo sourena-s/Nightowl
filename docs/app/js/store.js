@@ -357,7 +357,8 @@
     var where = [], args = [], rank = [], rankArgs = [];
     parseQuery(opts.q).forEach(function (t) {
       if (t.field === 'year') {
-        where.push((t.neg ? 'NOT ' : '') + '(year BETWEEN ? AND ?)');
+        // -year:2020: papers of other years and those without a year
+        where.push(t.neg ? '(year IS NULL OR NOT (year BETWEEN ? AND ?))' : '(year BETWEEN ? AND ?)');
         args.push(Math.min(t.from, t.to), Math.max(t.from, t.to));
         return;
       }
@@ -368,7 +369,8 @@
       }
       if (t.field === 'author') {
         // the text must start a name part, so "li" finds "Li" but not "Ollivier"
-        var body = likeArg(t.text).slice(1);
+        // stored names have no dots or commas (authorKey): "smith j." finds Smith, J.
+        var body = likeArg(t.text.replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim()).slice(1);
         where.push(t.neg ? '(author_key NOT' + LIKE + ' AND author_key NOT' + LIKE + ')' : '(author_key' + LIKE + ' OR author_key' + LIKE + ')');
         args.push('%\n' + body, '% ' + body);
         return;
@@ -410,19 +412,19 @@
   }
 
   /**
-   * Finding papers in the library for the Personal library's search box: title, author and the other record fields
-   * first; when nothing matches, the abstracts. -> { rows, total, inAbstract }
+   * Finding papers in the library for the Personal library's search box: title, authors, journal, year, abstract,
+   * keywords and notes (the search column holds them all), every filter applied. -> { rows, total, inAbstract }
    */
   function find(q, limit) {
     var res = list({ q: q, sort: 'added', limit: limit || 60 });
-    if (res.total || !U.fold(q)) return { rows: res.rows, total: res.total, inAbstract: false };
-    var terms = parseQuery(q).filter(function (t) { return !t.neg && t.text; });
-    if (!terms.length) return { rows: [], total: 0, inAbstract: false };
-    var w = terms.map(function () { return 'abstract' + LIKE; }).join(' AND ');
-    var args = terms.map(function (t) { return likeArg(t.text); });
-    var total = Number(query('SELECT COUNT(*) AS n FROM refs WHERE ' + w, args)[0].n);
-    var rows = query('SELECT ' + LIGHT + ' FROM refs WHERE ' + w + ' ORDER BY added DESC, id DESC LIMIT ' + (limit || 60), args).map(lightRow);
-    return { rows: rows, total: total, inAbstract: true };
+    return { rows: res.rows, total: res.total, inAbstract: false };
+  }
+
+  /** Every paper matching the search, as ids, title hits first, then the newest added (no limit, one light query). */
+  function findIds(q) {
+    var w = buildWhere({ q: q }), order = 'added DESC, id DESC', args = w.args.slice();
+    if (w.rank.length) { order = '(CASE WHEN ' + w.rank.join(' AND ') + ' THEN 0 ELSE 1 END), ' + order; args = args.concat(w.rankArgs); }
+    return query('SELECT id FROM refs' + w.sql + ' ORDER BY ' + order, args).map(function (r) { return Number(r.id); });
   }
 
   /**
@@ -488,17 +490,16 @@
     return res;
   }
   function tagIndexNow(opts) {
-    var allow = null, inAbstract = false;
+    var inAbstract = false, rows = overview();
+    // a search: every paper it finds (no cap), in its order (title hits first)
     if (opts.q && U.fold(opts.q)) {
-      var hit = find(opts.q, 100000);
-      allow = {};
-      hit.rows.forEach(function (r) { allow[r.id] = 1; });
-      inAbstract = hit.inAbstract;
+      var byId = {};
+      rows.forEach(function (row) { byId[row.id] = row; });
+      rows = findIds(opts.q).map(function (id) { return byId[id]; }).filter(Boolean);
     }
     var out = [];
-    overview().forEach(function (row) {
+    rows.forEach(function (row) {
       var id = Number(row.id);
-      if (allow && !allow[id]) return;
       var d = /^\d{4}-\d{2}(-\d{2})?/.test(String(row.date || '')) ? String(row.date).slice(0, 10) : (row.year ? String(row.year) + '-07-01' : '');
       if (d.length === 7) d += '-15';
       if (opts.since && (!d || d < opts.since)) return;
@@ -783,13 +784,25 @@
       });
   }
 
-  function findFollow(kind, label) {
+  /**
+   * The follow for this kind and label. An author with an OpenAlex id (oa 'filter=author.id:A1') is found by that id:
+   * two people with the same name are two follows (one read with an old follow without an id is found by name).
+   */
+  function findFollow(kind, label, oa) {
+    var id = kind === 'author' ? (/author\.id:([A-Za-z0-9]+)/.exec(String(oa || '')) || [])[1] : '';
+    if (id) {
+      var byId = query("SELECT id FROM follows WHERE kind = 'author' AND (q_openalex = ? OR q_openalex = ?)", ['filter=author.id:' + id, 'filter=author.id:' + id + ';senior']);
+      if (byId.length) return Number(byId[0].id);
+      var named = query("SELECT id, q_openalex FROM follows WHERE kind = ? AND label = ?", [kind, label]);
+      for (var i = 0; i < named.length; i++) if (!/author\.id:/.test(String(named[i].q_openalex || ''))) return Number(named[i].id);
+      return null;
+    }
     var rows = query('SELECT id FROM follows WHERE kind = ? AND label = ?', [kind, label]);
     return rows.length ? Number(rows[0].id) : null;
   }
 
   function addFollow(f) {
-    var id = findFollow(f.kind, f.label);
+    var id = findFollow(f.kind, f.label, f.oa);
     if (id !== null) return id;
     id = Number(exec('INSERT INTO follows (kind, label, q_epmc, q_arxiv, q_openalex, keywords, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [f.kind, f.label, f.epmc || '', f.arxiv || '', f.oa || '', cleanKeywords(f.keywords).join('\n'), Date.now()]).lastId);
@@ -1194,7 +1207,7 @@
     var follows0 = 0;
     (Array.isArray(data.follows) ? data.follows : []).forEach(function (f) {
       if (!f || !f.label || (f.kind !== 'author' && f.kind !== 'journal' && f.kind !== 'search')) return;
-      var had = findFollow(f.kind, f.label) !== null;
+      var had = findFollow(f.kind, String(f.label), String(f.oa || '')) !== null;
       var id = addFollow({ kind: f.kind, label: String(f.label), oa: String(f.oa || ''), keywords: Array.isArray(f.keywords) ? f.keywords : [], notify: true });
       if (!had) {
         follows0++;
@@ -1271,7 +1284,7 @@
     return gone.length;
   }
 
-  return { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
+  return { findIds: findIds, find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, joinVersions: joinVersions, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
     list: list, all: all, stats: stats, wipeLibrary: wipeLibrary, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck, withPdfs: withPdfs,

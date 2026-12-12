@@ -373,7 +373,7 @@
           h('button.logic-switch', { type: 'button', role: 'switch', 'aria-checked': senior ? 'true' : 'false', 'class': senior ? 'is-on' : '',
             title: 'Only papers where they are first, last (senior) or corresponding author', 'aria-label': 'Only first or senior author for ' + nameOf(f),
             onclick: ui.guard(function (e) { e.stopPropagation(); change('senior', senior); }) },
-            h('span.switch-track', h('span.switch-knob')), h('span.switch-text', senior ? 'Only as first or senior author' : 'In any author position'))));
+            h('span.switch-track', h('span.switch-knob')), h('span.switch-text', senior ? 'Only as first, last or corresponding author' : 'In any author position'))));
         row.appendChild(h('div.logic-ticks.is-one', tick('Read all papers (no keyword required)', all, 'all', false, 'Every new paper, whatever its keywords')));
       }
       // then the keywords: the global ones (a union with this one's own, when it has some), and its own below
@@ -383,7 +383,14 @@
       var useGlobal = op.global && global.length, reads = null;
       if (all) reads = h('span.person-sub', 'Every new paper' + (f.senior ? ' as first, last or corresponding author' : ''));
       else if (!own.length && !useGlobal) reads = h('span.person-sub.is-warn', nothingComes());
-      else if (own.length) reads = h('span.person-sub.kw-line', groupsNode(own));
+      else if (own.length) {
+        reads = h('span.person-sub.kw-line', groupsNode(own));
+        // every group needs a Concept that does not exist (any more): nothing can match
+        var cs = S.concepts(), known = {};
+        cs.forEach(function (c) { known[TESS.logic.canonWords(c.name).join(' ')] = c.words.length > 0; });
+        var dead = own.every(function (g) { return String(g).split(',').some(function (p) { p = p.trim(); return p.charAt(0) === '@' && !known[TESS.logic.canonWords(p.slice(1)).join(' ')]; }); });
+        if (dead && !useGlobal) reads = h('span', reads, h('span.person-sub.is-warn', 'Nothing comes: a Concept these keywords need does not exist. Tap to change them.'));
+      }
       if (reads) row.appendChild(h('button.person-row.logic-reads', { type: 'button', onclick: ui.guard(open) },
         h('span.person-text', own.length && !all ? h('span.logic-own-label', journal ? 'This journal\u2019s keywords' : 'This author\u2019s keywords') : null, reads)));
     }
