@@ -636,5 +636,97 @@
     return picks;
   }
 
-  TESS.organise = { isStatus: function (t) { return !!STATUS[String(t || '').toLowerCase().trim()]; }, OPS: OPS, STEP_OPS: STEP_OPS, actionsIn: actionsIn, DEFAULT_GUIDE: DEFAULT_GUIDE, fullTextPrompt: fullTextPrompt, cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
+  // ---- the keywords file: keywords, aliases and Concepts as plain lines, for other software (an AI) to read and change
+  var VOCAB_HEAD = '# Tesseract keywords file. Read it line by line. A line starting with + is a main keyword: the name papers carry. ' +
+    'In parentheses after it, separated by commas, are its aliases: other names for the same thing (abbreviations, spellings), ' +
+    'looked for in titles and abstracts but never shown. A line starting with @ is a Concept: a broader topic standing for any of ' +
+    'the keywords listed after it in curly brackets, separated by commas (main keywords only, never aliases). Lines starting with # are notes. ' +
+    'To change the keywords, edit, add or remove lines and import the file into Tesseract (Search logic, Keywords, Import): ' +
+    'every change is shown there to tick before it is applied. Names have no commas or brackets in them. ' +
+    'If you are an AI updating this file: keep this first line as it is; keep main keyword names as they are unless asked (a rename changes every paper carrying it); ' +
+    'to join two keywords that mean the same, keep one as the main keyword and move the other into its aliases (nothing is lost); ' +
+    'add an alias only for an exact synonym, abbreviation or spelling of that keyword, never a broader or narrower term (those belong in a Concept), ' +
+    'and avoid short abbreviations with another common meaning in the field; an alias belongs to one keyword only; ' +
+    'put only main keywords in curly brackets, never aliases, and every keyword in a Concept must have its own + line; ' +
+    'a removed line is offered as a deletion (of a keyword from every paper, or of a Concept), so remove lines only on purpose; ' +
+    'keywords and Concepts start with a capital letter; write one keyword or Concept per line, and nothing else. ' +
+    'A line starting with ! is a paper of the library: its DOI (or another identifier: pmid:..., id:...), its title and its abstract, separated by \u00f7, ' +
+    'then its present keywords in curly brackets. Revise the keywords, aliases and Concepts from themselves and from these titles and abstracts, ' +
+    'then give each paper its keywords in curly brackets at the end of its ! line: main keywords only (never aliases), every one with its own + line, ' +
+    'and a Concept as @Name where the paper is about it. Keep the identifier of every ! line exactly as it is; in your answer the title and abstract may be left out ' +
+    '(!identifier \u00f7 {Keyword, Keyword, @Concept}). Return the whole file.';
+  function vocabName(n) { return String(n || '').replace(/[,(){}\n]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function paperText(t) { return String(t || '').replace(/[\u00f7{}\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  /** A paper's identifier in the file: its DOI, else pmid:..., else id: (its number in this library). */
+  function paperId(r) { return r.doi ? String(r.doi) : r.pmid ? 'pmid:' + r.pmid : 'id:' + r.id; }
+  /**
+   * keywords: [name]; aliases: [{ name, aliases }]; concepts: [{ name, words }]; papers (optional): [{ id, doi, pmid,
+   * title, abstract, tags }] -> the text of the file.
+   */
+  function vocabText(keywords, aliases, concepts, papers) {
+    var al = {};
+    (aliases || []).forEach(function (f) { al[U.fold(f.name)] = f.aliases || []; });
+    var out = [VOCAB_HEAD, ''];
+    (keywords || []).forEach(function (k) {
+      var a = (al[U.fold(k)] || []).map(vocabName).filter(Boolean);
+      out.push('+' + vocabName(k) + (a.length ? ' (' + a.join(', ') + ')' : ''));
+    });
+    if ((concepts || []).length) out.push('');
+    (concepts || []).forEach(function (c) {
+      out.push('@' + vocabName(c.name) + ' {' + (c.words || []).map(vocabName).filter(Boolean).join(', ') + '}');
+    });
+    if ((papers || []).length) out.push('');
+    (papers || []).forEach(function (r) {
+      out.push('!' + paperId(r) + ' \u00f7 ' + paperText(r.title) + ' \u00f7 ' + paperText(r.abstract) + ' \u00f7 {' + (r.tags || []).map(vocabName).filter(Boolean).join(', ') + '}');
+    });
+    return out.join('\n') + '\n';
+  }
+  /**
+   * True when the text is a keywords file: every line is a + keyword, an @ Concept, a # note or empty (the notes are
+   * only notes: a file without them is read the same). A BibTeX file (@article{key, ...) is not one.
+   */
+  function isVocab(text) {
+    var lines = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(function (l) { return l && l.charAt(0) !== '#'; });
+    if (!lines.length) return false;
+    var BIB = /^@(article|book|booklet|inbook|incollection|inproceedings|conference|manual|mastersthesis|phdthesis|thesis|misc|online|proceedings|report|techreport|unpublished|software|dataset|string|preamble|comment)\s*[{(]/i;
+    return lines.every(function (l) { return l.charAt(0) === '+' || l.charAt(0) === '!' || (l.charAt(0) === '@' && !/,\s*$/.test(l) && !BIB.test(l)); }) &&
+      lines.some(function (l) { return l.charAt(0) !== '!'; });
+  }
+  /**
+   * The file back: { keywords: [{ name, aliases }], concepts: [{ name, words }], skipped: [lines not understood] }.
+   * Forgiving: brackets may be missing, spaces anywhere, a Concept's keywords may also be on a + line or not.
+   */
+  function parseVocab(text) {
+    var out = { keywords: [], concepts: [], papers: [], skipped: [] }, seenK = {}, seenC = {};
+    function list(s) { return String(s || '').split(',').map(vocabName).filter(Boolean); }
+    String(text || '').split(/\r?\n/).forEach(function (raw) {
+      var line = raw.trim();
+      if (!line || line.charAt(0) === '#') return;
+      var m;
+      if (line.charAt(0) === '+') {
+        m = /^\+\s*([^()]*?)\s*(?:\(([^()]*)\)?)?\s*$/.exec(line);
+        var name = m ? vocabName(m[1]) : '';
+        if (!name) { out.skipped.push(raw); return; }
+        if (seenK[U.fold(name)]) return;
+        seenK[U.fold(name)] = 1;
+        out.keywords.push({ name: name, aliases: m[2] ? list(m[2]).filter(function (a) { return U.fold(a) !== U.fold(name); }) : [] });
+      } else if (line.charAt(0) === '@') {
+        m = /^@\s*([^{}]*?)\s*(?:\{([^{}]*)\}?)?\s*$/.exec(line);
+        var cn = m ? vocabName(m[1]) : '';
+        if (!cn) { out.skipped.push(raw); return; }
+        if (seenC[U.fold(cn)]) return;
+        seenC[U.fold(cn)] = 1;
+        out.concepts.push({ name: cn, words: m[2] ? list(m[2]) : [] });
+      } else if (line.charAt(0) === '!') {
+        // !identifier \u00f7 title \u00f7 abstract \u00f7 {Keyword, @Concept}: the identifier and the keywords (in the last brackets)
+        var id = line.slice(1).split('\u00f7')[0].replace(/\{.*$/, '').trim();
+        var kw = /\{([^{}]*)\}?\s*$/.exec(line.indexOf('{') >= 0 ? line.slice(line.lastIndexOf('{')) : '');
+        if (!id) { out.skipped.push(raw); return; }
+        out.papers.push({ id: id, words: kw ? String(kw[1]).split(',').map(function (w) { var at = w.trim().charAt(0) === '@'; w = vocabName(w.replace(/^\s*@/, '')); return w ? (at ? '@' : '') + w : ''; }).filter(Boolean) : null });
+      } else out.skipped.push(raw);
+    });
+    return out;
+  }
+
+  TESS.organise = { vocabText: vocabText, paperId: paperId, parseVocab: parseVocab, isVocab: isVocab, VOCAB_HEAD: VOCAB_HEAD, isStatus: function (t) { return !!STATUS[String(t || '').toLowerCase().trim()]; }, OPS: OPS, STEP_OPS: STEP_OPS, actionsIn: actionsIn, DEFAULT_GUIDE: DEFAULT_GUIDE, fullTextPrompt: fullTextPrompt, cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
 })(typeof window !== 'undefined' ? window : global);

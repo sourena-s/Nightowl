@@ -513,6 +513,9 @@
 
   /** Text arrived (shared, opened, picked or pasted): [{ name, text }] */
   function receiveText(items) {
+    // a keywords file (keywords, aliases, Concepts): to the Keywords subtab, its changes to tick
+    var vocab = items.filter(function (it) { return G.isVocab(it.text); });
+    if (vocab.length) { importVocab(vocab.map(function (it) { return it.text; }).join('\n')); items = items.filter(function (it) { return vocab.indexOf(it) < 0; }); if (!items.length) return; }
     var refs = [], labels = [], names = [], rest = [];
     items.forEach(function (it) {
       var res = P.parseAny(it.text, it.name);

@@ -373,6 +373,24 @@ in the Android background check), and a paper that comes with an alias gets the 
 matches only as a whole word with those capitals. A Concept holding a keyword holds its aliases too. In Search logic,
 Keywords, a keyword with aliases shows +2; tap it to add or forget one, or choose one keyword and tap Aliases.
 
+## The keywords file
+
+Search logic, Keywords, Export saves a plain text file for another program (an AI) to read and change; Import (or
+sharing the file to Tesseract) brings it back. Its first line, after #, says how to read it and what an update must
+keep; # lines are only notes. Then one item per line:
+
+```
++Alzheimer's disease (AD, Alzheimer)      a main keyword, its aliases in parentheses
+@Dementia {Alzheimer's disease, Lewy bodies}   a Concept, its main keywords in curly brackets
+!10.1038/xyz ÷ Title ÷ Abstract ÷ {Alzheimer's disease, @Dementia}   a paper (with Export, With the papers)
+```
+
+An answer may leave out the title and abstract (`!10.1038/xyz ÷ {Tau, @Dementia}`). What the file changes appears in
+the Keywords subtab as the same chips as the AI's suggestions: new keywords, aliases (a keyword of yours given as an
+alias is a merge), Concepts and each paper's keywords are ticked; removals (a keyword or Concept left out, a keyword
+left off a paper) wait for a tick. A Concept given to a paper that has none of its keywords gives it the Concept's
+name, which joins the Concept.
+
 ## Getting references in
 
 | From | How |

@@ -2402,6 +2402,9 @@
 
   /** Text arrived (shared, opened, picked or pasted): [{ name, text }] */
   function receiveText(items) {
+    // a keywords file (keywords, aliases, Concepts): to the Keywords subtab, its changes to tick
+    var vocab = items.filter(function (it) { return G.isVocab(it.text); });
+    if (vocab.length) { importVocab(vocab.map(function (it) { return it.text; }).join('\n')); items = items.filter(function (it) { return vocab.indexOf(it) < 0; }); if (!items.length) return; }
     var refs = [], labels = [], names = [], rest = [];
     items.forEach(function (it) {
       var res = P.parseAny(it.text, it.name);
@@ -7606,6 +7609,129 @@
   }
 
   /** Keywords and Concepts: in host (the Search logic subtab), else as a screen of its own. */
+  // ---- the keywords file (Export / Import in the Keywords subtab)
+  var pendingVocab = null;
+  function vocabNow(withPapers) {
+    var kws = S.tagCounts().map(function (t) { return t.tag; });
+    return G.vocabText(kws, S.aliasList(), S.concepts(), withPapers ? S.all({}) : null);
+  }
+  function exportVocab() {
+    var day = new Date().toISOString().slice(0, 10), n = S.all({}).length;
+    function save(withPapers) { bridge.saveText('tesseract-keywords-' + day + '.txt', 'text/plain', vocabNow(withPapers)); }
+    D.actionSheet('Export keywords', [
+      { icon: 'file', label: 'With the papers', hint: plural(n, 'paper') + ': DOI, title, abstract and keywords, for an AI to give each paper its keywords', action: guard(function () { save(true); }) },
+      { icon: 'hash', label: 'Keywords only', hint: 'Keywords, aliases and Concepts', action: guard(function () { save(false); }) }
+    ]);
+  }
+  /** A keywords file shared or picked: to the Keywords subtab, where its changes wait to be ticked. */
+  function importVocab(text) {
+    var parsed = G.parseVocab(text);
+    if (!parsed.keywords.length && !parsed.concepts.length) { D.toast('No keywords could be read from that file'); return; }
+    if (!S.all({}).length) { D.toast('Add some papers first.'); return; }
+    pendingVocab = parsed;
+    showRoot('library');   // its first subtab, Keywords, draws the changes
+    // already on that tab: drawn again here
+    if (pendingVocab && roots.library) { if (roots.library.showSub) roots.library.showSub('concepts'); else if (roots.library.refresh) roots.library.refresh(); }
+  }
+  /** What a keywords file changes, as proposals (the same chips as the AI's). */
+  function vocabChanges(v) {
+    var out = [], have = S.tagCounts(), byName = {};
+    function key(n) { return U.fold(G.vocabText ? String(n).replace(/[,(){}\n]/g, ' ').replace(/\s+/g, ' ').trim() : n); }
+    have.forEach(function (t) { byName[key(t.tag)] = t.tag; });
+    function existing(n) { return byName[key(n)] || null; }
+    var fileK = {};
+    v.keywords.forEach(function (k) {
+      fileK[key(k.name)] = 1;
+      var real = existing(k.name) || S.mainOf(k.name);
+      var isNew = !existing(k.name) && U.fold(S.mainOf(k.name)) === U.fold(k.name);
+      if (isNew) out.push({ kind: 'new', tag: k.name, why: 'From the keywords file', papers: 0 });
+      var name = isNew ? k.name : real;
+      var now = S.aliasesOf(name);
+      var addA = k.aliases.filter(function (a) { return !now.some(function (x) { return key(x) === key(a); }) && key(a) !== key(name); });
+      var dropA = now.filter(function (x) { return !k.aliases.some(function (a) { return key(a) === key(x); }); });
+      addA.forEach(function (a) { fileK[key(a)] = 1; });
+      k.aliases.forEach(function (a) { fileK[key(a)] = 1; });
+      // an alias that is a keyword of yours: a merge into this one (as the AI would suggest it; the merge keeps it as an alias)
+      var mergeA = addA.filter(function (a) { return existing(a) && key(existing(a)) !== key(name); }).map(existing);
+      addA = addA.filter(function (a) { return !(existing(a) && key(existing(a)) !== key(name)); });
+      if (mergeA.length) {
+        var n = 0;
+        have.forEach(function (t) { if ([name].concat(mergeA).some(function (m) { return key(m) === key(t.tag); })) n += t.count; });
+        out.push({ kind: 'merge', from: mergeA.concat(isNew ? [] : [name]), into: name, papers: n, why: 'From the keywords file' });
+      }
+      if (addA.length || dropA.length) out.push({ kind: 'alias', tag: name, add: addA, drop: dropA, why: 'From the keywords file', papers: 0 });
+    });
+    // the papers: the keywords each should carry (! lines), by main name (the file's aliases, then yours)
+    var fileMain = {};
+    v.keywords.forEach(function (k) { fileMain[key(k.name)] = k.name; k.aliases.forEach(function (a) { fileMain[key(a)] = k.name; }); });
+    function mainName(w) { var m = fileMain[key(w)] || S.mainOf(w); return existing(m) || m; }
+    var cs = S.concepts(), byId = {}, refsAll = S.all({});
+    refsAll.forEach(function (r) {
+      if (r.doi) byId[U.fold(U.cleanDoi(r.doi) || r.doi)] = r;
+      if (r.pmid) byId['pmid:' + r.pmid] = r;
+      byId['id:' + r.id] = r;
+    });
+    var give = {}, takeOff = {}, order = [];
+    (v.papers || []).forEach(function (pp) {
+      if (!pp.words) return;
+      var id = String(pp.id).trim(), r = byId[U.fold(U.cleanDoi(id) || id)] || byId[id.toLowerCase()];
+      if (!r) return;
+      var want = [];
+      pp.words.forEach(function (w) {
+        if (w.charAt(0) === '@') {
+          // a Concept: the paper has one of its keywords already, or gets the Concept's name as a keyword (which joins it)
+          var cn = w.slice(1), fc = v.concepts.filter(function (c) { return key(c.name) === key(cn); })[0] || cs.filter(function (c) { return key(c.name) === key(cn); })[0];
+          var words = fc ? fc.words.map(mainName) : [];
+          if (want.concat(r.tags || []).some(function (t) { return words.some(function (x) { return key(x) === key(t); }); })) return;
+          var name = fc ? fc.name : cn;
+          if (fc && !fc.words.some(function (x) { return key(x) === key(name); })) fc.words = fc.words.concat([name]);
+          if (!fc) v.concepts.push({ name: name, words: [name] });
+          w = name;
+        } else w = mainName(w);
+        if (!want.some(function (x) { return key(x) === key(w); })) want.push(w);
+      });
+      want.forEach(function (w) {
+        if ((r.tags || []).some(function (t) { return key(t) === key(w); })) return;
+        if (!give[key(w)]) { give[key(w)] = { name: w, refs: [] }; order.push(key(w)); }
+        give[key(w)].refs.push(r);
+      });
+      (r.tags || []).forEach(function (t) {
+        if (want.some(function (x) { return key(x) === key(t); })) return;
+        if (!takeOff[key(t)]) takeOff[key(t)] = { name: t, refs: [] };
+        takeOff[key(t)].refs.push(r);
+      });
+    });
+    var paperOut = [];
+    order.forEach(function (k) {
+      var g = give[k];
+      if (!existing(g.name) && !fileK[k]) { out.push({ kind: 'new', tag: g.name, why: 'For papers in the keywords file', papers: 0 }); fileK[k] = 1; }
+      paperOut.push({ kind: 'shelve', shelf: g.name, ids: g.refs.map(function (r) { return r.id; }), titles: g.refs.map(function (r) { return r.title || 'Untitled'; }), papers: g.refs.length, why: 'From the keywords file' });
+    });
+    Object.keys(takeOff).forEach(function (k) {
+      var g = takeOff[k];
+      paperOut.push({ kind: 'untag', tag: g.name, ids: g.refs.map(function (r) { return r.id; }), titles: g.refs.map(function (r) { return r.title || 'Untitled'; }), papers: g.refs.length, why: 'Not among the paper\u2019s keywords in the file', off: true });
+    });
+    // Concepts: new ones and changed ones; their keywords by main name (one not on a + line is made a keyword)
+    var fileC = {};
+    v.concepts.forEach(function (c) {
+      fileC[key(c.name)] = 1;
+      var words = [];
+      c.words.forEach(function (w) {
+        var m = existing(w) || S.mainOf(w);
+        if (!existing(w) && U.fold(m) === U.fold(w) && !fileK[key(w)]) { out.push({ kind: 'new', tag: w, why: 'In a Concept of the keywords file', papers: 0 }); fileK[key(w)] = 1; }
+        if (!words.some(function (x) { return key(x) === key(m); })) words.push(m);
+      });
+      var was = cs.filter(function (x) { return key(x.name) === key(c.name); })[0];
+      var addW = words.filter(function (w) { return !was || !was.words.some(function (x) { return key(x) === key(w); }); });
+      var dropW = was ? was.words.filter(function (x) { return !words.some(function (w) { return key(w) === key(x); }); }) : [];
+      if (!was || addW.length || dropW.length) out.push({ kind: 'concept', was: was ? was.name : '', name: was ? was.name : c.name, words: words, add: addW, drop: dropW, why: 'From the keywords file', papers: 0 });
+    });
+    out = out.concat(paperOut);
+    // what the file leaves out: offered as removals, off until ticked
+    have.forEach(function (t) { if (!fileK[key(t.tag)]) out.push({ kind: 'delete', tag: t.tag, papers: t.count, why: 'Not in the keywords file', off: true }); });
+    cs.forEach(function (c) { if (!fileC[key(c.name)]) out.push({ kind: 'concept-delete', name: c.name, papers: 0, why: 'Not in the keywords file', off: true }); });
+    return out;
+  }
   function openOrganise(host) {
     var refs = S.all({});
     if (!refs.length) {
@@ -7976,6 +8102,9 @@
           { icon: 'edit', label: 'American spelling', hint: 'aging, tumor, organize, hemorrhage', action: guard(function () { to('us'); }) }
         ]);
       }));
+      // the keywords file: keywords, aliases and Concepts as plain lines, to read or change elsewhere (an AI) and bring back
+      bar.appendChild(tool('Export', 'share', true, exportVocab, 'is-export'));
+      bar.appendChild(tool('Import', 'import', true, function () { bridge.pickImport(); }, 'is-import'));
       var wand = tool('Organise', 'wand', true, askAi, 'is-ai');   // the wand, labelled as the other tools
       wand.setAttribute('aria-label', 'Organise with AI');
       bar.appendChild(wand);
@@ -7986,7 +8115,7 @@
     // (aiChips is made with the screen, above)
     // a change's icon, as on the tools you use by hand: Add, Delete, Merge, Rename, and an arrow for a move
     var KIND_ICON = { merge: 'merge', rename: 'edit', 'delete': 'trash', 'new': 'plus', shelve: 'plus', move: 'next', untag: 'close',
-      concept: 'hash', 'concept-rename': 'edit', 'concept-merge': 'merge', 'concept-delete': 'trash', 'concept-move': 'next' };
+      concept: 'hash', 'concept-rename': 'edit', 'concept-merge': 'merge', 'concept-delete': 'trash', 'concept-move': 'next', alias: 'hash' };
     function kindIcon(p) { return icon(KIND_ICON[p.kind] || 'plus', 13); }
     // a change to papers names them: the first title (shortened), and how many more
     function onPapers(p) {
@@ -7999,6 +8128,7 @@
       if (p.kind === 'merge' || p.kind === 'concept-merge') return p.from.join(' + ') + ' \u2192 ' + name;
       if (p.kind === 'rename') return p.from + ' \u2192 ' + name;
       if (p.kind === 'delete') return p.tag;
+      if (p.kind === 'alias') return p.tag + (p.add.length ? ' +' + p.add.join(', +') : '') + (p.drop.length ? ' \u2212' + p.drop.join(', \u2212') : '');
       if (p.kind === 'untag') return p.tag + ' \u00b7 ' + plural(p.papers, 'paper') + onPapers(p);
       if (p.kind === 'concept-delete') return p.name;
       if (p.kind === 'concept-move') return p.word + ': ' + p.from + ' \u2192 ' + p.to;
@@ -8031,6 +8161,12 @@
       }
       else if (k === 'rename') { out.push(h('p.org-detail-head', p.from + ' becomes ' + name)); rows('Papers', titlesWith(p.from)); }
       else if (k === 'delete') rows('Taken off these papers', titlesWith(p.tag));
+      else if (k === 'alias') {
+        rows('Aliases added to ' + p.tag, p.add, 'is-add');
+        rows('Aliases forgotten', p.drop, 'is-drop');
+        var joined = p.add.filter(function (a) { return titlesWith(a).length; });
+        if (joined.length) rows('Keywords of yours that become aliases (their papers get ' + p.tag + ')', joined.map(withCount));
+      }
       else if (k === 'untag') rows('Taken off these papers', p.titles);
       else if (k === 'shelve' || k === 'move' || k === 'new') rows((k === 'move' ? 'Moved to ' : 'Given to ') + name, p.titles || (p.ids || []).map(function (id) { var r = S.get(id); return r ? r.title : ''; }).filter(Boolean));
       else if (k === 'concept') {
@@ -8046,7 +8182,7 @@
       return out;
     }
     // changes with no new name to edit: a keyword or Concept removed, a keyword moved
-    function fixedName(p) { return p.kind === 'delete' || p.kind === 'untag' || p.kind === 'concept-delete' || p.kind === 'concept-move'; }
+    function fixedName(p) { return p.kind === 'alias' || p.kind === 'delete' || p.kind === 'untag' || p.kind === 'concept-delete' || p.kind === 'concept-move'; }
     function addChip(p) {
       var it = { p: p, on: true, chip: true };
       var target = p.kind === 'merge' || p.kind === 'concept-merge' ? p.into : p.kind === 'rename' || p.kind === 'concept-rename' ? p.to
@@ -8120,6 +8256,7 @@
       if (k === 'merge') return 'Merge keywords';
       if (k === 'rename') return 'Rename keywords';
       if (k === 'delete') return 'Remove keywords';
+      if (k === 'alias') return 'Aliases';
       if (k === 'new') return 'Create keywords';
       if (k === 'shelve') return 'Add keywords to papers';
       if (k === 'move') return 'Move papers to keywords';
@@ -8131,7 +8268,7 @@
       if (k === 'concept-move') return 'Move keywords between Concepts';
       return 'Other changes';
     }
-    var GROUP_ORDER = ['Merge keywords', 'Rename keywords', 'Remove keywords', 'Create keywords', 'Add keywords to papers', 'Remove keywords from papers', 'Move papers to keywords',
+    var GROUP_ORDER = ['Aliases', 'Merge keywords', 'Rename keywords', 'Remove keywords', 'Create keywords', 'Add keywords to papers', 'Remove keywords from papers', 'Move papers to keywords',
       'Create Concepts', 'Revise Concepts', 'Rename Concepts', 'Merge Concepts', 'Move keywords between Concepts', 'Remove Concepts', 'Other changes'];
     // the changes, yours and the AI's, as chips in groups (as in the confirmation): tap a chip to switch it off or on,
     // hold it to change the name; each group switched all on or all off at once
@@ -8445,6 +8582,10 @@
         else if (c.kind === 'rename') { keepColour(c.from, c.to); S.retag([c.from], c.to); }
         else if (c.kind === 'delete') S.retag([c.tag], '');
         else if (c.kind === 'new') S.addTag(c.tag);
+        else if (c.kind === 'alias') {
+          if (c.add.length) { c.add.forEach(function (a) { keepColour(a, c.tag); }); S.addAliases(c.tag, c.add); }
+          c.drop.forEach(function (a) { S.removeAlias(c.tag, a); });
+        }
         else if (/^concept/.test(c.kind)) applyConcept(c);
         else {
           S.all({}).forEach(function (ref) {
@@ -8542,6 +8683,8 @@
       var a = U.fold(from), b = U.fold(to);
       if (labelMap[a] !== undefined && labelMap[b] === undefined) { labelMap[b] = labelMap[a]; S.setMeta('label_colours', JSON.stringify(labelMap)); }
     }
+    // a keywords file brought in: its changes as chips to tick (additions on, removals off until you tick them)
+    if (pendingVocab) { var pv = pendingVocab; pendingVocab = null; vocabChanges(pv).forEach(function (p) { var it = add(p); if (p.off && it) { it.on = false; it.refresh(); } }); drawChanges(); count(); }
     count();
     if (host) {
       D.clear(host);
