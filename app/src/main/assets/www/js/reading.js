@@ -72,13 +72,13 @@
       if (!k) return null;
       var p = people[k];
       if (!p) {
-        p = people[k] = { key: k, name: name, oaId: oaId || '', inst: (oaId && inst[oaId]) || '', papers: 0, ids: [], read: !!readKeys[k], score: 0, withMap: {}, co: {} };
+        p = people[k] = { key: k, name: name, oaId: oaId || '', inst: (oaId && inst[oaId]) || '', papers: 0, ids: [], read: !!readKeys[k], score: 0, withMap: {}, co: new Set() };
         p.anchor = p.read || !!anchorKeys[k];
       }
       if (name.length > p.name.length) p.name = name;   // the fullest form of the name
       return p;
     }
-    var pairs = {};
+    var teams = [];
     refs.forEach(function (r) {
       var seen = {}, list = [];
       (r.authors || []).forEach(function (a, i) {
@@ -87,6 +87,7 @@
       });
       list.forEach(function (p) { p.papers++; if (p.ids.length < 50) p.ids.push(r.id); });
       if (list.length < 2 || list.length > BIG_TEAM) return;
+      teams.push(list);
       var readHere = list.filter(function (p) { return p.anchor; });
       var share = 1 / (list.length - 1);
       list.forEach(function (p) {
@@ -97,17 +98,10 @@
           p.withMap[q.key] = (p.withMap[q.key] || 0) + 1;
         });
       });
-      for (var i = 0; i < list.length; i++) {
-        for (var j = i + 1; j < list.length; j++) {
-          var a = list[i].key < list[j].key ? list[i] : list[j], b = a === list[i] ? list[j] : list[i];
-          var id = a.key + '\n' + b.key;
-          pairs[id] = (pairs[id] || 0) + 1;
-          a.co[b.key] = true; b.co[a.key] = true;
-        }
-      }
+      for (var i = 0; i < list.length; i++) for (var j = i + 1; j < list.length; j++) { list[i].co.add(list[j]); list[j].co.add(list[i]); }
     });
     var all = Object.keys(people).map(function (k) { return people[k]; });
-    all.forEach(function (p) { p.degree = Object.keys(p.co).length; });
+    all.forEach(function (p) { p.degree = p.co.size; p.co = null; });
     all.forEach(function (p) {
       p.with = sortBy(Object.keys(p.withMap).map(function (k) { return { name: people[k].name, n: p.withMap[k] }; }), function (x) { return x.n; })
         .map(function (x) { return x.name; });
@@ -126,7 +120,20 @@
       fallback = true;
       suggest = sortBy(all.filter(function (p) { return !p.read && p.papers >= 2; }), function (p) { return p.papers; });
     }
-    var graph = buildGraph(anchorList.slice(0, opts.graphRead || GRAPH_READ), suggest.slice(0, opts.graphSuggest || GRAPH_SUGGEST), pairs, people);
+    var gRead = anchorList.slice(0, opts.graphRead || GRAPH_READ), gSuggest = suggest.slice(0, opts.graphSuggest || GRAPH_SUGGEST);
+    // papers written together, counted only between those in the graph (the same order as all pairs would give)
+    var inG = new Set(gRead.concat(gSuggest)), pairs = {};
+    teams.forEach(function (list) {
+      var here = list.filter(function (p) { return inG.has(p); });
+      for (var i = 0; i < here.length; i++) {
+        for (var j = i + 1; j < here.length; j++) {
+          var a = here[i].key < here[j].key ? here[i] : here[j], b = a === here[i] ? here[j] : here[i];
+          var id = a.key + '\n' + b.key;
+          pairs[id] = (pairs[id] || 0) + 1;
+        }
+      }
+    });
+    var graph = buildGraph(gRead, gSuggest, pairs, people);
     var out = function (p) {
       return { key: p.key, name: p.name, oaId: p.oaId, inst: p.inst, papers: p.papers, ids: p.ids, read: p.read, anchor: p.anchor,
         score: Math.round(p.score * 100) / 100, with: p.with, degree: p.degree };
@@ -358,8 +365,11 @@
    * papers mention in their title, abstract or own keywords without having them.
    */
   function keywords(refs, mine) {
-    var have = {};
+    var have = {}, L = TESS.logic, alike = {};
     (mine || []).forEach(function (k) { var w = words(k).trim(); if (w) have[w] = true; });
+    // a keyword you have in another spelling or number (Neuron and Neurons, Tumour and Tumor) is not missing
+    function same(name) { return L ? (L.keyForms(name)[0] || '') : words(name).trim(); }
+    (mine || []).forEach(function (k) { var c = same(k); if (c) alike[c] = true; });
     var own = {}, phrases = {};
     function bump(map, key, name, id) {
       var e = map[key];
@@ -372,7 +382,7 @@
       (r.keywords || []).forEach(function (k) {
         var name = U.capital(String(k).replace(/\s+/g, ' ').trim());
         var w = words(name).trim();
-        if (!w || w.length < 3 || w.length > 60 || have[w] || /^\d+$/.test(w)) return;
+        if (!w || w.length < 3 || w.length > 60 || have[w] || /^\d+$/.test(w) || alike[same(name)]) return;
         bump(own, w, name, r.id);
       });
       // two-word phrases in the title, for papers that come without keywords
@@ -381,7 +391,7 @@
         var a = t[i], b = t[i + 1];
         if (STOP_SET[a] || STOP_SET[b] || a.length < 3 || b.length < 3 || /^\d+$/.test(a) || /^\d+$/.test(b)) continue;
         var p = a + ' ' + b;
-        if (have[p]) continue;
+        if (have[p] || alike[same(p)]) continue;
         bump(phrases, p, U.capital(p), r.id);
       }
     });
@@ -396,24 +406,27 @@
       missing.forEach(function (m) { known[words(m.name).trim()] = true; });
       missing = missing.concat(listOf(phrases, 'titles', 3).filter(function (m) { return !known[words(m.name).trim()]; }).slice(0, 30 - missing.length));
     }
-    // your keywords that papers mention but lack
-    var text = refs.map(function (r) { return words([r.title, r.abstract, (r.keywords || []).join(' ; ')].join(' ; ')); });
-    var tagged = refs.map(function (r) {
-      var o = {};
-      (r.tags || []).forEach(function (t) { o[words(t).trim()] = true; });
-      return o;
+    // your keywords that papers mention but lack: each paper's word runs looked up once (not every keyword against
+    // every paper)
+    var nameOf = Object.create(null), most = 1, hits = Object.create(null), first = Object.create(null);
+    (mine || []).forEach(function (k) { var w = words(k).trim(); if (w && !(w in nameOf)) nameOf[w] = k; });
+    Object.keys(have).forEach(function (w) { if (w.length >= 3) { hits[w] = []; var sp = w.split(' '); first[sp[0]] = true; most = Math.max(most, sp.length); } });
+    refs.forEach(function (r) {
+      var tagged = Object.create(null);
+      (r.tags || []).forEach(function (t) { tagged[words(t).trim()] = true; });
+      var ws = words([r.title, r.abstract, (r.keywords || []).join(' ; ')].join(' ; ')).trim().split(' '), got = Object.create(null);
+      for (var i = 0; i < ws.length; i++) {
+        if (!first[ws[i]]) continue;
+        var p = '';
+        for (var n = 0; n < most && i + n < ws.length; n++) {
+          p = n ? p + ' ' + ws[i + n] : ws[i];
+          if (hits[p] && !got[p] && !tagged[p]) { got[p] = true; hits[p].push(r.id); }
+        }
+      }
     });
     var gaps = [];
-    Object.keys(have).forEach(function (w) {
-      if (w.length < 3) return;
-      var name = null, ids = [];
-      for (var i = 0; i < refs.length; i++) {
-        if (tagged[i][w]) continue;
-        if (text[i].indexOf(' ' + w + ' ') >= 0) ids.push(refs[i].id);
-      }
-      if (!ids.length) return;
-      (mine || []).some(function (k) { if (words(k).trim() === w) { name = k; return true; } return false; });
-      gaps.push({ name: name || U.capital(w), ids: ids });
+    Object.keys(hits).forEach(function (w) {
+      if (hits[w].length) gaps.push({ name: nameOf[w] || U.capital(w), ids: hits[w] });
     });
     gaps.sort(function (a, b) { return b.ids.length - a.ids.length || (a.name < b.name ? -1 : 1); });
     return { missing: missing, gaps: gaps.slice(0, 40) };

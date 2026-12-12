@@ -2907,7 +2907,7 @@
     function own() { return !(visit && S === visit.store); }
     function render() {
       D.clear(body);
-      var refs = S.all().map(function (r) {
+      var refs = S.readingRefs ? S.readingRefs() : S.all().map(function (r) {
         return { id: r.id, authors: r.authors || [], tags: r.tags || [], keywords: r.keywords || [], title: r.title || '', abstract: r.abstract || '' };
       });
       if (!refs.length) { body.appendChild(h('p.sheet-note.reading-empty', 'Add papers to your library to see your reading network.')); return; }
@@ -3871,6 +3871,13 @@
     if (got !== undefined) return got;
     var t = Date.parse(/^\d{4}$/.test(at || '') ? at + '-07-01' : /^\d{4}-\d{2}$/.test(at || '') ? at + '-15' : at);
     return (whenMemo[k] = isNaN(t) ? 0 : t);
+  }
+  /** For the time slider: when a date's period ends (a year: its last day, a month: its last day; a full date: that day),
+   *  so a paper dated only 2026 counts as recent all year. 0 when there is no date. */
+  function endOf(at) {
+    var s = String(at === null || at === undefined ? '' : at);
+    var t = /^\d{4}$/.test(s) ? Date.parse(s + '-12-31') : /^\d{4}-\d{2}$/.test(s) ? Date.parse(s + '-01') + 31 * 86400000 - 1 : Date.parse(s);
+    return isNaN(t) ? 0 : t;
   }
 
   var ROLE = { shared: 'shared this', sent: 'sent this', published: 'published this', journal: 'published this', search: 'matched this' };
@@ -4883,8 +4890,9 @@
         // a review or an author response fetched before this check existed: dropped, as if never come
         if (!r._item.copied && TESS.logic.reviewPiece(r.title, r.type, r.doi)) { S.setFeedState(r._item.key, 2); return false; }
         if (dups[i] === null || r._item.copied) return true;   // copied to the Personal library from here: it stays, marked
-        S.setFeedState(r._item.key, 2);
-        return false;
+        // already in your Personal library: shown, marked as there (green), not hidden
+        S.setFeedState(r._item.key, 4); r._item.copied = true;
+        return true;
       }).map(function (r) {
         var said = null;
         return { ref: r, at: r._item.date || '', fresh: r._item.fresh, copied: !!r._item.copied, text: U.fold([r.title, r.abstract, r.journal].join(' ')), feed: true,
@@ -4943,6 +4951,19 @@
         drop[pre] = 1;
       });
       return items.filter(function (x, i) { return !drop[i]; });
+    }
+
+    /** The same paper (by DOI, else by title) once: the first kept, with every source, new if any copy is. */
+    function sameOnce(list) {
+      var at = {}, out = [];
+      list.forEach(function (x) {
+        var r = x.ref || {}, k = r.doi ? 'doi:' + U.fold(U.cleanDoi(r.doi)) : r.title ? 't:' + U.titleKey(r.title) : '';
+        var first = k ? at[k] : null;
+        if (!first) { if (k) at[k] = x; out.push(x); return; }
+        (x.sources || []).forEach(function (src) { if (!(first.sources || []).some(function (o) { return o.key === src.key; })) (first.sources = first.sources || []).push(src); });
+        if (x.fresh) first.fresh = true;
+      });
+      return out;
     }
 
     function render() {
@@ -5365,7 +5386,7 @@
       if (picked.length) list = list.filter(passes);
       if (within) {
         var since = Date.now() - within * 86400000;
-        list = list.filter(function (x) { return whenOf(x.at) >= since; });
+        list = list.filter(function (x) { return endOf(x.at) >= since; });
       }
       // new papers of this update first (whatever their date), then the rest by date; low priority at the bottom
       list.sort(function (a, b) { return (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || whenOf(b.at) - whenOf(a.at); });
@@ -5386,6 +5407,8 @@
         lastShownAll = true;
         drawBoxes(list);
       } else {
+        // one by one, newest first: a paper once, however many brought it (in the boxes it may stand under each chip)
+        list = sameOnce(list);
         lastShownAll = list.length <= shown;
         list.slice(0, shown).forEach(function (x, i) {
           if (fresh && i === fresh && !feedQuery) body.appendChild(h('div.fresh-end', { 'aria-hidden': 'true' }));
@@ -5445,12 +5468,21 @@
     view.render = render;
     // a visit shows what is stored; the sources are asked again only after six hours (or a change to what you read),
     // which the check itself decides follow by follow; the refresh button asks all of them now
-    view.onShow = guard(function () { render(); if (S.follows().length) checkFeed(false); });
+    // drawn again only when something changed: the library, the stored papers, or what this visit marked (a return to
+    // the tab with nothing new keeps the page as it was, instead of a full redraw)
+    var shownSig = null, markedThisVisit = false;
+    function feedSig() { return (S.generation ? S.generation() : '') + '|' + S.feedSig() + '|' + (TESS.people && TESS.people.canShare() ? Math.floor(Date.now() / 120000) : 0); }
+    view.onShow = guard(function () {
+      var sig = feedSig();
+      if (sig !== shownSig || markedThisVisit) { shownSig = sig; markedThisVisit = false; render(); }
+      if (S.follows().length) checkFeed(false);
+    });
     view.foldFilters = function () { if (filterOpen) { filterOpen = false; drawLabels(lastItems); } };
     view.onHide = function () {
       removeDoomed();   // saved papers swiped left leave your Personal library now
       S.setFeedState(null, 1, 0);
       S.setMeta('feed_updates', '[]');
+      if (Object.keys(lowNow).length || Object.keys(copiedNow).length) markedThisVisit = true;
       lowNow = {}; lowOpen = false; copiedNow = {};   // what was marked low, or copied, goes down at the next visit
       syncTabs();
     };
@@ -5517,15 +5549,18 @@
   var LABEL_COLOURS = ['#3fb2a8', '#e0a63e', '#d56a86', '#9d83e6', '#56a3de', '#76b86f', '#e3804f', '#b8c64e', '#c96cc4', '#8fa1b6', '#e06b6b', '#5cc2d6'];
   var labelMap = null, labelSave = null;
 
+  var labelUsed = null;
   function labelColour(tag) {
     var k = U.fold(tag);
-    if (!labelMap) { try { labelMap = JSON.parse(S.getMeta('label_colours', '{}')) || {}; } catch (e) { labelMap = {}; } }
+    if (!labelMap) { try { labelMap = JSON.parse(S.getMeta('label_colours', '{}')) || {}; } catch (e) { labelMap = {}; } labelUsed = null; }
     if (labelMap[k] === undefined) {
-      var used = {};
-      Object.keys(labelMap).forEach(function (x) { used[labelMap[x]] = (used[labelMap[x]] || 0) + 1; });
+      // how often each colour is used: counted once, then kept up to date (not counted again for every new keyword)
+      if (!labelUsed) { labelUsed = {}; Object.keys(labelMap).forEach(function (x) { labelUsed[labelMap[x]] = (labelUsed[labelMap[x]] || 0) + 1; }); }
+      var used = labelUsed;
       var best = 0;
       for (var i = 1; i < LABEL_COLOURS.length; i++) if ((used[i] || 0) < (used[best] || 0)) best = i;
       labelMap[k] = best;
+      used[best] = (used[best] || 0) + 1;
       if (!labelSave) labelSave = root.setTimeout(function () { labelSave = null; S.setMeta('label_colours', JSON.stringify(labelMap)); }, 0);
     }
     return LABEL_COLOURS[labelMap[k] % LABEL_COLOURS.length];
@@ -6379,6 +6414,7 @@
     function chip(name, key, isOn, kind) {
       var c = h('button.label-chip', { type: 'button', 'class': (isOn ? 'is-on' : '') + (kind === 'concept' ? ' is-concept' : ''), 'aria-pressed': isOn ? 'true' : 'false',
         'data-key': key, style: '--c:' + labelColour(name) }, name);
+      cloudOf[key] = 1;
       if (kind) { c.addEventListener('click', guard(function () { toggleKey(key); })); return c; }
       var timer = null, from = null, held = false;
       function stop() { if (timer) { root.clearTimeout(timer); timer = null; } }
@@ -6461,12 +6497,28 @@
     }
 
     /** The filters, page by page; a chip that is on is solid, one switched off outlined. Concepts: the same chips, dashed. */
+    // the chips stay as they are when the papers' index is the same and every chip switched on has one: only their
+    // on and off change (rebuilding thousands of chips took a third of a second on a big library)
+    var labelsFor = null, cloudOf = {};
     function drawLabels(ix, inside) {
-      [cloudC, cloudK, cloudJ, cloudA].forEach(D.clear);
       var names = ix.names;
       // one state for every topic: a cross while chips are on (on any topic), the round arrow while they can come back
       var headState = path.length ? 'on' : headMemo ? 'off' : '';
       PAGES.forEach(function (pg, i) { heads[i].classList.toggle('has-on', !!path.length); heads[i].box.paint(headState, pg[1]); });
+      if (labelsFor === ix && path.every(function (k) { return cloudOf[k]; })) {
+        [cloudC, cloudK, cloudJ, cloudA].forEach(function (cl, i) {
+          Array.prototype.forEach.call(cl.children, function (c) {
+            var k = c.getAttribute('data-key');
+            if (!k) return;
+            var on = isOn(k, i);
+            if (c.classList.contains('is-on') !== on) { c.classList.toggle('is-on', on); c.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+          });
+        });
+        paintPager(); paintFilter();
+        return;
+      }
+      labelsFor = ix; cloudOf = {};
+      [cloudC, cloudK, cloudJ, cloudA].forEach(D.clear);
       // every chip of the papers in view stays, chosen or not (as in the Public library), in a steady order:
       // how many of these papers carry it (and those chosen, even at none)
       var counts = {};
@@ -6519,7 +6571,20 @@
         tail.style.display = count >= ids.length ? 'none' : '';
         tail.textContent = loose ? 'Show more' : 'Show all';
       }
-      var tail = h('button.btn.btn-quiet.btn-small.shelf-all', { type: 'button', onclick: guard(function () { more(loose ? PAGE : ids.length - count); }) });
+      // Show all: 60 now, then 60 more each time the end comes into view (a box of hundreds is not drawn at once)
+      var allObs = null;
+      var tail = h('button.btn.btn-quiet.btn-small.shelf-all', { type: 'button', onclick: guard(function () {
+        if (loose || !root.IntersectionObserver) { more(loose ? PAGE : ids.length - count); return; }
+        more(60);
+        if (!allObs && count < ids.length) {
+          allObs = new root.IntersectionObserver(function (es) {
+            if (!es.some(function (e) { return e.isIntersecting; })) return;
+            if (count >= ids.length || !tail.isConnected) { allObs.disconnect(); return; }
+            guard(function () { more(60); })();
+          }, { rootMargin: '600px 0px' });
+          allObs.observe(tail);
+        }
+      }) });
       list.appendChild(tail);
       if (loose) { more(first); return h('div.shelf-loose', list); }
       // a shelf starts folded: its name, how many papers, and an arrow; tapped, it opens (and its papers are drawn)
@@ -7649,11 +7714,17 @@
   var BACKOFF = [5000, 30000, 120000, 600000];   // after a failed upload: wait longer each time, then try again
 
   /** Whether the copy `which` (local or server) has changes to write now; flush: the app is being put away. */
+  var SERVER_QUIET = 120000, SERVER_LONGEST = 600000;
   function ready(which, changed, now, flush) {
     var dirty = which + 'Dirty';
     if (!changed || changed <= keep[which]) { keep[dirty] = 0; return false; }
     if (!keep[dirty]) keep[dirty] = now;
-    return !!flush || now - changed >= QUIET || now - keep[dirty] >= LONGEST;
+    // the copy in your folder: a few seconds after a change; the copy on your account (the whole library over the
+    // network): after two quiet minutes, at least every ten, and at once when the app is put away
+    // (the first copy to an account goes as soon as the folder's, so a new account is never long without one)
+    var slow = which === 'server' && keep.server > 0;
+    var quiet = slow ? SERVER_QUIET : QUIET, longest = slow ? SERVER_LONGEST : LONGEST;
+    return !!flush || now - changed >= quiet || now - keep[dirty] >= longest;
   }
   /**
    * Before this device sends its first copy, what the copy on the account holds and this device lacks is brought in

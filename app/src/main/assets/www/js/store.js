@@ -71,8 +71,13 @@
       "checked INTEGER NOT NULL DEFAULT 0, q_openalex TEXT NOT NULL DEFAULT '', keywords TEXT NOT NULL DEFAULT '')",
     "CREATE TABLE IF NOT EXISTS feed (follow_id INTEGER NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '', " +
       "raw TEXT NOT NULL DEFAULT '', pubdate TEXT NOT NULL DEFAULT '', found INTEGER NOT NULL DEFAULT 0, state INTEGER NOT NULL DEFAULT 0, " +
-      "PRIMARY KEY (follow_id, key))"
+      "PRIMARY KEY (follow_id, key))",
+    // papers you removed from the Public library: they stay removed whoever brings them, also after reading an author
+    // again (kept identical in Feed.java and webbridge.js, which create it too)
+    "CREATE TABLE IF NOT EXISTS dismissed (key TEXT PRIMARY KEY, at INTEGER NOT NULL DEFAULT 0)"
   ];
+  // feed states: 0 new, 1 seen, 2 removed by you (or not a paper), 3 older than the follow, 4 in your Personal library,
+  // 5 not wanted by that follow's keywords (judged again whenever keywords change)
 
   /** Columns added after the first release; older databases get them on start. */
   var ADDED_COLUMNS = [
@@ -275,6 +280,14 @@
    * say what a preprint is and which papers are the same. Returns how many preprints were joined.
    */
   function joinVersions(isPre, keyOf) {
+    // only when papers came or went since the last time (not on every start: it reads the whole library)
+    var mark = query('SELECT COUNT(*) AS n, MAX(id) AS m FROM refs').map(function (r) { return r.n + ':' + r.m; })[0];
+    if (getMeta('joined_mark', '') === mark) return 0;
+    var n0 = joinVersionsNow(isPre, keyOf);
+    setMeta('joined_mark', query('SELECT COUNT(*) AS n, MAX(id) AS m FROM refs').map(function (r) { return r.n + ':' + r.m; })[0]);
+    return n0;
+  }
+  function joinVersionsNow(isPre, keyOf) {
     var groups = {};
     query('SELECT id, type, title, authors, doi, journal FROM refs').forEach(function (row) {
       var r = { id: Number(row.id), type: row.type, title: row.title || '', authors: row.authors ? String(row.authors).split('\n') : [], doi: row.doi || '', journal: row.journal || '' };
@@ -500,8 +513,9 @@
     var out = [];
     rows.forEach(function (row) {
       var id = Number(row.id);
-      var d = /^\d{4}-\d{2}(-\d{2})?/.test(String(row.date || '')) ? String(row.date).slice(0, 10) : (row.year ? String(row.year) + '-07-01' : '');
-      if (d.length === 7) d += '-15';
+      // a paper with only a year or a month counts as its period's last day (so the time slider keeps it all that time)
+      var d = /^\d{4}-\d{2}(-\d{2})?/.test(String(row.date || '')) ? String(row.date).slice(0, 10) : (row.year ? String(row.year) + '-12-31' : '');
+      if (d.length === 7) d += '-31';
       if (opts.since && (!d || d < opts.since)) return;
       out.push({ id: id, tags: String(row.tags || '').split('\n').filter(function (t) { return !!U.fold(t); }), date: d,
         journal: String(row.journal || '').trim(), authors: row.authors ? String(row.authors).split('\n').filter(Boolean) : [], priority: priorityOf(row.starred) });
@@ -554,20 +568,41 @@
     return { rows: rows.map(lightRow), total: total };
   }
 
+  /** For the reading network: each paper's authors, keywords, title and abstract only (a fraction of SELECT *). */
+  function readingRefs() {
+    var out = [], last = 0, chunk;
+    do {
+      chunk = query('SELECT id, authors, tags, keywords, title, abstract FROM refs WHERE id > ? ORDER BY id LIMIT 2000', [last]);
+      chunk.forEach(function (r) {
+        last = Number(r.id);
+        out.push({ id: last, authors: r.authors ? String(r.authors).split('\n') : [], tags: r.tags ? String(r.tags).split('\n').filter(Boolean) : [],
+          keywords: r.keywords ? String(r.keywords).split('\n').filter(Boolean) : [], title: r.title || '', abstract: r.abstract || '' });
+      });
+    } while (chunk.length === 2000);
+    return out;
+  }
+
   /** Only the records with a PDF (the backup lists their files): not the whole library. */
   function withPdfs() {
     return query("SELECT * FROM refs WHERE pdf <> '' ORDER BY id").map(rowToRef);
   }
 
   /** Every record matching opts (for export), read in chunks. */
+  // the record's own columns (not the search text and sort keys, which double the size): what rowToRef reads
+  var RECORD_COLS = null;
+  function recordCols() {
+    if (!RECORD_COLS) RECORD_COLS = ['id'].concat(COLS.map(function (c) { return c[1]; }), ['starred', 'pdf', 'pdf_name', 'pdf_size', 'added', 'modified', 'notices', 'checked']).join(', ');
+    return RECORD_COLS;
+  }
   function all(opts) {
     var w = buildWhere(opts || {});
-    var out = [], offset = 0, chunk;
+    var out = [], last = 0, chunk;
+    // in chunks by id (each chunk starts where the last ended, instead of counting past every earlier row)
+    var where = w.sql ? w.sql + ' AND id > ?' : ' WHERE id > ?';
     do {
-      chunk = query('SELECT * FROM refs' + w.sql + ' ORDER BY id LIMIT 400 OFFSET ' + offset, w.args);
-      for (var i = 0; i < chunk.length; i++) out.push(rowToRef(chunk[i]));
-      offset += chunk.length;
-    } while (chunk.length === 400);
+      chunk = query('SELECT ' + recordCols() + ' FROM refs' + where + ' ORDER BY id LIMIT 2000', w.args.concat([last]));
+      for (var i = 0; i < chunk.length; i++) { out.push(rowToRef(chunk[i])); last = Number(chunk[i].id); }
+    } while (chunk.length === 2000);
     return out;
   }
 
@@ -642,7 +677,7 @@
       if (to && has(log, U.fold(to))) delete log[U.fold(to)];   // the new name is wanted again
       setMeta('keyword_changes', JSON.stringify(log));
     }
-    var n = 0, stmts = [];
+    var n = 0, stmts = [], newTags = {};
     query("SELECT id, tags FROM refs WHERE tags <> ''").forEach(function (row) {
       var old = String(row.tags).split('\n').filter(Boolean);
       if (!old.some(function (t) { return has(gone, U.fold(t)); })) return;
@@ -653,12 +688,18 @@
         seen[k] = 1;
         out.push(x);
       });
-      var ref = get(Number(row.id));
-      if (!ref) return;
-      ref.tags = out;
-      stmts.push(updateStatement(Number(row.id), ref));
-      n++;
+      newTags[row.id] = out;
     });
+    // the papers it changes, read 400 at a time (not one query per paper)
+    var ids = Object.keys(newTags);
+    for (var ci = 0; ci < ids.length; ci += 400) {
+      query('SELECT ' + recordCols() + ' FROM refs WHERE id IN (' + ids.slice(ci, ci + 400).map(Number).join(',') + ')').forEach(function (row) {
+        var ref = rowToRef(row);
+        ref.tags = newTags[row.id];
+        stmts.push(updateStatement(ref.id, ref));
+        n++;
+      });
+    }
     // in transactions of 500: much quicker than one write per paper
     for (var bi = 0; bi < stmts.length; bi += 500) batch(stmts.slice(bi, bi + 500));
     var spare = spareTags().filter(function (t) { return !has(gone, U.fold(t)); });
@@ -953,8 +994,11 @@
 
   /** Feed entries to show (new and seen), newest first, one per paper. */
   function feedItems(limit) {
+    // as many papers as asked (not rows: a paper several follows brought is one), newest first
     var rows = query('SELECT feed.key, feed.kind, feed.raw, feed.pubdate, feed.state, follows.label, follows.kind AS fkind FROM feed ' +
-      'JOIN follows ON follows.id = feed.follow_id WHERE feed.state IN (0, 1, 4) ORDER BY feed.pubdate DESC, feed.found DESC LIMIT ' + (limit || 300));
+      'JOIN follows ON follows.id = feed.follow_id WHERE feed.state IN (0, 1, 4) AND feed.key IN (SELECT f2.key FROM feed f2 JOIN follows o2 ON o2.id = f2.follow_id ' +
+      'WHERE f2.state IN (0, 1, 4) GROUP BY f2.key ORDER BY MAX(f2.pubdate) DESC, MAX(f2.found) DESC LIMIT ' + Math.max(1, limit || 300) + ') ' +
+      'ORDER BY feed.pubdate DESC, feed.found DESC');
     var seen = {}, out = [];
     rows.forEach(function (r) {
       if (has(seen, r.key)) { seen[r.key].via.push(r.label); if (Number(r.state) === 0) seen[r.key].fresh = true; if (Number(r.state) === 4) seen[r.key].copied = true; return; }
@@ -964,13 +1008,23 @@
     return out;
   }
 
+  /** Changes whenever a paper is stored, removed or changes state in the Public library (it is drawn again then). */
+  function feedSig() {
+    var r = query('SELECT COUNT(*) AS n, MAX(found) AS f, SUM(state) AS s FROM feed')[0] || {};
+    return r.n + ':' + r.f + ':' + r.s;
+  }
+
   function feedUnseen() {
     return Number(query('SELECT COUNT(DISTINCT key) AS n FROM feed WHERE state = 0')[0].n);
   }
 
   function setFeedState(key, state, onlyFrom) {
-    if (key === null) exec('UPDATE feed SET state = ? WHERE state = ?', [state, onlyFrom]);
-    else exec('UPDATE feed SET state = ? WHERE key = ?', [state, key]);
+    if (key === null) { exec('UPDATE feed SET state = ? WHERE state = ?', [state, onlyFrom]); return; }
+    // removed: everywhere it came from, and remembered (it stays removed after reading an author again)
+    if (state === 2) { batch([{ sql: 'UPDATE feed SET state = 2 WHERE key = ?', args: [key] }, { sql: 'INSERT OR REPLACE INTO dismissed (key, at) VALUES (?, ?)', args: [key, Date.now()] }]); return; }
+    // copied to the Personal library: only where it was shown (not where a follow's keywords turned it down)
+    if (state === 4) { exec('UPDATE feed SET state = 4 WHERE key = ? AND state IN (0, 1)', [key]); return; }
+    exec('UPDATE feed SET state = ? WHERE key = ?', [state, key]);
   }
 
   // ---------------------------------------------------------------- duplicates and import
@@ -1284,12 +1338,12 @@
     return gone.length;
   }
 
-  return { findIds: findIds, find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
+  return { readingRefs: readingRefs, findIds: findIds, find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, joinVersions: joinVersions, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
     list: list, all: all, stats: stats, wipeLibrary: wipeLibrary, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck, withPdfs: withPdfs,
     shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, generation: generation, fullBackup: fullBackup, profileExport: profileExport, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
-    feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
+    feedSig: feedSig, feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
     checkDuplicates: checkDuplicates, importRefs: importRefs,
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,
     unreferencedFiles: unreferencedFiles, SORT_LABELS: SORT_LABELS
