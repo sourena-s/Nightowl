@@ -55,7 +55,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   ok(chipTexts.some((t) => /Brain ageing \+ Ageing brain \u2192 Brain ageing/.test(t)) && chipTexts.some((t) => /^Odds/.test(t)), 'Concepts merged and removed');
   ok(!(await page.$$eval('.org-chip.is-on', (n) => n.some((c) => getComputedStyle(c).backgroundColor === getComputedStyle(c).borderTopColor))), 'no chip filled solid');
   await page.evaluate(() => [...document.querySelectorAll('.view:not(.is-hidden) .btn-primary.btn-block')].pop().click()); await page.waitForTimeout(400);
-  const groups = await page.$$eval('.org-group-head b', (n) => n.map((x) => x.textContent));
+  const groups = await page.$$eval('.org-confirm .org-group-head b', (n) => n.map((x) => x.textContent));
   ok(['Merge keywords', 'Rename keywords', 'Remove keywords', 'Remove keywords from papers', 'Merge Concepts', 'Remove Concepts'].every((g) => groups.indexOf(g) >= 0), 'grouped: ' + groups.join(', '));
   await page.click('.overlay-dialog .dialog-buttons .btn-primary'); await page.waitForTimeout(800);
   const after = await page.evaluate(() => ({ refs: TESS.store.all({}).map((r) => r.title + ':' + r.tags.join(',')).sort(), concepts: TESS.store.concepts() }));

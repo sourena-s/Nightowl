@@ -67,30 +67,35 @@
    * Who brought a paper in, pooled: the authors you read ("wrote this") and the journal ("published this", or "wrote this
    * in" after the authors), then the keyword tags it matched once; searches likewise ("matched this"); each share or send on its own line.
    */
-  /** Each keyword of a Concept (folded) to the Concept's name (the first Concept that has it). */
-  function conceptOfWord() {
-    var out = {};
-    S.concepts().forEach(function (c) { c.words.forEach(function (w) { var k = U.fold(w); if (k && !out[k]) out[k] = c.name; }); });
-    return out;
+  /**
+   * A Concept as a chip, wherever it appears (logic strings, matched keywords): a dashed border, and the number of
+   * keywords it holds in front of its name. concepts: whose Concepts (someone else's shared logic), else yours.
+   */
+  function conceptTag(name, spec, concepts) {
+    var ck = TESS.logic.canonWords(name).join(' ');
+    var c = (concepts || S.concepts()).filter(function (x) { return x && x.name && TESS.logic.canonWords(x.name).join(' ') === ck; })[0];
+    var n = c ? (c.words || []).length : 0;
+    return h(spec || 'span.kw-chip', { 'class': 'is-concept' + (c ? '' : ' is-missing'), style: '--c:' + labelColour(name),
+      title: c ? (c.words || []).join(', ') : 'No such Concept' }, h('span.concept-n', String(n)), c ? c.name : name);
   }
 
   function sourceLines(x, noteFor, openNote) {
     var lines = [];
     function pool(role, list) {
       if (!list.length) return;
-      // the keywords that brought it in; one that belongs to a Concept shows as that Concept only
-      var words = [], cmap = conceptOfWord();
+      // what brought it in, as the logic says it: a Concept used in the logic stays that Concept (@name), a keyword stays
+      // the keyword
+      var words = [];
       list.forEach(function (src) {
         (src.matched || []).forEach(function (g) {
           String(g).split(',').forEach(function (w) {
             w = w.trim();
             if (!w) return;
-            w = cmap[U.fold(w)] || w;
             if (words.map(U.fold).indexOf(U.fold(w)) < 0) words.push(w);
           });
         });
       });
-      words.sort(function (a, b) { return a.length - b.length; });
+      words.sort(function (a, b) { return a.replace(/^@/, '').length - b.replace(/^@/, '').length; });
       function tags(l) { return l.map(function (src) { return h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name); }); }
       // authors write, journals publish: "A wrote this", "Journal published this", both: "A wrote this in Journal"
       var who;
@@ -101,7 +106,7 @@
       } else who = [tags(list), h('span', ROLE[role])];
       lines.push(h('span.pcard-src',
         h('span.src-who', who),
-        words.length ? h('span.src-matched', words.map(function (w) { return h('span.ltag', { style: '--c:' + labelColour(w) }, w); })) : null));
+        words.length ? h('span.src-matched', words.map(function (w) { return w.charAt(0) === '@' ? conceptTag(w.slice(1), 'span.ltag') : h('span.ltag', { style: '--c:' + labelColour(w) }, w); })) : null));
     }
     var srcs = x.sources || [];
     pool('published', srcs.filter(function (s) { return s.role === 'published' || s.role === 'journal'; }));

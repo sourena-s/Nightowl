@@ -115,10 +115,31 @@ async function phone() {
   for (let k = 0; k < 3; k++) { await page.evaluate(() => TESS.views.back()); await page.waitForTimeout(200); }
   await page.click('.tab[data-root=library]'); await page.waitForTimeout(400);
   const subs = await page.$$eval('.search-tabs button', (n) => n.map((x) => x.textContent));
-  ok(subs.join('|') === 'Keywords and Concepts|Authors|Journals', 'Search logic has three subtabs: ' + subs);
+  ok(subs.join('|') === 'Keywords|Authors|Journals', 'Search logic has three subtabs: ' + subs);
   await page.click('.search-tabs [data-sub=concepts]'); await page.waitForTimeout(500);
   ok(await page.isVisible('.view-library .org-inline .org-cloud') && await page.isVisible('.view-library .org-inline-apply button'), 'Keywords and Concepts open in the subtab, with Apply');
   ok(!(await page.isVisible('.view-library .reading-lead')), 'without the reading lead');
+  ok(!(await page.$('.view-library .org-tool.is-add')) && await page.isVisible('.view-library .org-ai-models'), 'no Add in the tools; Setup AI models under them');
+  // a new keyword, typed in place at the end of the keywords
+  await page.click('.view-library .org-new-kw'); await page.waitForTimeout(200);
+  ok(await page.isVisible('.view-library .org-cloud .org-chip-edit') && !(await page.$('.overlay-dialog')), 'New keyword: a box in place, no dialog');
+  await page.fill('.view-library .org-cloud .org-chip-edit', 'Owl vision'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  ok(/Owl vision/.test(await page.textContent('.view-library .org-list')), 'it is a change to apply: ' + await page.textContent('.view-library .org-list'));
+  // a new Concept, in place: a name (not a keyword yet: it becomes one) and keywords ticked
+  await page.click('.view-library .org-new-concept'); await page.waitForTimeout(200);
+  ok(await page.isVisible('.view-library .org-concept-drop') && !(await page.$('.sheet')), 'New Concept: a box in place, no sheet');
+  await page.fill('.org-concept-drop .org-inline-input', 'Big papers');
+  await page.locator('.org-concept-drop .label-chip').first().click();
+  await page.locator('.org-concept-drop .btn-primary').click(); await page.waitForTimeout(400);
+  const cs = await page.evaluate(() => ({ c: TESS.store.concepts().map((c) => c.name + ':' + c.words.length), k: TESS.store.tagCounts().map((t) => t.tag) }));
+  ok(cs.c.indexOf('Big papers:1') >= 0 && cs.k.indexOf('Big papers') >= 0, 'made, and its name added as a keyword: ' + JSON.stringify(cs));
+  ok(await page.$eval('.view-library .concept-chip', (c) => getComputedStyle(c).borderTopStyle) === 'dashed' && /^\d/.test(await page.$eval('.view-library .concept-chip', (c) => c.textContent)), 'Concept chips: dashed, their count first');
+  await page.click('.view-library .org-new-concept'); await page.waitForTimeout(200);
+  await page.fill('.org-concept-drop .org-inline-input', 'big Papers');
+  await page.locator('.org-concept-drop .label-chip').first().click();
+  await page.locator('.org-concept-drop .btn-primary').click(); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => TESS.store.concepts().filter((c) => /big papers/i.test(c.name)).length) === 1, 'the same name again: not made twice');
+  await page.screenshot({ path: '/tmp/kw-tab.png' });
   ok(!app.errors.length, 'no page errors: ' + app.errors.join('; '));
   await app.browser.close();
 }

@@ -1054,7 +1054,7 @@
       D.clear(seg);
       // the search box above is for searching; the subtabs are the Search logic: the keywords and Concepts it is written
       // with, the authors and the journals you read (tapped again: back to the search)
-      [['concepts', 'Keywords and Concepts'], ['authors', 'Authors'], ['journals', 'Journals']].forEach(function (t) {
+      [['concepts', 'Keywords'], ['authors', 'Authors'], ['journals', 'Journals']].forEach(function (t) {
         seg.appendChild(h('button', { type: 'button', role: 'tab', 'data-sub': t[0], 'class': sub === t[0] ? 'is-on' : '', 'aria-selected': sub === t[0] ? 'true' : 'false',
           onclick: guard(function () { showSub(sub === t[0] ? 'search' : t[0]); }) }, t[1]));
       });
@@ -1255,20 +1255,27 @@
   }
 
   /** Keywords for a follow: only papers mentioning any of them come through. suggestions are offered as chips. */
-  /** A keyword group as coloured words joined by "and" (all must appear). */
-  function groupNode(g) {
+  /**
+   * A keyword group: its words joined by "and" (all must appear); a Concept (@name) stays that Concept, as a dashed chip
+   * with its count, standing for any one of its keywords. paren: in brackets (when it is joined to other groups by "or"
+   * and has more than one word). concepts: whose Concepts, else yours.
+   */
+  function groupNode(g, paren, concepts) {
     var words = String(g).split(',').map(function (w) { return w.trim(); }).filter(Boolean);
-    // a set of words that must all appear: {tau \u2229 glia}; a Concept (@name) stands for any one of its keywords
-    var box = h('span.kw-group', h('span.kw-brace', '{'));
+    var wrap = paren === undefined ? words.length > 1 : paren && words.length > 1;
+    var box = h('span.kw-group', wrap ? h('span.kw-brace', '(') : null);
     words.forEach(function (w, i) {
       if (i) box.appendChild(h('span.kw-and', 'and'));
-      if (w.charAt(0) === '@') {
-        var ck = TESS.logic.canonWords(w.slice(1)).join(' ');   // as the reading logic finds it (Ageing and Aging alike)
-        var c = S.concepts().filter(function (x) { return TESS.logic.canonWords(x.name).join(' ') === ck; })[0];
-        box.appendChild(h('span.kw-chip.kw-concept', { style: '--c:' + labelColour(w.slice(1)), title: c ? c.words.join(', ') : 'No such Concept' , 'class': c ? '' : 'is-missing' }, w.slice(1)));
-      } else box.appendChild(h('span.kw-chip', { style: '--c:' + labelColour(w) }, w));
+      if (w.charAt(0) === '@') box.appendChild(conceptTag(w.slice(1), 'span.kw-chip.kw-concept', concepts));
+      else box.appendChild(h('span.kw-chip', { style: '--c:' + labelColour(w) }, w));
     });
-    box.appendChild(h('span.kw-brace', '}'));
+    if (wrap) box.appendChild(h('span.kw-brace', ')'));
+    return box;
+  }
+  /** Keyword groups joined by "or": brackets only around a group of several words, and only when there are several groups. */
+  function groupsLine(groups, concepts) {
+    var box = h('span.kw-groups-inline');
+    groups.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', 'or')); box.appendChild(groupNode(g, groups.length > 1, concepts)); });
     return box;
   }
 
@@ -1288,7 +1295,7 @@
       if (!groups.length) list.appendChild(h('p.note-line', emptyText || 'No keywords: every new paper comes through.'));
       groups.forEach(function (g, i) {
         if (i) list.appendChild(h('p.kw-or', 'or'));
-        list.appendChild(h('div.kw-group-row', groupNode(g),
+        list.appendChild(h('div.kw-group-row', groupNode(g, groups.length > 1),
           D.iconButton('close', 'Remove ' + g, guard(function () { groups.splice(i, 1); draw(); }), 'kw-remove')));
       });
       if (onChange) onChange(groups.length);
@@ -1337,7 +1344,7 @@
         var t = input.value.trim();
         input.value = (t && !/,\s*$/.test(t) ? t + ', ' : t) + c.name;
         input.focus();
-      } }, '+ ' + c.name);
+      } }, h('span.concept-n', String((c.words || []).length)), c.name);
     })) : null;
     draw();
     return {
@@ -3930,30 +3937,35 @@
    * Who brought a paper in, pooled: the authors you read ("wrote this") and the journal ("published this", or "wrote this
    * in" after the authors), then the keyword tags it matched once; searches likewise ("matched this"); each share or send on its own line.
    */
-  /** Each keyword of a Concept (folded) to the Concept's name (the first Concept that has it). */
-  function conceptOfWord() {
-    var out = {};
-    S.concepts().forEach(function (c) { c.words.forEach(function (w) { var k = U.fold(w); if (k && !out[k]) out[k] = c.name; }); });
-    return out;
+  /**
+   * A Concept as a chip, wherever it appears (logic strings, matched keywords): a dashed border, and the number of
+   * keywords it holds in front of its name. concepts: whose Concepts (someone else's shared logic), else yours.
+   */
+  function conceptTag(name, spec, concepts) {
+    var ck = TESS.logic.canonWords(name).join(' ');
+    var c = (concepts || S.concepts()).filter(function (x) { return x && x.name && TESS.logic.canonWords(x.name).join(' ') === ck; })[0];
+    var n = c ? (c.words || []).length : 0;
+    return h(spec || 'span.kw-chip', { 'class': 'is-concept' + (c ? '' : ' is-missing'), style: '--c:' + labelColour(name),
+      title: c ? (c.words || []).join(', ') : 'No such Concept' }, h('span.concept-n', String(n)), c ? c.name : name);
   }
 
   function sourceLines(x, noteFor, openNote) {
     var lines = [];
     function pool(role, list) {
       if (!list.length) return;
-      // the keywords that brought it in; one that belongs to a Concept shows as that Concept only
-      var words = [], cmap = conceptOfWord();
+      // what brought it in, as the logic says it: a Concept used in the logic stays that Concept (@name), a keyword stays
+      // the keyword
+      var words = [];
       list.forEach(function (src) {
         (src.matched || []).forEach(function (g) {
           String(g).split(',').forEach(function (w) {
             w = w.trim();
             if (!w) return;
-            w = cmap[U.fold(w)] || w;
             if (words.map(U.fold).indexOf(U.fold(w)) < 0) words.push(w);
           });
         });
       });
-      words.sort(function (a, b) { return a.length - b.length; });
+      words.sort(function (a, b) { return a.replace(/^@/, '').length - b.replace(/^@/, '').length; });
       function tags(l) { return l.map(function (src) { return h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name); }); }
       // authors write, journals publish: "A wrote this", "Journal published this", both: "A wrote this in Journal"
       var who;
@@ -3964,7 +3976,7 @@
       } else who = [tags(list), h('span', ROLE[role])];
       lines.push(h('span.pcard-src',
         h('span.src-who', who),
-        words.length ? h('span.src-matched', words.map(function (w) { return h('span.ltag', { style: '--c:' + labelColour(w) }, w); })) : null));
+        words.length ? h('span.src-matched', words.map(function (w) { return w.charAt(0) === '@' ? conceptTag(w.slice(1), 'span.ltag') : h('span.ltag', { style: '--c:' + labelColour(w) }, w); })) : null));
     }
     var srcs = x.sources || [];
     pool('published', srcs.filter(function (s) { return s.role === 'published' || s.role === 'journal'; }));
@@ -6923,6 +6935,23 @@
   // Organise: proposals to merge, rename and fill shelves, each accepted or skipped by the person
   // =====================================================================
 
+  /** Two names the same, whatever the case, spacing or British and American spelling (Ageing, aging). */
+  function sameName(a, b) { return TESS.logic.canonWords(a).join(' ') === TESS.logic.canonWords(b).join(' '); }
+  /**
+   * A Concept's name is also a keyword: an existing keyword of that name (in any spelling) gives its own spelling;
+   * else the name is added as a new keyword first. Returns the name to use, or '' when another Concept has it
+   * (except, skip). Concepts may share keywords: only their names must differ.
+   */
+  function conceptName(raw, skip) {
+    var n = U.capital(String(raw || '').replace(/\s+/g, ' ').replace(/[,@]/g, ' ').trim());
+    if (!n) return '';
+    if (S.concepts().some(function (x) { return !(skip && sameName(x.name, skip)) && sameName(x.name, n); })) { D.toast('There is a Concept with that name'); return ''; }
+    var kw = S.tagCounts().filter(function (t) { return sameName(t.tag, n); })[0];
+    if (kw) return kw.tag;
+    S.addTag(n);
+    return n;
+  }
+
   /** A Concept to make or change: its name, then its keywords as chips (tap to take one in or out), and more typed in. */
   function editConcept(c, done, firstWord) {
     var words = c ? c.words.slice() : firstWord ? [firstWord] : [];
@@ -6960,11 +6989,11 @@
         h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
         h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
           if (extra.value.trim()) addExtra();
-          var n = name.value.replace(/\s+/g, ' ').replace(/[,@]/g, ' ').trim();
-          if (!n) { name.focus(); return; }
+          if (!name.value.trim()) { name.focus(); return; }
           if (!words.length) { D.toast('Choose at least one keyword'); return; }
+          var n = conceptName(name.value, c ? c.name : null);
+          if (!n) return;
           var list = S.concepts().filter(function (x) { return !c || U.fold(x.name) !== U.fold(c.name); });
-          if (list.some(function (x) { return U.fold(x.name) === U.fold(n); })) { D.toast('There is a Concept with that name'); return; }
           list.push({ name: n, words: words });
           S.setConcepts(list);
           // logic using the old name follows the new one
@@ -7004,19 +7033,60 @@
     var conceptBox = h('div.org-concepts');
     function drawConcepts() {
       D.clear(conceptBox);
+      conceptDrop = null;   // drawn afresh: an open new-Concept box goes with the rest
       var cs = S.concepts();
-      conceptBox.appendChild(h('p.form-hint', 'A Concept groups related keywords under one name. In the reading logic, its name stands for any one of them.'));
       var row = h('div.label-cloud.concept-cloud');
       cs.forEach(function (c) {
         row.appendChild(h('button.label-chip.concept-chip', { type: 'button', style: '--c:' + labelColour(c.name), onclick: guard(function () { editConcept(c, drawConcepts); }) },
-          h('span.concept-name', c.name), h('span.concept-count', String(c.words.length))));
+          h('span.concept-count', String(c.words.length)), h('span.concept-name', c.name)));
       });
-      row.appendChild(h('button.label-chip.label-add', { type: 'button', onclick: guard(function () { editConcept(null, drawConcepts); }) }, icon('plus', 14), 'New Concept'));
+      var addC = h('button.label-chip.label-add.org-new-concept', { type: 'button', 'aria-expanded': 'false',
+        title: 'A Concept groups related keywords under one name; in the reading logic its name stands for any one of them',
+        onclick: guard(function () { toggleConceptDrop(addC); }) }, icon('plus', 14), 'New Concept');
+      row.appendChild(addC);
       conceptBox.appendChild(row);
     }
+    // a new Concept, in place under its chip: a name, then your keywords to tick (as many as you like), Save
+    var conceptDrop = null;
+    function toggleConceptDrop(anchor) {
+      if (conceptDrop) { conceptDrop.parentNode.removeChild(conceptDrop); conceptDrop = null; anchor.setAttribute('aria-expanded', 'false'); return; }
+      anchor.setAttribute('aria-expanded', 'true');
+      var picked = [];
+      var name = h('input.input.org-inline-input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done',
+        placeholder: 'Concept name', 'aria-label': 'Concept name' });
+      var chips = h('div.label-cloud.org-cloud.org-drop-chips', { role: 'group', 'aria-label': 'Its keywords' });
+      function isPicked(w) { return picked.some(function (x) { return U.fold(x) === U.fold(w); }); }
+      S.tagCounts().forEach(function (t) {
+        var w = t.tag;
+        var chip = h('button.label-chip', { type: 'button', 'aria-pressed': 'false', style: '--c:' + labelColour(w), onclick: function () {
+          if (isPicked(w)) picked = picked.filter(function (x) { return U.fold(x) !== U.fold(w); }); else picked.push(w);
+          var on = isPicked(w);
+          chip.classList.toggle('is-on', on); chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+          save.textContent = picked.length ? 'Make it (' + picked.length + ')' : 'Make it';
+        } }, w);
+        chips.appendChild(chip);
+      });
+      function close() { if (conceptDrop) { conceptDrop.parentNode.removeChild(conceptDrop); conceptDrop = null; } anchor.setAttribute('aria-expanded', 'false'); }
+      var save = h('button.btn.btn-primary.btn-small', { type: 'button', onclick: guard(function () {
+        if (!name.value.trim()) { name.focus(); return; }
+        if (!picked.length) { D.toast('Tick at least one keyword'); return; }
+        var n = conceptName(name.value);   // the name is a keyword too (added when new)
+        if (!n) return;
+        var list = S.concepts();
+        list.push({ name: n, words: picked });
+        S.setConcepts(list);
+        close();
+        drawConcepts();
+        drawCloud();
+        D.toast('Concept ' + n + ' made: use it in your reading logic');
+      }) }, 'Make it');
+      name.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+      conceptDrop = h('div.org-concept-drop', name, chips,
+        h('div.org-drop-buttons', h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: close }, 'Cancel'), save));
+      conceptBox.appendChild(conceptDrop);
+      root.setTimeout(function () { name.focus(); }, 60);
+    }
     drawConcepts();
-    // the AI's proposals for keywords, as chips to switch on and off
-    var aiChips = h('div.label-cloud.org-ai-chips', { hidden: true });
     var bar = h('div.org-bar-tools');
     var tickAll = h('button.btn.btn-quiet.btn-small.org-tick-all', { type: 'button', onclick: guard(function () {
       var all = items.length && items.every(function (it) { return it.on; });
@@ -7024,9 +7094,12 @@
       count();
     }) }, 'Untick all');
     var apply = h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(confirmRun) });
-    var form = h('div.form',
-      h('p.form-lead', 'Choose keywords, then Delete, Merge or Rename. The wand asks AI. Nothing changes until you Apply.'),
-      h('h2.form-section', 'Your keywords'), cloud, bar, aiRow, aiChips,
+    // the tools first (Add, Delete, Merge, Rename, UK / US, the wand), then the AI models (in the subtab; a screen of its
+    // own has them in its top bar), then the keywords, the Concepts and the changes to apply
+    var form = h('div.form.org-form',
+      bar,
+      host ? h('button.btn.btn-quiet.btn-small.org-ai-models', { type: 'button', onclick: guard(openTagSetup) }, icon('sparkle', 16), 'Setup AI models') : null,
+      h('h2.form-section', 'Your keywords'), cloud, aiRow,
       h('h2.form-section', 'Concepts'), conceptBox,
       h('h2.form-section.org-changes-head', 'Changes', tickAll), list);
     function count() {
@@ -7035,6 +7108,7 @@
       apply.disabled = !n;
       tickAll.hidden = !items.length;
       tickAll.textContent = items.length && items.every(function (it) { return it.on; }) ? 'Untick all' : 'Tick all';
+      drawChanges();
       drawCloud();
     }
     // the tags as they will be once the ticked changes are applied
@@ -7092,6 +7166,29 @@
         }));
         cloud.appendChild(chip);
       });
+      // a new keyword: typed in place, at the end of the keywords (Enter keeps it, Esc leaves it)
+      var addK = h('button.label-chip.label-add.org-new-kw', { type: 'button', onclick: guard(function () {
+        var box = h('input.input.org-chip-edit', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done',
+          placeholder: 'New keyword', 'aria-label': 'New keyword' });
+        box.style.width = '14ch';
+        cloud.replaceChild(box, addK);
+        box.focus();
+        var done = false;
+        function finish(keep) {
+          if (done) return; done = true;
+          var v = box.value.replace(/\s+/g, ' ').trim();
+          if (keep && v) {
+            var twin = preview().filter(function (x) { return sameName(x, v); })[0];
+            if (twin) D.toast(U.fold(twin) === U.fold(v) ? 'There is a keyword with that name' : 'There is a keyword with that name: ' + twin);
+            else { manual({ kind: 'new', tag: v }); return; }
+          }
+          if (box.parentNode) box.parentNode.replaceChild(addK, box);
+        }
+        box.addEventListener('input', function () { box.style.width = Math.max(14, box.value.length + 2) + 'ch'; });
+        box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); });
+        box.addEventListener('blur', function () { finish(true); });
+      }) }, icon('plus', 14), 'New keyword');
+      cloud.appendChild(addK);
       drawBar();
     }
     // one small window for a new tag, a merge and a rename: a line saying what happens, a name, and the button
@@ -7116,12 +7213,6 @@
         return h('button.org-tool', { type: 'button', 'class': (cls || '') + (enabled ? '' : ' is-frozen'), disabled: enabled ? null : 'disabled', 'aria-label': label, onclick: guard(fn) },
           icon(ic, 21), h('span.org-tool-label', label));
       }
-      bar.appendChild(tool('Add', 'plus', true, function () {
-        nameDialog('New keyword', '', '', 'Add', function (v) {
-          if (preview().some(function (x) { return U.fold(x) === U.fold(v); })) { D.toast('There is a keyword with that name'); return; }
-          manual({ kind: 'new', tag: v });
-        });
-      }, 'is-add'));
       bar.appendChild(tool('Delete', 'trash', choosing && sel.length >= 1, function () {
         var list = sel.slice(); choosing = false; sel = [];
         list.forEach(function (t) { manual({ kind: 'delete', tag: t }); });
@@ -7181,13 +7272,17 @@
       if (p.kind === 'untag') return p.tag + ' \u00b7 ' + plural(p.papers, 'paper');
       if (p.kind === 'concept-delete') return p.name;
       if (p.kind === 'concept-move') return p.word + ': ' + p.from + ' \u2192 ' + p.to;
+      if (p.kind === 'concept-rename') return p.from + ' \u2192 ' + name;
+      if (p.kind === 'concept') return (p.was && U.fold(p.was) !== U.fold(name) ? p.was + ' \u2192 ' : '') + name +
+        (p.add && p.add.length ? ' +' + p.add.length : '') + (p.drop && p.drop.length ? ' \u2212' + p.drop.length : '');
       return name + (p.papers ? ' \u00b7 ' + p.papers : '');
     }
     // changes with no new name to edit: a keyword or Concept removed, a keyword moved
     function fixedName(p) { return p.kind === 'delete' || p.kind === 'untag' || p.kind === 'concept-delete' || p.kind === 'concept-move'; }
     function addChip(p) {
       var it = { p: p, on: true, chip: true };
-      var target = p.kind === 'merge' || p.kind === 'concept-merge' ? p.into : p.kind === 'rename' ? p.to : p.shelf || '';
+      var target = p.kind === 'merge' || p.kind === 'concept-merge' ? p.into : p.kind === 'rename' || p.kind === 'concept-rename' ? p.to
+        : p.kind === 'concept' ? p.name : p.kind === 'new' ? p.tag : p.shelf || '';
       it.input = h('input', { type: 'hidden' });
       it.input.value = target;
       var label = h('span.org-chip-text');
@@ -7235,73 +7330,60 @@
       it.card = chip;
       it.check = { checked: true };
       items.push(it);
-      aiChips.hidden = false;
-      aiChips.appendChild(chip);
       count();
       return it;
     }
-    function isConcept(p) { return p.kind === 'concept' || p.kind === 'concept-rename'; }
+    // what each change does, for its group in the list (and in the confirmation)
+    function groupOf(p) {
+      var k = p.kind;
+      if (k === 'merge') return 'Merge keywords';
+      if (k === 'rename') return 'Rename keywords';
+      if (k === 'delete') return 'Remove keywords';
+      if (k === 'new') return 'Create keywords';
+      if (k === 'shelve') return 'Add keywords to papers';
+      if (k === 'move') return 'Move papers to keywords';
+      if (k === 'concept-rename') return 'Rename Concepts';
+      if (k === 'concept') return p.was ? 'Revise Concepts' : 'Create Concepts';
+      if (k === 'untag') return 'Remove keywords from papers';
+      if (k === 'concept-merge') return 'Merge Concepts';
+      if (k === 'concept-delete') return 'Remove Concepts';
+      if (k === 'concept-move') return 'Move keywords between Concepts';
+      return 'Other changes';
+    }
+    var GROUP_ORDER = ['Merge keywords', 'Rename keywords', 'Remove keywords', 'Create keywords', 'Add keywords to papers', 'Remove keywords from papers', 'Move papers to keywords',
+      'Create Concepts', 'Revise Concepts', 'Rename Concepts', 'Merge Concepts', 'Move keywords between Concepts', 'Remove Concepts', 'Other changes'];
+    // the changes, yours and the AI's, as chips in groups (as in the confirmation): tap a chip to switch it off or on,
+    // hold it to change the name; each group switched all on or all off at once
+    function drawChanges() {
+      if (list.querySelector('.org-chip-edit')) return;   // a name being typed: drawn again when it is done
+      D.clear(list);
+      if (!items.length) { emptyNote(); return; }
+      var groups = [], byName = {};
+      items.forEach(function (it) {
+        var g = groupOf(it.p);
+        if (!byName[g]) { byName[g] = { name: g, list: [] }; groups.push(byName[g]); }
+        byName[g].list.push(it);
+      });
+      groups.sort(function (a, b) { return GROUP_ORDER.indexOf(a.name) - GROUP_ORDER.indexOf(b.name); });
+      groups.forEach(function (g) {
+        var on = g.list.filter(function (it) { return it.on; }).length;
+        var toggle = h('button.inline-link.org-group-all', { type: 'button', onclick: guard(function () {
+          var all = g.list.every(function (it) { return it.on; });
+          g.list.forEach(function (it) { it.on = !all; if (it.refresh) it.refresh(); });
+          count();
+        }) }, on === g.list.length ? 'None' : 'All');
+        list.appendChild(h('section.org-group',
+          h('div.org-group-head', h('b', g.name), h('span.org-group-count', on + ' of ' + g.list.length), toggle),
+          h('div.label-cloud.org-group-chips.org-ai-chips', g.list.map(function (it) { return it.card; }))));
+      });
+    }
     function add(p) {
-      if (p.ai && !isConcept(p)) return addChip(p);
-      var empty = list.querySelector('.org-empty');
-      if (empty) empty.parentNode.removeChild(empty);
-      var it = { p: p, on: true };
-      var check = h('input.org-check', { type: 'checkbox', checked: 'checked', 'aria-label': 'Apply this change',
-        onchange: function () { it.on = check.checked; card.classList.toggle('is-off', !it.on); count(); } });
-      var target = p.kind === 'merge' ? p.into : p.kind === 'rename' || p.kind === 'concept-rename' ? p.to : p.kind === 'concept' ? p.name : p.kind === 'new' ? p.tag : p.kind === 'delete' ? '' : p.shelf;
-      it.input = h('input.input.org-name', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Shelf name' });
-      it.input.value = target;
-      var detail = null;
-      if (p.kind === 'merge') detail = 'One keyword named';
-      else if (p.kind === 'rename' || p.kind === 'concept-rename') detail = 'New name';
-      else if (p.kind === 'concept') detail = 'Concept name';
-      else if (p.kind === 'new') detail = 'Name';
-      else detail = p.kind === 'move' ? 'To keyword' : 'Keyword';
-      var headEl = h('span.org-head'), titles = p.kind === 'shelve' || p.kind === 'move' || p.kind === 'concept' ? h('ul.org-titles') : null;
-      function refresh() {
-        var head;
-        if (p.kind === 'merge') head = 'Merge ' + p.from.map(quote).join(', ').replace(/, ([^,]*)$/, ' and $1');
-        else if (p.kind === 'rename') head = 'Rename ' + quote(p.from);
-        else if (p.kind === 'delete') head = 'Delete ' + quote(p.tag);
-        else if (p.kind === 'concept') head = p.was ? 'Revise the Concept ' + quote(p.was) + (p.add.length ? ': ' + plural(p.add.length, 'keyword') + ' more' : '') + (p.drop.length ? (p.add.length ? ', ' : ': ') + p.drop.length + ' out' : '') : 'New Concept: ' + p.words.join(', ');
-        else if (p.kind === 'concept-rename') head = 'Rename the Concept ' + quote(p.from);
-        else if (p.kind === 'new') head = 'New keyword';
-        else if (p.kind === 'move') head = 'Move ' + plural(p.papers, 'paper') + (p.fresh ? ' to a new keyword' : ' to another keyword');
-        else head = 'Give ' + plural(p.papers, 'paper without keywords', 'papers without keywords') + (p.fresh ? ' a new keyword' : ' a keyword');
-        if (p.manual) {
-          if (p.kind === 'merge') head += ' into ' + quote(p.into);
-          else if (p.kind === 'rename') head += ' to ' + quote(p.to);
-          else if (p.kind === 'new') head += ' ' + quote(p.tag);
-        }
-        headEl.textContent = head;
-        if (titles) {
-          D.clear(titles);
-          p.titles.slice(0, 4).forEach(function (t) { titles.appendChild(h('li', t)); });
-          if (p.titles.length > 4) titles.appendChild(h('li.org-more', 'and ' + (p.titles.length - 4) + ' more'));
-        }
-      }
-      refresh();
-      var card = h('label.org-item',
-        check,
-        h('span.org-body',
-          headEl,
-          h('span.org-why', p.why),
-          titles,
-          p.kind === 'delete' || p.manual ? null : h('span.org-field', h('span.org-label', detail), it.input)));
-      it.input.addEventListener('input', function () { drawCloud(); });
-      it.input.addEventListener('click', function (e) { e.preventDefault(); it.input.focus(); });
-      it.card = card;
-      it.check = check;
-      items.push(it);
-      list.appendChild(card);
-      count();
-      it.refresh = refresh;
-      return it;
+      return addChip(p);
     }
     var local = G.propose(refs);
     local.forEach(add);
     function emptyNote() {
-      if (!items.length) list.appendChild(h('p.org-empty', 'No changes yet. Your keywords look tidy: no spellings to merge and nothing for the papers without keywords.'));
+      if (!items.length && !list.querySelector('.org-empty')) list.appendChild(h('p.org-empty', 'No changes yet. Your keywords look tidy: no spellings to merge and nothing for the papers without keywords.'));
     }
     // AI proposals, when a service is set up: small steps, with progress, a running log and a time estimate
     if (T.configured()) {
@@ -7525,31 +7607,13 @@
         if (it.chip) { if (it.refresh) it.refresh(); }
         else { it.check.checked = on; it.card.classList.toggle('is-off', !on); }
       }
-      function groupOf(p) {
-        var k = p.kind;
-        if (k === 'merge') return 'Merge keywords';
-        if (k === 'rename') return 'Rename keywords';
-        if (k === 'delete') return 'Remove keywords';
-        if (k === 'new') return 'Create keywords';
-        if (k === 'shelve') return 'Add keywords to papers';
-        if (k === 'move') return 'Move papers to keywords';
-        if (k === 'concept-rename') return 'Rename Concepts';
-        if (k === 'concept') return p.was ? 'Revise Concepts' : 'Create Concepts';
-        if (k === 'untag') return 'Remove keywords from papers';
-        if (k === 'concept-merge') return 'Merge Concepts';
-        if (k === 'concept-delete') return 'Remove Concepts';
-        if (k === 'concept-move') return 'Move keywords between Concepts';
-        return 'Other changes';
-      }
       var applyBtn = null, title = h('span'), groups = [], byName = {};
       chosen.forEach(function (it, i) {
         var g = groupOf(it.p);
         if (!byName[g]) { byName[g] = { name: g, list: [] }; groups.push(byName[g]); }
         byName[g].list.push({ it: it, text: lines[i] });
       });
-      var ORDER = ['Merge keywords', 'Rename keywords', 'Remove keywords', 'Create keywords', 'Add keywords to papers', 'Remove keywords from papers', 'Move papers to keywords',
-        'Create Concepts', 'Revise Concepts', 'Rename Concepts', 'Merge Concepts', 'Move keywords between Concepts', 'Remove Concepts', 'Other changes'];
-      groups.sort(function (a, b) { return ORDER.indexOf(a.name) - ORDER.indexOf(b.name); });
+      groups.sort(function (a, b) { return GROUP_ORDER.indexOf(a.name) - GROUP_ORDER.indexOf(b.name); });
       function recount() {
         var n = chosen.filter(function (it) { return it.on; }).length;
         title.textContent = 'Apply ' + plural(n, 'change') + '?';
@@ -7660,7 +7724,6 @@
     count();
     if (host) {
       D.clear(host);
-      host.appendChild(h('div.org-inline-tools', h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(openTagSetup) }, icon('sparkle', 16), 'AI models')));
       host.appendChild(form);
       host.appendChild(h('div.org-inline-apply', apply));
       return;
@@ -7786,7 +7849,7 @@
         openMenu: openMainMenu, push: push, pop: pop, frame: frame, guard: guard, keepBeforeSignOut: keepBeforeSignOut, helpButton: helpButton, tourItem: tourItem, afterTour: afterTour, top: top, syncTabs: syncTabs, openPickList: openPickList, openPerson: openPerson,
         readSheet: readSheet, openDetail: openDetail, paperBox: paperBox, noteSheet: noteSheet, labelColour: labelColour, refreshLibrary: refreshLibrary, chooseOnline: chooseOnline, sourceNode: sourceNode,
         depth: function () { return stack.length; }, rootName: function () { return rootName; }, bridge: function () { return bridge; },
-        displayName: displayName, readButton: readButton, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, journalList: function () { roots.feed.journalList(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, feedNow: feedNow, askNotify: askNotifyNow, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
+        displayName: displayName, readButton: readButton, openTagSetup: openTagSetup, manageFollow: function (f) { roots.feed.manageFollow(f); }, followJournal: function () { roots.feed.followJournal(); }, journalList: function () { roots.feed.journalList(); }, followSource: function (j) { roots.feed.followSource(j); }, shortJournal: shortJournal, feedChanged: function () { if (roots.feed && roots.feed.render) roots.feed.render(); }, feedNow: feedNow, askNotify: askNotifyNow, editJournalGroups: editJournalGroups, editAuthorGroups: editAuthorGroups, groupNode: groupNode, groupsLine: groupsLine, conceptTag: conceptTag, journalFollowing: function (j) { return S.follows().some(function (f) { return f.oa === O.journalFollow(j, []).oa; }); }
       });
       roots.network = built;
     }

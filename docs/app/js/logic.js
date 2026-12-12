@@ -162,14 +162,15 @@
       empty: !compiled.some(function (p) { return p.length; }),
       matched: matched,
       matches: function (text) { return matched(text).length > 0; },
-      /** The keywords (as typed, or a Concept's own) that made the paper come through. */
+      /** What made the paper come through, as the logic says it: a keyword as typed, or a Concept as @name (not its keywords). */
       words: function (text) {
         var t = canon(text), out = [];
         matched(t).forEach(function (gi) {
           String(lines[gi]).split(',').forEach(function (p) {
             p = p.trim();
             if (!p) return;
-            wordsOf(p, map).forEach(function (w) { if (keyForms(w).some(function (f) { return hasPhrase(t, f); }) && out.indexOf(w) < 0) out.push(w); });
+            var hit = wordsOf(p, map).some(function (w) { return keyForms(w).some(function (f) { return hasPhrase(t, f); }); });
+            if (hit && out.indexOf(p) < 0) out.push(p);
           });
         });
         return out;

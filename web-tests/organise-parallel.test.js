@@ -51,14 +51,14 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   // applying: the changes as chips, grouped by what they do; a chip or a whole group switched off counts down
   await page.evaluate(() => [...document.querySelectorAll('.view:not(.is-hidden) .btn-primary.btn-block')].pop().click()); await page.waitForTimeout(400);
   const chips = await page.$$eval('.org-cchip', (x) => x.map((c) => c.classList.contains('is-on')));
-  const groupNames = await page.$$eval('.org-group-head b', (x) => x.map((e) => e.textContent));
+  const groupNames = await page.$$eval('.org-confirm .org-group-head b', (x) => x.map((e) => e.textContent));
   ok(chips.length > 0 && chips.every(Boolean) && groupNames.indexOf('Merge keywords') >= 0, 'the confirmation: chips, all on, in groups: ' + groupNames.join(', '));
   const applying = async () => Number(/Apply (\d+)/.exec(await page.textContent('.org-confirm-title'))[1]);
   await page.locator('.org-cchip').first().click(); await page.waitForTimeout(200);
   ok(await applying() === chips.length - 1, 'a chip switched off: one fewer to apply');
-  await page.locator('.org-group-all').first().click(); await page.waitForTimeout(200);
-  ok(await page.$eval('.org-group-all', (b) => b.textContent) === 'None' && await applying() === chips.length, 'All: the group back on');
-  await page.locator('.org-group-all').first().click(); await page.waitForTimeout(200);
+  await page.locator('.org-confirm .org-group-all').first().click(); await page.waitForTimeout(200);
+  ok(await page.$eval('.org-confirm .org-group-all', (b) => b.textContent) === 'None' && await applying() === chips.length, 'All: the group back on');
+  await page.locator('.org-confirm .org-group-all').first().click(); await page.waitForTimeout(200);
   ok(await page.$$eval('.org-group:first-child .org-cchip.is-on', (x) => x.length) === 0, 'None: the whole group off');
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();

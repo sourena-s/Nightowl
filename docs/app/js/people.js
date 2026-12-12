@@ -283,11 +283,7 @@
     var journal = kind === 'journal';
     var list = S.follows().filter(function (f) { return f.kind === kind; }).sort(function (a, b) { return a.label < b.label ? -1 : 1; });
     var global = (journal ? S.journalGroups() : S.authorGroups()).groups;
-    function groupsNode(groups) {
-      var box = h('span.kw-groups-inline');
-      groups.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', 'or')); box.appendChild(ui.groupNode(g)); });
-      return box;
-    }
+    function groupsNode(groups) { return ui.groupsLine(groups, examples ? S.concepts() : null); }
     host.appendChild(h('button.person-row.all-row.logic-global', { type: 'button', role: 'listitem', onclick: ui.guard(journal ? ui.editJournalGroups : ui.editAuthorGroups) },
       h('span.person-text', h('span.person-name', h('span.logic-kind', { 'aria-hidden': 'true' }, icon(journal ? 'journal' : 'author', 18)), (journal ? 'All journals' : 'All authors') + ' \u2013 global keywords'),
         global.length ? h('span.person-sub.kw-line', groupsNode(global)) : h('span.person-sub', 'None yet: tap to add keyword groups that apply to every ' + kind))));
@@ -1886,10 +1882,17 @@
       });
       all.forEach(function (x) { x.node.classList[x.on ? 'add' : 'remove']('is-on'); x.node.setAttribute('aria-checked', x.on ? 'true' : 'false'); });
     }
+    // the Concepts a list carries (someone else's, from their message), else yours
+    var it0Concepts = null;
+    (function () {
+      var lists = [].concat((opts.list && opts.list.people) || [], (opts.list && opts.list.journals) || []), cs = [];
+      lists.forEach(function (it) { (it && it.concepts || []).forEach(function (c) { if (c && c.name) cs.push(c); }); });
+      if (cs.length) it0Concepts = cs.concat(S.concepts());
+    })();
     function groupsLine(kw, none) {
       if (!kw || !kw.length) return h('span.person-sub', none || 'Every new paper');
       var box = h('span.person-sub.kw-line');
-      kw.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', 'or')); box.appendChild(ui.groupNode(g)); });
+      box.appendChild(ui.groupsLine(kw, it0Concepts));
       return box;
     }
     function section(title, items, badge) {
@@ -1978,9 +1981,11 @@
       if (open) d.open = true;
       return d;
     }
+    // the Concepts this logic was written with (sent along with it), for their keyword counts
+    var libC = ((logic.journals || []).filter(function (x) { return x && x.kind === LIBRARY_KIND; })[0] || {}).concepts || [];
     function groupsOf(it) {
       var g = (it.keywords || []).filter(Boolean);
-      return g.length ? h('ul.logic-tree-groups', g.map(function (x) { return h('li', String(x).replace(/^@/, '')); })) : h('p.logic-tree-none', 'Every paper');
+      return g.length ? h('p.logic-tree-groups.kw-line', ui.groupsLine(g, (it.concepts || []).concat(libC))) : h('p.logic-tree-none', 'Every paper');
     }
     function leaf(it, kind) {
       var g = (it.keywords || []).filter(Boolean);
@@ -1997,7 +2002,7 @@
     if (lib) {
       var kws = (lib.keywords || []).filter(Boolean), cs = (lib.concepts || []).filter(function (c) { return c && c.name; });
       if (cs.length) root0.appendChild(branch('Concepts', cs.length, cs.map(function (c) {
-        return h('details.logic-tree-leaf', h('summary', h('span.logic-tree-name', c.name), h('span.logic-tree-count', String((c.words || []).length))),
+        return h('details.logic-tree-leaf', h('summary', h('span.logic-tree-name', ui.conceptTag(c.name, 'span.kw-chip.kw-concept', cs))),
           h('p.logic-tree-words', (c.words || []).join(', ')));
       })));
       if (kws.length) root0.appendChild(branch('Keywords', kws.length, [h('p.logic-tree-words', kws.join(', '))]));
@@ -2302,7 +2307,12 @@
         if (!netTurning) restSpin();
         var spot = D.avatar('', 120, Math.round(120 * PHOTO_RATIO));
         D.clear(spot); spot.appendChild(netSpin.node);
-        head.appendChild(h('div.profile-top', h('div.profile-photo.is-placeholder', spot), netSide()));
+        // tapped while the network is on: its cubes light once, one after another
+        head.appendChild(h('div.profile-top', h('button.profile-photo.is-placeholder.net-flash', { type: 'button', 'aria-label': 'Your tesseract',
+          onclick: ui.guard(function () {
+            if (p.network_off || netTurning || !netSpin) return;
+            netSpin.lightCells(1, 83, restSpin);
+          }) }, spot), netSide()));
       } else if (mine) head.appendChild(h('div.profile-top', h('button.profile-photo.is-mine', { type: 'button', 'class': p.photo ? '' : 'is-placeholder', 'aria-label': 'Change photo', onclick: ui.guard(photoMenu) }, pic, h('span.profile-photo-edit', icon('camera', 16))), netSide()));
       else head.appendChild(p.photo ? h('button.profile-photo', { type: 'button', 'aria-label': 'Show the photo of ' + p.name, onclick: ui.guard(function () { D.photoViewer(p.photo, p.name); }) }, pic)
         : h('div.profile-photo', pic));
