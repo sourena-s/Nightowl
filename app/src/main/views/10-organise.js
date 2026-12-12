@@ -19,14 +19,50 @@
     return n;
   }
 
+  /**
+   * A + chip that becomes a box in place when tapped (the same everywhere: New keyword, New Concept, a keyword for a
+   * Concept): a small green tick saves (as Enter), a red cross leaves it (as Esc). onSave(text) returns true when it
+   * was kept (the chip comes back either way, unless the caller draws the place afresh).
+   */
+  function inlineAdd(label, placeholder, onSave, cls) {
+    var chip = h('button.label-chip.label-add' + (cls ? '.' + cls : ''), { type: 'button' }, icon('plus', 14), label);
+    chip.addEventListener('click', guard(function () {
+      var box = h('input.input.org-chip-edit', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done',
+        placeholder: placeholder, 'aria-label': placeholder });
+      box.style.width = Math.max(12, placeholder.length + 2) + 'ch';
+      var ok = h('button.org-kw-ok', { type: 'button', 'aria-label': 'Save', title: 'Save' }, icon('check', 12));
+      var no = h('button.org-kw-no', { type: 'button', 'aria-label': 'Cancel', title: 'Cancel' }, icon('close', 12));
+      var line = h('span.org-kw-new' + (cls ? '.' + cls + '-box' : ''), box, ok, no);
+      // the buttons do not take the focus from the box (so a tap on them is not a blur first)
+      [ok, no].forEach(function (b) { b.addEventListener('pointerdown', function (e) { e.preventDefault(); }); });
+      var done = false;
+      function back() { if (line.parentNode) line.parentNode.replaceChild(chip, line); }
+      function finish(keep) {
+        if (done) return;
+        var v = box.value.replace(/\s+/g, ' ').trim();
+        if (keep && !v) { box.focus(); return; }
+        done = true;
+        // onSave returning false: not kept (a name taken, say): the box stays, to change it
+        if (keep && onSave(v) === false) { done = false; box.focus(); return; }
+        back();
+      }
+      ok.addEventListener('click', guard(function () { finish(true); }));
+      no.addEventListener('click', guard(function () { finish(false); }));
+      box.addEventListener('input', function () { box.style.width = Math.max(12, placeholder.length + 2, box.value.length + 2) + 'ch'; });
+      box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); });
+      chip.parentNode.replaceChild(line, chip);
+      box.focus();
+      keepAboveKeyboard(box);
+    }));
+    return chip;
+  }
+
   /** A Concept to make or change: its name, then its keywords as chips (tap to take one in or out), and more typed in. */
   function editConcept(c, done, firstWord) {
     var words = c ? c.words.slice() : firstWord ? [firstWord] : [];
     var name = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'e.g. aging pathology', 'aria-label': 'Concept name' });
     name.value = c ? c.name : '';
-    var chips = h('div.label-cloud.concept-pick');
-    var extra = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done',
-      placeholder: 'Another keyword (any word or phrase)', 'aria-label': 'Another keyword' });
+    var chips = h('div.label-cloud.org-cloud.concept-pick');
     function has(w) { return words.some(function (x) { return U.fold(x) === U.fold(w); }); }
     function draw() {
       D.clear(chips);
@@ -37,15 +73,19 @@
         chips.appendChild(h('button.label-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(w),
           onclick: function () { if (has(w)) words = words.filter(function (x) { return U.fold(x) !== U.fold(w); }); else words.push(w); draw(); } }, w));
       });
+      // a keyword not among yours yet: typed in place, as in the Keywords subtab (ticked in at once)
+      chips.appendChild(inlineAdd('New keyword', 'New keyword', function (v) {
+        v = v.replace(/,/g, ' ').trim();
+        var twin = pool.filter(function (x) { return sameName(x, v); })[0];
+        if (twin) { if (!has(twin)) words.push(twin); } else words.unshift(v);
+        draw();
+      }));
     }
-    function addExtra() { var v = extra.value.replace(/\s+/g, ' ').replace(/,/g, ' ').trim(); if (v && !has(v)) words.unshift(v); extra.value = ''; draw(); }
-    extra.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addExtra(); } });
     draw();
-    var entry = D.sheet({ title: c ? 'Concept' : 'New Concept' }, h('div.sheet-pad',
+    var entry = D.sheet({ title: c ? 'Concept' : 'New Concept', noFocus: !!c }, h('div.sheet-pad',
       h('label.field', h('span.field-label', 'Name'), name),
       h('p.sheet-note.flush', 'Its keywords: tap to take one in or out. A paper with any one of them matches the Concept.'),
       chips,
-      h('div.picker-new', extra, h('button.btn.btn-outline.tag-plus', { type: 'button', 'aria-label': 'Add this keyword', onclick: addExtra }, icon('plus', 20))),
       h('div.sheet-buttons',
         c ? h('button.btn.btn-quiet.read-stop', { type: 'button', onclick: guard(function () {
           entry.close();
@@ -55,7 +95,6 @@
         }) }, 'Delete') : null,
         h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
         h('button.btn.btn-primary', { type: 'button', onclick: guard(function () {
-          if (extra.value.trim()) addExtra();
           if (!name.value.trim()) { name.focus(); return; }
           if (!words.length) { D.toast('Choose at least one keyword'); return; }
           var n = conceptName(name.value, c ? c.name : null);
@@ -69,7 +108,8 @@
           D.toast(c ? 'Concept saved' : 'Concept ' + n + ' made: use @' + n + ' in your reading logic');
           if (done) done();
         }) }, 'Save'))));
-    root.setTimeout(function () { (c ? extra : name).focus(); }, 80);
+    // a new Concept starts on its name; an existing one opens as it is (no box takes the focus)
+    if (!c) root.setTimeout(function () { name.focus(); }, 80);
   }
 
   function renameConceptInLogic(from, to) {
@@ -107,51 +147,47 @@
         row.appendChild(h('button.label-chip.concept-chip', { type: 'button', style: '--c:' + labelColour(c.name), onclick: guard(function () { editConcept(c, drawConcepts); }) },
           h('span.concept-count', String(c.words.length)), h('span.concept-name', c.name)));
       });
-      var addC = h('button.label-chip.label-add.org-new-concept', { type: 'button', 'aria-expanded': 'false',
-        title: 'A Concept groups related keywords under one name; in the reading logic its name stands for any one of them',
-        onclick: guard(function () { toggleConceptDrop(addC); }) }, icon('plus', 14), 'New Concept');
+      // New Concept: as New keyword, its name typed in place; ticked, the keywords to give it open below in a list
+      var addC = inlineAdd('New Concept', 'Concept name', function (v) {
+        var n = U.capital(v.replace(/[,@]/g, ' ').replace(/\s+/g, ' ').trim());
+        if (S.concepts().some(function (x) { return sameName(x.name, n); })) { D.toast('There is a Concept with that name'); return false; }
+        openConceptDrop(n);
+      }, 'org-new-concept');
       row.appendChild(addC);
       conceptBox.appendChild(row);
     }
-    // a new Concept, in place under its chip: a name, then your keywords to tick (as many as you like), Save
+    // a new Concept named: your keywords to tick (as many as you like) in a list under the Concepts, then Make it
     var conceptDrop = null;
-    function toggleConceptDrop(anchor) {
-      if (conceptDrop) { conceptDrop.parentNode.removeChild(conceptDrop); conceptDrop = null; anchor.setAttribute('aria-expanded', 'false'); return; }
-      anchor.setAttribute('aria-expanded', 'true');
+    function openConceptDrop(n) {
+      if (conceptDrop && conceptDrop.parentNode) conceptDrop.parentNode.removeChild(conceptDrop);
       var picked = [];
-      var name = h('input.input.org-inline-input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done',
-        placeholder: 'Concept name', 'aria-label': 'Concept name' });
-      var chips = h('div.label-cloud.org-cloud.org-drop-chips', { role: 'group', 'aria-label': 'Its keywords' });
-      function isPicked(w) { return picked.some(function (x) { return U.fold(x) === U.fold(w); }); }
+      var rows = h('div.concept-drop-list', { role: 'group', 'aria-label': 'Keywords for ' + n });
+      var save = h('button.btn.btn-primary.btn-small', { type: 'button' }, 'Make it');
       S.tagCounts().forEach(function (t) {
-        var w = t.tag;
-        var chip = h('button.label-chip', { type: 'button', 'aria-pressed': 'false', style: '--c:' + labelColour(w), onclick: function () {
-          if (isPicked(w)) picked = picked.filter(function (x) { return U.fold(x) !== U.fold(w); }); else picked.push(w);
-          var on = isPicked(w);
-          chip.classList.toggle('is-on', on); chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+        var w = t.tag, box = h('input', { type: 'checkbox' });
+        box.addEventListener('change', function () {
+          if (box.checked) picked.push(w); else picked = picked.filter(function (x) { return U.fold(x) !== U.fold(w); });
           save.textContent = picked.length ? 'Make it (' + picked.length + ')' : 'Make it';
-        } }, w);
-        chips.appendChild(chip);
+        });
+        rows.appendChild(h('label.concept-drop-row', box, h('span.ltag', { style: '--c:' + labelColour(w) }, w), h('span.concept-drop-n', String(t.count))));
       });
-      function close() { if (conceptDrop) { conceptDrop.parentNode.removeChild(conceptDrop); conceptDrop = null; } anchor.setAttribute('aria-expanded', 'false'); }
-      var save = h('button.btn.btn-primary.btn-small', { type: 'button', onclick: guard(function () {
-        if (!name.value.trim()) { name.focus(); return; }
+      function close() { if (conceptDrop && conceptDrop.parentNode) conceptDrop.parentNode.removeChild(conceptDrop); conceptDrop = null; }
+      save.addEventListener('click', guard(function () {
         if (!picked.length) { D.toast('Tick at least one keyword'); return; }
-        var n = conceptName(name.value);   // the name is a keyword too (added when new)
-        if (!n) return;
+        var name = conceptName(n);   // the name is a keyword too (added when new)
+        if (!name) return;
         var list = S.concepts();
-        list.push({ name: n, words: picked });
+        list.push({ name: name, words: picked });
         S.setConcepts(list);
         close();
         drawConcepts();
         drawCloud();
-        D.toast('Concept ' + n + ' made: use it in your reading logic');
-      }) }, 'Make it');
-      name.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-      conceptDrop = h('div.org-concept-drop', name, chips,
+        D.toast('Concept ' + name + ' made: use it in your reading logic');
+      }));
+      conceptDrop = h('div.org-concept-drop', h('p.concept-panel-head', 'Keywords for ', h('b', n)), rows,
         h('div.org-drop-buttons', h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: close }, 'Cancel'), save));
       conceptBox.appendChild(conceptDrop);
-      root.setTimeout(function () { name.focus(); keepAboveKeyboard(conceptDrop || name); }, 60);
+      keepAboveKeyboard(conceptDrop);
     }
     drawConcepts();
     var bar = h('div.org-bar-tools');
@@ -171,8 +207,10 @@
       h('h2.form-section.org-changes-head', 'Changes', tickAll), list);
     function count() {
       var n = items.filter(function (it) { return it.on; }).length;
-      apply.textContent = n ? 'Apply ' + plural(n, 'change') : 'Nothing chosen';
+      apply.textContent = 'Apply ' + plural(n, 'change');
       apply.disabled = !n;
+      apply.hidden = !n;   // nothing to apply: no button (in the subtab, its bar goes too)
+      if (apply.parentNode && apply.parentNode.classList.contains('org-inline-apply')) apply.parentNode.hidden = !n;
       tickAll.hidden = !items.length;
       tickAll.textContent = items.length && items.every(function (it) { return it.on; }) ? 'Untick all' : 'Tick all';
       drawChanges();
@@ -233,34 +271,12 @@
         }));
         cloud.appendChild(chip);
       });
-      // a new keyword: typed in place, at the end of the keywords (Enter keeps it, Esc leaves it)
-      var addK = h('button.label-chip.label-add.org-new-kw', { type: 'button', onclick: guard(function () {
-        var box = h('input.input.org-chip-edit', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done',
-          placeholder: 'New keyword', 'aria-label': 'New keyword' });
-        box.style.width = '14ch';
-        // a green tick beside it saves it (as Enter does)
-        var ok = h('button.org-kw-ok', { type: 'button', 'aria-label': 'Save this keyword', title: 'Save' }, icon('check', 16));
-        var line = h('span.org-kw-new', box, ok);
-        ok.addEventListener('pointerdown', function (e) { e.preventDefault(); });   // the box keeps the focus until saved
-        ok.addEventListener('click', guard(function () { finish(true); }));
-        cloud.replaceChild(line, addK);
-        box.focus();
-        keepAboveKeyboard(box);
-        var done = false;
-        function finish(keep) {
-          if (done) return; done = true;
-          var v = box.value.replace(/\s+/g, ' ').trim();
-          if (keep && v) {
-            var twin = preview().filter(function (x) { return sameName(x, v); })[0];
-            if (twin) D.toast(U.fold(twin) === U.fold(v) ? 'There is a keyword with that name' : 'There is a keyword with that name: ' + twin);
-            else { manual({ kind: 'new', tag: v }); return; }
-          }
-          if (line.parentNode) line.parentNode.replaceChild(addK, line);
-        }
-        box.addEventListener('input', function () { box.style.width = Math.max(14, box.value.length + 2) + 'ch'; });
-        box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); });
-        box.addEventListener('blur', function () { root.setTimeout(function () { finish(true); }, 120); });
-      }) }, icon('plus', 14), 'New keyword');
+      // a new keyword: typed in place, at the end of the keywords (the tick or Enter keeps it, the cross or Esc leaves it)
+      var addK = inlineAdd('New keyword', 'New keyword', function (v) {
+        var twin = preview().filter(function (x) { return sameName(x, v); })[0];
+        if (twin) { D.toast(U.fold(twin) === U.fold(v) ? 'There is a keyword with that name' : 'There is a keyword with that name: ' + twin); return false; }
+        manual({ kind: 'new', tag: v });
+      }, 'org-new-kw');
       cloud.appendChild(addK);
       drawBar();
     }
@@ -326,8 +342,8 @@
           { icon: 'edit', label: 'American spelling', hint: 'aging, tumor, organize, hemorrhage', action: guard(function () { to('us'); }) }
         ]);
       }));
-      var wand = tool('Organise with AI', 'wand', true, askAi, 'is-ai');
-      wand.removeChild(wand.lastChild);   // the wand alone
+      var wand = tool('Organise', 'wand', true, askAi, 'is-ai');   // the wand, labelled as the other tools
+      wand.setAttribute('aria-label', 'Organise with AI');
       bar.appendChild(wand);
     }
     function manual(p) { p.why = 'Your change'; p.papers = p.papers || 0; p.manual = true; add(p); }
@@ -338,16 +354,24 @@
     var KIND_ICON = { merge: 'merge', rename: 'edit', 'delete': 'trash', 'new': 'plus', shelve: 'plus', move: 'next', untag: 'close',
       concept: 'hash', 'concept-rename': 'edit', 'concept-merge': 'merge', 'concept-delete': 'trash', 'concept-move': 'next' };
     function kindIcon(p) { return icon(KIND_ICON[p.kind] || 'plus', 13); }
+    // a change to papers names them: the first title (shortened), and how many more
+    function onPapers(p) {
+      var t = (p.titles || []).filter(Boolean);
+      if (!t.length) return '';
+      var first = t[0].length > 70 ? t[0].slice(0, 68).replace(/\s+\S*$/, '') + '\u2026' : t[0];
+      return ': \u201c' + first + '\u201d' + (t.length > 1 ? ' and ' + (t.length - 1) + ' more' : '');
+    }
     function chipText(p, name) {
       if (p.kind === 'merge' || p.kind === 'concept-merge') return p.from.join(' + ') + ' \u2192 ' + name;
       if (p.kind === 'rename') return p.from + ' \u2192 ' + name;
       if (p.kind === 'delete') return p.tag;
-      if (p.kind === 'untag') return p.tag + ' \u00b7 ' + plural(p.papers, 'paper');
+      if (p.kind === 'untag') return p.tag + ' \u00b7 ' + plural(p.papers, 'paper') + onPapers(p);
       if (p.kind === 'concept-delete') return p.name;
       if (p.kind === 'concept-move') return p.word + ': ' + p.from + ' \u2192 ' + p.to;
       if (p.kind === 'concept-rename') return p.from + ' \u2192 ' + name;
       if (p.kind === 'concept') return (p.was && U.fold(p.was) !== U.fold(name) ? p.was + ' \u2192 ' : '') + name +
         (p.add && p.add.length ? ' +' + p.add.length : '') + (p.drop && p.drop.length ? ' \u2212' + p.drop.length : '');
+      if (p.kind === 'shelve' || p.kind === 'move') return name + (p.papers ? ' \u00b7 ' + plural(p.papers, 'paper') : '') + onPapers(p);
       return name + (p.papers ? ' \u00b7 ' + p.papers : '');
     }
     // changes with no new name to edit: a keyword or Concept removed, a keyword moved
@@ -799,7 +823,7 @@
     if (host) {
       D.clear(host);
       host.appendChild(form);
-      host.appendChild(h('div.org-inline-apply', apply));
+      host.appendChild(h('div.org-inline-apply', { hidden: apply.hidden ? 'hidden' : null }, apply));
       return;
     }
     var view = frame('Keywords and Concepts', D.iconButton('sparkle', 'AI models', guard(openTagSetup)), form, apply);

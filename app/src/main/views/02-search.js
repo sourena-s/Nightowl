@@ -246,7 +246,7 @@
       { icon: 'file', label: 'Add and download the PDF', hint: 'Publisher\u2019s free copy first, then PubMed Central, then preprints', action: guard(function () { add(true); }) },
       { icon: 'plus', label: 'Add without PDF', action: guard(function () { add(false); }) },
       url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null,
-      { icon: 'share', label: 'Share', hint: 'Privately, publicly, to another app, or as a citation', action: guard(function () {
+      { icon: 'share', label: 'Share', hint: 'Privately, publicly or to another app', action: guard(function () {
         // a note or a public share keeps the paper in your library first
         var x = { ref: r };
         openShareSheet(null, x, { add: function () { var res = S.importRefs([r]); x.have = res && res.ids ? res.ids[0] : null; refreshLibrary(false); } });

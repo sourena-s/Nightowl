@@ -835,13 +835,13 @@
         // copied to the Personal library before this visit: after a green line, a green box, folded to author et al. rows
         body.appendChild(h('div.moved-part', feedBox('Moved to Personal library', '\u0000moved', done.slice(0, 300), false, '#3fae6a')));
       }
-      if (lowPart.length) {
-        // out of scope: after the orange line, a grey box, folded to first author et al. (year) rows, opened to the papers
-        body.appendChild(h('div.low-part', feedBox('Out of scope', '\u0000low', lowPart.slice(0, 300), true)));
-      }
       if (notices && notices.length) {
         // corrections, withdrawals and other notices, not papers: last, in a purple box folded to author et al. rows
         body.appendChild(h('div.notice-part', feedBox('Corrections and notices', '\u0000notices', sameOnce(notices).slice(0, 300), false, '#9b7cf0')));
+      }
+      if (lowPart.length) {
+        // out of scope: after the orange line, a grey box, folded to first author et al. (year) rows, opened to the papers
+        body.appendChild(h('div.low-part', feedBox('Out of scope', '\u0000low', lowPart.slice(0, 300), true)));
       }
     }
     /**
