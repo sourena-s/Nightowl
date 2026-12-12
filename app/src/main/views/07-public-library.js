@@ -42,8 +42,15 @@
     var boxBtn = D.iconButton('groups', 'Show the papers in boxes', guard(function () {
       boxView = !boxView; S.setMeta('public_boxes', boxView ? '1' : ''); draw(lastItems, lastWaiting); body.scrollTop = 0;
     }), 'feed-boxes');
+    // beside it: the network chosen in the reading network (if any), shown in place of the chips and the topic slider
+    var netOn = S.getMeta('public_net_on', '') === '1', netPick = null;
+    var netBtn = D.iconButton('network', 'Show the network', guard(function () {
+      netOn = !netOn; netPick = null; S.setMeta('public_net_on', netOn ? '1' : '');
+      if (netOn) filterOpen = true;
+      draw(lastItems, lastWaiting); body.scrollTop = 0;
+    }), 'feed-net-btn');
     var top = ribbon('Search papers', function (q) { feedQuery = q; render(); }, function () { openMainMenu(); }, 'Menu',
-      [boxBtn]);
+      [netBtn, boxBtn]);
     var cloud = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read and follow' });
     var timeRow = h('div.label-cloud.year-row', { role: 'group', 'aria-label': 'How recent' });
     // the filters slide open under the search, pushing the papers down, and slide shut again
@@ -403,6 +410,13 @@
     /** The labels on top, in groups: who shared papers with you (people you follow, and anyone who sent you one), whose papers you read, and your searches. */
     function drawLabels(items) {
       D.clear(cloud);
+      var net = publicNet();
+      netBtn.hidden = !net;
+      if (!net) { netOn = false; netPick = null; }
+      netBtn.classList.toggle('is-on', netOn);
+      netBtn.setAttribute('aria-pressed', netOn ? 'true' : 'false');
+      el.classList.toggle('is-net', netOn);
+      if (netOn) { cloud.appendChild(netGraph(net, items)); paintPanel(); return; }
       var seen = {}, groups = { shared: [], published: [], journal: [], search: [] };
       function add(src) {
         if (seen[src.key]) return;
@@ -509,7 +523,11 @@
       var startAt = feedPage;
       function toPage() { pages.style.scrollBehavior = 'auto'; pages.scrollLeft = pages.children[startAt].offsetLeft - pages.children[0].offsetLeft; pages.style.scrollBehavior = ''; }
       if (startAt) { toPage(); if (!pages.clientWidth) root.setTimeout(toPage, 0); }
-      fold.paint(filterOpen, picked.length || within);
+      paintPanel();
+    }
+    /** The filters' frame as things stand: open or folded, the buttons beside the search, the pull circle. */
+    function paintPanel() {
+      fold.paint(filterOpen, (netOn ? !!netPick : picked.length) || within);
       viewIcon(boxBtn, boxView);
       boxBtn.setAttribute('aria-pressed', boxView ? 'true' : 'false');
       boxBtn.setAttribute('aria-label', boxView ? 'Show the papers one by one' : 'Show the papers in boxes by ' + PAGE_TITLES[feedPage < 0 ? 0 : feedPage].toLowerCase());
@@ -755,6 +773,47 @@
       (x.sources || []).forEach(function (src) { if (src.role === 'journal' && readBy[src.key]) { var k = journalKey(readBy[src.key]); if (k && out.indexOf(k) < 0) out.push(k); } });
       return out;
     }
+    // ---- the network in the Public library: its authors with papers here (in the time chosen) in red; one tapped, only
+    // their papers below (tapped again, all of them)
+    function authorKeys(x) {
+      if (!x._ak) x._ak = ((x.ref && x.ref.authors) || []).map(function (a) { return TESS.reading.personKey(TESS.reading.libraryName(a)); });
+      return x._ak;
+    }
+    function nodeKey(d) { return TESS.reading.personKey(TESS.reading.libraryName(d.name)); }
+    function byAuthor(x, key) { return authorKeys(x).indexOf(key) >= 0; }
+    function netGraph(net, items) {
+      var since = within ? Date.now() - within * 86400000 : 0;
+      var have = {};
+      items.forEach(function (x) { if (!since || endOf(x.at) >= since) authorKeys(x).forEach(function (k) { have[k] = (have[k] || 0) + 1; }); });
+      var b = net.box || { x0: 0, y0: 0, x1: 300, y1: 300 }, pad = 14;
+      // at least a phone's width of graph units, as in the reading network: a small network keeps small labels
+      var w = Math.max(b.x1 - b.x0 + 2 * pad, 340), hgt = Math.max(b.y1 - b.y0 + 2 * pad, 160);
+      var x0 = (b.x0 + b.x1) / 2 - w / 2, y0 = (b.y0 + b.y1) / 2 - hgt / 2;
+      var svg = svgEl('svg', { 'class': 'feed-net-graph', viewBox: [x0, y0, w, hgt].join(' '), preserveAspectRatio: 'xMidYMid meet', role: 'img', 'aria-label': 'Your network' });
+      var at = {};
+      net.nodes.forEach(function (d) { at[d.key] = d; });
+      net.links.forEach(function (l) {
+        var a = at[l.a], c = at[l.b];
+        if (a && c) svg.appendChild(svgEl('line', { x1: a.x, y1: a.y, x2: c.x, y2: c.y, 'class': 'rg-link rg-e' + Math.max(0, Math.min(4, Math.round((l.n - 1) / Math.max(1, net.most - 1) * 4))), 'stroke-width': 1.2 }));
+      });
+      net.nodes.forEach(function (d) {
+        var k = nodeKey(d), n = have[k] || 0, on = netPick === k;
+        var gr = svgEl('g', { 'class': 'rg-node feed-net-node rg-step' + (d.step || 0) + (n ? ' has-papers' : '') + (on ? ' is-on' : ''), transform: 'translate(' + d.x + ' ' + d.y + ')', tabindex: '0', role: 'button',
+          'aria-label': displayName(d.name) + (n ? ', ' + plural(n, 'paper') + ' here' : '') });
+        if (d.read) gr.appendChild(svgEl('circle', { 'class': 'rg-ring', cx: 0, cy: 0, r: d.r + 1.4 }));
+        gr.appendChild(svgEl('circle', { 'class': 'rg-dot', cx: 0, cy: 0, r: d.r }));
+        var t = svgEl('text', { x: 0, y: d.r + 10, 'text-anchor': 'middle' });
+        t.textContent = d.label || displayName(d.name);
+        gr.appendChild(t);
+        function pick() { netPick = on ? null : k; draw(lastItems, lastWaiting); body.scrollTop = 0; }
+        gr.addEventListener('click', guard(pick));
+        gr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); guard(pick)(); } });
+        svg.appendChild(gr);
+      });
+      var picked0 = net.nodes.filter(function (d) { return nodeKey(d) === netPick; })[0];
+      return h('div.feed-net', svg,
+        h('p.feed-net-note', picked0 ? displayName(picked0.name) + '\u2019s papers below. Tap again for all.' : 'Authors in red have papers here. Tap one for their papers.'));
+    }
     var activeAt = -1;     // the page whose chips filter (-1: none); all the chips switched on are on it
     /** A paper stays if it has one of the chips switched on (or none is). */
     function passes(x) {
@@ -787,8 +846,9 @@
       }
       var list = items.slice();
       if (feedQuery) list = filtered(list);
-      // a paper stays if it has one of the chips switched on
-      if (picked.length) list = list.filter(passes);
+      // a paper stays if it has one of the chips switched on (the network shown: the author tapped in it, if any)
+      if (netOn) { if (netPick) list = list.filter(function (x) { return byAuthor(x, netPick); }); }
+      else if (picked.length) list = list.filter(passes);
       if (within) {
         var since = Date.now() - within * 86400000;
         list = list.filter(function (x) { return endOf(x.at) >= since; });

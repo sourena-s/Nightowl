@@ -51,6 +51,7 @@ Needs Android 7.0 or newer.
   your network switches sharing off. *Libraries* in the three-stripe menu switches to a library
   you added with its **+** (*View libraries of people you follow*); their papers are sorted under your own keywords and Concepts, and
   swiping right adds one to yours.
+- **Your network in the Public library**: in the reading network, *Use this network in the Public library* chooses one of its networks (kept on this device only). The Public library then has a network button beside its search: the network in place of the chips and the topic slider (the timeline stays), the authors with papers there in red; tapping one shows only their papers, tapping again all of them.
 - **Notes on Public library papers**: after a right swipe, *Write a note*; a paper with a note keeps a yellow quill.
 - **Profile**: a short bio, keyword chips and an institute taken from one of your papers.
 - **Open reading logic**: a switch on your profile shares your reading logic (the authors and journals you read with their keyword groups, your keywords and Concepts) openly: others see it on your profile and save what they want of it. It is brought up to date when you open your profile. In a conversation, the menu sends it to that person.
