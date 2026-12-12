@@ -63,3 +63,6 @@ html.is-iphone #views, html.is-iphone .tabbar { left: env(safe-area-inset-left);
 html.is-iphone button, html.is-iphone .tab, html.is-iphone .chip, html.is-iphone .label-chip, html.is-iphone .ltag, html.is-iphone .switch { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 /* from the Home Screen the clock and battery are white over the page: in the day theme they get a dark strip */
 html.is-iphone.is-standalone[data-theme="day"] body::before { content: ''; position: fixed; z-index: 60; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: #000; pointer-events: none; }
+
+/* the papers: room under the last one, so the end of its box's coloured line always scrolls into view */
+.paper-list { padding-bottom: 48px !important; }

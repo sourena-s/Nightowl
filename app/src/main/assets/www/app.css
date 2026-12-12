@@ -2158,7 +2158,6 @@ html[data-theme="day"] .year-chip { --on: #55555c; }
 /* the small cross that switches the chips off (and brings them back): level with the first row of chips (however many
    rows there are), straight under the time slider's All, and brighter */
 .filter-head.kw-head, .filter-panel .filter-head.kw-head { top: 12px; right: 3.5px; transform: none; }
-.kw-page1 .filter-head.kw-head, .filter-panel .kw-page1 .filter-head.kw-head { right: -14.5px; }
 .filter-head.kw-head .filter-box { color: var(--text); opacity: 1; }
 .filter-head.kw-head .filter-box.is-idle { opacity: .7; }
 /* the topics: one page at a time, chosen with the slider (no swiping); the new page's chips come in from a little above */
@@ -2270,3 +2269,12 @@ html[data-theme="day"] .rg-step3 { --rg: #1b64be; } html[data-theme="day"] .rg-s
 .kw-page .filter-sec > .filter-body, .kw-page .filter-sec > .label-cloud { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
 .kw-pages, .kw-page, .kw-page .filter-body, .kw-page .label-cloud { scrollbar-width: none; -ms-overflow-style: none; }
 .kw-pages::-webkit-scrollbar, .kw-page::-webkit-scrollbar, .kw-page .filter-body::-webkit-scrollbar, .kw-page .label-cloud::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* the chip windows: always the same height when open, whichever topic and however few chips, so the split under them
+   never moves; the cross in the same place on every topic, and it does not slide in with a topic's chips */
+.kw-pages { height: calc((100vh - 150px) / 3 - 40px) !important; height: calc((100dvh - 150px) / 3 - 40px) !important; min-height: 44px; align-items: stretch !important; }
+.kw-page { height: 100%; max-height: none !important; }
+.kw-page1 { flex-basis: 100% !important; padding-right: 0 !important; }
+.kw-page.is-entering > * { animation: none !important; }
+.kw-page.is-entering .filter-body { animation: topic-in .22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .kw-page.is-entering .filter-body { animation: none; } }
