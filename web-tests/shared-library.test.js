@@ -233,7 +233,7 @@ function oa(id, title, date) {
   const last = await page.$$eval('.rl .rl-sec', (n) => n.length ? n[n.length - 1].textContent : '');
   ok(/^Keywords and concepts/.test(last), 'the last tick, at the bottom: Keywords and concepts (' + last + ')');
   ok(await page.$eval('.rl-extra', (x) => x.getAttribute('aria-checked')) === 'true', 'ticked');
-  await page.click('.frame .btn-primary, .view .btn-primary.btn-block'); await wait(900);   // straight to Owen: no one to choose
+  await page.locator('.frame .btn-primary:visible, .view .btn-primary.btn-block:visible').first().click(); await wait(900);   // straight to Owen: no one to choose
   const sent = await page.evaluate(() => { const m = window.Android.__net.messages.filter((x) => x.list).pop(); return m && m.list; });
   const lib = sent && (sent.journals || []).filter((j) => j.kind === 'library')[0];
   ok(lib && lib.keywords.indexOf('Spindles') >= 0 && lib.concepts.some((c) => c.name === 'Rest'), 'sent with my keywords and Concepts');

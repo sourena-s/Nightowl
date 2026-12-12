@@ -116,7 +116,7 @@ async function phone() {
   await page.click('.tab[data-root=library]'); await page.waitForTimeout(400);
   const subs = await page.$$eval('.search-tabs button', (n) => n.map((x) => x.textContent));
   ok(subs.join('|') === 'Keywords|Authors|Journals', 'Search logic has three subtabs: ' + subs);
-  await page.click('.search-tabs [data-sub=concepts]'); await page.waitForTimeout(500);
+  await page.evaluate(() => { const b = document.querySelector('.search-tabs [data-sub=concepts]'); if (!b.classList.contains('is-on')) b.click(); }); await page.waitForTimeout(500);
   ok(await page.isVisible('.view-library .org-inline .org-cloud'), 'Keywords and Concepts open in the subtab');
   ok(await page.evaluate(() => { const b = document.querySelector('.view-library .org-inline-apply'); const n = document.querySelectorAll('.view-library .org-list .org-chip.is-on').length; return n ? !b.hidden : b.hidden; }), 'Apply only when there is something to apply (no Nothing chosen)');
   ok(!(await page.isVisible('.view-library .reading-lead')), 'without the reading lead');
@@ -147,12 +147,21 @@ async function phone() {
   await page.click('.view-library .org-new-concept-box .org-kw-no'); await page.waitForTimeout(200);
   ok(await page.evaluate(() => TESS.store.concepts().filter((c) => /big papers/i.test(c.name)).length) === 1, 'the same name again: not made twice');
   await page.screenshot({ path: '/tmp/kw-tab.png' });
-  await page.locator('.view-library .concept-chip').first().click(); await page.waitForTimeout(400);
-  ok(await page.evaluate(() => !document.activeElement || document.activeElement.tagName !== 'INPUT'), 'editing a Concept: no box takes the focus');
-  await page.click('.sheet .concept-pick .label-add'); await page.waitForTimeout(200);
-  await page.fill('.sheet .concept-pick .org-chip-edit', 'Owl pellets'); await page.click('.sheet .concept-pick .org-kw-ok'); await page.waitForTimeout(200);
-  ok(await page.locator('.sheet .concept-pick .label-chip.is-on', { hasText: 'Owl pellets' }).count() === 1, 'its New keyword chip adds one in place, ticked');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  // an existing Concept, tapped: the same list in place, its keywords first and ticked, a box at the bottom
+  await page.locator('.view-library .concept-chip').first().click(); await page.waitForTimeout(300);
+  ok(await page.isVisible('.view-library .org-concept-drop') && !(await page.$('.sheet')), 'a Concept tapped: its list in place, no sheet');
+  ok(await page.evaluate(() => !document.activeElement || document.activeElement.tagName !== 'INPUT'), 'no box takes the focus');
+  const firstRow = await page.$eval('.org-concept-drop .concept-drop-row', (r) => r.querySelector('input').checked);
+  ok(firstRow, 'its own keywords first, ticked');
+  await page.fill('.org-concept-drop .concept-drop-add input', 'Owl pellets'); await page.click('.org-concept-drop .concept-drop-add .org-kw-ok'); await page.waitForTimeout(150);
+  await page.locator('.org-concept-drop .btn-primary').click(); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => TESS.store.concepts().some((c) => c.words.indexOf('Owl pellets') >= 0)), 'a keyword typed at the bottom, saved with it');
+  // chosen keywords: Delete, Merge and Rename beside the search box, in colour; gone when nothing is chosen
+  await page.locator('.view-library .org-cloud .label-chip:not(.label-add)').first().click(); await page.waitForTimeout(200);
+  ok(await page.isVisible('.view-library .ribbon .org-sel-tools .org-sel-tool.is-delete') && await page.isVisible('.view-library .ribbon .org-sel-tool.is-rename'), 'a keyword chosen: the tools beside the search box');
+  ok(!(await page.$('.view-library .org-bar-tools .org-tool[aria-label=Delete]')), 'and not in the toolbox');
+  await page.locator('.view-library .org-cloud .label-chip.is-on').first().click(); await page.waitForTimeout(200);
+  ok(!(await page.isVisible('.view-library .org-sel-tools')), 'nothing chosen: the tools go');
   // a new keyword: a green tick beside the box saves it
   await page.click('.view-library .org-new-kw'); await page.waitForTimeout(200);
   ok(await page.isVisible('.view-library .org-kw-new .org-kw-ok'), 'New keyword: a box with a green tick');

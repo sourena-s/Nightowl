@@ -2347,7 +2347,7 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 /* Keywords (Search logic): the tools in one row at the top, then Setup AI models; keyword, Concept and change chips
    the size and spacing of the Personal library's topic chips; the changes in groups, as in the confirmation */
 .org-form { padding-top: 8px; }
-.org-form .org-bar-tools { grid-template-columns: repeat(5, 1fr); margin: 0 0 6px; }
+.org-form .org-bar-tools { grid-template-columns: repeat(2, 1fr); margin: 0 0 6px; }
 .org-form .org-tool { height: 50px; }
 .org-ai-models { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 4px; padding-left: 4px; padding-right: 4px; }
 .org-form .form-section { margin-top: 14px; margin-bottom: 4px; }
@@ -2426,3 +2426,19 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .org-inline-apply[hidden] { display: none; }
 .org-form .org-chip { max-width: 100%; white-space: normal; text-align: left; }   /* a change naming a paper may wrap */
 .fab { z-index: 20; }   /* above the paper boxes, whose heads stack for swiping */
+/* Delete, Merge and Rename beside the search box while keywords or Concepts are chosen, each in its own colour */
+.org-sel-tools { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.org-sel-tools[hidden] { display: none; }
+.org-sel-tool { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; }
+.org-sel-tool.is-delete { color: var(--danger); }
+.org-sel-tool.is-merge { color: var(--amber); }
+.org-sel-tool.is-rename { color: var(--link); }
+.org-sel-tool.is-frozen { opacity: .3; }
+/* a Concept's list: plain rows, close together, no chips */
+.concept-drop-list { max-height: 260px; overflow-y: auto; }
+.concept-drop-row { min-height: 0; gap: 6px; padding: 1px 0; line-height: 1.25; font-size: var(--fs-s); color: var(--text); }
+.concept-drop-row input { width: 15px; height: 15px; margin: 0; }
+.concept-drop-word { flex: 0 1 auto; }
+.concept-drop-add { display: flex; margin: 6px 0 0; }
+.concept-drop-add .org-chip-edit { flex: 1 1 auto; width: auto !important; }
+.org-drop-delete { color: var(--danger); margin-right: auto; }

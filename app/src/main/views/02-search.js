@@ -66,6 +66,7 @@
     var fab = h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28));
     function showSub(name) {
       if (name === 'reading') name = 'authors';
+      if (name !== 'concepts') Array.prototype.forEach.call(doc.querySelectorAll('.org-sel-tools'), function (x) { if (x.parentNode) x.parentNode.removeChild(x); });
       sub = name;
       drawSeg();
       var reading = sub !== 'search';
@@ -81,7 +82,7 @@
     lib.view = {
       el: el, body: lib.body,
       showSub: showSub,
-      onEnter: function () { showSub('authors'); },
+      onEnter: function () { showSub('concepts'); },   // every switch to this tab: its first subtab
       refresh: function () {
         D.clear(readHost);
         // Keywords and Concepts: made, merged and renamed here (by hand or with AI), drawn afresh on each visit
@@ -89,6 +90,7 @@
         readView.hidden = concepts; orgHost.hidden = !concepts;
         if (concepts) { openOrganise(orgHost); return; }
         D.clear(orgHost);
+        Array.prototype.forEach.call(doc.querySelectorAll('.org-sel-tools'), function (x) { if (x.parentNode) x.parentNode.removeChild(x); });
         readLead.textContent = sub === 'journals'
           ? 'The journals whose new papers come to your Public library, and the keywords they must have. Find more with the search above.'
           : 'The authors whose new papers come to your Public library (nobody is told), and the keywords they must have. Find more with the search above.';
