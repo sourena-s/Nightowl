@@ -983,6 +983,38 @@
     o[k] = now;
     S.setMeta('public_shares', JSON.stringify(o));
   }
+  // ---- a paper removed from your Personal library goes to low priority in the Public library (when it comes there)
+  // Kept on this phone as { doi:..., pmid:..., t:title: when }.
+  function refKeys(r) {
+    var out = [];
+    if (r && r.doi) out.push('doi:' + String(U.cleanDoi(r.doi) || r.doi).toLowerCase());
+    if (r && r.pmid) out.push('pmid:' + r.pmid);
+    if (r && r.title && String(r.title).length >= 12) out.push('t:' + U.titleKey(r.title));
+    return out;
+  }
+  var removedMemo = null;
+  function removedLow() {
+    var raw = S.getMeta('public_low_refs', '{}');
+    if (removedMemo && removedMemo.raw === raw) return removedMemo.o;
+    var o;
+    try { o = JSON.parse(raw); if (!o || typeof o !== 'object') o = {}; } catch (e) { o = {}; }
+    removedMemo = { raw: raw, o: o };
+    return o;
+  }
+  /** Papers about to leave the Personal library: marked low priority for the Public library. */
+  function lowerInPublic(refs) {
+    var o = JSON.parse(JSON.stringify(removedLow())), now = Date.now();
+    refs.forEach(function (r) { refKeys(r).forEach(function (k) { o[k] = now; }); });
+    var keys = Object.keys(o);
+    if (keys.length > 6000) keys.sort(function (a, b) { return o[a] - o[b]; }).slice(0, keys.length - 6000).forEach(function (k) { delete o[k]; });
+    S.setMeta('public_low_refs', JSON.stringify(o));
+  }
+  function wasRemoved(r) { var o = removedLow(); return refKeys(r).some(function (k) { return !!o[k]; }); }
+  function forgetRemoved(r) {
+    var o = JSON.parse(JSON.stringify(removedLow())), ch = false;
+    refKeys(r).forEach(function (k) { if (o[k]) { delete o[k]; ch = true; } });
+    if (ch) S.setMeta('public_low_refs', JSON.stringify(o));
+  }
   /** Until when a paper is held (shared publicly in the last week): a Date, or null when it can be removed. */
   function heldUntil(r) {
     var at = publicShares()[shareKey(r)];
@@ -1018,6 +1050,7 @@
       title: 'Delete ' + plural(ids.length, 'reference') + '?', danger: true, confirm: 'Delete',
       body: 'Tesseract removes ' + what + (pdfs ? ' and ' + (pdfs === 1 ? 'its PDF' : plural(pdfs, 'PDF')) : '') + ' from this phone. This cannot be undone.',
       onConfirm: guard(function () {
+        lowerInPublic(ids.map(function (id) { return S.get(id); }).filter(Boolean));
         ids.forEach(function (id) {
           var file = S.remove(id);
           if (file) bridge.deleteFile(file);
@@ -2840,6 +2873,7 @@
           title: 'Delete this reference?', danger: true, confirm: 'Delete',
           body: r.pdf ? 'The reference and its PDF are removed from Tesseract. This cannot be undone.' : 'The reference is removed from Tesseract. This cannot be undone.',
           onConfirm: guard(function () {
+            lowerInPublic([r]);
             var file = S.remove(r.id);
             if (file) bridge.deleteFile(file);
             pop();
@@ -4821,6 +4855,7 @@
     var n = 0;
     ids.forEach(function (id) {
       if (!S.get(id) || heldUntil(S.get(id))) return;
+      lowerInPublic([S.get(id)]);
       var file = S.remove(id);
       if (file) bridge.deleteFile(file);
       n++;
@@ -5768,10 +5803,11 @@
     function lowMap() { try { var o = JSON.parse(S.getMeta('public_low', '{}')); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
     var low = lowMap(), lowNow = {}, lowOpen = false, copiedNow = {};
     function keyOf(x) { return x.feed && x.ref._item ? x.ref._item.key : x.share ? 's:' + x.share.key : 'd:' + (x.ref.doi || x.ref.title); }
-    function isLow(x) { return !!low[keyOf(x)]; }
+    // low: swiped left here, or removed from your Personal library
+    function isLow(x) { return !!low[keyOf(x)] || (!!x.ref && wasRemoved(x.ref) && S.checkDuplicates([x.ref])[0] == null); }
     function setLow(x, on, card) {
       var k = keyOf(x);
-      if (on) { low[k] = Date.now(); lowNow[k] = 1; } else { delete low[k]; delete lowNow[k]; keepSaved(x, card); }
+      if (on) { low[k] = Date.now(); lowNow[k] = 1; } else { delete low[k]; delete lowNow[k]; keepSaved(x, card); if (x.ref) forgetRemoved(x.ref); }
       var keys = Object.keys(low);
       if (keys.length > 5000) keys.sort(function (a, b) { return low[a] - low[b]; }).slice(0, keys.length - 5000).forEach(function (o) { delete low[o]; });
       S.setMeta('public_low', JSON.stringify(low));
@@ -5954,8 +5990,10 @@
       // notices (corrections, withdrawals, expressions of concern ...): after everything else, in a box of their own
       var notices = list.filter(function (x) { return noticeOf(x); });
       if (notices.length) list = list.filter(function (x) { return !noticeOf(x); });
-      var lowPart = list.filter(function (x) { var k = keyOf(x); return low[k] && !lowNow[k]; });
-      list = list.filter(function (x) { var k = keyOf(x); return !(low[k] && !lowNow[k]); });
+      // low priority: swiped left (before this visit), or removed from your Personal library
+      function lowDown(x) { var k = keyOf(x); return lowNow[k] ? false : !!low[k] || isLow(x); }
+      var lowPart = list.filter(lowDown);
+      list = list.filter(function (x) { return !lowDown(x); });
       // copied to the Personal library: it stays where it is during this visit (or until a refresh), then goes to the
       // green group at the bottom, above the out-of-scope ones
       var done = list.filter(function (x) { return x.copied && !copiedNow[keyOf(x)]; });

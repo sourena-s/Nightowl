@@ -591,6 +591,7 @@
     var n = 0;
     ids.forEach(function (id) {
       if (!S.get(id) || heldUntil(S.get(id))) return;
+      lowerInPublic([S.get(id)]);
       var file = S.remove(id);
       if (file) bridge.deleteFile(file);
       n++;

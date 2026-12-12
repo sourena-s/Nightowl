@@ -230,6 +230,24 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await page.click('.tab[data-root=folders]'); await wait(600); await page.click('.tab[data-root=feed]'); await wait(800);
   ok(!(await ref('10.1234/w2')), 'left the Public library: out of the Personal library');
 
+  // ---- saved from the Public library, then deleted from the Personal library: low priority in the Public library
+  await page.evaluate(() => {
+    const oa = JSON.stringify({ id: 'https://openalex.org/W3', doi: 'https://doi.org/10.1234/w3', display_name: 'Glymphatic flow in owls', publication_year: 2026, publication_date: '2026-12-10', type: 'article', authorships: [{ author: { id: 'A1', display_name: 'Athene Noctua' }, author_position: 'first' }], primary_location: { source: { display_name: 'eLife' } } });
+    window.Android.__feedRows = [{ follow: 1, key: 'doi:10.1234/w3', kind: 'openalex', date: '2026-12-10', raw: oa }];
+    window.Android.checkFeed(true);
+  });
+  await page.click('.tab[data-root=folders]'); await wait(400); await page.click('.tab[data-root=feed]'); await wait(1500);
+  await swipe('Glymphatic flow', 160, fv);
+  ok(await ref('10.1234/w3'), 'saved by a swipe');
+  await page.click('.tab[data-root=folders]'); await wait(700);
+  const gb = await card('Glymphatic flow').locator('.pcard-head').boundingBox();
+  await page.mouse.move(gb.x + 30, gb.y + 15); await page.mouse.down(); await wait(700); await page.mouse.up(); await wait(400);
+  await page.click('.pick-bar .pick-delete'); await wait(300);
+  await page.locator('.overlay-dialog .dialog-buttons button', { hasText: 'Delete' }).click(); await wait(500);
+  ok(!(await ref('10.1234/w3')), 'deleted from the Personal library');
+  await page.click('.tab[data-root=feed]'); await wait(1200);
+  ok(/Out of scope\s*2/.test(await page.textContent('.view-feed .low-part')), 'and low priority in the Public library (with the one swiped left): ' + await page.textContent('.view-feed .low-part'));
+
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();
   console.log('swipe-panel: ' + passed + ' passed, ' + failed + ' failed');

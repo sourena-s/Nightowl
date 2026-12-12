@@ -681,10 +681,11 @@
     function lowMap() { try { var o = JSON.parse(S.getMeta('public_low', '{}')); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
     var low = lowMap(), lowNow = {}, lowOpen = false, copiedNow = {};
     function keyOf(x) { return x.feed && x.ref._item ? x.ref._item.key : x.share ? 's:' + x.share.key : 'd:' + (x.ref.doi || x.ref.title); }
-    function isLow(x) { return !!low[keyOf(x)]; }
+    // low: swiped left here, or removed from your Personal library
+    function isLow(x) { return !!low[keyOf(x)] || (!!x.ref && wasRemoved(x.ref) && S.checkDuplicates([x.ref])[0] == null); }
     function setLow(x, on, card) {
       var k = keyOf(x);
-      if (on) { low[k] = Date.now(); lowNow[k] = 1; } else { delete low[k]; delete lowNow[k]; keepSaved(x, card); }
+      if (on) { low[k] = Date.now(); lowNow[k] = 1; } else { delete low[k]; delete lowNow[k]; keepSaved(x, card); if (x.ref) forgetRemoved(x.ref); }
       var keys = Object.keys(low);
       if (keys.length > 5000) keys.sort(function (a, b) { return low[a] - low[b]; }).slice(0, keys.length - 5000).forEach(function (o) { delete low[o]; });
       S.setMeta('public_low', JSON.stringify(low));
@@ -867,8 +868,10 @@
       // notices (corrections, withdrawals, expressions of concern ...): after everything else, in a box of their own
       var notices = list.filter(function (x) { return noticeOf(x); });
       if (notices.length) list = list.filter(function (x) { return !noticeOf(x); });
-      var lowPart = list.filter(function (x) { var k = keyOf(x); return low[k] && !lowNow[k]; });
-      list = list.filter(function (x) { var k = keyOf(x); return !(low[k] && !lowNow[k]); });
+      // low priority: swiped left (before this visit), or removed from your Personal library
+      function lowDown(x) { var k = keyOf(x); return lowNow[k] ? false : !!low[k] || isLow(x); }
+      var lowPart = list.filter(lowDown);
+      list = list.filter(function (x) { return !lowDown(x); });
       // copied to the Personal library: it stays where it is during this visit (or until a refresh), then goes to the
       // green group at the bottom, above the out-of-scope ones
       var done = list.filter(function (x) { return x.copied && !copiedNow[keyOf(x)]; });
