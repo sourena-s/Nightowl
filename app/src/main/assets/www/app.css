@@ -2443,3 +2443,6 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .concept-drop-add .org-chip-edit { flex: 1 1 auto; width: auto !important; }
 .org-drop-delete { color: var(--danger); margin-right: auto; }
 .org-concept-drop.is-in-row { flex: 0 0 100%; box-sizing: border-box; margin: 2px 0 4px; }   /* under its chip, the rest below */
+/* the Share button on a saved paper: no box round it */
+.copied-share { border: 0 !important; padding: 4px 6px; }
+.profile-switches .net-label { width: 21em; }   /* room for the longest: Personal library is open to your followers */

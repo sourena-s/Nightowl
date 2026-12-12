@@ -2407,7 +2407,7 @@
               return h('button.action', { type: 'button', role: 'radio', 'aria-checked': 'false', onclick: ui.guard(function () { entry.close(); set(c[0]); }) },
                 h('span.action-icon', h('span.radio-dot')), h('span.action-text', h('span.action-label', c[1]), h('span.action-hint', c[2])));
             }))));
-        }) }, h('span.net-label', now === 'everyone' ? 'Reading logic open to all' : now === 'followers' ? 'Reading logic open to followers' : 'Reading logic private'), box);
+        }) }, h('span.net-label', now === 'everyone' ? 'Reading logic is open to everyone' : now === 'followers' ? 'Reading logic is open to your followers' : 'Reading logic is private'), box);
     }
 
     /**
@@ -2433,7 +2433,7 @@
               return h('button.action', { type: 'button', role: 'radio', 'aria-checked': 'false', onclick: ui.guard(function () { entry.close(); set(c[0]); }) },
                 h('span.action-icon', h('span.radio-dot')), h('span.action-text', h('span.action-label', c[1]), h('span.action-hint', c[2])));
             }))));
-        }) }, h('span.net-label', now === 'everyone' ? 'Personal library open to all' : now === 'followers' ? 'Personal library open to followers' : 'Personal library private'), box);
+        }) }, h('span.net-label', now === 'everyone' ? 'Personal library is open to everyone' : now === 'followers' ? 'Personal library is open to your followers' : 'Personal library is private'), box);
     }
 
     function networkToggle() {

@@ -47,6 +47,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   const boxes = await page.$$eval('.view-folders .view-body .shelf-box .shelf-name', (n) => n.map((x) => x.textContent));
   ok(boxes.length === 1 && /Alba/.test(boxes[0]), 'an author chosen: one box, theirs (' + boxes + ')');
   await page.click('.tab[data-root=feed]'); await wait(1500);
+  await page.click('.tab[data-root=folders]'); await wait(400); await page.click('.tab[data-root=feed]'); await wait(800);   // seen once: out of the New box
   await pageTo('.view-feed', 2); await wait(800);
   const fChips = await page.$$eval('.view-feed .feed-pages > :nth-child(3) .label-chip', (n) => n.map((x) => x.textContent));
   ok(fChips.indexOf("Alzheimer's Dement") >= 0 && fChips.indexOf('Brain') >= 0, 'Public library: the journals the papers appeared in (' + fChips + ')');

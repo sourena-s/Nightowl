@@ -116,8 +116,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
   ok(!(await page.$('.sheet')) && !(await page.$('.view-folders .pcard.is-open')), 'Done: the box closes');
   await swipe('.view-folders .view-body .pcard', -160);
   ok(await page.$('.view-folders .pcard.is-doomed'), 'swiped left: marked to be removed');
-  await swipe('.view-folders .view-body .pcard', 160);
-  ok(!(await page.$('.view-folders .pcard.is-doomed')), 'swiped right: kept');
+  await page.click('.view-folders .pcard.is-doomed .pcard-head'); await wait(300);
+  ok(!(await page.$('.view-folders .pcard.is-doomed')), 'tapped: kept');
 
   // ---- steps 8 to 11: the +, the menu, the Public library and its example papers
   await next();

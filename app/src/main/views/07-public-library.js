@@ -581,6 +581,10 @@
     }
     function drawBoxes(list) {
       var page = feedPage < 0 ? 0 : feedPage, groups = {}, order = [], none = [];
+      // the new papers of this update (the number on the tab): together in a yellow box first, until the next visit,
+      // when they are sorted into the other boxes as any paper
+      var news = list.filter(function (x) { return x.fresh; });
+      if (news.length) list = list.filter(function (x) { return !x.fresh; });
       // chips chosen on this page: only their boxes (a paper by two chosen authors stands in both)
       var only = picked.length && activeAt === page ? picked : null;
       list.forEach(function (x) {
@@ -604,10 +608,11 @@
       var gs = order.map(function (k) { return groups[k]; });
       if (page === 0) { var at = {}; S.concepts().forEach(function (c, i) { at['c:' + U.fold(c.name)] = i; }); gs.sort(function (a, b) { return at[a.key] - at[b.key]; }); }
       else gs.sort(function (a, b) { return b.items.length - a.items.length || a.name.localeCompare(b.name); });
-      if (!gs.length && !none.length) return;
+      if (!gs.length && !none.length && !news.length) return;
       var host = h('div.boxes-host');
       body.appendChild(host);
       var makers = gs.map(function (g) { return function () { return feedBox(g.name, page + '|' + g.key, g.items, false); }; });
+      if (news.length) makers.unshift(function () { return feedBox('New', '\u0000new', news, false, '#F3B63F'); });
       if (none.length) makers.push(function () { return feedBox('Uncategorized', page + '|\u0000none', none, true); });
       paced('feed', host, makers);
     }
@@ -662,8 +667,10 @@
       S.setMeta('public_low', JSON.stringify(low));
       // taken back in the low-priority part: it goes up among the others at once
       if (!on && card && card.closest('.low-part')) { draw(lastItems, lastWaiting, true); return; }
-      if (card) markLow(card, on);
-      else draw(lastItems, lastWaiting, true);
+      if (card) {
+        markLow(card, on);
+        // overridden: neutral in the Public library (a saved copy stays in your Personal library, not removed)
+      } else draw(lastItems, lastWaiting, true);
       // out of scope, but already kept in the Personal library: ask whether to take it out of there too
       if (on) {
         var have = S.checkDuplicates([x.ref])[0];
@@ -682,7 +689,7 @@
         var cp = card.querySelector('.pcard-copied');
         if (cp) cp.parentNode.removeChild(cp);
         var hd = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-doomline');
-        if (hd && !line) hd.appendChild(h('span.pcard-doomline', 'Also removed from your Personal library. Swipe right to keep it.'));
+        if (hd && !line) hd.appendChild(h('span.pcard-doomline', 'It also leaves your Personal library.'));
       }
     }
     function keepSaved(x, card) {

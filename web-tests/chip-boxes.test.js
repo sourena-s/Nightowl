@@ -42,6 +42,8 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   ok(JSON.stringify(b) === '["Dementia","Eyes"]', 'Personal, Concepts Dementia and Eyes: their two boxes, no Uncategorized (' + b + ')');
   // Public library, boxes on
   await page.click('.tab[data-root=feed]'); await wait(1500);
+  // seen once (leaving marks this update's new papers seen): no longer grouped in the New box
+  await page.click('.tab[data-root=folders]'); await wait(400); await page.click('.tab[data-root=feed]'); await wait(800);
   if (!(await page.$('.view-feed .view-body .shelf-box'))) { await page.click('.view-feed .feed-boxes'); await wait(600); }
   await pageTo('.view-feed', 1); await wait(700);
   for (const k of ['Tau', 'Vision']) { await page.locator('.view-feed .feed-pages > :nth-child(2) .label-chip', { hasText: new RegExp('^' + k) }).first().evaluate((c) => c.click()); await wait(500); }

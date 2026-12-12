@@ -109,15 +109,17 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await page.click('.sheet .btn-primary'); await wait(900);
   ok(await page.evaluate(() => window.Android.__net.sends.some((x) => x.recipient === 'u-cat' && x.doi === '10.7777/sleep')), 'sent');
 
-  // ---- left: marked, faint, kept by swiping right; removed when leaving
+  // ---- left: marked, red, not swipeable; a tap keeps it; removed when leaving
   await swipe('Tau seeds', -160);
-  ok(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed')) && /Deleted when you leave\. Swipe right to keep\./.test(await card('Tau seeds').textContent()), 'swiped left: faint, with the line');
-  await swipe('Tau seeds', -160);
-  ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed'))) && await card('Tau seeds').locator('.pcard-panel').count() === 0, 'swiped left again: kept (neutral)');
+  ok(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed')) && /This paper will be deleted\. Tap to override\./.test(await card('Tau seeds').textContent()), 'swiped left: red, with the line (Tap to override)');
+  await swipe('Tau seeds', 160);
+  ok(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed')) && await card('Tau seeds').locator('.pcard-panel').count() === 0, 'red: a swipe does nothing');
+  await card('Tau seeds').locator('.pcard-head').click(); await wait(300);
+  ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed') || c.classList.contains('is-open'))), 'tapped: kept (neutral), not opened');
   await swipe('Tau seeds', -160);
   ok(!(await page.$('.overlay-dialog')) && await ref('10.7777/tau'), 'no question asked, still in the library for now');
-  await swipe('Tau seeds', 160);
-  ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed'))) && await card('Tau seeds').locator('.pcard-panel').count() === 0, 'swiped right: kept (no panel)');
+  await card('Tau seeds').locator('.pcard-head').click(); await wait(300);
+  ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed'))) && await card('Tau seeds').locator('.pcard-panel').count() === 0, 'tapped again: kept (no panel)');
   await swipe('Tau seeds', -160);
   await page.click('.tab[data-root=feed]'); await wait(800);
   ok(!(await ref('10.7777/tau')), 'left the library: removed');
@@ -209,16 +211,20 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   await swipe('Astrocytes clear', 160, fv);
   ok(await ref('10.1234/w2'), 'saved by a swipe');
   await swipe('Astrocytes clear', -160, fv);
-  ok(!(await page.$('.overlay-dialog')) && await ref('10.1234/w2') && /Also removed from your Personal library/.test(await card('Astrocytes clear', fv).textContent()), 'swiped left: marked to leave the Personal library too, nothing asked');
+  ok(!(await page.$('.overlay-dialog')) && await ref('10.1234/w2') && /It also leaves your Personal library/.test(await card('Astrocytes clear', fv).textContent()), 'swiped left: marked to leave the Personal library too, nothing asked');
+  await card('Astrocytes clear', fv).locator('.pcard-head').click(); await wait(400);
+  ok(await card('Astrocytes clear', fv).evaluate((c) => !c.classList.contains('is-copied') && !c.classList.contains('is-low')) && !/also leaves/.test(await card('Astrocytes clear', fv).textContent()) && await ref('10.1234/w2'), 'tapped: overridden, neutral, and its saved copy stays');
   await swipe('Astrocytes clear', 160, fv);
-  ok(await card('Astrocytes clear', fv).evaluate((c) => c.classList.contains('is-copied') && !c.classList.contains('is-low')) && !/Also removed/.test(await card('Astrocytes clear', fv).textContent()), 'swiped right: kept, green again');
+  ok(await card('Astrocytes clear', fv).evaluate((c) => c.classList.contains('is-copied')), 'swiped right: green again');
   await swipe('Astrocytes clear', -160, fv);
   const ac = () => card('Astrocytes clear', fv);
-  ok(await ac().evaluate((c) => c.classList.contains('is-low')) && /Swipe right to keep\./.test(await ac().textContent()), 'red: swipe right to keep');
+  ok(await ac().evaluate((c) => c.classList.contains('is-low')) && /This paper is out of scope\. Tap to override\./.test(await ac().textContent()), 'red: Tap to override');
   await swipe('Astrocytes clear', -160, fv);
-  ok(await ac().evaluate((c) => c.classList.contains('is-low')), 'red: a swipe to the left does nothing');
   await swipe('Astrocytes clear', 160, fv);
-  ok(await ac().evaluate((c) => c.classList.contains('is-copied') && !c.classList.contains('is-low')) && await ref('10.1234/w2'), 'red, swiped right: green, saved (not neutral)');
+  ok(await ac().evaluate((c) => c.classList.contains('is-low')), 'red: no swipe does anything');
+  await ac().locator('.pcard-head').click(); await wait(400);
+  ok(await ac().evaluate((c) => !c.classList.contains('is-copied') && !c.classList.contains('is-low')) && await ref('10.1234/w2'), 'red, tapped: neutral in the Public library (its saved copy not removed)');
+  await swipe('Astrocytes clear', 160, fv);
   await swipe('Astrocytes clear', -160, fv);
   ok(await ac().evaluate((c) => c.classList.contains('is-low') && !c.classList.contains('is-copied')) && await ref('10.1234/w2'), 'green, swiped left: red at once (not neutral), removed on leaving');
   await page.click('.tab[data-root=folders]'); await wait(600); await page.click('.tab[data-root=feed]'); await wait(800);

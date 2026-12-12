@@ -267,6 +267,24 @@ async function notices() {
   ok(!topTitles.some((t) => /Correction|Retraction/.test(t)), 'no notice among the papers');
   ok(boxes[boxes.length - 1] === 'Corrections and notices', 'notices in their own box, last: ' + boxes);
   ok(await page.$eval('.view-feed .notice-part .shelf-cite.is-withdrawn', (e) => getComputedStyle(e).color) !== await page.$eval('.view-feed .notice-part .shelf-cite:not(.is-withdrawn)', (e) => getComputedStyle(e).color), 'the withdrawal in red');
+  // ---- a paper swiped right (saved, green): its pen edits the copy in the Personal library; Share without a box
+  await page.evaluate(() => { const b = document.querySelector('.view-feed .view-body'); b.scrollTop = 0; });
+  const head = page.locator('.view-feed .view-body > .pcard', { hasText: 'Sleep spindles in barn owls' }).locator('.pcard-head');
+  const bb = await head.boundingBox();
+  await page.mouse.move(bb.x + 20, bb.y + 20); await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(bb.x + 20 + 16 * i, bb.y + 20);
+  await page.mouse.up(); await page.waitForTimeout(500);
+  const saved = page.locator('.view-feed .pcard.is-copied', { hasText: 'Sleep spindles in barn owls' });
+  ok(await saved.locator('.pcard-copied .panel-edit').count() === 1, 'saved: the pen on its green line');
+  ok(await saved.locator('.copied-share').evaluate((b) => getComputedStyle(b).borderTopWidth === '0px'), 'and Share without a box round it');
+  await saved.locator('.pcard-copied .panel-edit').click(); await page.waitForTimeout(500);
+  ok(await page.isVisible('.view:not(.is-hidden) .bar-title') && /Edit/i.test(await page.textContent('.view:not(.is-hidden) .bar-title')), 'the pen opens the paper\u2019s form (its copy in your library)');
+  await page.evaluate(() => TESS.views.back()); await page.waitForTimeout(400);
+  // ---- boxes view: this update's new papers together first, in a yellow box
+  await page.click('.view-feed .feed-boxes'); await page.waitForTimeout(600);
+  const firstBox = await page.$eval('.view-feed .view-body .shelf-box .shelf-name', (n) => n.textContent).catch(() => '');
+  ok(firstBox === 'New', 'boxes: the new papers first, in a box of their own: ' + firstBox);
+  await page.click('.view-feed .feed-boxes'); await page.waitForTimeout(300);
   ok(!app.errors.length, 'no page errors: ' + app.errors.join('; '));
   await app.browser.close();
 }

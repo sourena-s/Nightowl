@@ -169,7 +169,7 @@
   function markLow(card, on) {
     card.classList.toggle('is-low', on);
     var head = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-lowline');
-    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'Out of scope. Swipe right to keep.'));
+    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'This paper is out of scope. Tap to override.'));
     if (!on && line) line.parentNode.removeChild(line);
   }
 
@@ -277,9 +277,24 @@
       if (s0.dx > 0 && ctx.panel && s0.level > 0) { if (ctx.saveBySwipe) togglePanel(card, x, ctx); else toggleShareButton(card, x, ctx); return; }
       if (s0.dx > 0 && !ctx.panel && s0.level > 0) ctx.add(x, card);
     }
+    // a red paper (out of scope, or to be removed) does not swipe: a tap keeps it (before anything else hears the tap)
+    function isRed() { return card.classList.contains('is-low') || card.classList.contains('is-doomed'); }
+    var redDown = null;   // where the finger last went down on the paper (a tap moves less than 10px)
+    card.addEventListener('pointerdown', function (e) { redDown = { x: e.clientX, y: e.clientY }; }, true);
+    card.addEventListener('click', guard(function (e) {
+      if (!isRed() || e.target.closest('.pcard-panel, .swipe-under')) return;
+      // the click that ends a swipe (the one that just made it red, or a drag on it now) is not a tap
+      var dragged = redDown && (Math.abs(e.clientX - redDown.x) > 10 || Math.abs(e.clientY - redDown.y) > 10);
+      if (dragged) { e.stopPropagation(); e.preventDefault(); return; }
+      e.stopPropagation(); e.preventDefault();
+      var doomed = ctx.isDoomed ? ctx.isDoomed(x) : false;
+      if (doomed && ctx.undoom) { ctx.undoom(x, card); return; }
+      if (ctx.setLow) ctx.setLow(x, false, card);
+    }), true);
     // a swipe starts on the paper's head or, when it is open, anywhere on it (not on its buttons, links or fields)
     card.addEventListener('pointerdown', function (e) {
       if (e.button !== 0 || e.target.closest('.swipe-under')) return;
+      if (isRed()) return;   // red: no swiping
       if (!e.target.closest('.pcard-head') && !e.target.closest('.pcard-panel') && !(card.classList.contains('is-open') && e.target.closest('.pcard-fold'))) return;
       if (e.target.closest('button, a, input, textarea, select') || ctx.off && ctx.off()) return;
       if (panelCard) return;   // a panel open: no swiping (its tick, or a tap elsewhere, closes it)
@@ -325,6 +340,8 @@
     if (pen) pen.parentNode.removeChild(pen);
     card.classList.remove('has-panel', 'has-pub-panel');
     if (panelCard === card) panelCard = null;
+    // a saved Public library paper keeps its own pen on its green line
+    if (card.classList.contains('is-copied') && card.querySelector('.pcard-copied')) markCopied(card, true);
   }
   // another paper tapped: closed when the tap ends (closing it as the finger comes down would move the papers under it,
   // and a hold there would not start); another paper swiped: closed as the swipe starts (swipeable)
@@ -361,7 +378,11 @@
     // (a Public library paper: after "Copied to your Personal library")
     var chips = head.querySelectorAll('.pcard-tags > .ltag:not(.ltag-add)'), last = chips.length ? chips[chips.length - 1] : null;
     var copied = head.querySelector('.pcard-copied');
-    if (pub && copied) copied.appendChild(pen);
+    if (pub && copied) {
+      // the panel's pen (it opens the panel again after the form) in place of the green line's own
+      var own = copied.querySelector('.panel-edit');
+      if (own) copied.replaceChild(pen, own); else copied.appendChild(pen);
+    }
     else if (last) last.parentNode.insertBefore(pen, last.nextSibling);
     else (head.querySelector('.pcard-meta') || head.querySelector('.pcard-title')).appendChild(pen);
     card.classList.add('has-panel');
@@ -553,7 +574,7 @@
   function markDoomed(card, on) {
     card.classList.toggle('is-doomed', on);
     var hd = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-doomline');
-    if (on && !line && hd) hd.appendChild(h('span.pcard-doomline', 'Deleted when you leave. Swipe right to keep.'));
+    if (on && !line && hd) hd.appendChild(h('span.pcard-doomline', 'This paper will be deleted. Tap to override.'));
     if (!on && line) line.parentNode.removeChild(line);
   }
   function removeDoomed() {
@@ -580,6 +601,14 @@
     var head = card.querySelector('.pcard-head'), old = card.querySelector('.pcard-copied');
     var pen = old ? old.querySelector('.panel-edit') : null;   // the panel open: its pen stays on the line
     if (old) old.parentNode.removeChild(old);
+    // saved: the pen edits its copy in your Personal library (keywords, note and the rest), as there
+    if (!pen && card.swipeOf) pen = h('button.panel-edit', { type: 'button', 'aria-label': 'Edit this paper', title: 'Edit', onclick: guard(function (e) {
+      if (e) e.stopPropagation();   // the paper itself does not open
+      var x = card.swipeOf.x, id = x.have;
+      if (id === undefined || id === null) id = S.checkDuplicates([x.ref])[0];
+      if (id === null || id === undefined) return;
+      openEdit(id, null, function () { refreshLibrary(false); });
+    }) }, icon('pencil', 15));
     var shareBtn = shareHint && card.swipeOf ? h('button.copied-share', { type: 'button', 'aria-label': 'Share this paper', onclick: guard(function (e) {
       if (e) e.stopPropagation();   // the paper itself does not open
       shareBox(card, card.swipeOf.x, card.swipeOf.ctx);
