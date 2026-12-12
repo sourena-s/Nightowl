@@ -107,6 +107,11 @@
       var lost = listed && Array.isArray(listed.files) ? S.forgetMissingPdfs(listed.files) : 0;
       if (lost) root.setTimeout(function () { D.toast((lost === 1 ? '1 PDF was' : lost + ' PDFs were') + ' not on this phone, so those papers show Find PDF again.'); }, 1200);
     } catch (e) { /* keep the links */ }
+    // a preprint and its journal version kept as two papers (from before they were joined on arrival): joined now
+    try {
+      var joinedN = S.joinVersionPairs ? S.joinVersionPairs() : 0;
+      if (joinedN) root.setTimeout(function () { D.toast(joinedN === 1 ? 'A preprint joined its journal version' : joinedN + ' preprints joined their journal versions'); }, 1600);
+    } catch (e) { /* the library as it is */ }
     roots.library = buildLibrary();
     roots.folders = buildFolders();
     roots.feed = buildFeed();

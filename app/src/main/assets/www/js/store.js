@@ -1035,27 +1035,43 @@
     var index = { byDoi: {}, byPmid: {}, byTitle: {} };
     var offset = 0, chunk;
     do {
-      chunk = query('SELECT id, doi_key, pmid, title_key, year, sort_author FROM refs ORDER BY id LIMIT 2000 OFFSET ' + offset);
+      chunk = query('SELECT id, doi_key, pmid, title_key, year, sort_author, type, journal FROM refs ORDER BY id LIMIT 2000 OFFSET ' + offset);
       for (var i = 0; i < chunk.length; i++) {
         var c = chunk[i];
-        indexAdd(index, Number(c.id), c.doi_key || '', c.pmid || '', c.title_key || '', c.year === null ? null : Number(c.year), c.sort_author || '');
+        indexAdd(index, Number(c.id), c.doi_key || '', c.pmid || '', c.title_key || '', c.year === null ? null : Number(c.year), c.sort_author || '',
+          isPre({ type: c.type, doi: c.doi_key, journal: c.journal }));
       }
       offset += chunk.length;
     } while (chunk.length === 2000);
     return index;
   }
 
-  function indexAdd(index, id, doiKey, pmid, titleKey, year, sortAuthor) {
+  function indexAdd(index, id, doiKey, pmid, titleKey, year, sortAuthor, pre) {
     if (doiKey && !has(index.byDoi, doiKey)) index.byDoi[doiKey] = id;
     if (pmid && !has(index.byPmid, pmid)) index.byPmid[pmid] = id;
     if (titleKey) {
       if (!has(index.byTitle, titleKey)) index.byTitle[titleKey] = [];
-      index.byTitle[titleKey].push({ id: id, doiKey: doiKey, pmid: pmid, year: year, author: sortAuthor });
+      index.byTitle[titleKey].push({ id: id, doiKey: doiKey, pmid: pmid, year: year, author: sortAuthor, pre: !!pre });
     }
   }
 
   function indexAddRef(index, id, ref) {
-    indexAdd(index, id, (ref.doi || '').toLowerCase(), ref.pmid || '', U.titleKey(ref.title), ref.year || null, M.sortAuthor(ref));
+    indexAdd(index, id, (ref.doi || '').toLowerCase(), ref.pmid || '', U.titleKey(ref.title), ref.year || null, M.sortAuthor(ref), isPre(ref));
+  }
+
+  /** A preprint (bioRxiv, arXiv ...), by its type, DOI or server. */
+  function isPre(r) { return TESS.records && TESS.records.isPreprint ? TESS.records.isPreprint(r) : r.type === 'preprint'; }
+  /**
+   * A preprint and its journal version joined in one record: the journal version's details (DOI, journal, volume,
+   * pages, date ...) first, the gaps filled from the preprint, keywords and notes of both; the preprint's DOI kept as
+   * the record's preprint.
+   */
+  function joinVersions(a, b) {
+    var journal = isPre(a) ? b : a, pre = journal === a ? b : a;
+    var out = M.mergeRefs(journal, pre).ref;
+    if (pre.doi || pre.url) out.preprint = out.preprint || pre.doi || pre.url;
+    if (out.type === 'preprint') out.type = journal.type && journal.type !== 'preprint' ? journal.type : 'article';
+    return out;
   }
 
   /** Id of the record this reference duplicates, or null. Same DOI, same PubMed ID, or same title with compatible year and first author. */
@@ -1068,21 +1084,58 @@
     // A short title ("Editorial", "A chapter") proves little: then year and first author must both agree exactly.
     var strict = tk.length < 12;
     var mine = M.sortAuthor(ref).split(' ')[0];
-    var cands = index.byTitle[tk];
+    var cands = index.byTitle[tk], refPre = isPre(ref);
     for (var i = 0; i < cands.length; i++) {
       var c = cands[i];
-      if (dk && c.doiKey && c.doiKey !== dk) continue;
-      if (ref.pmid && c.pmid && c.pmid !== ref.pmid) continue;
+      // a preprint and its journal version: two DOIs, one paper (the same title, years close, the same first author)
+      var versions = !strict && c.pre !== refPre;
+      if (versions && (!mine || !(c.author || ''))) continue;
+      if (dk && c.doiKey && c.doiKey !== dk && !versions) continue;
+      if (ref.pmid && c.pmid && c.pmid !== ref.pmid && !versions) continue;
       var theirs = (c.author || '').split(' ')[0];
       if (strict) {
         if (!ref.year || ref.year !== c.year || !mine || mine !== theirs) continue;
         return c.id;
       }
-      if (ref.year && c.year && Math.abs(ref.year - c.year) > 1) continue;
+      if (ref.year && c.year && Math.abs(ref.year - c.year) > (versions ? 2 : 1)) continue;
       if (mine && theirs && mine !== theirs && mine.indexOf(theirs) !== 0 && theirs.indexOf(mine) !== 0) continue;
       return c.id;
     }
     return null;
+  }
+
+  /**
+   * Preprints and their journal versions already in the library as two records: each pair joined into the journal
+   * version's record (keywords, notes, priority and a PDF it lacks taken from the preprint's), the preprint's record
+   * removed (and remembered as deleted, so a backup or the Public library does not bring it back). Returns how many.
+   */
+  function joinVersionPairs() {
+    var index = loadIndex(), joined = 0;
+    Object.keys(index.byTitle).forEach(function (tk) {
+      var list = index.byTitle[tk];
+      if (list.length < 2 || tk.length < 12) return;
+      var pres = list.filter(function (c) { return c.pre; }), journals = list.filter(function (c) { return !c.pre; });
+      pres.forEach(function (p) {
+        var mineP = (p.author || '').split(' ')[0];
+        var j = journals.filter(function (c) {
+          var theirs = (c.author || '').split(' ')[0];
+          if (!mineP || !theirs || (mineP !== theirs && mineP.indexOf(theirs) !== 0 && theirs.indexOf(mineP) !== 0)) return false;
+          return !(p.year && c.year && Math.abs(p.year - c.year) > 2);
+        })[0];
+        if (!j) return;
+        var a = get(j.id), b = get(p.id);
+        if (!a || !b) return;
+        var out = joinVersions(a, b);
+        var stmts = [updateStatement(j.id, out)];
+        if (!a.pdf && b.pdf) stmts.push({ sql: 'UPDATE refs SET pdf = ?, pdf_name = ?, pdf_size = ? WHERE id = ?', args: [b.pdf, b.pdfName || '', b.pdfSize || 0, j.id] });
+        if ((b.priority || 0) > (a.priority || 0)) stmts.push({ sql: 'UPDATE refs SET starred = ? WHERE id = ?', args: [b.priority, j.id] });
+        batch(stmts);
+        if (!a.pdf && b.pdf) exec('UPDATE refs SET pdf = ? WHERE id = ?', ['', p.id]);   // the file now belongs to the journal version
+        remove(p.id);
+        joined++;
+      });
+    });
+    return joined;
   }
 
   /** For the import preview: which incoming references already exist. Returns an array of ids (or null) aligned with refs. */
@@ -1122,16 +1175,22 @@
       }
       if (dup < 0) {
         var p = pending[NEG - dup];
-        p.ref = M.mergeRefs(p.ref, ref).ref;
+        p.ref = isPre(p.ref) !== isPre(ref) ? joinVersions(p.ref, ref) : M.mergeRefs(p.ref, ref).ref;
         if (!p.extra.pdf && extra.pdf) { p.extra.pdf = extra.pdf; p.extra.pdfName = extra.pdfName; p.extra.pdfSize = extra.pdfSize; }
         slots.push({ pending: NEG - dup, repeat: true });
         return;
       }
       var base = has(updates, dup) ? updates[dup] : { ref: get(dup), changed: false, pdf: null };
       if (!base.ref) { slots.push({ id: dup }); return; }
-      var m = M.mergeRefs(base.ref, ref);
-      base.ref = m.ref;
-      if (m.changed.length) base.changed = true;
+      if (isPre(base.ref) !== isPre(ref)) {
+        var joined = joinVersions(base.ref, ref);
+        if (JSON.stringify(joined) !== JSON.stringify(base.ref)) base.changed = true;
+        base.ref = joined;
+      } else {
+        var m = M.mergeRefs(base.ref, ref);
+        base.ref = m.ref;
+        if (m.changed.length) base.changed = true;
+      }
       if (!base.ref.pdf && !base.pdf && extra.pdf) base.pdf = { file: extra.pdf, name: extra.pdfName || '', size: extra.pdfSize || 0 };
       var want = priorityOf(extra.priority !== undefined ? extra.priority : (extra.starred ? 3 : 0));
       if (want > (base.ref.priority || 0) && want > (base.star || 0)) { base.star = want; }
@@ -1381,7 +1440,7 @@
     setNotices: setNotices, dueForCheck: dueForCheck, withPdfs: withPdfs,
     shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, generation: generation, fullBackup: fullBackup, profileExport: profileExport, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
     feedSig: feedSig, feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
-    checkDuplicates: checkDuplicates, importRefs: importRefs, backupStats: function () { return backupStats; },
+    checkDuplicates: checkDuplicates, importRefs: importRefs, joinVersionPairs: joinVersionPairs, backupStats: function () { return backupStats; },
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,
     unreferencedFiles: unreferencedFiles, SORT_LABELS: SORT_LABELS
   };

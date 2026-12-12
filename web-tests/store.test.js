@@ -257,6 +257,23 @@ initSqlJs().then(function (SQL) {
   S.remove(oneId);
   eq(JSON.parse(S.fullBackup()).refs.length, S.stats().count, 'a deleted paper leaves the backup');
 
+  // ---- a preprint and its journal version: one paper (two DOIs), the journal version's details first
+  var VT = 'Neurons accumulate disease-specific somatic genomic changes across tau pathologic states in Alzheimer\u2019s disease';
+  var preId = S.insert({ type: 'preprint', title: VT.replace('\u2019', "'"), doi: '10.1101/2024.01.01.573910', journal: 'bioRxiv', year: 2024, authors: ['Miller, Michael B.', 'Huang, August Y.'], tags: ['Somatic mutation'], notes: 'Preprint note', abstract: 'The abstract' });
+  var jId = S.insert({ type: 'article', title: VT, doi: '10.1038/s41467-025-00000-0', journal: 'Nature Communications', year: 2025, authors: ['Miller, Michael B.', 'Huang, August Y.'], tags: ['Alzheimer'] });
+  eq(S.joinVersionPairs(), 1, 'a preprint and its journal version in the library: joined');
+  var vj = S.get(jId);
+  eq(!S.get(preId) && vj.doi === '10.1038/s41467-025-00000-0' && vj.preprint === '10.1101/2024.01.01.573910', true, 'into the journal version, the preprint\u2019s DOI kept as its preprint');
+  eq(vj.tags.indexOf('Somatic mutation') >= 0 && vj.notes === 'Preprint note' && vj.abstract === 'The abstract', true, 'keywords, note and abstract of both');
+  eq(S.checkDuplicates([M.normalizeRef({ type: 'preprint', title: VT, doi: '10.1101/2024.01.01.573910', journal: 'bioRxiv', year: 2024, authors: ['Miller, Michael B.'] })])[0], jId, 'the preprint arriving again: the same paper');
+  var p2 = S.insert({ type: 'preprint', title: 'Another long preprint title about owls', doi: '10.1101/2023.05.05.000001', journal: 'bioRxiv', year: 2023, authors: ['Alba, Tyto'] });
+  var r2 = S.importRefs([M.normalizeRef({ type: 'article', title: 'Another long preprint title about owls', doi: '10.1016/j.cell.2024.01.001', journal: 'Cell', year: 2024, authors: ['Alba, Tyto'] })]);
+  var j2 = S.get(r2.ids[0]);
+  eq(r2.ids[0] === p2 && j2.doi === '10.1016/j.cell.2024.01.001' && j2.preprint === '10.1101/2023.05.05.000001' && j2.journal === 'Cell', true, 'its journal version arriving: joined into it, the journal\u2019s details first');
+  S.insert({ type: 'article', title: 'Two journal papers with one long title', doi: '10.1234/x1', year: 2020, authors: ['Smith, A.'] });
+  eq(S.checkDuplicates([M.normalizeRef({ type: 'article', title: 'Two journal papers with one long title', doi: '10.1234/x2', year: 2020, authors: ['Smith, A.'] })])[0], null, 'two journal papers, two DOIs: still two');
+  eq(S.checkDuplicates([M.normalizeRef({ type: 'preprint', title: VT, doi: '10.1101/2000.01.01.000002', journal: 'bioRxiv', year: 2024, authors: ['Someone, Else'] })])[0], null, 'a preprint by another first author: not joined');
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 }).catch(function (e) { console.error(e); process.exit(1); });
