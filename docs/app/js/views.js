@@ -3014,10 +3014,21 @@
    */
   // the last deep scan (while the app is open): { refs, anchors, readIds, inst, from, at, scanned, missed }
   var deepScan = null;
+  // the reading network as you left it, kept on this phone or computer only (in the library's own settings, never in a
+  // backup or the account copy): the deep scan's papers, which graph was shown and which of its networks
+  var NET_STATE = 'reading_net_state';
+  function loadNetState() {
+    try { var o = JSON.parse(S.getMeta(NET_STATE, '') || 'null'); return o && typeof o === 'object' ? o : null; } catch (e) { return null; }
+  }
 
   function openReadingNetwork() {
     var R = TESS.reading;
-    var mode = deepScan ? 'deep' : 'library';
+    var kept = loadNetState();
+    if (!deepScan && kept && kept.scan && Array.isArray(kept.scan.refs)) deepScan = kept.scan;
+    var mode = deepScan && kept && kept.mode === 'deep' ? 'deep' : deepScan && !kept ? 'deep' : 'library';
+    function saveNetState() {
+      try { S.setMeta(NET_STATE, JSON.stringify({ scan: deepScan, mode: mode, part: partAt })); } catch (e) { /* too large to keep: the next visit starts afresh */ }
+    }
     var body = h('div.reading');
     var view = frame('Reading network', null, body);
     push(view);
@@ -3046,9 +3057,13 @@
       body.appendChild(h('h2.section-title', 'Graph'));
       body.appendChild(h('div.rg-mode',
         deepScan ? h('div.rg-seg', { role: 'tablist' },
-          h('button.rg-seg-btn', { type: 'button', role: 'tab', 'aria-selected': deep ? 'false' : 'true', onclick: guard(function () { if (mode !== 'library') { mode = 'library'; partAt = 0; render(); } }) }, 'Your library'),
-          h('button.rg-seg-btn', { type: 'button', role: 'tab', 'aria-selected': deep ? 'true' : 'false', onclick: guard(function () { if (mode !== 'deep') { mode = 'deep'; partAt = 0; render(); } }) }, 'Deep scan')) : null,
-        h('button.btn.btn-quiet.rg-deep', { type: 'button', onclick: guard(function () { askDeepScan(lib); }) }, icon('search', 16), deepScan ? 'Scan again' : 'Deep scan')));
+          h('button.rg-seg-btn', { type: 'button', role: 'tab', 'aria-selected': deep ? 'false' : 'true', onclick: guard(function () { if (mode !== 'library') { mode = 'library'; partAt = 0; saveNetState(); render(); } }) }, 'Your library'),
+          h('button.rg-seg-btn', { type: 'button', role: 'tab', 'aria-selected': deep ? 'true' : 'false', onclick: guard(function () { if (mode !== 'deep') { mode = 'deep'; partAt = 0; saveNetState(); render(); } }) }, 'Deep scan')) : null,
+        // on the deep scan's graph: scan further from it (its most connected authors not scanned yet), adding to it, as
+        // many times as you like; on your library's: a deep scan from your library
+        h('button.btn.btn-quiet.rg-deep', { type: 'button', onclick: guard(function () { if (deep) askDeepScan(lib, null, A); else askDeepScan(lib); }) }, icon('search', 16),
+          deep ? 'Scan further' : deepScan ? 'New deep scan' : 'Deep scan')));
+      lastShown = deep ? A : null;
       body.appendChild(drawGraph(A.graph));
       var most = A.graph.nodes.reduce(function (m, d) { return Math.max(m, d.degree); }, 0);
       var together = A.graph.most;
@@ -3092,7 +3107,7 @@
       return h('button.tool', { type: 'button', onclick: guard(action) },
         icon(ic), h('span.tool-text', h('span.tool-label', label), hint ? h('span.tool-hint', hint) : null));
     }
-    var where = ' in your library', lastLib = null;
+    var where = ' in your library', lastLib = null, lastShown = null;
     // the author is found online through one of their papers here, so namesakes are left out (a deep scan knows them)
     function openAuthorFrom(p) {
       if (p.oaId) { openPerson({ id: p.oaId, name: displayName(p.name), orcid: '', institution: p.inst || '', works: 0, topics: [] }, null); return; }
@@ -3102,8 +3117,19 @@
      * Deep scan: the most connected authors in your library and the authors you read, their papers of the last years
      * from OpenAlex with all their co-authors, and the graph from those instead of your library alone.
      */
-    function askDeepScan(lib, subset) {
+    /**
+     * deepA: the deep scan's graph shown (Scan further: its most connected authors not scanned yet). On the deep scan's
+     * graph, a scan (further, or of one network) adds to it, over the same years, as many times as you like.
+     */
+    function askDeepScan(lib, subset, deepA) {
       var st = { n: 20, years: 10 };
+      var further = !!(deepScan && mode === 'deep');
+      var anchored = {};
+      if (further) (deepScan.anchors || []).forEach(function (id) { anchored[id] = 1; });
+      // scanned already: not again
+      if (further && subset) subset = subset.filter(function (d) { return !(d.oaId && anchored[d.oaId]); });
+      var pool = deepA ? deepA.top.filter(function (p) { return p.oaId && !anchored[p.oaId]; }) : null;
+      if ((subset && !subset.length) || (pool && !pool.length)) { D.toast('Every author here has been scanned already'); return; }
       function choices(key, list, label) {
         var row = h('div.chip-wrap.flush');
         function sync() { Array.prototype.forEach.call(row.children, function (c) { c.classList.toggle('is-on', Number(c.getAttribute('data-v')) === st[key]); }); }
@@ -3114,24 +3140,32 @@
       var reads = S.follows().filter(function (f) { return f.kind === 'author' && /author\.id:(A\d+)/.test(f.oa); });
       // a network chosen above the graph: only its authors (at most 50, those with most papers first)
       if (subset) subset = subset.slice().sort(function (a, b) { return (b.read ? 1 : 0) - (a.read ? 1 : 0) || b.papers - a.papers; }).slice(0, 50);
-      var entry = D.sheet({ title: subset ? 'Deep scan this network' : 'Deep scan' }, h('div.sheet-pad',
-        subset ? h('p.sheet-note.flush', 'Only the ' + plural(subset.length, 'author') + ' of this network: ' +
+      var entry = D.sheet({ title: subset ? 'Deep scan this network' : pool ? 'Scan further' : 'Deep scan' }, h('div.sheet-pad',
+        pool ? h('p.sheet-note.flush', 'The most connected authors of this deep scan not scanned yet (' + plural(pool.length, 'author') + ' left): all their papers since ' + deepScan.from +
+          ' and everyone they wrote them with, added to the graph. Scan further again afterwards as often as you like.')
+        : subset ? h('p.sheet-note.flush', 'Only the ' + plural(subset.length, 'author') + ' of this network' + (further ? ' not scanned yet' : '') + ': ' +
           subset.slice(0, 6).map(function (d) { return displayName(d.name); }).join(', ') + (subset.length > 6 ? ' and ' + (subset.length - 6) + ' more' : '') +
           '. All their papers of the last years and everyone they wrote them with, from OpenAlex.')
         : h('p.sheet-note.flush', 'The most connected authors in your library' + (reads.length ? ' and the ' + plural(reads.length, 'author') + ' you read' : '') +
           ': all their papers of the last years and everyone they wrote them with, from OpenAlex. The graph is then drawn from those papers.'),
         subset ? null : h('p.read-label.sheet-note.flush', 'Authors'), subset ? null : choices('n', [10, 20, 30, 50], function (v) { return String(v); }),
-        h('p.read-label.sheet-note.flush', 'Years'), choices('years', [5, 10, 20], function (v) { return 'Last ' + v; }),
+        // adding to a deep scan: its years
+        further ? h('p.sheet-note.flush', 'Added to the deep scan (papers since ' + deepScan.from + ').') : h('p.read-label.sheet-note.flush', 'Years'),
+        further ? null : choices('years', [5, 10, 20], function (v) { return 'Last ' + v; }),
         h('p.sheet-note.flush', 'With many authors this takes a few minutes. A free OpenAlex key (Export and settings) raises the daily allowance.'),
         h('div.sheet-buttons',
           h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
-          h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { entry.close(); runDeepScan(lib, reads, st.n, st.years, subset); }) }, 'Scan'))));
+          h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { entry.close(); runDeepScan(lib, reads, st.n, st.years, subset, further ? deepScan : null, pool); }) }, 'Scan'))));
     }
-    function runDeepScan(lib, reads, n, years, subset) {
-      var from = new Date().getFullYear() - years + 1;
+    /** base: the deep scan this one adds to (its years; its papers and authors kept); pool: Scan further's authors. */
+    function runDeepScan(lib, reads, n, years, subset, base, pool) {
+      var from = base ? base.from : new Date().getFullYear() - years + 1;
       var idOf = function (f) { return /author\.id:(A\d+)/.exec(f.oa)[1]; };
       var todo = [];
-      if (subset) {
+      if (pool) {
+        // further: the deep scan's most connected authors not scanned yet (their OpenAlex ids known)
+        todo = pool.slice(0, n).map(function (p) { return { name: p.name, id: p.oaId }; });
+      } else if (subset) {
         // a network's authors: by their OpenAlex id when known (a deep scan, or an author you read), else through a paper
         var readById = {};
         reads.forEach(function (f) { readById[R.personKey(R.libraryName(f.label))] = idOf(f); });
@@ -3195,18 +3229,31 @@
           D.dialog({ title: 'Deep scan found nothing', body: missed ? 'OpenAlex could not be reached, or did not know these authors.' : 'Nothing was scanned.', cancel: 'Close' });
           return;
         }
+        var added = refs.length;
+        if (base) {
+          // added to the deep scan before: its papers, scanned authors and institutions kept, the new ones joined
+          var have = {};
+          base.refs.forEach(function (r) { have[r.id] = 1; });
+          added = refs.filter(function (r) { return !have[r.id]; }).length;
+          refs = base.refs.concat(refs.filter(function (r) { return !have[r.id]; }));
+          anchors = (base.anchors || []).concat(anchors.filter(function (id) { return (base.anchors || []).indexOf(id) < 0; }));
+          Object.keys(base.inst || {}).forEach(function (k) { if (!inst[k]) inst[k] = base.inst[k]; });
+          missed += base.missed || 0;
+        }
         deepScan = { refs: refs, anchors: anchors, readIds: reads.map(function (f) { return /author\.id:(A\d+)/.exec(f.oa)[1]; }), inst: inst, from: from, at: Date.now(),
-          scanned: anchors.length, missed: missed };
+          scanned: anchors.length, missed: missed, rounds: (base && base.rounds || 1) + (base ? 1 : 0) };
         mode = 'deep'; partAt = 0;
+        saveNetState();
         render();
-        D.toast('Deep scan: ' + plural(refs.length, 'paper') + (stopped ? ' (stopped early)' : ''));
+        D.toast(base ? 'Scanned further: ' + plural(added, 'new paper') + ', ' + plural(refs.length, 'paper') + ' in all' + (stopped ? ' (stopped early)' : '')
+          : 'Deep scan: ' + plural(refs.length, 'paper') + (stopped ? ' (stopped early)' : ''));
       }
       step(0);
     }
     /** 0..4: the colour step of a link with n papers together, when the most any two wrote together is most. */
     function linkStep(n, most) { return most <= 1 ? 2 : Math.round((n - 1) / (most - 1) * 4); }
     // the piece of the graph shown (kept while the screen is open), and what was found online about each author
-    var partAt = 0, found = {};
+    var partAt = (kept && kept.mode === mode && Number(kept.part)) || 0, found = {};   // the network you left on
     /** The graph, one unconnected piece at a time (chosen above it, largest first); two fingers zoom and pan it. */
     function drawGraph(g) {
       var wrap = h('div.reading-graph-wrap');
@@ -3222,7 +3269,7 @@
       }
       if (nets.length > 1) {
         wrap.appendChild(h('div.rg-parts', { role: 'tablist' }, nets.map(function (p, i) {
-          var c = h('button.rg-part', { type: 'button', role: 'tab', onclick: guard(function () { partAt = i; show(); }) }, plural(p.nodes.length, 'author'));
+          var c = h('button.rg-part', { type: 'button', role: 'tab', onclick: guard(function () { partAt = i; saveNetState(); show(); }) }, plural(p.nodes.length, 'author'));
           chips.push(c);
           return c;
         })));
