@@ -2226,10 +2226,10 @@ html[data-theme="day"] .rg-step3 { --rg: #1b64be; } html[data-theme="day"] .rg-s
 /* the chip windows at the top of both libraries: up and down only (no sideways give), the cross held in place (views.js
    holdHead); a label is not bolder when on */
 .kw-page { touch-action: pan-y; overscroll-behavior-x: none; }
-.lib-top .label-cloud, .view-feed .label-cloud.filter-body { column-gap: 5px !important; row-gap: 5px !important; }
+.lib-top .label-cloud, .view-feed .label-cloud.filter-body { column-gap: 2.5px !important; row-gap: 2.5px !important; }
 .lib-top .label-chip.is-on, .feed-filters .label-chip.is-on, .label-chip.is-on, .chip.is-on { font-weight: inherit !important; }
 /* compact chips: the text's own line and 1px round it, nothing more; on, the border is 1px thicker and the padding 1px
-   thinner, so a chip keeps its size and nothing moves. 5px between chips, side by side and row to row */
+   thinner, so a chip keeps its size and nothing moves. 2.5px between chips, side by side and row to row */
 .lib-top .label-chip, .feed-filters .label-chip { min-height: 0; height: auto; padding: 2px 7px; line-height: 16px; }
 .lib-top .label-chip.is-on, .feed-filters .label-chip.is-on { padding: 1px 6px; }
 /* the reading network: your library or the deep scan, and the scan's progress */
@@ -2262,3 +2262,11 @@ html[data-theme="day"] .rg-step3 { --rg: #1b64be; } html[data-theme="day"] .rg-s
 .kw-all:active { opacity: .6; }
 .read-boxes { margin-bottom: 6px; }
 .read-all-row[hidden] { display: none !important; }
+
+/* a chip window: only its chips scroll (up and down), inside the window, so the cross above them stays put without
+   help; no scroll bars, neither down the side nor across */
+.kw-page { overflow: hidden !important; display: flex; flex-direction: column; }
+.kw-page > .filter-sec { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.kw-page .filter-sec > .filter-body, .kw-page .filter-sec > .label-cloud { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
+.kw-pages, .kw-page, .kw-page .filter-body, .kw-page .label-cloud { scrollbar-width: none; -ms-overflow-style: none; }
+.kw-pages::-webkit-scrollbar, .kw-page::-webkit-scrollbar, .kw-page .filter-body::-webkit-scrollbar, .kw-page .label-cloud::-webkit-scrollbar { display: none; width: 0; height: 0; }
