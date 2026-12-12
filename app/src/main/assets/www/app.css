@@ -2224,12 +2224,14 @@ html[data-theme="day"] .rg-step3 { --rg: #1b64be; } html[data-theme="day"] .rg-s
 .reading-legend-note { flex-basis: 100%; color: var(--text-3); }
 
 /* the chip windows at the top of both libraries: up and down only (no sideways give), the cross held in place (views.js
-   holdHead), the chips side by side so close that two switched on just touch; a label is not bolder when on */
+   holdHead); a label is not bolder when on */
 .kw-page { touch-action: pan-y; overscroll-behavior-x: none; }
-.lib-top .label-cloud, .view-feed .label-cloud.filter-body { column-gap: 0 !important; }
+.lib-top .label-cloud, .view-feed .label-cloud.filter-body { column-gap: 5px !important; row-gap: 5px !important; }
 .lib-top .label-chip.is-on, .feed-filters .label-chip.is-on, .label-chip.is-on, .chip.is-on { font-weight: inherit !important; }
-/* on, the border is 1px thicker: the padding 1px thinner, so a chip keeps its size and nothing moves */
-.lib-top .label-chip.is-on, .feed-filters .label-chip.is-on { padding: 2px 7px; }
+/* compact chips: the text's own line and 1px round it, nothing more; on, the border is 1px thicker and the padding 1px
+   thinner, so a chip keeps its size and nothing moves. 5px between chips, side by side and row to row */
+.lib-top .label-chip, .feed-filters .label-chip { min-height: 0; height: auto; padding: 2px 7px; line-height: 16px; }
+.lib-top .label-chip.is-on, .feed-filters .label-chip.is-on { padding: 1px 6px; }
 /* the reading network: your library or the deep scan, and the scan's progress */
 .rg-mode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 12px 8px; }
 .rg-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
@@ -2241,3 +2243,15 @@ html[data-theme="day"] .rg-step3 { --rg: #1b64be; } html[data-theme="day"] .rg-s
 .rg-scan-fill { display: block; height: 100%; width: 0; background: var(--amber); transition: width .3s; }
 .rg-scan-count { margin: 8px 0 14px; font-size: 13.5px; color: var(--text-2); }
 .rg-rescan { display: block; margin: 8px 0 0 auto; height: 30px; padding: 0 12px; font-size: 13.5px; }
+/* the fold grip under the sliders: dragged (not tapped) to open or fold the chips; two bars say it is to be dragged */
+.fold-handle.has-topics .fold-btn { touch-action: none; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: grab; }
+.fold-handle.has-topics .fold-btn:active { cursor: grabbing; background: transparent; }
+.fold-grip { display: inline-flex; flex-direction: column; gap: 3px; transition: transform .15s ease; }
+.fold-grip-bar { display: block; width: 34px; height: 3px; border-radius: 2px; background: var(--text-3); }
+.fold-btn.is-pulling .fold-grip { transition: none; }
+.fold-btn.is-pulling .fold-grip-bar { background: var(--text); }
+.fold-handle.has-topics .fold-btn .icon { width: 14px; height: 14px; color: var(--text-3); }
+.fold-handle.has-filter .fold-grip-bar { background: var(--amber); }
+.fold-btn.is-nudge .fold-grip { animation: grip-nudge .45s ease; }
+@keyframes grip-nudge { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(4px); } 60% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .fold-btn.is-nudge .fold-grip { animation: none; } }
