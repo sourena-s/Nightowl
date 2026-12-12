@@ -1352,7 +1352,9 @@
    */
   function groupSheet(opts) {
     var on = opts.toggle ? !!opts.toggle.on : true;
-    var ed = groupEditor(opts.groups);
+    // with no keywords: a journal or author brings nothing (only the keywords for all of them, if any); global groups:
+    // only what each journal or author has of its own
+    var ed = groupEditor(opts.groups, opts.emptyText || 'No keywords yet: only the keywords for all of them apply.');
     var toggle = null;
     if (opts.toggle) {
       toggle = h('label.kw-toggle', h('input', { type: 'checkbox', checked: on ? 'checked' : null, onchange: function (e) { on = e.target.checked; } }), h('span', opts.toggle.label));
@@ -1376,7 +1378,7 @@
   /** The keyword groups for all authors at once (Reading > All authors). */
   function editAuthorGroups() {
     var ag = S.authorGroups();
-    groupSheet({ title: 'All authors', groups: ag.groups, confirm: 'Save',
+    groupSheet({ title: 'All authors', groups: ag.groups, confirm: 'Save', emptyText: 'None yet: each author brings only papers with their own keywords.',
       note: 'The global keywords for authors: they apply to every author you read with Include global keywords ticked, on top of each author\u2019s personal keywords (not to authors read in full). Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
       onSave: function (groups) {
         S.setAuthorGroups(groups);
@@ -1390,7 +1392,7 @@
   /** The keyword groups for all journals at once (Reading > All journals). */
   function editJournalGroups() {
     var jg = S.journalGroups();
-    groupSheet({ title: 'All journals', groups: jg.groups, confirm: 'Save',
+    groupSheet({ title: 'All journals', groups: jg.groups, confirm: 'Save', emptyText: 'None yet: each journal brings only papers with its own keywords.',
       note: 'The global keywords for journals: they apply to every journal you read with Include global keywords ticked, on top of each journal\u2019s own. Commas join keywords that must all appear; a paper comes through when it matches any one group. A Concept\u2019s name stands for any one of its keywords.',
       onSave: function (groups) {
         S.setJournalGroups(groups);
@@ -1441,6 +1443,13 @@
       else if (!WEB && bridge.askNotify) bridge.askNotify();
     } catch (e) { /* not offered */ }
   }
+  /** What an author or journal with no keywords of its own brings, as things stand. */
+  function noneHint(f) {
+    if (f.kind === 'author' && S.readsAll(f.id)) return 'None: reading all papers';
+    var global = f.kind === 'journal' ? S.journalGroups().groups : S.authorGroups().groups;
+    if (S.followOptions(f.id).global && global.length) return 'None: only the keywords for all ' + f.kind + 's';
+    return 'None: nothing comes until you add keywords' + (f.kind === 'author' ? ' or read all papers' : '');
+  }
   function readSheet(opts) {
     var entry, st = { papers: opts.papers || 'all', shares: opts.shares };
     var choices = [['all', 'Any author position'], ['senior', 'First, last or corresponding author']];
@@ -1455,7 +1464,9 @@
     var allBox = h('button.read-all.read-all-row', { type: 'button', role: 'checkbox', onclick: function () { readAll = !readAll; sync(); } },
       h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Read all papers'));
     var globalBox = h('button.read-all.read-all-row', { type: 'button', role: 'checkbox', onclick: function () { useGlobal = !useGlobal; sync(); } },
-      h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Also the global keywords for all authors'));
+      h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Also the keywords for all authors' + (S.authorGroups().groups.length ? '' : ' (none yet)')));
+    // said at once when nothing would come: no keywords of its own, none for all authors, and not every paper
+    var warn = h('p.read-warn', { hidden: true }, 'Nothing will come: add keywords, or tick Read all papers.');
     // only papers with these keyword groups: {a \u2229 b} \u222a {c}, as for journals; a group added means no Read all papers
     var ed = groupEditor(opts.keywords, 'No personal keywords yet.', function (n) {
       if (n && !groupsNow) readAll = false;
@@ -1482,10 +1493,10 @@
         all[i].setAttribute('aria-checked', on ? 'true' : 'false');
       }
       kwBox.hidden = st.papers === 'off';
-      // Read all papers only while there are no keyword groups; ticked, it hides the keywords
-      allBox.hidden = groupsNow > 0;
-      if (groupsNow > 0) readAll = false;
+      // Read all papers, ticked, hides the keywords (kept, not used); unticked, they decide
+      allBox.hidden = st.papers === 'off';
       kwInner.hidden = readAll;
+      warn.hidden = !(st.papers !== 'off' && !readAll && !groupsNow && !(useGlobal && S.authorGroups().groups.length));
       globalBox.hidden = readAll || st.papers === 'off';
       if (allBox.hidden && globalBox.hidden && notifyBox.hidden) boxes.hidden = true; else boxes.hidden = false;
       allBox.classList[readAll ? 'add' : 'remove']('is-on');
@@ -1511,12 +1522,13 @@
     save.addEventListener('click', guard(function () {
       var kw = readAll ? [] : ed.value();
       entry.close();
-      opts.onSave({ papers: st.papers, shares: st.shares, keywords: kw, readAll: readAll && !kw.length, global: useGlobal, notify: notify });
+      opts.onSave({ papers: st.papers, shares: st.shares, keywords: kw, readAll: readAll, global: useGlobal, notify: notify,
+        nothing: st.papers !== 'off' && !readAll && !kw.length && !(useGlobal && S.authorGroups().groups.length) });
     }));
     entry = D.sheet({ title: opts.title }, h('div.sheet-pad',
       sharesRow,
       opts.private ? h('p.sheet-note.flush', 'Reading is private: they are not told.') : null,
-      boxes,
+      boxes, warn,
       h('p.sheet-note.flush.read-label', 'Their new papers'),
       radios, kwBox,
       h('div.sheet-buttons',
@@ -1532,13 +1544,13 @@
     var f = make([]);
     var btn = h('button.btn.btn-quiet.follow-btn', { type: 'button' });
     function sync() {
-      var on = S.findFollow(f.kind, f.label) !== null;
+      var on = S.findFollow(f.kind, f.label, f.oa) !== null;
       btn.textContent = f.kind === 'author' ? (on ? 'Reading' : 'Read') : (on ? 'Following' : 'Follow');
       btn.classList[on ? 'add' : 'remove']('is-on');
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     btn.addEventListener('click', guard(function () {
-      var id = S.findFollow(f.kind, f.label);
+      var id = S.findFollow(f.kind, f.label, f.oa);
       var who = f.kind === 'author' ? f.label : '\u201c' + f.label + '\u201d';
       if (f.kind === 'author') {
         var cur = id === null ? null : S.follows().filter(function (x) { return x.id === id; })[0];
@@ -1554,7 +1566,8 @@
             if (S.followOptions(fid).notify !== choice.notify) { S.setFollowOption(fid, 'notify', choice.notify); if (choice.notify) askNotifyNow(); }
             scheduleFeed(true);
             feedNow(cur ? 'after you changed what you read of ' + displayName(f.label) : 'from ' + displayName(f.label) + ', whom you started reading');
-            D.toast((choice.papers === 'senior' ? 'Their papers as first, last or corresponding author' : 'New papers by ' + displayName(f.label)) + ' will come to your Public library');
+            D.toast(choice.nothing ? 'Reading ' + displayName(f.label) + ': nothing will come until you add keywords or tick Read all papers'
+              : (choice.papers === 'senior' ? 'Their papers as first, last or corresponding author' : 'New papers by ' + displayName(f.label)) + ' will come to your Public library');
             sync(); syncTabs();
           },
           onStop: function () {
@@ -1589,7 +1602,7 @@
         S.addFollow(make(kw));
         scheduleFeed(true);
         checkFeed(false);
-        D.toast(f.kind === 'author' ? 'New papers by ' + f.label + ' will appear under New' : 'New papers will appear under New');
+        D.toast(f.kind === 'author' ? 'New papers by ' + f.label + ' will come to your Public library' : 'New papers will come to your Public library');
         sync(); syncTabs();
       });
     }));
@@ -2899,7 +2912,7 @@
       });
       if (!refs.length) { body.appendChild(h('p.sheet-note.reading-empty', 'Add papers to your library to see your reading network.')); return; }
       var reading = S.follows().filter(function (f) { return f.kind === 'author'; }).map(function (f) { return f.label; });
-      var lib = R.authors(refs, reading), K = R.keywords(refs, mine());
+      var lib = R.authors(refs, reading), K = R.keywords(refs, mine().filter(function (k) { return !G.isStatus || !G.isStatus(k); }));
       lastLib = lib;
       var deep = mode === 'deep' && deepScan;
       var A = deep ? R.authors(deepScan.refs, [], { readIds: deepScan.readIds, anchors: deepScan.anchors, inst: deepScan.inst, graphRead: 30, graphSuggest: 24 }) : lib;
@@ -5108,9 +5121,16 @@
       if (x._ck) return x._ck;
       var cs = S.concepts();
       if (!cs.length) return (x._ck = []);
-      var tags = tagsOf(x).map(U.fold);
+      var tags = tagsOf(x).map(U.fold), L = TESS.logic;
+      // in the text: whole words, British and American alike, as the reading logic matches (Tau is not Taurine)
+      var said = null;
       var out = cs.filter(function (c) {
-        return c.words.some(function (w) { w = U.fold(w); return w && (tags.indexOf(w) >= 0 || (x.text || '').indexOf(w) >= 0); });
+        return c.words.some(function (w) {
+          if (!w) return false;
+          if (tags.indexOf(U.fold(w)) >= 0) return true;
+          if (said === null) said = L.canon(x.text || '');
+          return L.keyForms(w).some(function (f) { return L.hasPhrase(said, f); });
+        });
       }).map(function (c) { return 'c:' + U.fold(c.name); });
       return (x._ck = out);
     }
@@ -5396,14 +5416,14 @@
       var oaId = f.kind === 'author' ? f.oa.replace(/^filter=author\.id:/, '').replace(/;.*$/, '') : '';
       D.actionSheet(who, [
         oaId ? { icon: 'person', label: 'Open their page', hint: 'Their papers and profile', action: guard(function () { openPerson({ id: oaId, name: f.label, topics: [] }); }) } : null,
-        { icon: 'tag', label: 'Change keywords', hint: f.keywords.length ? f.keywords.map(function (g) { return '{' + g.split(',').map(function (w) { return w.trim(); }).join(' \u2229 ') + '}'; }).join(' \u222a ') : f.kind === 'journal' || f.kind === 'author' ? (S.readsAll(f.id) ? 'None: reading all papers' : 'None: only the keywords for all ' + f.kind + 's') : 'None: all new papers come through', action: guard(function () {
+        { icon: 'tag', label: 'Change keywords', hint: f.keywords.length ? f.keywords.map(function (g) { return '{' + g.split(',').map(function (w) { return w.trim(); }).join(' \u2229 ') + '}'; }).join(' \u222a ') : f.kind === 'journal' || f.kind === 'author' ? noneHint(f) : 'None: all new papers come through', action: guard(function () {
           function saved(kw) {
             S.setFollowKeywords(f.id, kw);
             refreshing = true; render();
             feedNow('after you changed keywords');
             refreshReading();
           }
-          if (f.kind === 'journal' || f.kind === 'author') groupSheet({ title: 'Keywords for ' + who, groups: f.keywords, onSave: saved });
+          if (f.kind === 'journal' || f.kind === 'author') groupSheet({ title: 'Keywords for ' + who, groups: f.keywords, onSave: saved, emptyText: noneHint(f) });
           else keywordSheet('Keywords for ' + who, f.keywords, tagSuggestions(), 'Save', saved);
         }) },
         { icon: 'close', label: 'Stop following', danger: true, action: guard(function () {
@@ -6216,6 +6236,8 @@
     var cloudA = h('div.label-cloud', { role: 'group', 'aria-label': 'Authors you read or follow' });
     var PAGES = [['c:', 'Concepts', [cloudC]], ['', 'Keywords', [cloudK]], ['j:', 'Journals', [cloudJ]], ['a:', 'Authors', [cloudA]]];
     function onPage(k, prefix) { return prefix ? k.indexOf(prefix) === 0 : !/^[cja]:/.test(k); }
+    // a keyword's key: its folded name, set apart when it happens to start like a Concept, journal or author key (A:B testing)
+    function kwKey(t) { var k = U.fold(t); return /^[cja]:/.test(k) ? '\u0001' + k : k; }
     // each page: its name, and at its right a small square: a cross while chips of the page are on (tapped: they go
     // off, the square empty); tapped again, the same chips come back, unless a chip was tapped in between
     var heads = PAGES.map(function (pg) {
@@ -6329,18 +6351,18 @@
     /** Only the papers with this keyword (a keyword tapped on a paper's page). */
     view.showTag = function (t) {
       headMemo = null;
-      go([U.fold(t)]);
+      go([kwKey(t)]);
     };
 
     /** What holding a keyword offers: put it in a Concept, or take it out of one. */
     function chipMenu(name, key) {
       var cs = S.concepts();
       var items = cs.map(function (c, i) {
-        var has = c.words.some(function (w) { return U.fold(w) === key; });
+        var has = c.words.some(function (w) { return kwKey(w) === key; });
         return { icon: 'shelf', label: (has ? 'In Concept ' : 'Add to Concept ') + c.name, hint: has ? 'Tap to take it out' : c.words.slice(0, 4).join(', '),
           action: guard(function () {
             var list = S.concepts();
-            var w = list[i].words.filter(function (x) { return U.fold(x) !== key; });
+            var w = list[i].words.filter(function (x) { return kwKey(x) !== key; });
             if (!has) w.push(name);
             if (!w.length) { D.toast('A Concept needs at least one keyword'); return; }
             list[i] = { name: list[i].name, words: w };
@@ -6406,7 +6428,7 @@
     }
     function buildIndex(list, concepts, who) {
       var names = {};
-      var cs = concepts.map(function (c) { return { key: 'c:' + U.fold(c.name), name: c.name, words: c.words.map(U.fold) }; });
+      var cs = concepts.map(function (c) { return { key: 'c:' + U.fold(c.name), name: c.name, words: c.words.map(kwKey) }; });
       cs.forEach(function (c) { names[c.key] = c.name; });
       who.forEach(function (a) { names[a.key] = a.name; });
       // which of the people you read an author name is: worked out once per name (the same names recur across papers)
@@ -6426,7 +6448,7 @@
       var journalOf = {};
       var out = list.map(function (p) {
         var keys = {};
-        p.tags.forEach(function (t) { var k = U.fold(t); keys[k] = 1; if (!names[k]) names[k] = t; });
+        p.tags.forEach(function (t) { var k = kwKey(t); keys[k] = 1; if (!names[k]) names[k] = t; });
         cs.forEach(function (c) { if (c.words.some(function (w) { return keys[w]; })) keys[c.key] = 1; });
         if (p.journal) {
           var j = journalOf[p.journal] || (journalOf[p.journal] = M.cleanJournal(p.journal));
@@ -6620,7 +6642,7 @@
       else { res = S.tagIndex({ q: folderQuery, since: '' }); ix = indexOf(res.list); lastIndex = { q: folderQuery, gen: gen, res: res, ix: ix }; }
       // keywords chosen stay while they exist in the library, even when this search or time has none of them
       var exist = {};
-      S.tagCounts().forEach(function (t) { var k = U.fold(t.tag); exist[k] = 1; if (!ix.names[k]) ix.names[k] = t.tag; });
+      S.tagCounts().forEach(function (t) { var k = kwKey(t.tag); exist[k] = 1; if (!ix.names[k]) ix.names[k] = t.tag; });
       ix.concepts.forEach(function (c) { exist[c.key] = 1; });
       path = path.filter(function (k) { return exist[k] || /^[ja]:/.test(k); });
       var from = since();
@@ -6778,8 +6800,10 @@
   function renameConceptInLogic(from, to) {
     var re = new RegExp('(^|,)\\s*@' + from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*(?=,|$)', 'i');
     function fix(groups) { return groups.map(function (g) { return g.replace(re, '$1 @' + to).replace(/^ /, ''); }); }
-    S.setJournalGroups(fix(S.journalGroups().groups));
-    S.setAuthorGroups(fix(S.authorGroups().groups));
+    // only what changed is saved: saving starts the journals or authors afresh
+    var jg = S.journalGroups().groups, ag = S.authorGroups().groups;
+    if (jg.some(function (g) { return re.test(g); })) S.setJournalGroups(fix(jg));
+    if (ag.some(function (g) { return re.test(g); })) S.setAuthorGroups(fix(ag));
     S.follows().forEach(function (f) { if (f.keywords.some(function (g) { return re.test(g); })) S.setFollowKeywords(f.id, fix(f.keywords)); });
   }
 

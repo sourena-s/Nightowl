@@ -179,13 +179,16 @@
         try { list = m ? JSON.parse(m[0]) : null; } catch (e2) { list = null; }
       }
     }
-    if (!Array.isArray(list)) list = raw.split(/\n|,/);
+    var plain = !Array.isArray(list);
+    // plain text: one per line, or separated by commas or semicolons, or numbered on one line ("1) tau 2) sleep")
+    if (plain) list = raw.split(/\n|,|;|\s(?=\d{1,2}[.)]\s)/);
     var canon = {};
     (vocabulary || []).forEach(function (t) { canon[U.fold(t)] = t; });
     var seen = {}, out = [];
     list.forEach(function (item) {
       if (item && typeof item === 'object') item = item.tag || item.name || item.label || '';
-      var t = U.cleanLine(String(item === null || item === undefined ? '' : item)).replace(/^[\s"'`*\-\u2022\d.)]+|[\s"'`.,;:]+$/g, '');
+      // a list's number or bullet goes (only "1." or "2)" with a space, so 3D imaging and 16S rRNA keep theirs)
+      var t = U.cleanLine(String(item === null || item === undefined ? '' : item)).replace(/^[\s"'`*\-\u2022]+/, '').replace(/^\d{1,2}[.)]\s+/, '').replace(/^[\s"'`*\-\u2022]+|[\s"'`.,;:]+$/g, '');
       var key = U.fold(t);
       if (key.length < 2 || t.length > 40 || seen[key] || out.length >= MAX_TAGS) return;
       seen[key] = true;

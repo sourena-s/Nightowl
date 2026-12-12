@@ -2278,3 +2278,5 @@ html[data-theme="day"] .rg-step3 { --rg: #1b64be; } html[data-theme="day"] .rg-s
 .kw-page.is-entering > * { animation: none !important; }
 .kw-page.is-entering .filter-body { animation: topic-in .22s ease-out; }
 @media (prefers-reduced-motion: reduce) { .kw-page.is-entering .filter-body { animation: none; } }
+
+.read-warn { margin: 2px 0 10px; font-size: 13.5px; color: var(--danger); }

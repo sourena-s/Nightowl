@@ -357,7 +357,8 @@
     var where = [], args = [], rank = [], rankArgs = [];
     parseQuery(opts.q).forEach(function (t) {
       if (t.field === 'year') {
-        where.push((t.neg ? 'NOT ' : '') + '(year BETWEEN ? AND ?)');
+        // -year:2020: papers of other years and those without a year
+        where.push(t.neg ? '(year IS NULL OR NOT (year BETWEEN ? AND ?))' : '(year BETWEEN ? AND ?)');
         args.push(Math.min(t.from, t.to), Math.max(t.from, t.to));
         return;
       }
@@ -368,7 +369,8 @@
       }
       if (t.field === 'author') {
         // the text must start a name part, so "li" finds "Li" but not "Ollivier"
-        var body = likeArg(t.text).slice(1);
+        // stored names have no dots or commas (authorKey): "smith j." finds Smith, J.
+        var body = likeArg(t.text.replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim()).slice(1);
         where.push(t.neg ? '(author_key NOT' + LIKE + ' AND author_key NOT' + LIKE + ')' : '(author_key' + LIKE + ' OR author_key' + LIKE + ')');
         args.push('%\n' + body, '% ' + body);
         return;
@@ -410,19 +412,19 @@
   }
 
   /**
-   * Finding papers in the library for the Personal library's search box: title, author and the other record fields
-   * first; when nothing matches, the abstracts. -> { rows, total, inAbstract }
+   * Finding papers in the library for the Personal library's search box: title, authors, journal, year, abstract,
+   * keywords and notes (the search column holds them all), every filter applied. -> { rows, total, inAbstract }
    */
   function find(q, limit) {
     var res = list({ q: q, sort: 'added', limit: limit || 60 });
-    if (res.total || !U.fold(q)) return { rows: res.rows, total: res.total, inAbstract: false };
-    var terms = parseQuery(q).filter(function (t) { return !t.neg && t.text; });
-    if (!terms.length) return { rows: [], total: 0, inAbstract: false };
-    var w = terms.map(function () { return 'abstract' + LIKE; }).join(' AND ');
-    var args = terms.map(function (t) { return likeArg(t.text); });
-    var total = Number(query('SELECT COUNT(*) AS n FROM refs WHERE ' + w, args)[0].n);
-    var rows = query('SELECT ' + LIGHT + ' FROM refs WHERE ' + w + ' ORDER BY added DESC, id DESC LIMIT ' + (limit || 60), args).map(lightRow);
-    return { rows: rows, total: total, inAbstract: true };
+    return { rows: res.rows, total: res.total, inAbstract: false };
+  }
+
+  /** Every paper matching the search, as ids, title hits first, then the newest added (no limit, one light query). */
+  function findIds(q) {
+    var w = buildWhere({ q: q }), order = 'added DESC, id DESC', args = w.args.slice();
+    if (w.rank.length) { order = '(CASE WHEN ' + w.rank.join(' AND ') + ' THEN 0 ELSE 1 END), ' + order; args = args.concat(w.rankArgs); }
+    return query('SELECT id FROM refs' + w.sql + ' ORDER BY ' + order, args).map(function (r) { return Number(r.id); });
   }
 
   /**
@@ -488,17 +490,16 @@
     return res;
   }
   function tagIndexNow(opts) {
-    var allow = null, inAbstract = false;
+    var inAbstract = false, rows = overview();
+    // a search: every paper it finds (no cap), in its order (title hits first)
     if (opts.q && U.fold(opts.q)) {
-      var hit = find(opts.q, 100000);
-      allow = {};
-      hit.rows.forEach(function (r) { allow[r.id] = 1; });
-      inAbstract = hit.inAbstract;
+      var byId = {};
+      rows.forEach(function (row) { byId[row.id] = row; });
+      rows = findIds(opts.q).map(function (id) { return byId[id]; }).filter(Boolean);
     }
     var out = [];
-    overview().forEach(function (row) {
+    rows.forEach(function (row) {
       var id = Number(row.id);
-      if (allow && !allow[id]) return;
       var d = /^\d{4}-\d{2}(-\d{2})?/.test(String(row.date || '')) ? String(row.date).slice(0, 10) : (row.year ? String(row.year) + '-07-01' : '');
       if (d.length === 7) d += '-15';
       if (opts.since && (!d || d < opts.since)) return;
@@ -620,6 +621,8 @@
     name = U.capital(String(name || '').replace(/\s+/g, ' ').trim());
     var k = U.fold(name);
     if (!k || tagCounts().some(function (t) { return U.fold(t.tag) === k; })) return false;
+    var log = keywordChanges();
+    if (has(log, k)) { delete log[k]; setMeta('keyword_changes', JSON.stringify(log)); }   // wanted again
     setSpare(spareTags().concat([name]));
     return true;
   }
@@ -628,10 +631,17 @@
    * Every paper carrying one of the tags in from gets to instead (in the place of the first one, once), or loses them
    * when to is empty: renaming, merging and deleting tags. Returns the number of papers changed.
    */
-  function retag(from, to) {
+  function retag(from, to, opts) {
     var gone = {};
     from.forEach(function (t) { gone[U.fold(t)] = 1; });
     to = U.capital(String(to || '').replace(/\s+/g, ' ').trim());
+    // remembered, so a copy from another device (or an old backup) does not bring the old name back
+    if (!(opts && opts.nolog)) {
+      var log = keywordChanges(), now = Date.now();
+      Object.keys(gone).forEach(function (k) { if (k !== U.fold(to)) log[k] = { to: to, at: now }; });
+      if (to && has(log, U.fold(to))) delete log[U.fold(to)];   // the new name is wanted again
+      setMeta('keyword_changes', JSON.stringify(log));
+    }
     var n = 0, stmts = [];
     query("SELECT id, tags FROM refs WHERE tags <> ''").forEach(function (row) {
       var old = String(row.tags).split('\n').filter(Boolean);
@@ -654,7 +664,48 @@
     var spare = spareTags().filter(function (t) { return !has(gone, U.fold(t)); });
     if (to && n === 0 && !tagCounts().some(function (t) { return U.fold(t.tag) === U.fold(to); }) && !spare.some(function (t) { return U.fold(t) === U.fold(to); })) spare.push(to);
     setSpare(spare);
+    renameInLogic(gone, to);
     return n;
+  }
+
+  /** Renamed, merged and deleted keywords: { folded old name: { to (new name, or '' when deleted), at } }. */
+  function keywordChanges() {
+    try { var o = JSON.parse(getMeta('keyword_changes', '{}')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+  }
+
+  /**
+   * A keyword renamed or merged (to) or deleted (to ''): its Concepts follow (a deleted keyword leaves them); the keyword
+   * groups of the authors and journals you read follow a rename or merge (a deletion leaves them: they are words looked
+   * for in titles and abstracts, not your library's keywords). Only what changed starts afresh.
+   */
+  function renameInLogic(gone, to) {
+    var cs = concepts(), csChanged = false;
+    cs.forEach(function (c) {
+      var words = [];
+      (c.words || []).forEach(function (w) {
+        var x = has(gone, U.fold(w)) ? to : w;
+        if (x !== w) csChanged = true;
+        if (x && !words.some(function (y) { return U.fold(y) === U.fold(x); })) words.push(x);
+      });
+      c.words = words;
+    });
+    if (csChanged) setConcepts(cs);
+    if (!to) return;
+    function fixLines(lines) {
+      var changed = false;
+      var out = lines.map(function (line) {
+        var parts = String(line).split(',').map(function (p) {
+          var t = p.trim();
+          if (t && t.charAt(0) !== '@' && has(gone, U.fold(t))) { changed = true; return to; }
+          return t;
+        });
+        return parts.filter(function (p, i) { return p && parts.map(U.fold).indexOf(U.fold(p)) === i; }).join(', ');
+      });
+      return changed ? out : null;
+    }
+    var jg = fixLines(journalGroups().groups); if (jg) setJournalGroups(jg);
+    var ag = fixLines(authorGroups().groups); if (ag) setAuthorGroups(ag);
+    follows().forEach(function (f) { var k = fixLines(f.keywords); if (k) setFollowKeywords(f.id, k); });
   }
 
   /**
@@ -733,13 +784,25 @@
       });
   }
 
-  function findFollow(kind, label) {
+  /**
+   * The follow for this kind and label. An author with an OpenAlex id (oa 'filter=author.id:A1') is found by that id:
+   * two people with the same name are two follows (one read with an old follow without an id is found by name).
+   */
+  function findFollow(kind, label, oa) {
+    var id = kind === 'author' ? (/author\.id:([A-Za-z0-9]+)/.exec(String(oa || '')) || [])[1] : '';
+    if (id) {
+      var byId = query("SELECT id FROM follows WHERE kind = 'author' AND (q_openalex = ? OR q_openalex = ?)", ['filter=author.id:' + id, 'filter=author.id:' + id + ';senior']);
+      if (byId.length) return Number(byId[0].id);
+      var named = query("SELECT id, q_openalex FROM follows WHERE kind = ? AND label = ?", [kind, label]);
+      for (var i = 0; i < named.length; i++) if (!/author\.id:/.test(String(named[i].q_openalex || ''))) return Number(named[i].id);
+      return null;
+    }
     var rows = query('SELECT id FROM follows WHERE kind = ? AND label = ?', [kind, label]);
     return rows.length ? Number(rows[0].id) : null;
   }
 
   function addFollow(f) {
-    var id = findFollow(f.kind, f.label);
+    var id = findFollow(f.kind, f.label, f.oa);
     if (id !== null) return id;
     id = Number(exec('INSERT INTO follows (kind, label, q_epmc, q_arxiv, q_openalex, keywords, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [f.kind, f.label, f.epmc || '', f.arxiv || '', f.oa || '', cleanKeywords(f.keywords).join('\n'), Date.now()]).lastId);
@@ -848,10 +911,16 @@
   function setConcepts(list) {
     var clean = [], seen = {};
     (list || []).forEach(function (c) {
-      var name = U.capital(U.cleanLine(c && c.name).replace(/^@+/, '').replace(/,/g, ' '));
-      if (!name || seen[U.fold(name)]) return;
-      seen[U.fold(name)] = 1;
-      clean.push({ name: name, words: U.uniq((c.words || []).map(function (w) { return U.capital(U.cleanLine(w).replace(/,/g, ' ')); }).filter(Boolean)) });
+      var name = U.capital(U.cleanLine(c && c.name).replace(/^@+/, '').replace(/,/g, ' ').replace(/\s+/g, ' ').trim());
+      var key = TESS.logic ? TESS.logic.canonWords(name).join(' ') : U.fold(name);
+      if (!name) return;
+      var words = (c.words || []).map(function (w) { return U.capital(U.cleanLine(w).replace(/,/g, ' ').replace(/\s+/g, ' ').trim()); }).filter(Boolean);
+      // names that read the same (Tumour, Tumor) are one Concept: their keywords together
+      if (seen[key]) { var at = seen[key]; words.forEach(function (w) { if (!at.words.some(function (x) { return U.fold(x) === U.fold(w); })) at.words.push(w); }); return; }
+      var one = { name: name, words: [] };
+      words.forEach(function (w) { if (!one.words.some(function (x) { return U.fold(x) === U.fold(w); })) one.words.push(w); });
+      seen[key] = one;
+      clean.push(one);
     });
     setMeta('concepts', JSON.stringify(clean));
     var uses = /@/.test(getMeta('journal_groups', '') + getMeta('author_groups', ''));
@@ -1066,7 +1135,7 @@
   // settings that travel with the backup (not the device's own state: what was seen, the network session, models)
   // the switches on each author or journal you read: kept in the backup through follows, so a change to them is a change too
   var FOLLOW_META = ['read_all', 'global_off', 'notify_off'];
-  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts', 'deleted_keys', 'library_picks'];
+  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts', 'deleted_keys', 'keyword_changes', 'library_picks'];
 
   // the library's own state besides papers and what you read (a library of another account starts without them)
   var LIBRARY_STATE = ['public_shares', 'public_hidden', 'public_low', 'feed_updates', 'shares_seen', 'people_seen', 'records', 'preprint_names',
@@ -1107,18 +1176,38 @@
     try { theirs = data.meta && data.meta.deleted_keys ? JSON.parse(data.meta.deleted_keys) : {}; } catch (e) { theirs = {}; }
     Object.keys(theirs || {}).forEach(function (k) { if (!has(buried, k) || buried[k] < theirs[k]) buried[k] = Number(theirs[k]) || 0; });
     setGone(buried);
+    // keywords renamed, merged or deleted on either device stay so: the later change of each wins
+    var mine = keywordChanges(), their = {}, fresh = {};
+    try { their = data.meta && data.meta.keyword_changes ? JSON.parse(data.meta.keyword_changes) : {}; } catch (e) { their = {}; }
+    Object.keys(their || {}).forEach(function (k) {
+      var c = their[k];
+      if (c && (!has(mine, k) || Number(mine[k].at) < Number(c.at))) { mine[k] = { to: String(c.to || ''), at: Number(c.at) || 0 }; fresh[k] = mine[k]; }
+    });
+    setMeta('keyword_changes', JSON.stringify(mine));
+    function mapTags(tags, modified) {
+      var out = [];
+      (tags || []).forEach(function (t) {
+        var k = U.fold(t), c = has(mine, k) ? mine[k] : null;
+        var x = c && !(Number(modified) > Number(c.at)) ? c.to : t;
+        if (x && !out.some(function (y) { return U.fold(y) === U.fold(x); })) out.push(x);
+      });
+      return out;
+    }
     if (Array.isArray(data.refs)) {
       data.refs = data.refs.filter(function (raw) {
         var k = raw ? goneKey(M.normalizeRef(raw)) : '';
         return !(k && has(buried, k) && !(Number(raw.added) > buried[k]));
       });
+      data.refs.forEach(function (raw) { if (raw && Array.isArray(raw.tags)) raw.tags = mapTags(raw.tags, raw.modified); });
       jsonText = JSON.stringify(data);
     }
+    // what the other device renamed or deleted, done here too
+    Object.keys(fresh).forEach(function (k) { retag([k], fresh[k].to, { nolog: true }); });
     var res = restoreBackup(jsonText, {}, present, true);
     var follows0 = 0;
     (Array.isArray(data.follows) ? data.follows : []).forEach(function (f) {
       if (!f || !f.label || (f.kind !== 'author' && f.kind !== 'journal' && f.kind !== 'search')) return;
-      var had = findFollow(f.kind, f.label) !== null;
+      var had = findFollow(f.kind, String(f.label), String(f.oa || '')) !== null;
       var id = addFollow({ kind: f.kind, label: String(f.label), oa: String(f.oa || ''), keywords: Array.isArray(f.keywords) ? f.keywords : [], notify: true });
       if (!had) {
         follows0++;
@@ -1129,7 +1218,7 @@
     });
     var meta = data.meta && typeof data.meta === 'object' ? data.meta : {};
     Object.keys(meta).forEach(function (k) {
-      if (k !== 'deleted_keys' && BACKUP_META.indexOf(k) >= 0 && !getMeta(k, '')) setMeta(k, meta[k]);
+      if (k !== 'deleted_keys' && k !== 'keyword_changes' && BACKUP_META.indexOf(k) >= 0 && !getMeta(k, '')) setMeta(k, meta[k]);
     });
     res.follows = follows0;
     return res;
@@ -1195,7 +1284,7 @@
     return gone.length;
   }
 
-  return { find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
+  return { findIds: findIds, find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, joinVersions: joinVersions, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
     list: list, all: all, stats: stats, wipeLibrary: wipeLibrary, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck, withPdfs: withPdfs,

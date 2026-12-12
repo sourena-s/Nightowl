@@ -94,7 +94,7 @@ eq(O.steps(refs, O.propose(refs), 20).map(function (x) { return x.label.split(' 
 function ix(list) { return list.map(function (ks, i) { var k = {}; ks.forEach(function (x) { k[x] = 1; }); return { id: i + 1, keys: k }; }); }
 var cov = O.cover(ix([['tau', 'pet'], ['tau'], ['tau', 'sleep'], ['sleep'], ['sleep', 'mri'], ['mri'], ['epilepsy']]), {}, {}, 10);
 eq(cov.map(function (c) { return c.key + ':' + c.gain; }), ['tau:3', 'sleep:2', 'mri:1', 'epilepsy:1'], 'the keyword covering most first, then what is left');
-eq(O.cover(ix([['a', 'b'], ['a'], ['a', 'c']]), {}, { c: 1 }, 10).map(function (c) { return c.key; }), ['b'], 'a keyword on every paper says nothing; chosen ones are skipped');
+eq(O.cover(ix([['a', 'b'], ['a'], ['a', 'c']]), {}, { c: 1 }, 10).map(function (c) { return c.key; }), ['b', 'a'], 'a keyword on every paper comes last, for the papers nothing else covers; chosen ones are skipped');
 eq(O.cover(ix([['a'], ['b'], ['c']]), {}, {}, 2).length, 2, 'at most n');
 // Concepts: the AI revises, renames and adds them; unchanged ones are left alone
 var cRefs = [{ id: 1, tags: ['aging', 'dementia'] }, { id: 2, tags: ['ageing', 'alzheimer'] }, { id: 3, tags: ['mri'] }];

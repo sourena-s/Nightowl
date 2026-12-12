@@ -150,7 +150,7 @@
         var k = key(w);
         if (!k || k.length < 3 || seen[k] || STATUS[k]) return;
         seen[k] = true;
-        if (!kw[k]) { kw[k] = { name: U.capital(String(w).trim().toLowerCase()), refs: [] }; kwOrder.push(k); }
+        if (!kw[k]) { kw[k] = { name: U.capital(String(w).trim()), refs: [] }; kwOrder.push(k); }   // as written (mRNA, DNA stay so)
         kw[k].refs.push(r);
       });
     });
@@ -618,21 +618,23 @@
     index.forEach(function (p) { left[p.id] = 1; });
     var keys = Object.keys(sets);
     while (picks.length < n && keys.length) {
-      var best = null, bestGain = 0;
+      var best = null, bestGain = 0, bestReal = 0;
       keys.forEach(function (k) {
         var g = 0;
         sets[k].forEach(function (id) { if (left[id]) g++; });
-        // a keyword on every paper says nothing here; ties go to the larger keyword
-        if (sets[k].length === index.length && index.length > 1) g = 0;
-        if (g > bestGain || (g === bestGain && g > 0 && best && sets[k].length > sets[best].length)) { best = k; bestGain = g; }
+        var real = g;
+        // a keyword on every paper says little here: chosen last, only for papers nothing else covers (so they are not
+        // left in Uncategorized); ties go to the larger keyword
+        if (sets[k].length === index.length && index.length > 1) g = g * 1e-6;
+        if (g > bestGain || (g === bestGain && g > 0 && best && sets[k].length > sets[best].length)) { best = k; bestGain = g; bestReal = real; }
       });
       if (!best) break;
-      picks.push({ key: best, name: names[best] || best, ids: sets[best], gain: bestGain });
+      picks.push({ key: best, name: names[best] || best, ids: sets[best], gain: bestReal });
       sets[best].forEach(function (id) { delete left[id]; });
       keys = keys.filter(function (k) { return k !== best; });
     }
     return picks;
   }
 
-  TESS.organise = { OPS: OPS, STEP_OPS: STEP_OPS, actionsIn: actionsIn, DEFAULT_GUIDE: DEFAULT_GUIDE, fullTextPrompt: fullTextPrompt, cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
+  TESS.organise = { isStatus: function (t) { return !!STATUS[String(t || '').toLowerCase().trim()]; }, OPS: OPS, STEP_OPS: STEP_OPS, actionsIn: actionsIn, DEFAULT_GUIDE: DEFAULT_GUIDE, fullTextPrompt: fullTextPrompt, cover: cover, linesIn: linesIn, propose: propose, prompt: prompt, steps: steps, parse: parse, fresh: fresh, apply: apply, move: move, key: key, cleanName: cleanName };
 })(typeof window !== 'undefined' ? window : global);

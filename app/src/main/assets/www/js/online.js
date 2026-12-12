@@ -129,20 +129,42 @@
 
   // ---------------------------------------------------------------- one author's papers
 
+  // family names compared without particles, hyphens, spaces, apostrophes and umlaut spellings: "de Vries" and "De
+  // Vries", "Garcia-Lopez" and "Garcia Lopez", "O'Brien" and "OBrien", "Mueller" and "Muller" are the same
+  var PARTICLES = /^(van|von|de|der|den|del|della|delle|di|da|du|dos|das|le|la|ten|ter|af|al|el|bin|ibn)\s+/;
+  function familyKey(family) {
+    var f = U.fold(family).replace(/['\u2019`]/g, '').replace(/[-\s]+/g, ' ').trim();
+    while (PARTICLES.test(f)) f = f.replace(PARTICLES, '');
+    return f.replace(/ue/g, 'u').replace(/oe/g, 'o').replace(/ae/g, 'a').replace(/[^a-z0-9]/g, '');
+  }
   function authorKey(name) {
     var p = M.nameParts(name);
-    if (p.literal) return { family: U.fold(name), initial: '', literal: true, full: U.fold(name) };
-    return { family: U.fold(p.family), initial: U.fold(p.given).charAt(0), literal: false, full: U.fold(name) };
+    if (p.literal) {
+      // "H. De Vries" without a comma: the last word, with its particles, is the family name
+      var words = String(name).trim().split(/\s+/);
+      if (words.length > 1) {
+        var i = words.length - 1;
+        while (i > 1 && PARTICLES.test(U.fold(words[i - 1]) + ' ')) i--;
+        p = { family: words.slice(i).join(' '), given: words.slice(0, i).join(' '), literal: false, alt: words.slice(1).join(' ') };
+      } else return { family: familyKey(name), initial: '', first: '', literal: true, full: U.fold(name) };
+    }
+    var first = U.fold(String(p.given).split(/[\s.]+/)[0] || '').replace(/[^a-z-]/g, '');
+    return { family: familyKey(p.family), alt: p.alt ? familyKey(p.alt) : '', initial: first.charAt(0), first: first.replace(/-/g, '').length > 1 ? first.replace(/-/g, '') : '', literal: false, full: U.fold(name) };
   }
 
-  /** Same family name and, where both have one, the same first initial. */
+  /** Same family name and, where both have one, the same first initial; where both have a full first name, the same one
+   *  (or one the start of the other: Jon, Jonathan). */
   function sameAuthor(key, name) {
     return sameKey(key, authorKey(name));
   }
   /** As sameAuthor, with the other name's key already worked out (authorKey). */
   function sameKey(key, other) {
-    if (key.literal || other.literal) return other.full === key.family || (!key.literal && other.family === key.family && !key.initial);
-    return other.family === key.family && (!key.initial || !other.initial || other.initial === key.initial);
+    if (key.literal || other.literal) return other.family === key.family || (!key.literal && other.family === key.family && !key.initial);
+    // two family names ("Maria Garcia Lopez" written without a comma): all words after the first count as the family name
+    if (other.family !== key.family && !(other.alt && other.alt === key.family) && !(key.alt && key.alt === other.family)) return false;
+    if (key.initial && other.initial && other.initial !== key.initial) return false;
+    if (key.first && other.first && key.first.indexOf(other.first) !== 0 && other.first.indexOf(key.first) !== 0) return false;
+    return true;
   }
 
   function sortDate(r) {
@@ -198,7 +220,10 @@
 
   /** Keywords as one OpenAlex search: any of them, phrases kept together. */
   function keywordQuery(keywords) {
-    return (keywords || []).map(function (k) { return '"' + String(k).replace(/"/g, '') + '"'; }).join(' OR ');
+    // as the reading logic asks OpenAlex: each keyword (or Concept) in its British and American spelling, any one of them
+    var list = (keywords || []).map(function (k) { return String(k).replace(/"/g, '').trim(); }).filter(Boolean);
+    if (TESS.logic) { var q = TESS.logic.search(list, S.concepts()); if (q) return q; }
+    return list.map(function (k) { return '"' + k + '"'; }).join(' OR ');
   }
 
   /**
