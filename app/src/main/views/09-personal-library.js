@@ -289,7 +289,10 @@
     fold.below(slider.node);
     var body = h('div.view-body.paper-list', { role: 'list' });
     // + adds papers here, where they land (hidden while choosing papers and in someone else's library)
-    var addFab = h('button.fab.lib-fab', { type: 'button', 'aria-label': 'Add papers', onclick: guard(openAddSheet) }, icon('plus', 28));
+    var addFab = h('button.fab.lib-fab', { type: 'button', 'aria-label': 'Add papers', onclick: guard(function () {
+      if (demo) { D.toast('Adding papers is off during the tour'); return; }   // shown in the tour, not used there
+      openAddSheet();
+    }) }, icon('plus', 28));
     var el = h('section.view.view-folders', top.node, labelsBox, fold.node, body, addFab);
     // held papers are chosen to be deleted together (not dragged onto a label); leaving, papers swiped left are removed
     var view = { el: el, body: body, canMove: false, onHide: guard(removeDoomed) };

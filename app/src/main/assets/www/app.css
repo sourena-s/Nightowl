@@ -680,7 +680,7 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .pick-delete { display: inline-flex; align-items: center; color: var(--danger); }
 .pick-delete .icon { margin-right: 6px; }
 .view.is-picking .fab { display: none; }
-body.is-visiting .lib-fab, body.is-demo .lib-fab { display: none; }
+body.is-visiting .lib-fab { display: none; }
 .row.is-picked { background: var(--raised); box-shadow: inset 3px 0 0 var(--amber); }
 .book.is-picked { outline: 2px solid var(--amber); outline-offset: 1px; }
 .book.is-picked::before { content: '\2713'; position: absolute; right: 5px; top: 5px; width: 18px; height: 18px; border-radius: 50%; background: var(--amber); color: var(--amber-ink); font-size: var(--fs-xs); font-weight: 700; line-height: 18px; text-align: center; }
@@ -2425,3 +2425,4 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .concept-pick { padding: 5px !important; }
 .org-inline-apply[hidden] { display: none; }
 .org-form .org-chip { max-width: 100%; white-space: normal; text-align: left; }   /* a change naming a paper may wrap */
+.fab { z-index: 20; }   /* above the paper boxes, whose heads stack for swiping */

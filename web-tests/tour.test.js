@@ -119,13 +119,15 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
   await swipe('.view-folders .view-body .pcard', 160);
   ok(!(await page.$('.view-folders .pcard.is-doomed')), 'swiped right: kept');
 
-  // ---- steps 8 to 10: the menu, the Public library and its example papers
+  // ---- steps 8 to 11: the +, the menu, the Public library and its example papers
   await next();
-  ok(await title() === 'Menu', 'step 8: the menu');
+  ok(await title() === 'Add papers' && await page.isVisible('.view-folders .lib-fab'), 'step 8: the + that adds papers');
   await next();
-  ok(await title() === 'Public library' && await page.isVisible('.view-feed'), 'step 9: the Public library');
+  ok(await title() === 'Menu', 'step 9: the menu');
   await next();
-  ok(await title() === 'A new paper', 'step 10: a new paper');
+  ok(await title() === 'Public library' && await page.isVisible('.view-feed'), 'step 10: the Public library');
+  await next();
+  ok(await title() === 'A new paper', 'step 11: a new paper');
   const fresh = await page.$$eval('.view-feed .pcard .pcard-title', (t) => t.map((x) => x.textContent));
   ok(fresh.length === 7 && /quantum-mechanical/.test(fresh[0]), 'seven example new papers: ' + fresh[0]);
   await swipe('.view-feed .view-body .pcard', 160);
@@ -135,19 +137,22 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
 
   // ---- the Search tab: the reading logic of the examples
   await next();
-  ok(await title() === 'Search' && await page.isVisible('.view-library'), 'step 11: the Search tab');
+  ok(await title() === 'Search' && await page.isVisible('.view-library'), 'step 12: the Search tab');
   await next();
-  ok(await title() === 'Authors', 'step 12: authors');
+  ok(await title() === 'Keywords' && await page.isVisible('.view-library .org-inline .org-cloud'), 'step 13: the Keywords subtab, with the examples\u2019 keywords');
+  ok(/Neurodegeneration/.test(await page.textContent('.view-library .org-inline')), 'their Concepts there too');
+  await next();
+  ok(await title() === 'Authors', 'step 14: authors');
   const authors = await page.$$eval('.view-library .reading-row .logic-name', (n) => n.map((x) => x.textContent));
   ok(authors.join() === 'Albert Einstein,Alois Alzheimer,Galileo Galilei,Isaac Newton,Marie Curie', 'the example Reading authors: ' + authors);
   await next();
-  ok(await title() === 'A Reading author' && await tried() === false, 'step 13: one of them, to try');
+  ok(await title() === 'A Reading author' && await tried() === false, 'step 15: one of them, to try');
   await page.click('.view-library .reading-row .logic-name'); await wait(600);
   ok(await tried() === true && await page.$('.view-library .reading-row .logic-bell-on'), 'his name tapped: notifications on, ticked');
   await next();
-  ok(await title() === 'Journals', 'step 14: journals');
+  ok(await title() === 'Journals', 'step 16: journals');
   await next();
-  ok(await title() === 'A Reading journal' && /Annalen der Physik/.test(await page.textContent('.view-library .reading-row')), 'step 15: an example journal');
+  ok(await title() === 'A Reading journal' && /Annalen der Physik/.test(await page.textContent('.view-library .reading-row')), 'step 17: an example journal');
 
   // ---- My network, and the end
   const seen = [];

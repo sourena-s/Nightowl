@@ -309,39 +309,45 @@
       watch: function () { return String(roots.folders.peek().open); },
       prep: function () { tourLib({ clear: true, open: true }); } },
     { tab: 'folders', sel: '.view-folders .view-body .pcard', title: 'A paper box', far: true,
-      text: 'Tap to read a paper\u2019s abstract, and find/read the PDF if it could be found. Swipe right for its Share button: your note, send it to someone privately or share it publicly. The pen edits it. Swipe left to remove it from your library. Hold to choose several papers and remove them together.',
+      text: 'Tap to read a paper\u2019s abstract, and find/read the PDF if it could be found. Swipe right for its Share button: the share box has your note, Send privately, Share publicly and Other apps, and who can open your whole Personal library. The pen edits the paper. Swipe left to remove it from your library (swipe right again to keep it). Hold to choose several papers and remove them together.',
       tryIt: 'Try it on this paper: tap it to open it, and again to close it. Swipe it right and tap Share, then close the share box. Swipe it left, then right to keep it.',
       watch: function () { return tourCount('.view-folders .pcard.is-open') + tourCount('.view-folders .pcard .pcard-share-chip') + tourCount('.sheet .pcard-panel') + tourCount('.view-folders .pcard.is-doomed'); },
       prep: function () { tourLib({ clear: true, open: false, boxes: false }); } },
+    { tab: 'folders', sel: '.view-folders .lib-fab', title: 'Add papers',
+      text: 'The + adds papers: a file (BibTeX, RIS, EndNote, PubMed or a PDF), links or DOIs, a folder of PDFs, a backup, a pasted citation, or a DOI or PubMed ID to look up.',
+      prep: function () { tourLib({ clear: true, open: true, boxes: false }); } },
     { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Menu',
-      text: 'The same menu on every tab: add papers, libraries, AI services, settings, the reading network, your account and this tour.',
+      text: 'The same menu on every tab: Add papers, Libraries (yours and those shared with you), AI services, Export and settings (backups, the OpenAlex key, the theme), the reading network, your account and this tour.',
       prep: function () { tourLib({ clear: true, open: true, boxes: false }); } },
     { tab: 'feed', sel: '.tab[data-root=feed]', title: 'Public library',
-      text: 'Tab 2: new papers appear here based on the keywords, authors and journals you have set up to read based on your own search logic. In addition, if you have joined the Tesseract network (off by default), papers shared by people you follow come here too.',
+      text: 'Tab 2: new papers appear here based on the keywords, authors and journals you read in your own search logic, checked twice a day. If you have joined the Tesseract network (off by default), papers shared by people you follow come here too. Each paper says what brought it: an author wrote it, a journal published it, and the keywords or Concepts it matched. At the bottom: papers you moved to your Personal library, then corrections and notices (a withdrawal in red), then papers out of scope.',
       prep: function () { if (roots.feed.reload) roots.feed.reload(); } },
     { tab: 'feed', sel: '.view-feed .view-body .pcard', n: 2, title: 'A new paper', far: true,
       text: 'Swipe right to save the paper to your personal library (it turns green), then tap Share to share it. Swipe left to remove a paper that is out of scope (it turns red).',
       tryIt: 'Try it: swipe the first paper right, and the second one left.',
       watch: function () { return tourCount('.view-feed .pcard.is-copied') + tourCount('.view-feed .pcard.is-low') + tourCount('.view-feed .pcard.has-panel'); } },
     { tab: 'library', sel: '.tab[data-root=library]', title: 'Search',
-      text: 'Tab 3: find papers, journals and authors, and set up your search logic. Tesseract uses OpenAlex, PubMed, Europe PMC, Semantic Scholar, and Crossref to complete its search.',
+      text: 'Tab 3: the search box finds papers, people on the network, authors and journals online (OpenAlex, which covers PubMed, Crossref, arXiv and more, with Europe PMC as a fallback). Below it, three subtabs set up your search logic: Keywords, Authors and Journals.',
       prep: function () { tourSub('search'); } },
-    { tab: 'library', sel: '.tab[data-root=feed]', title: 'Authors',
-      text: 'Add authors whose papers you want to keep track of. We call them "Reading" authors, to distinguish from "Following" authors (more on that below). You can either opt to receive all the new papers from an author who you "Read", or only those with certain keywords or concepts. These papers go to your Public library feed here. You can also turn on notifications for some authors.\n\nNote: "Reading" authors are different to "Following" authors: You can "Read" any researcher with a scholarly publication. This action remains private and they will not be notified; in fact most reading authors do not even have a Tesseract account! In contrast, you can only "Follow" a scholar who has installed this app and activated their Tesseract network (deactivated by default). "Following" someone will notify them, and the goal is to connect, receive publicly shared papers in each other\u2019s feed, and to send/receive messages and papers privately.',
+    { tab: 'library', sel: '.view-library .search-tabs [data-sub=concepts]', title: 'Keywords',
+      text: 'Your keywords and Concepts. The tools at the top delete, merge, rename or respell (UK / US) the keywords you choose, and Organise asks AI for proposals. The + chips add a new keyword or a new Concept in place. A Concept (dashed, with its number of keywords) groups several keywords under one name. Changes wait below, grouped, until you Apply them.',
+      prep: function () { tourSub('concepts'); } },
+    { tab: 'library', sel: '.view-library .search-tabs [data-sub=authors]', title: 'Authors',
+      text: 'Add authors whose papers you want to keep track of. We call them "Reading" authors, to distinguish from "Following" authors (more on that below). You can either opt to receive all the new papers from an author who you "Read", or only those with certain keywords or concepts. These papers go to your Public library (tab 2). You can also turn on notifications for some authors (a bell after the name).\n\nNote: "Reading" authors are different to "Following" authors: You can "Read" any researcher with a scholarly publication. This action remains private and they will not be notified; in fact most reading authors do not even have a Tesseract account! In contrast, you can only "Follow" a scholar who has installed this app and activated their Tesseract network (deactivated by default). "Following" someone will notify them, and the goal is to connect, receive publicly shared papers in each other\u2019s feed, and to send/receive messages and papers privately.',
       prep: function () { tourSub('authors'); } },
     { tab: 'library', sel: '.view-library .reading-row', title: 'A Reading author', demoOnly: true,
       text: 'Example: Albert Einstein is a "Reading" author here. Only his new papers with the keywords Relativity or Quantum theory come to your Public library.',
       tryIt: 'Try it: tap his name to turn notifications on, and tap it again to turn them off.',
       watch: function () { var r = doc.querySelector('.view-library .reading-row'); return r ? r.textContent + r.querySelectorAll('.is-on').length : ''; },
       prep: function () { tourSub('authors'); } },
-    { tab: 'library', sel: '.tab[data-root=feed]', title: 'Journals',
+    { tab: 'library', sel: '.view-library .search-tabs [data-sub=journals]', title: 'Journals',
       text: 'Add important journals or preprint servers whose papers you want to follow and make the app automatically search for certain keywords or Concepts of interest to find new publications for you. These results will also go to your Public library.',
       prep: function () { tourSub('journals'); } },
     { tab: 'library', sel: '.view-library .reading-row', title: 'A Reading journal', demoOnly: true,
-      text: 'Example: from the journal Annalen der Physik, only the papers that match the Concept Physics come to your Public library.',
+      text: 'Example: from the journal Annalen der Physik, only the papers that match the Concept Physics come to your Public library. Tap a Concept in a line like this to see its keywords right below it, take one out or add others.',
       prep: function () { tourSub('journals'); } },
     { tab: 'network', sel: '.view-network .net-toggle, .tab[data-root=network]', title: 'My network',
-      text: 'Joining the Tesseract network is fully optional and off by default; this switch turns it on/off. You can follow other researchers, send/receive papers and short private messages, or share papers with your "Followers". You can also share your personal library if you wish.' },
+      text: 'Joining the Tesseract network is fully optional and off by default; this switch turns it on/off. You can follow other researchers, send/receive papers and short private messages, or share papers with your "Followers". Above it, two more switches share your reading logic and your Personal library with your followers or with everyone. The ? after each switch says what it does.' },
     { tab: 'network', sel: '.view-network .ribbon-menu', title: 'Account', text: 'Account settings and security.' },
     { tab: 'folders', sel: '.view-folders .ribbon-menu', title: 'Help', text: 'Take this tour again at any time from the menu.',
       prep: function () { tourLib({ clear: true, open: true, boxes: false }); } }
@@ -6545,7 +6551,10 @@
     fold.below(slider.node);
     var body = h('div.view-body.paper-list', { role: 'list' });
     // + adds papers here, where they land (hidden while choosing papers and in someone else's library)
-    var addFab = h('button.fab.lib-fab', { type: 'button', 'aria-label': 'Add papers', onclick: guard(openAddSheet) }, icon('plus', 28));
+    var addFab = h('button.fab.lib-fab', { type: 'button', 'aria-label': 'Add papers', onclick: guard(function () {
+      if (demo) { D.toast('Adding papers is off during the tour'); return; }   // shown in the tour, not used there
+      openAddSheet();
+    }) }, icon('plus', 28));
     var el = h('section.view.view-folders', top.node, labelsBox, fold.node, body, addFab);
     // held papers are chosen to be deleted together (not dragged onto a label); leaving, papers swiped left are removed
     var view = { el: el, body: body, canMove: false, onHide: guard(removeDoomed) };
