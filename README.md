@@ -389,7 +389,8 @@ An answer may leave out the title and abstract (`!10.1038/xyz ÷ {Tau, @Dementia
 the Keywords subtab as the same chips as the AI's suggestions: new keywords, aliases (a keyword of yours given as an
 alias is a merge), Concepts and each paper's keywords are ticked; removals (a keyword or Concept left out, a keyword
 left off a paper) wait for a tick. A Concept given to a paper that has none of its keywords gives it the Concept's
-name, which joins the Concept.
+name, which joins the Concept. After an import, the red Remove everything not in the file ticks every removal at once
+(asked first), to start from the file alone; tapped again, they are unticked.
 
 ## Getting references in
 
