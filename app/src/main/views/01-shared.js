@@ -698,6 +698,8 @@
     pick.bar = h('div.pick-bar', { role: 'toolbar', 'aria-label': 'Chosen papers' },
       D.iconButton('close', 'Stop choosing', guard(endPick)),
       label, all,
+      // two chosen, a preprint and a paper that is not: joined as one
+      pick.join = h('button.btn.btn-quiet.pick-join', { type: 'button', hidden: true, onclick: guard(joinPicked) }, icon('merge', 20), h('span', 'Join')),
       h('button.btn.btn-quiet.pick-delete', { type: 'button', onclick: guard(deletePicked) }, icon('trash', 20), h('span', 'Delete')));
     view.el.appendChild(pick.bar);
     view.el.classList.add('is-picking');
@@ -721,7 +723,32 @@
     showCount();
   }
 
-  function showCount() { pick.label.textContent = pick.n + ' selected'; }
+  function showCount() {
+    pick.label.textContent = pick.n + ' selected';
+    if (pick.join) pick.join.hidden = !joinPair();
+  }
+  /** The two chosen papers when one is a preprint and the other is not (the preprint second), else null. */
+  function joinPair() {
+    if (!pick || pick.n !== 2 || demo) return null;
+    var refs = Object.keys(pick.ids).map(function (id) { return S.get(Number(id)); });
+    if (!refs[0] || !refs[1]) return null;
+    var a = S.isPreprint(refs[0]), b = S.isPreprint(refs[1]);
+    if (a === b) return null;
+    return a ? [refs[1], refs[0]] : refs;
+  }
+  function joinPicked() {
+    var pair = joinPair();
+    if (!pair) return;
+    D.dialog({ title: 'Join these two?', confirm: 'Join', cancel: 'Cancel',
+      body: 'The preprint joins the journal version: one paper, with the keywords, notes and PDF of both.',
+      onConfirm: guard(function () {
+        var kept = S.joinTwo(pair[0].id, pair[1].id);
+        endPick();
+        refreshLibrary(false);
+        if (roots.folders && roots.folders.render) roots.folders.render();
+        D.toast(kept !== null ? 'Joined as one paper' : 'These two could not be joined');
+      }) });
+  }
 
   function endPick() {
     if (!pick) return;

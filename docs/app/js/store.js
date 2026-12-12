@@ -1123,19 +1123,30 @@
           return !(p.year && c.year && Math.abs(p.year - c.year) > 2);
         })[0];
         if (!j) return;
-        var a = get(j.id), b = get(p.id);
-        if (!a || !b) return;
-        var out = mergeVersions(a, b);
-        var stmts = [updateStatement(j.id, out)];
-        if (!a.pdf && b.pdf) stmts.push({ sql: 'UPDATE refs SET pdf = ?, pdf_name = ?, pdf_size = ? WHERE id = ?', args: [b.pdf, b.pdfName || '', b.pdfSize || 0, j.id] });
-        if ((b.priority || 0) > (a.priority || 0)) stmts.push({ sql: 'UPDATE refs SET starred = ? WHERE id = ?', args: [b.priority, j.id] });
-        batch(stmts);
-        if (!a.pdf && b.pdf) exec('UPDATE refs SET pdf = ? WHERE id = ?', ['', p.id]);   // the file now belongs to the journal version
-        remove(p.id);
-        joined++;
+        if (joinTwo(j.id, p.id) !== null) joined++;
       });
     });
     return joined;
+  }
+
+  /**
+   * Two papers chosen by hand joined as one: one must be a preprint and the other not. The journal version stays (its
+   * id), with the gaps filled from the preprint, keywords and notes of both, the PDF moved over if it had none, and
+   * the higher priority; the preprint goes. Returns the id kept, or null when they are not a preprint and a paper.
+   */
+  function joinTwo(idA, idB) {
+    var x = get(idA), y = get(idB);
+    if (!x || !y || idA === idB || isPre(x) === isPre(y)) return null;
+    var keep = isPre(x) ? idB : idA, drop = keep === idA ? idB : idA;
+    var a = keep === idA ? x : y, b = keep === idA ? y : x;
+    var out = mergeVersions(a, b);
+    var stmts = [updateStatement(keep, out)];
+    if (!a.pdf && b.pdf) stmts.push({ sql: 'UPDATE refs SET pdf = ?, pdf_name = ?, pdf_size = ? WHERE id = ?', args: [b.pdf, b.pdfName || '', b.pdfSize || 0, keep] });
+    if ((b.priority || 0) > (a.priority || 0)) stmts.push({ sql: 'UPDATE refs SET starred = ? WHERE id = ?', args: [b.priority, keep] });
+    batch(stmts);
+    if (!a.pdf && b.pdf) exec('UPDATE refs SET pdf = ? WHERE id = ?', ['', drop]);   // the file now belongs to the journal version
+    remove(drop);
+    return keep;
   }
 
   /** For the import preview: which incoming references already exist. Returns an array of ids (or null) aligned with refs. */
@@ -1440,7 +1451,7 @@
     setNotices: setNotices, dueForCheck: dueForCheck, withPdfs: withPdfs,
     shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, generation: generation, fullBackup: fullBackup, profileExport: profileExport, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
     feedSig: feedSig, feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
-    checkDuplicates: checkDuplicates, importRefs: importRefs, joinVersionPairs: joinVersionPairs, backupStats: function () { return backupStats; },
+    checkDuplicates: checkDuplicates, importRefs: importRefs, joinVersionPairs: joinVersionPairs, joinTwo: joinTwo, isPreprint: isPre, backupStats: function () { return backupStats; },
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,
     unreferencedFiles: unreferencedFiles, SORT_LABELS: SORT_LABELS
   };
