@@ -2485,3 +2485,4 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
   padding: 3px 10px; border-radius: 10px; background: var(--raised); color: var(--text); font-size: var(--fs-xs); box-shadow: var(--lift); pointer-events: none; }
 /* help lines hidden for now (README, Hidden messages) */
 .help-note { display: none !important; }
+.pick-bar .pick-join[hidden] { display: none; }

@@ -417,7 +417,45 @@ async function editChips() {
   await app.browser.close();
 }
 
+// two chosen papers, a preprint and one that is not: Join makes them one paper
+async function joinChosen() {
+  const app = await openApp({ stayHome: true });
+  const page = app.page;
+  await page.evaluate(() => {
+    const S = TESS.store;
+    S.insert({ type: 'preprint', title: 'Tau spreads in mice (preprint)', doi: '10.1101/2024.01.01.111', journal: 'bioRxiv', year: 2024, authors: ['Strix, B'], tags: ['Tau'], notes: 'Early version.' });
+    S.insert({ type: 'article', title: 'Tau spread in the mouse brain', doi: '10.4444/tau', journal: 'Neuron', year: 2025, authors: ['Strix, B'], tags: ['Spread'] });
+    S.insert({ type: 'article', title: 'Owl sight in low light', doi: '10.4444/owl', journal: 'Brain', year: 2024, authors: ['Noctua, A'], tags: ['Vision'] });
+  });
+  await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.click('.tab[data-root=folders]'); await page.waitForTimeout(800);
+  if (!(await page.isVisible('.view-folders .pcard'))) { await page.click('.view-folders .feed-boxes'); await page.waitForTimeout(600); }
+  const card = (t) => page.locator('.view-folders .pcard', { hasText: t }).first();
+  async function hold(t) {
+    await card(t).scrollIntoViewIfNeeded();
+    const b = await card(t).locator('.pcard-head').boundingBox();
+    await page.mouse.move(b.x + 30, b.y + 15); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up(); await page.waitForTimeout(400);
+  }
+  await hold('Tau spread in the mouse');
+  ok(!(await page.isVisible('.pick-bar .pick-join')), 'one chosen: no Join');
+  await card('Owl sight').locator('.pcard-head').click(); await page.waitForTimeout(300);
+  ok(!(await page.isVisible('.pick-bar .pick-join')), 'two papers, neither a preprint: no Join');
+  await card('Owl sight').locator('.pcard-head').click(); await page.waitForTimeout(300);
+  await card('Tau spreads in mice').locator('.pcard-head').click(); await page.waitForTimeout(300);
+  ok(await page.isVisible('.pick-bar .pick-join'), 'a preprint and a paper chosen: Join');
+  await page.click('.pick-bar .pick-join'); await page.waitForTimeout(300);
+  await page.locator('.overlay-dialog button', { hasText: /^Join$/ }).click(); await page.waitForTimeout(500);
+  const refs = await page.evaluate(() => TESS.store.all({}).filter((r) => /Tau/.test(r.title)));
+  ok(refs.length === 1, 'one paper left: ' + refs.map((r) => r.title).join(' | '));
+  const r = refs[0] || {};
+  ok(r.doi === '10.4444/tau' && r.journal === 'Neuron', 'the journal version kept: ' + r.doi + ' ' + r.journal);
+  ok(['Tau', 'Spread'].every((t) => (r.tags || []).indexOf(t) >= 0) && /Early version/.test(r.notes || ''), 'keywords and note of both: ' + (r.tags || []).join(', '));
+  ok(!(await page.$('.view-folders.is-picking')), 'choosing ended');
+  ok(!app.errors.length, 'no page errors: ' + app.errors.join(' | '));
+  await app.browser.close();
+}
+
 (async () => {
+  await joinChosen();
   await editChips();
   await phone();
   await networkInPublic();
