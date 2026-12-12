@@ -2486,3 +2486,15 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 /* help lines hidden for now (README, Hidden messages) */
 .help-note { display: none !important; }
 .pick-bar .pick-join[hidden] { display: none; }
+/* a suggested change: a tick box on the left, the chip; the chip tapped opens what the change does, in rows */
+.org-change { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; flex-wrap: wrap; }
+.org-change-tick { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--link); }
+.org-change.is-open { flex-basis: 100%; }
+.org-change.is-off .org-chip { opacity: .55; }
+.org-change-detail { flex-basis: 100%; margin: 4px 0 6px 20px; padding: 8px 10px; border-left: 3px solid var(--line); background: var(--surface); border-radius: 0 8px 8px 0; font-size: var(--fs-s); }
+.org-detail-head { margin: 4px 0 2px; font-weight: 600; font-size: var(--fs-xs); color: var(--text-3); }
+.org-detail-rows { margin: 0 0 4px; padding-left: 16px; }
+.org-detail-rows li { margin: 2px 0; }
+.org-detail-rows.is-add li { color: #3fa45b; }
+.org-detail-rows.is-drop li { color: var(--danger); }
+.org-detail-why { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--text-3); }

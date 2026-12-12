@@ -7924,6 +7924,39 @@
       if (p.kind === 'shelve' || p.kind === 'move') return name + (p.papers ? ' \u00b7 ' + plural(p.papers, 'paper') : '') + onPapers(p);
       return name + (p.papers ? ' \u00b7 ' + p.papers : '');
     }
+    // what a change does, in rows under its chip: the papers by full title, the keywords a Concept gets or loses ...
+    function changeDetail(p, name) {
+      var out = [];
+      function rows(head, list, cls) {
+        if (!list || !list.length) return;
+        out.push(h('p.org-detail-head', head));
+        out.push(h('ul.org-detail-rows' + (cls ? '.' + cls : ''), list.map(function (x) { return h('li', x); })));
+      }
+      var counts = {};
+      S.tagCounts().forEach(function (t) { counts[U.fold(t.tag)] = t.count; });
+      function withCount(t) { var n = counts[U.fold(t)] || 0; return t + (n ? ' (' + plural(n, 'paper') + ')' : ''); }
+      function titlesWith(tag) {
+        return refs.filter(function (r) { return (r.tags || []).some(function (t) { return U.fold(t) === U.fold(tag); }); }).map(function (r) { return r.title || 'Untitled'; });
+      }
+      function conceptWords(n) { var c = S.concepts().filter(function (x) { return U.fold(x.name) === U.fold(n); })[0]; return c ? c.words || [] : []; }
+      var k = p.kind;
+      if (k === 'merge') { rows('Joined into ' + name, p.from.map(withCount)); rows('Papers', U.uniq([].concat.apply([], p.from.map(titlesWith)))); }
+      else if (k === 'rename') { out.push(h('p.org-detail-head', p.from + ' becomes ' + name)); rows('Papers', titlesWith(p.from)); }
+      else if (k === 'delete') rows('Taken off these papers', titlesWith(p.tag));
+      else if (k === 'untag') rows('Taken off these papers', p.titles);
+      else if (k === 'shelve' || k === 'move' || k === 'new') rows((k === 'move' ? 'Moved to ' : 'Given to ') + name, p.titles || (p.ids || []).map(function (id) { var r = S.get(id); return r ? r.title : ''; }).filter(Boolean));
+      else if (k === 'concept') {
+        rows('Keywords added', p.add, 'is-add');
+        rows('Keywords taken out', p.drop, 'is-drop');
+        rows('Its keywords then', p.words);
+      } else if (k === 'concept-merge') { p.from.forEach(function (n) { rows(n, conceptWords(n)); }); rows('Its keywords then', p.words); }
+      else if (k === 'concept-rename') { out.push(h('p.org-detail-head', p.from + ' becomes ' + name)); rows('Its keywords', conceptWords(p.from)); }
+      else if (k === 'concept-delete') rows('Its keywords (they stay as keywords)', conceptWords(p.name));
+      else if (k === 'concept-move') out.push(h('p.org-detail-head', p.word + ' leaves ' + p.from + ' and joins ' + p.to));
+      if (p.why) out.push(h('p.org-detail-why', p.why));
+      if (!fixedName(p)) out.push(h('p.org-detail-why', 'Hold the chip to change the name.'));
+      return out;
+    }
     // changes with no new name to edit: a keyword or Concept removed, a keyword moved
     function fixedName(p) { return p.kind === 'delete' || p.kind === 'untag' || p.kind === 'concept-delete' || p.kind === 'concept-move'; }
     function addChip(p) {
@@ -7940,8 +7973,6 @@
         chip.classList.toggle('is-on', it.on);
         chip.classList.toggle('is-delete', p.kind === 'delete' || p.kind === 'untag' || p.kind === 'concept-delete');
         chip.setAttribute('aria-pressed', it.on ? 'true' : 'false');
-        chip.title = (p.titles && p.titles.length ? p.titles.slice(0, 6).join('\n') + (p.titles.length > 6 ? '\n\u2026' : '') + '\n' : '') +
-          (fixedName(p) ? '' : 'Hold to change the name');
       }
       it.refresh = paint;
       // hold (or double-click with a mouse): the chip becomes a text box with the name; Enter or leaving it keeps the change
@@ -7970,13 +8001,27 @@
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { chip.addEventListener(n, function () { root.clearTimeout(timer); }); });
       chip.addEventListener('contextmenu', function (e) { e.preventDefault(); if (!held) { root.clearTimeout(timer); edit(); } });
       chip.addEventListener('dblclick', function (e) { e.preventDefault(); edit(); });
+      // the tick box on the left switches the change on or off; a tap on the chip opens what it does, in rows
+      var tick = h('input.org-change-tick', { type: 'checkbox', 'aria-label': 'Apply this change' });
+      tick.checked = it.on;
+      tick.addEventListener('change', function () { it.on = tick.checked; paint(); count(); });
+      var detail = null;
+      chip.setAttribute('aria-expanded', 'false');
       chip.addEventListener('click', function (e) {
         if (held) { e.preventDefault(); held = false; return; }
-        it.on = !it.on; paint(); count();
+        if (detail) { detail.parentNode.removeChild(detail); detail = null; wrap.classList.remove('is-open'); chip.setAttribute('aria-expanded', 'false'); return; }
+        detail = h('div.org-change-detail', changeDetail(p, it.input.value));
+        wrap.appendChild(detail);
+        wrap.classList.add('is-open');
+        chip.setAttribute('aria-expanded', 'true');
       });
+      var wrap = h('span.org-change', tick, chip);
+      var basePaint = paint;
+      paint = function () { basePaint(); tick.checked = it.on; wrap.classList.toggle('is-off', !it.on); };
+      it.refresh = paint;
       paint();
-      it.card = chip;
-      it.check = { checked: true };
+      it.card = wrap;
+      it.check = tick;
       items.push(it);
       count();
       return it;
