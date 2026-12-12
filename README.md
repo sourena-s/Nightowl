@@ -364,6 +364,15 @@ Any of these works as custom SMTP for the sign-in codes. Endorsement emails curr
 
 Free allowances change; check the provider's pricing page.
 
+## Aliases
+
+A keyword can have aliases: other names for the same thing (AD and Alzheimer for Alzheimer's disease). Merging keywords
+asks which one is the main keyword and keeps the others as its aliases, so nothing is forgotten. Papers, chips, Concepts
+and reading logic show the main name only; the aliases are looked for in titles and abstracts with it (in the app and
+in the Android background check), and a paper that comes with an alias gets the main name. An alias in capitals (AD)
+matches only as a whole word with those capitals. A Concept holding a keyword holds its aliases too. In Search logic,
+Keywords, a keyword with aliases shows +2; tap it to add or forget one, or choose one keyword and tap Aliases.
+
 ## Getting references in
 
 | From | How |

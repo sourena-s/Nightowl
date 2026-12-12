@@ -165,6 +165,18 @@
     return U.cleanLine(U.stripTags(s));
   }
 
+  // the store tells the model each keyword's main name (aliases): TESS.store.mainOf, read when a paper is cleaned
+  function mainTags(list) {
+    var main = TESS.store && TESS.store.mainOf, out = [], seen = {};
+    list.forEach(function (t) {
+      var m = t;
+      if (main) { try { m = main(t) || t; } catch (e) { m = t; } }
+      var k = String(m).toLowerCase();
+      if (!seen[k]) { seen[k] = 1; out.push(m); }
+    });
+    return out;
+  }
+
   function cleanList(list, splitter) {
     if (!list) return [];
     if (typeof list === 'string') list = list.split(splitter || /\n|;/);
@@ -216,7 +228,8 @@
     r.preprint = U.cleanDoi(raw.preprint) || cleanUrl(raw.preprint);
     r.abstract = U.clean(U.stripTags(raw.abstract)).replace(/^abstract[:.\s]+/i, '');
     r.keywords = cleanList(raw.keywords);
-    r.tags = cleanList(raw.tags, /\n|;|,/);
+    // a keyword by its main name (an alias, such as AD, becomes Alzheimer's disease), once
+    r.tags = mainTags(cleanList(raw.tags, /\n|;|,/));
     r.language = U.cleanLine(raw.language);
     r.notes = U.clean(raw.notes);
     r.citekey = U.cleanLine(raw.citekey).replace(/\s+/g, '');

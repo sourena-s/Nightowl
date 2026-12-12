@@ -131,6 +131,23 @@ final class Feed {
             } catch (Exception e) {
                 // no Concepts
             }
+            // aliases: other names of a keyword, looked for with it (the main name first)
+            try {
+                JSONArray fams = new JSONArray(meta(db, "keyword_aliases").isEmpty() ? "[]" : meta(db, "keyword_aliases"));
+                List<List<String>> list = new ArrayList<List<String>>();
+                for (int i = 0; i < fams.length(); i++) {
+                    JSONObject o = fams.optJSONObject(i);
+                    if (o == null || o.optString("name", "").trim().isEmpty()) continue;
+                    List<String> fam = new ArrayList<String>();
+                    fam.add(o.optString("name", "").trim());
+                    JSONArray a = o.optJSONArray("aliases");
+                    if (a != null) for (int k = 0; k < a.length(); k++) { String x = a.optString(k, "").trim(); if (!x.isEmpty()) fam.add(x); }
+                    list.add(fam);
+                }
+                Logic.setAliases(list);
+            } catch (Exception e) {
+                Logic.setAliases((List<List<String>>) null);
+            }
         }
 
         private static boolean listed(String list, long id) { return list != null && list.contains("," + id + ","); }

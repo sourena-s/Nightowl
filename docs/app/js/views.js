@@ -7769,6 +7769,28 @@
     function toggleSelC(n) { if (isSelC(n)) selC = selC.filter(function (x) { return U.fold(x) !== U.fold(n); }); else selC.push(n); }
     function endChoice() { choosing = false; sel = []; selC = []; }
     function redrawChoice() { drawConcepts(); drawCloud(); }
+    // a keyword's aliases: other names looked for with it (AD for Alzheimer's disease); papers and chips show it only
+    var openAlias = null;
+    function aliasRow(t) {
+      var row = h('div.org-alias-row', { style: '--c:' + labelColour(t) },
+        h('p.concept-panel-head', 'Aliases of ', h('b', t)));
+      var list = h('div.org-alias-list');
+      S.aliasesOf(t).forEach(function (a) {
+        list.appendChild(h('span.org-alias', a, h('button.org-alias-x', { type: 'button', 'aria-label': 'Forget the alias ' + a, onclick: guard(function () { S.removeAlias(t, a); drawCloud(); }) }, icon('close', 11))));
+      });
+      list.appendChild(inlineAdd('Add alias', 'Alias', function (v) {
+        if (sameName(v, t)) return false;
+        var has = preview().filter(function (x) { return U.fold(x) === U.fold(v); })[0];
+        // a keyword of yours made an alias: its papers get this keyword (as a merge)
+        S.addAliases(t, [has || v]);
+        refreshLibrary(false);
+        drawCloud();
+        drawConcepts();
+      }, 'org-alias-add'));
+      row.appendChild(list);
+      row.appendChild(h('div.org-drop-buttons', h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: function () { openAlias = null; drawCloud(); } }, 'Done')));
+      return row;
+    }
     function drawCloud() {
       D.clear(cloud);
       var now = preview();
@@ -7786,6 +7808,11 @@
           if (!sel.length && selC.length) drawConcepts();
         });
         cloud.appendChild(chip);
+        // its aliases: +2 beside it; tapped, they open in a row under it
+        var al = S.aliasesOf(t);
+        if (al.length) cloud.appendChild(h('button.org-alias-count', { type: 'button', 'aria-label': 'Aliases of ' + t, 'aria-expanded': sameName(openAlias || '', t) ? 'true' : 'false',
+          style: '--c:' + labelColour(t), onclick: guard(function () { openAlias = sameName(openAlias || '', t) ? null : t; drawCloud(); }) }, '+' + al.length));
+        if (openAlias && U.fold(openAlias) === U.fold(t)) cloud.appendChild(aliasRow(t));
       });
       // a new keyword: typed in place, at the end of the keywords (the tick or Enter keeps it, the cross or Esc leaves it)
       var addK = inlineAdd('New keyword', 'New keyword', function (v) {
@@ -7825,11 +7852,15 @@
       choiceTools.appendChild(tool('Merge', 'merge', (kws.length >= 2 && !cns.length) || (cns.length >= 2 && !kws.length), function () {
         if (kws.length) {
           var group = kws.sort(function (a, b) { return (counts[U.fold(b)] || 0) - (counts[U.fold(a)] || 0); });
-          nameDialog('Merge keywords', 'Merging ' + quoteList(group) + ' into:', group[0], 'Merge', function (v) { endChoice(); manual({ kind: 'merge', from: group, into: v }); redrawChoice(); });
+          mainDialog(group, function (v) { endChoice(); manual({ kind: 'merge', from: group, into: v }); redrawChoice(); });
         } else {
           nameDialog('Merge Concepts', 'Merging ' + quoteList(cns) + ' into one Concept named:', cns[0], 'Merge', function (v) { endChoice(); manual({ kind: 'concept-merge', from: cns, into: v }); redrawChoice(); });
         }
       }, 'is-merge'));
+      if (kws.length === 1 && !cns.length) choiceTools.appendChild(tool('Aliases', 'hash', true, function () {
+        var t = kws[0];
+        endChoice(); openAlias = t; redrawChoice(); drawCloud();
+      }, 'is-alias'));
       choiceTools.appendChild(tool('Rename', 'edit', kws.length + cns.length === 1, function () {
         if (kws.length) {
           var from = kws[0];
@@ -7862,6 +7893,21 @@
         }) });
       input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var b = entry && entry.el ? entry.el.querySelector('.dialog .btn-primary') : null; if (b) b.click(); else { var x = document.querySelector('.dialog .btn-primary'); if (x) x.click(); } } });
       root.setTimeout(function () { input.focus(); input.select(); }, 60);
+    }
+    /** Merging keywords: which one is the main keyword; the others become its aliases (nothing is forgotten). */
+    function mainDialog(group, done) {
+      var pick = group[0], box = h('div.org-main-pick', { role: 'radiogroup', 'aria-label': 'Main keyword' });
+      group.forEach(function (t, i) {
+        var r = h('input', { type: 'radio', name: 'org-main', value: t });
+        r.checked = i === 0;
+        r.addEventListener('change', function () { if (r.checked) pick = t; });
+        var n = 0;
+        S.tagCounts().forEach(function (x) { if (U.fold(x.tag) === U.fold(t)) n = x.count; });
+        box.appendChild(h('label.org-main-row', r, h('span', t), n ? h('span.org-main-n', plural(n, 'paper')) : null));
+      });
+      D.dialog({ title: 'Merge keywords', confirm: 'Merge',
+        body: h('div', h('p.org-dialog-lead', 'Which is the main keyword? The others become its aliases: papers and chips show the main one, and the aliases are still looked for in titles and abstracts.'), box),
+        onConfirm: guard(function () { done(pick); }) });
     }
     function quoteList(list) { return list.map(function (t) { return '\u201c' + t + '\u201d'; }).join(', ').replace(/, ([^,]*)$/, ' and $1'); }
     function drawBar() {
@@ -7940,7 +7986,11 @@
       }
       function conceptWords(n) { var c = S.concepts().filter(function (x) { return U.fold(x.name) === U.fold(n); })[0]; return c ? c.words || [] : []; }
       var k = p.kind;
-      if (k === 'merge') { rows('Joined into ' + name, p.from.map(withCount)); rows('Papers', U.uniq([].concat.apply([], p.from.map(titlesWith)))); }
+      if (k === 'merge') {
+        rows('Joined into ' + name, p.from.map(withCount));
+        rows('Kept as aliases of ' + name, p.from.filter(function (t) { return U.fold(t) !== U.fold(name); }));
+        rows('Papers', U.uniq([].concat.apply([], p.from.map(titlesWith))));
+      }
       else if (k === 'rename') { out.push(h('p.org-detail-head', p.from + ' becomes ' + name)); rows('Papers', titlesWith(p.from)); }
       else if (k === 'delete') rows('Taken off these papers', titlesWith(p.tag));
       else if (k === 'untag') rows('Taken off these papers', p.titles);
@@ -8353,7 +8403,7 @@
       var before = {};
       S.all({}).forEach(function (ref) { before[ref.id] = (ref.tags || []).join('\n'); });
       chosen.forEach(function (c) {
-        if (c.kind === 'merge') { c.from.forEach(function (t) { if (U.fold(t) !== U.fold(c.into)) keepColour(t, c.into); }); S.retag(c.from, c.into); }
+        if (c.kind === 'merge') { c.from.forEach(function (t) { if (U.fold(t) !== U.fold(c.into)) keepColour(t, c.into); }); S.retag(c.from, c.into); S.addAliases(c.into, c.from); }
         else if (c.kind === 'rename') { keepColour(c.from, c.to); S.retag([c.from], c.to); }
         else if (c.kind === 'delete') S.retag([c.tag], '');
         else if (c.kind === 'new') S.addTag(c.tag);

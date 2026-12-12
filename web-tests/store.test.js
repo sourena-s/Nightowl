@@ -274,6 +274,26 @@ initSqlJs().then(function (SQL) {
   eq(S.checkDuplicates([M.normalizeRef({ type: 'article', title: 'Two journal papers with one long title', doi: '10.1234/x2', year: 2020, authors: ['Smith, A.'] })])[0], null, 'two journal papers, two DOIs: still two');
   eq(S.checkDuplicates([M.normalizeRef({ type: 'preprint', title: VT, doi: '10.1101/2000.01.01.000002', journal: 'bioRxiv', year: 2024, authors: ['Someone, Else'] })])[0], null, 'a preprint by another first author: not joined');
 
+  // ---- aliases: merged keywords are kept as aliases of the main one; papers, Concepts and logic carry the main name
+  var a1 = S.insert({ type: 'article', title: 'Alias paper one', doi: '10.7777/al1', tags: ['AD', 'Tau'] });
+  var a2 = S.insert({ type: 'article', title: 'Alias paper two', doi: '10.7777/al2', tags: ['Alzheimer'] });
+  S.setConcepts(S.concepts().concat([{ name: 'Dementia', words: ['AD', 'Lewy'] }]));
+  S.setJournalGroups(['AD, Tau']);
+  eq(S.addAliases('Alzheimer\u2019s disease', ['AD', 'Alzheimer']), ['AD', 'Alzheimer'], 'aliases kept with the main keyword');
+  eq([S.get(a1).tags, S.get(a2).tags], [['Alzheimer\u2019s disease', 'Tau'], ['Alzheimer\u2019s disease']], 'the papers carry the main name');
+  eq(S.concepts().filter(function (c) { return c.name === 'Dementia'; })[0].words, ['Alzheimer\u2019s disease', 'Lewy'], 'a Concept has the main name (its aliases with it)');
+  eq(S.journalGroups().groups, ['Alzheimer\u2019s disease, Tau'], 'the logic too');
+  eq([S.mainOf('ad'), S.mainOf('Tau')], ['Alzheimer\u2019s disease', 'Tau'], 'an alias\u2019s main name');
+  var a3 = S.importRefs([M.normalizeRef({ type: 'article', title: 'Alias paper three', doi: '10.7777/al3', tags: ['Alzheimer'] })]).ids[0];
+  eq(S.get(a3).tags, ['Alzheimer\u2019s disease'], 'a paper coming with an alias gets the main name');
+  S.insert({ type: 'article', title: 'Alias paper four', doi: '10.7777/al4', tags: ['Senile dementia'] });
+  S.addAliases('Senile dementia', []);
+  eq(S.addAliases('Alzheimer\u2019s disease', ['Senile dementia']).length, 3, 'one more alias');
+  S.retag(['Alzheimer\u2019s disease'], 'Alzheimer disease (AD)');
+  eq(S.aliasesOf('Alzheimer disease (AD)'), ['AD', 'Alzheimer', 'Senile dementia'], 'renamed: the aliases go with it');
+  S.removeAlias('Alzheimer disease (AD)', 'Senile dementia');
+  eq(S.aliasesOf('Alzheimer disease (AD)'), ['AD', 'Alzheimer'], 'an alias forgotten');
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 }).catch(function (e) { console.error(e); process.exit(1); });

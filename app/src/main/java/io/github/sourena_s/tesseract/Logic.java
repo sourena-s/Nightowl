@@ -115,7 +115,48 @@ final class Logic {
         return map;
     }
 
+    // ---- aliases: other names of a keyword (AD for Alzheimer's disease), looked for with it, as logic.js. Set from the
+    // library's keyword_aliases: [{ name, aliases: [...] }].
+    private static volatile Map<String, List<String>> aliases = new HashMap<String, List<String>>();
+
+    /** families: each a list, the main name first, then its aliases (Feed reads them from the library). */
+    static void setAliases(List<List<String>> families) {
+        Map<String, List<String>> map = new HashMap<String, List<String>>();
+        if (families != null) for (List<String> fam : families) {
+            if (fam == null || fam.isEmpty()) continue;
+            for (String x : fam) if (x != null && !x.trim().isEmpty() && !map.containsKey(key(x))) map.put(key(x), fam);
+        }
+        aliases = map;
+    }
+
+    private static String key(String w) { return w.trim().toLowerCase(Locale.ROOT); }
+
+    /** A short name in capitals (AD, MCI): an alias looked for as a whole word with these capitals. */
+    static boolean isAcronym(String w) { return w.trim().matches("[A-Z][A-Z0-9]{1,5}"); }
+
+    /** A keyword and its aliases; an alias in capitals is marked \u0002 (a whole word, with its capitals). */
+    private static List<String> family(String w) {
+        List<String> fam = aliases.get(key(w)), out = new ArrayList<String>();
+        if (fam == null) { out.add(w); return out; }
+        for (String x : fam) out.add(!x.equals(fam.get(0)) && isAcronym(x) ? "\u0002" + x.trim() : x);
+        return out;
+    }
+
     private static List<String> wordsOf(String part, Map<String, List<String>> map) {
+        List<String> out = new ArrayList<String>();
+        for (String w : wordsOnly(part, map)) for (String x : family(w)) if (!out.contains(x)) out.add(x);
+        return out;
+    }
+
+    /** An alternative found in the text: canonical words, or (\u0001) a short name in capitals as a whole word. */
+    static boolean found(String raw, String t, String a) {
+        if (!a.startsWith("\u0001")) return hasPhrase(t, a);
+        String word = a.substring(1);
+        if (!raw.matches("(?s).*[A-Z].*")) return t.contains(" " + word.toLowerCase(Locale.ROOT) + " ");
+        return java.util.regex.Pattern.compile("(^|[^A-Za-z0-9])" + java.util.regex.Pattern.quote(word) + "([^A-Za-z0-9]|$)").matcher(raw).find();
+    }
+
+    private static List<String> wordsOnly(String part, Map<String, List<String>> map) {
         List<String> words = new ArrayList<String>();
         if (part.startsWith("@")) {
             // a Concept inside a Concept counts once (one level), as logic.js
@@ -138,6 +179,7 @@ final class Logic {
      * a phrase each word but the last may also carry an s (alzheimer disease: alzheimers disease). As logic.js.
      */
     static List<String> keyForms(String w) {
+        if (w.startsWith("\u0002")) { List<String> one = new ArrayList<String>(); one.add("\u0001" + w.substring(1)); return one; }
         List<String> words = canonWords(w), out = new ArrayList<String>();
         if (words.isEmpty()) return out;
         String last = words.get(words.size() - 1);
@@ -172,6 +214,7 @@ final class Logic {
         /** The indexes of the groups that match the text. */
         List<Integer> matched(String text) {
             String t = canon(text);   // canon of a canonical text is the same text
+            String raw = text == null ? "" : text;
             List<Integer> out = new ArrayList<Integer>();
             for (int gi = 0; gi < groups.size(); gi++) {
                 List<List<String>> parts = groups.get(gi);
@@ -179,7 +222,7 @@ final class Logic {
                 boolean ok = true;
                 for (List<String> alts : parts) {
                     boolean any = false;
-                    for (String a : alts) if (hasPhrase(t, a)) { any = true; break; }
+                    for (String a : alts) if (found(raw, t, a)) { any = true; break; }
                     if (!any) { ok = false; break; }
                 }
                 if (ok) out.add(gi);
@@ -191,16 +234,20 @@ final class Logic {
 
         /** The keywords (as typed, or a Concept's own) that made the paper come through. */
         List<String> words(String text) {
-            String t = canon(text);
+            String t = canon(text), raw = text == null ? "" : text;
             List<String> out = new ArrayList<String>();
-            for (int gi : matched(t)) {
+            for (int gi : matched(text)) {
                 for (String p : lines.get(gi).split(",")) {
                     p = p.trim();
                     if (p.isEmpty()) continue;
                     for (String w : wordsOf(p, map)) {
                         boolean hit = false;
-                        for (String f : keyForms(w)) if (hasPhrase(t, f)) { hit = true; break; }
-                        if (hit && !out.contains(w)) out.add(w);
+                        for (String f : keyForms(w)) if (found(raw, t, f)) { hit = true; break; }
+                        // an alias found: the keyword's main name
+                        String shown = w.startsWith("\u0002") ? w.substring(1) : w;
+                        List<String> fam = aliases.get(key(shown));
+                        if (fam != null) shown = fam.get(0);
+                        if (hit && !out.contains(shown)) out.add(shown);
                     }
                 }
             }
@@ -263,6 +310,7 @@ final class Logic {
     private static String quoted(String w) { return "\"" + w.replace("\"", "") + "\""; }
 
     static List<String> spellings(String kw) {
+        if (kw.startsWith("\u0002")) kw = kw.substring(1);
         List<String> words = canonWords(kw), out = new ArrayList<String>();
         List<String> brit = new ArrayList<String>();
         for (String w : words) brit.add(britWord(w));
