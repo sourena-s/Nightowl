@@ -54,7 +54,7 @@
       D.clear(seg);
       // the search box above is for searching; the subtabs are the Search logic: the keywords and Concepts it is written
       // with, the authors and the journals you read (tapped again: back to the search)
-      [['concepts', 'Keywords and Concepts'], ['authors', 'Authors'], ['journals', 'Journals']].forEach(function (t) {
+      [['concepts', 'Keywords'], ['authors', 'Authors'], ['journals', 'Journals']].forEach(function (t) {
         seg.appendChild(h('button', { type: 'button', role: 'tab', 'data-sub': t[0], 'class': sub === t[0] ? 'is-on' : '', 'aria-selected': sub === t[0] ? 'true' : 'false',
           onclick: guard(function () { showSub(sub === t[0] ? 'search' : t[0]); }) }, t[1]));
       });
@@ -255,20 +255,27 @@
   }
 
   /** Keywords for a follow: only papers mentioning any of them come through. suggestions are offered as chips. */
-  /** A keyword group as coloured words joined by "and" (all must appear). */
-  function groupNode(g) {
+  /**
+   * A keyword group: its words joined by "and" (all must appear); a Concept (@name) stays that Concept, as a dashed chip
+   * with its count, standing for any one of its keywords. paren: in brackets (when it is joined to other groups by "or"
+   * and has more than one word). concepts: whose Concepts, else yours.
+   */
+  function groupNode(g, paren, concepts) {
     var words = String(g).split(',').map(function (w) { return w.trim(); }).filter(Boolean);
-    // a set of words that must all appear: {tau \u2229 glia}; a Concept (@name) stands for any one of its keywords
-    var box = h('span.kw-group', h('span.kw-brace', '{'));
+    var wrap = paren === undefined ? words.length > 1 : paren && words.length > 1;
+    var box = h('span.kw-group', wrap ? h('span.kw-brace', '(') : null);
     words.forEach(function (w, i) {
       if (i) box.appendChild(h('span.kw-and', 'and'));
-      if (w.charAt(0) === '@') {
-        var ck = TESS.logic.canonWords(w.slice(1)).join(' ');   // as the reading logic finds it (Ageing and Aging alike)
-        var c = S.concepts().filter(function (x) { return TESS.logic.canonWords(x.name).join(' ') === ck; })[0];
-        box.appendChild(h('span.kw-chip.kw-concept', { style: '--c:' + labelColour(w.slice(1)), title: c ? c.words.join(', ') : 'No such Concept' , 'class': c ? '' : 'is-missing' }, w.slice(1)));
-      } else box.appendChild(h('span.kw-chip', { style: '--c:' + labelColour(w) }, w));
+      if (w.charAt(0) === '@') box.appendChild(conceptTag(w.slice(1), 'span.kw-chip.kw-concept', concepts));
+      else box.appendChild(h('span.kw-chip', { style: '--c:' + labelColour(w) }, w));
     });
-    box.appendChild(h('span.kw-brace', '}'));
+    if (wrap) box.appendChild(h('span.kw-brace', ')'));
+    return box;
+  }
+  /** Keyword groups joined by "or": brackets only around a group of several words, and only when there are several groups. */
+  function groupsLine(groups, concepts) {
+    var box = h('span.kw-groups-inline');
+    groups.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', 'or')); box.appendChild(groupNode(g, groups.length > 1, concepts)); });
     return box;
   }
 
@@ -288,7 +295,7 @@
       if (!groups.length) list.appendChild(h('p.note-line', emptyText || 'No keywords: every new paper comes through.'));
       groups.forEach(function (g, i) {
         if (i) list.appendChild(h('p.kw-or', 'or'));
-        list.appendChild(h('div.kw-group-row', groupNode(g),
+        list.appendChild(h('div.kw-group-row', groupNode(g, groups.length > 1),
           D.iconButton('close', 'Remove ' + g, guard(function () { groups.splice(i, 1); draw(); }), 'kw-remove')));
       });
       if (onChange) onChange(groups.length);
@@ -337,7 +344,7 @@
         var t = input.value.trim();
         input.value = (t && !/,\s*$/.test(t) ? t + ', ' : t) + c.name;
         input.focus();
-      } }, '+ ' + c.name);
+      } }, h('span.concept-n', String((c.words || []).length)), c.name);
     })) : null;
     draw();
     return {

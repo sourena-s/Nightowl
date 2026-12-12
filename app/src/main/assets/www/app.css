@@ -2262,7 +2262,7 @@ html[data-theme="day"] .rg-node, html[data-theme="day"] .rg-swatch { --rg: #84b9
 .fold-handle.has-topics .fold-btn { touch-action: none; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: grab; }
 .fold-handle.has-topics .fold-btn:active { cursor: grabbing; background: transparent; }
 .fold-grip { display: inline-flex; flex-direction: column; gap: 3px; transition: transform .15s ease; }
-.fold-grip-bar { display: block; width: 34px; height: 3px; border-radius: 2px; background: var(--text-3); }
+.fold-grip-bar { display: block; width: 17px; height: 3px; border-radius: 2px; background: var(--text-3); }
 .fold-btn.is-pulling .fold-grip { transition: none; }
 .fold-btn.is-pulling .fold-grip-bar { background: var(--text); }
 .fold-handle.has-topics .fold-btn .icon { width: 14px; height: 14px; color: var(--text-3); }
@@ -2331,7 +2331,6 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .empty-import { margin: 14px auto 4px; display: block; }
 
 /* Keywords and Concepts as a Search logic subtab: the screen's form inline, Apply kept in reach at the bottom */
-.org-inline-tools { display: flex; justify-content: flex-end; padding: 6px 12px 0; }
 .org-inline-apply { position: sticky; bottom: 0; padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
 .org-inline .empty { padding-top: 40px; }
 .search-tabs button { padding: 4px 6px; line-height: 1.2; }
@@ -2343,3 +2342,39 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .action[aria-checked="true"] .radio-dot { border-color: var(--amber); background: var(--amber); box-shadow: inset 0 0 0 3px var(--surface); }
 .share-lib .action-icon { width: auto; margin-right: 12px; }
 .share-lib .action { padding-top: 8px; padding-bottom: 8px; }
+
+/* Keywords (Search logic): the tools in one row at the top, then Setup AI models; keyword, Concept and change chips
+   the size and spacing of the Personal library's topic chips; the changes in groups, as in the confirmation */
+.org-form { padding-top: 8px; }
+.org-form .org-bar-tools { grid-template-columns: repeat(5, 1fr); margin: 0 0 6px; }
+.org-form .org-tool { height: 50px; }
+.org-ai-models { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 4px; padding-left: 4px; padding-right: 4px; }
+.org-form .form-section { margin-top: 14px; margin-bottom: 4px; }
+.org-cloud, .concept-cloud, .org-form .org-group-chips { margin: 0; padding: 5px !important; column-gap: 2.5px !important; row-gap: 2.5px !important; }
+.org-cloud .label-chip, .concept-cloud .label-chip, .org-form .org-chip { box-sizing: border-box; height: auto; min-height: 0; padding: 2px 7px; border-radius: 4px; font-size: var(--fs-s); line-height: 16px; }
+.org-cloud .label-chip.is-on, .org-form .org-chip.is-on { padding: 1px 6px; }
+.org-form .org-chip .icon { width: 12px; height: 12px; }
+.org-form .org-group { margin: 0; padding: 6px 0 2px; }
+.org-form .org-group + .org-group { margin-top: 4px; padding-top: 6px; }
+.org-form .org-group-head { margin-bottom: 0; }
+.org-form .org-empty { margin: 4px 0; }
+/* a name typed in place: as small as the chip it stands for */
+.org-chip-edit { min-height: 0; height: auto; padding: 1px 6px; line-height: 18px; border-radius: 4px; margin: 0; }
+
+/* Concepts, wherever they appear (Keywords subtab, logic strings, matched keywords, the Concepts offered): a dashed
+   border and the number of keywords they hold in front of the name */
+.concept-chip, .kw-chip.kw-concept, .chip.kw-concept-chip, .ltag.is-concept { border: 1px dashed color-mix(in srgb, var(--c, var(--amber)) 75%, transparent) !important; background: transparent; }
+.concept-chip .concept-count, .is-concept .concept-n, .kw-concept-chip .concept-n { display: inline-block; margin-right: 5px; padding: 0; background: none; border-radius: 0;
+  font-size: var(--fs-xs); font-weight: 600; opacity: .75; font-variant-numeric: tabular-nums; }
+.kw-chip.kw-concept.is-missing { border-color: var(--danger) !important; color: var(--danger); }
+/* brackets round a group of several words joined to others by "or" */
+.kw-group .kw-brace { display: inline; margin: 0 1px; color: var(--text-3); font-size: var(--fs-m); }
+.logic-tree-groups { margin: 4px 0 6px; }
+.net-flash { padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* New Concept and New keyword, in place */
+.org-cloud .label-add, .concept-cloud .label-add { display: inline-flex; align-items: center; gap: 4px; border-style: dashed; color: var(--text-2); }
+.org-concept-drop { margin: 4px 0 0; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.org-inline-input { min-height: 0; height: auto; padding: 4px 8px; line-height: 20px; margin: 0 0 4px; }
+.org-drop-chips { max-height: 160px; overflow-y: auto; }
+.org-drop-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.org-drop-buttons .btn { min-height: 34px; }
