@@ -300,12 +300,17 @@
       return out;
     }
     /** Writes the library to the browser's storage shortly after a change (and when the page is hidden). */
+    // the whole database is written each time (tens of MB in a big library): after 4 quiet seconds, at least every 30
+    // seconds while changes go on, and at once when the page is hidden or closed
+    var firstUnsaved = 0;
     function saveSoon() {
       if (saveTimer) root.clearTimeout(saveTimer);
-      saveTimer = root.setTimeout(saveNow, 700);
+      if (!firstUnsaved) firstUnsaved = Date.now();
+      saveTimer = root.setTimeout(saveNow, Date.now() - firstUnsaved > 30000 ? 0 : 4000);
     }
     function saveNow() {
       if (saveTimer) { root.clearTimeout(saveTimer); saveTimer = null; }
+      firstUnsaved = 0;
       if (readOnly) return Promise.resolve(false);
       var p;
       try { p = idbPut(DB_KEY, db.export().buffer); } catch (e) { p = Promise.resolve(false); }
