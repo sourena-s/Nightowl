@@ -373,7 +373,52 @@ async function networkInPublic() {
   await app.browser.close();
 }
 
+// the pen's form: keywords and Concepts as in the Search logic's Keywords subtab, the paper's first; a chip tapped does
+// not move the screen
+async function editChips() {
+  const app = await openApp({ stayHome: true });
+  const page = app.page;
+  await page.evaluate(() => {
+    const S = TESS.store, M = TESS.model;
+    const l = [];
+    for (let i = 0; i < 80; i++) l.push(M.normalizeRef({ type: 'article', title: 'Filler ' + i, doi: '10.4444/f' + i, tags: ['Aaa ' + i] }));
+    l.push(M.normalizeRef({ type: 'article', title: 'Owl sight', doi: '10.4444/owl', tags: ['Vision', 'Zzz'] }));
+    S.importRefs(l);
+    S.setConcepts([{ name: 'Alpha', words: ['Aaa 1', 'Aaa 2'] }, { name: 'Seeing', words: ['Vision', 'Retina'] }]);
+  });
+  await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.click('.tab[data-root=folders]'); await page.waitForTimeout(800);
+  await page.fill('.view-folders .search input', 'Owl sight').catch(() => {});
+  await page.waitForTimeout(600);
+  await page.locator('.view-folders .pcard', { hasText: 'Owl sight' }).first().locator('.pcard-edit').click();
+  await page.waitForTimeout(600);
+  const kws = await page.$$eval('.edit-tag-cloud > .label-chip:not(.label-add):not(.kw-offer)', (n) => n.map((c) => c.textContent + (c.classList.contains('is-on') ? '*' : '')));
+  ok(kws[0] === 'Vision*' && kws[1] === 'Zzz*', 'the paper\'s keywords first, chosen: ' + kws.slice(0, 3).join(', '));
+  ok(await page.isVisible('.edit-tag-cloud .label-add'), 'New keyword at the end, as in the Keywords subtab');
+  const cs = await page.$$eval('.edit-concepts .concept-chip .concept-name', (n) => n.map((c) => c.textContent));
+  ok(cs[0] === 'Seeing', 'the paper\'s Concept first: ' + cs.join(', '));
+  // scrolled down, a keyword tapped: the screen stays
+  const chip = page.locator('.edit-tag-cloud .label-chip', { hasText: /^Aaa 70$/ });
+  await chip.scrollIntoViewIfNeeded();
+  const top = async () => Math.round((await chip.boundingBox()).y);
+  const y0 = await top();
+  await chip.click(); await page.waitForTimeout(300);
+  ok(Math.abs((await top()) - y0) < 2, 'a tapped chip stays where it was: ' + y0 + ' ' + (await top()));
+  // a Concept tapped: its keywords under it, ticked where the paper has them
+  await page.locator('.edit-concepts .concept-chip', { hasText: 'Seeing' }).click(); await page.waitForTimeout(300);
+  const rows = await page.$$eval('.edit-concepts .concept-drop-row', (n) => n.map((r) => r.textContent.trim() + (r.querySelector('input').checked ? '*' : '')));
+  ok(/^Vision\d*\*$/.test(rows[0]) && /Retina/.test(rows[1]) && !/\*/.test(rows[1]), 'its keywords, the paper\'s ticked first: ' + rows.join(', '));
+  await page.locator('.edit-concepts .concept-drop-row', { hasText: 'Retina' }).locator('input').check(); await page.waitForTimeout(200);
+  await page.fill('.edit-concepts .concept-drop-add input', 'Optic nerve'); await page.click('.edit-concepts .concept-drop-add .org-kw-ok'); await page.waitForTimeout(200);
+  await page.click('.footer-bar .btn'); await page.waitForTimeout(500);
+  const r = await page.evaluate(() => TESS.store.all({}).find((x) => x.doi === '10.4444/owl'));
+  ok(['Vision', 'Zzz', 'Aaa 70', 'Retina', 'Optic nerve'].every((t) => r.tags.indexOf(t) >= 0), 'saved: ' + r.tags.join(', '));
+  ok(await page.evaluate(() => TESS.store.concepts().find((c) => c.name === 'Seeing').words.indexOf('Optic nerve') >= 0), 'the typed keyword joined the Concept');
+  ok(!app.errors.length, 'no page errors: ' + app.errors.join(' | '));
+  await app.browser.close();
+}
+
 (async () => {
+  await editChips();
   await phone();
   await networkInPublic();
   await notices();
