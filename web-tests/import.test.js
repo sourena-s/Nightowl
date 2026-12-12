@@ -154,7 +154,7 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   const pooled = page.locator('.view-feed .pcard', { hasText: 'Tau and glia, pooled' });
   eq(await pooled.locator('.pcard-src').count(), 1, 'one line for everyone who published it');
   const srcLine = await pooled.locator('.pcard-src').textContent();
-  ok(/Athene Noctua\s*wrote this in\s*Nat Neurosci/.test(srcLine), 'the author wrote it, in the journal: ' + srcLine);
+  ok(/Athene Noctua\s*in\s*Nat Neurosci/.test(srcLine), 'the author, then the journal: ' + srcLine);
   ok(/Athene Noctua/.test(srcLine) && /Nat Neurosci/.test(srcLine), 'both names in it: ' + srcLine);
 
     // many authors: the middle ones give way to the authors you read and the senior author

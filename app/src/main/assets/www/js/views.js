@@ -4185,12 +4185,19 @@
       });
       words.sort(function (a, b) { return a.replace(/^@/, '').length - b.replace(/^@/, '').length; });
       function tags(l) { return l.map(function (src) { return h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name); }); }
-      // authors write, journals publish: "A wrote this", "Journal published this", both: "A wrote this in Journal"
+      // names joined as in a sentence: A, B and C
+      function joined(l) {
+        var out = [];
+        tags(l).forEach(function (t, i) { if (i) out.push(h('span.src-sep', i === l.length - 1 ? 'and' : ',')); out.push(t); });
+        return out;
+      }
+      // the authors you read, by name only ("A, B and C"); a journal alone: "Journal published this"; both: the authors,
+      // then the journal
       var who;
       if (role === 'published') {
         var au = list.filter(function (s) { return s.role === 'published'; }), jo = list.filter(function (s) { return s.role === 'journal'; });
-        who = au.length && jo.length ? [tags(au), h('span', 'wrote this in'), tags(jo)]
-          : au.length ? [tags(au), h('span', 'wrote this')] : [tags(jo), h('span', 'published this')];
+        who = au.length && jo.length ? [joined(au), h('span.src-sep', 'in'), tags(jo)]
+          : au.length ? joined(au) : [tags(jo), h('span', 'published this')];
       } else who = [tags(list), h('span', ROLE[role])];
       lines.push(h('span.pcard-src',
         h('span.src-who', who),
@@ -5510,7 +5517,12 @@
       var out = [];
       (x.sources || []).forEach(function (src) {
         (src.matched || []).forEach(function (g) {
-          String(g).split(',').forEach(function (w) { w = U.capital(w.trim()); if (w && out.map(U.fold).indexOf(U.fold(w)) < 0) out.push(w); });
+          String(g).split(',').forEach(function (w) {
+            w = w.trim();
+            if (!w || w.charAt(0) === '@') return;   // a Concept the logic matched: among the Concepts, not the keywords
+            w = U.capital(w);
+            if (out.map(U.fold).indexOf(U.fold(w)) < 0) out.push(w);
+          });
         });
       });
       return out;
