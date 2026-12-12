@@ -2498,3 +2498,13 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .org-detail-rows.is-add li { color: #3fa45b; }
 .org-detail-rows.is-drop li { color: var(--danger); }
 .org-detail-why { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--text-3); }
+/* aliases: +2 beside a keyword in Organise; tapped, a row of its aliases under it */
+.org-alias-count { margin-left: -4px; padding: 1px 6px; border: 1px solid var(--c, var(--line)); border-radius: 10px; background: transparent; color: var(--text-3); font-size: var(--fs-xs); align-self: center; }
+.org-alias-count[aria-expanded="true"] { color: var(--text); }
+.org-alias-row { flex-basis: 100%; margin: 4px 0 8px; padding: 8px 10px; border-left: 3px solid var(--c, var(--line)); background: var(--surface); border-radius: 0 8px 8px 0; }
+.org-alias-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.org-alias { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border: 1px solid var(--line); border-radius: 14px; font-size: var(--fs-s); }
+.org-alias-x { display: inline-flex; padding: 3px; border: 0; background: transparent; color: var(--danger); border-radius: 50%; }
+.org-main-pick { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.org-main-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-body); }
+.org-main-n { margin-left: auto; font-size: var(--fs-xs); color: var(--text-3); }

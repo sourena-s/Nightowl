@@ -97,8 +97,24 @@
     return map;
   }
 
+  // a keyword's aliases (the store's: AD and Alzheimer for Alzheimer's disease) are looked for with it
+  var aliasTable = null;
+  function family(w) {
+    var k = String(w).trim();
+    var f = aliasTable && aliasTable[TESS.util && TESS.util.fold ? TESS.util.fold(k) : k.toLowerCase()];
+    if (!f) return [w];
+    // an alias in capitals (AD) is looked for as a whole word with its capitals, marked \u0002
+    return [f.name].concat(f.aliases).map(function (x) { return x !== f.name && isAcronym(x) ? '\u0002' + String(x).trim() : x; });
+  }
+  /** A short name in capitals (AD, MCI, APOE4): looked for as a whole word, with these capitals. */
+  function isAcronym(w) { return /^[A-Z][A-Z0-9]{1,5}$/.test(String(w).trim()); }
   /** A part's keywords: the keyword itself, or a Concept's keywords (a Concept inside a Concept counts once, one level). */
   function wordsOf(p, map) {
+    var out = [];
+    wordsOnly(p, map).forEach(function (w) { family(w).forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); }); });
+    return out;
+  }
+  function wordsOnly(p, map) {
     if (p.charAt(0) !== '@') return [p];
     var out = [];
     (map[canonWords(p.slice(1)).join(' ')] || []).forEach(function (w) {
@@ -114,6 +130,7 @@
    * a phrase each word but the last may also carry an s (alzheimer disease: alzheimers disease).
    */
   function keyForms(w) {
+    if (String(w).charAt(0) === '\u0002') return ['\u0001' + String(w).slice(1)];
     var words = canonWords(w);
     if (!words.length) return [];
     var last = words[words.length - 1];
@@ -143,16 +160,25 @@
    * groups: the lines ("a, b" or "@Concept, c"); concepts as above. Returns { groups, matched(text) -> [indexes of the
    * groups that match], matches(text) -> bool, words(text) -> the keywords that matched, for showing them }.
    */
+  /** An alternative found in the text: canonical words, or (\u0001) a short name in capitals as a whole word. */
+  function found(raw, t, a) {
+    if (a.charAt(0) !== '\u0001') return hasPhrase(t, a);
+    var word = a.slice(1);
+    // canonical text has no capitals any more: the whole word, in small letters
+    if (!/[A-Z]/.test(raw)) return t.indexOf(' ' + word.toLowerCase() + ' ') >= 0;
+    return new RegExp('(^|[^A-Za-z0-9])' + word + '([^A-Za-z0-9]|$)').test(raw);
+  }
   function compile(groups, concepts) {
+    aliasTable = TESS.store && TESS.store.aliasMap ? (function () { try { return TESS.store.aliasMap(); } catch (e) { return null; } })() : null;
     var map = conceptMap(concepts);
     var lines = (groups || []).map(function (g) { return String(g).trim(); }).filter(Boolean);
     var compiled = lines.map(function (g) { return partsOf(g, map); });
     function matched(text) {
       var t = canon(text);   // canon of a canonical text is the same text (worked out once, then remembered)
-      var out = [];
+      var raw = String(text || ''), out = [];
       compiled.forEach(function (parts, gi) {
         if (!parts.length) return;
-        var ok = parts.every(function (alts) { return alts.some(function (a) { return hasPhrase(t, a); }); });
+        var ok = parts.every(function (alts) { return alts.some(function (a) { return found(raw, t, a); }); });
         if (ok) out.push(gi);
       });
       return out;
@@ -164,12 +190,12 @@
       matches: function (text) { return matched(text).length > 0; },
       /** What made the paper come through, as the logic says it: a keyword as typed, or a Concept as @name (not its keywords). */
       words: function (text) {
-        var t = canon(text), out = [];
-        matched(t).forEach(function (gi) {
+        var t = canon(text), raw = String(text || ''), out = [];
+        matched(text).forEach(function (gi) {
           String(lines[gi]).split(',').forEach(function (p) {
             p = p.trim();
             if (!p) return;
-            var hit = wordsOf(p, map).some(function (w) { return keyForms(w).some(function (f) { return hasPhrase(t, f); }); });
+            var hit = wordsOf(p, map).some(function (w) { return keyForms(w).some(function (f) { return found(raw, t, f); }); });
             if (hit && out.indexOf(p) < 0) out.push(p);
           });
         });
@@ -204,6 +230,7 @@
 
   /** A keyword as typed, in each spelling: ["brain ageing", "brain aging"]. */
   function spellings(kw) {
+    kw = String(kw).replace(/^\u0002/, '');
     var words = canonWords(kw), out = [];
     var typed = String(kw).trim().toLowerCase().replace(/"/g, '');
     [typed, words.join(' '), words.map(britWord).join(' ')].forEach(function (v) { if (v && out.indexOf(v) < 0) out.push(v); });
@@ -212,6 +239,7 @@
 
   /** The groups as an OpenAlex search: ("a" AND ("c1" OR "c2")) OR (...). Longer than OpenAlex takes: '' (all papers come, checked here). */
   function search(groups, concepts) {
+    aliasTable = TESS.store && TESS.store.aliasMap ? (function () { try { return TESS.store.aliasMap(); } catch (e) { return null; } })() : aliasTable;
     var map = conceptMap(concepts);
     var q = (groups || []).map(function (g) {
       var parts = [];

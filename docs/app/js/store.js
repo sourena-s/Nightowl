@@ -707,8 +707,92 @@
     var spare = spareTags().filter(function (t) { return !has(gone, U.fold(t)); });
     if (to && n === 0 && !tagCounts().some(function (t) { return U.fold(t.tag) === U.fold(to); }) && !spare.some(function (t) { return U.fold(t) === U.fold(to); })) spare.push(to);
     setSpare(spare);
+    // a keyword with aliases renamed or merged: its aliases go with it (deleted: forgotten)
+    if (!(opts && opts.keepAliases)) {
+      var fams = aliasList(), moved = [], keep = [];
+      fams.forEach(function (f) { if (has(gone, U.fold(f.name)) && U.fold(f.name) !== U.fold(to)) moved.push(f); else keep.push(f); });
+      if (moved.length) {
+        setAliasList(keep);
+        if (to) addAliases(to, [].concat.apply([], moved.map(function (f) { return f.aliases || []; })));
+      }
+    }
     renameInLogic(gone, to);
     return n;
+  }
+
+  // ---- aliases: other names of one keyword (AD, Alzheimer for Alzheimer's disease). Papers, chips and logic carry the
+  // main name only; the aliases are looked for in titles and abstracts too, and a paper that comes with one gets the
+  // main name. Kept as [{ name, aliases: [...] }].
+  var aliasMemo = null;
+  function aliasList() {
+    try { var l = JSON.parse(getMeta('keyword_aliases', '[]')); return Array.isArray(l) ? l.filter(function (x) { return x && x.name; }) : []; } catch (e) { return []; }
+  }
+  /** { folded name (main or alias): { name: main, aliases } }, worked out once until they change. */
+  function aliasMap() {
+    var raw = getMeta('keyword_aliases', '[]');
+    if (aliasMemo && aliasMemo.raw === raw) return aliasMemo.map;
+    var map = {};
+    aliasList().forEach(function (f) {
+      var fam = { name: f.name, aliases: (f.aliases || []).slice() };
+      map[U.fold(f.name)] = fam;
+      fam.aliases.forEach(function (a) { if (!has(map, U.fold(a))) map[U.fold(a)] = fam; });
+    });
+    aliasMemo = { raw: raw, map: map };
+    return map;
+  }
+  /** The main name of a keyword (itself when it is no alias). */
+  function mainOf(t) { var f = aliasMap()[U.fold(t)]; return f ? f.name : t; }
+  /** A keyword's aliases (none: []). */
+  function aliasesOf(t) { var f = aliasMap()[U.fold(t)]; return f && U.fold(f.name) === U.fold(t) ? f.aliases.slice() : []; }
+  function setAliasList(list) {
+    var clean = [], owner = {};
+    (list || []).forEach(function (f) {
+      var name = U.capital(U.cleanLine(f && f.name).replace(/,/g, ' ').replace(/\s+/g, ' ').trim());
+      if (!name || has(owner, U.fold(name))) return;
+      owner[U.fold(name)] = 1;
+      clean.push({ name: name, aliases: (f.aliases || []).map(function (a) { return U.cleanLine(a).replace(/,/g, ' ').replace(/\s+/g, ' ').trim(); }) });
+    });
+    // an alias belongs to one keyword, and is no main name itself
+    clean.forEach(function (f) {
+      f.aliases = f.aliases.filter(function (a) { if (!a || has(owner, U.fold(a))) return false; owner[U.fold(a)] = 1; return true; });
+    });
+    clean = clean.filter(function (f) { return f.aliases.length; });
+    setMeta('keyword_aliases', JSON.stringify(clean));
+    aliasMemo = null;
+    // what you read is looked for again with the new names
+    batch([{ sql: 'UPDATE follows SET checked = 0', args: [] }, { sql: 'DELETE FROM feed WHERE state NOT IN (2, 4)', args: [] }]);
+    return clean;
+  }
+  /**
+   * names become aliases of main: papers carrying them get main (as a merge), their own aliases come along, and
+   * Concepts and logic follow. Returns the aliases main has then.
+   */
+  function addAliases(main, names) {
+    main = U.capital(String(main || '').replace(/\s+/g, ' ').trim());
+    if (!main) return [];
+    var list = aliasList(), gone = {}, add = [];
+    (names || []).forEach(function (n) {
+      n = String(n || '').replace(/\s+/g, ' ').trim();
+      if (!n || U.fold(n) === U.fold(main) || has(gone, U.fold(n))) return;
+      gone[U.fold(n)] = 1; add.push(n);
+      // a keyword with aliases of its own: they come along
+      list.forEach(function (f) { if (U.fold(f.name) === U.fold(n)) (f.aliases || []).forEach(function (a) { if (!has(gone, U.fold(a)) && U.fold(a) !== U.fold(main)) { gone[U.fold(a)] = 1; add.push(a); } }); });
+    });
+    list = list.filter(function (f) { return !has(gone, U.fold(f.name)); }).map(function (f) {
+      return { name: f.name, aliases: (f.aliases || []).filter(function (a) { return !has(gone, U.fold(a)) && U.fold(a) !== U.fold(main); }) };
+    });
+    var mine = list.filter(function (f) { return U.fold(f.name) === U.fold(main); })[0];
+    if (!mine) { mine = { name: main, aliases: [] }; list.push(mine); }
+    add.forEach(function (a) { if (!mine.aliases.some(function (x) { return U.fold(x) === U.fold(a); })) mine.aliases.push(a); });
+    setAliasList(list);
+    if (add.length) retag(add, main, { nolog: true, keepAliases: true });
+    return aliasesOf(main);
+  }
+  /** An alias forgotten: it is looked for no more (papers keep the main name). */
+  function removeAlias(main, alias) {
+    setAliasList(aliasList().map(function (f) {
+      return U.fold(f.name) === U.fold(main) ? { name: f.name, aliases: (f.aliases || []).filter(function (a) { return U.fold(a) !== U.fold(alias); }) } : f;
+    }));
   }
 
   /** Renamed, merged and deleted keywords: { folded old name: { to (new name, or '' when deleted), at } }. */
@@ -880,7 +964,12 @@
   }
 
   function cleanKeywords(list) {
-    return U.uniq((list || []).map(function (k) { return U.capital(U.cleanLine(k)); }).filter(function (k) { return k.length > 1; }));
+    // a keyword in a line by its main name (an alias typed, such as AD, is saved as Alzheimer's disease)
+    return U.uniq((list || []).map(function (k) {
+      var line = U.capital(U.cleanLine(k));
+      if (!line || !getMeta('keyword_aliases', '')) return line;
+      return line.split(',').map(function (p) { var t = p.trim(); return t && t.charAt(0) !== '@' ? mainOf(t) : t; }).join(', ');
+    }).filter(function (k) { return k.length > 1; }));
   }
 
   /** Keyword groups for every journal followed (each line: words that must all appear), and whether they apply. */
@@ -957,7 +1046,8 @@
       var name = U.capital(U.cleanLine(c && c.name).replace(/^@+/, '').replace(/,/g, ' ').replace(/\s+/g, ' ').trim());
       var key = TESS.logic ? TESS.logic.canonWords(name).join(' ') : U.fold(name);
       if (!name) return;
-      var words = (c.words || []).map(function (w) { return U.capital(U.cleanLine(w).replace(/,/g, ' ').replace(/\s+/g, ' ').trim()); }).filter(Boolean);
+      // a keyword in a Concept by its main name: its aliases are in the Concept with it
+      var words = (c.words || []).map(function (w) { return mainOf(U.capital(U.cleanLine(w).replace(/,/g, ' ').replace(/\s+/g, ' ').trim())); }).filter(Boolean);
       // names that read the same (Tumour, Tumor) are one Concept: their keywords together
       if (seen[key]) { var at = seen[key]; words.forEach(function (w) { if (!at.words.some(function (x) { return U.fold(x) === U.fold(w); })) at.words.push(w); }); return; }
       var one = { name: name, words: [] };
@@ -1261,7 +1351,7 @@
   // settings that travel with the backup (not the device's own state: what was seen, the network session, models)
   // the switches on each author or journal you read: kept in the backup through follows, so a change to them is a change too
   var FOLLOW_META = ['read_all', 'global_off', 'notify_off'];
-  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts', 'deleted_keys', 'keyword_changes', 'library_picks'];
+  var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts', 'deleted_keys', 'keyword_changes', 'library_picks', 'keyword_aliases'];
 
   // the library's own state besides papers and what you read (a library of another account starts without them)
   var LIBRARY_STATE = ['public_shares', 'public_hidden', 'public_low', 'feed_updates', 'shares_seen', 'people_seen', 'records', 'preprint_names',
@@ -1446,6 +1536,7 @@
   }
 
   return { readingRefs: readingRefs, findIds: findIds, find: find, forgetMissingPdfs: forgetMissingPdfs, labelled: labelled, tagIndex: tagIndex, rowsFor: rowsFor,
+    aliasList: aliasList, aliasMap: aliasMap, mainOf: mainOf, aliasesOf: aliasesOf, setAliasList: setAliasList, addAliases: addAliases, removeAlias: removeAlias,
     init: init, insert: insert, update: update, get: get, remove: remove, setStar: setStar, setPriority: setPriority, joinVersions: joinVersions, followOptions: followOptions, setFollowOption: setFollowOption, concepts: concepts, setConcepts: setConcepts, priorityOf: priorityOf, setPdf: setPdf,
     list: list, all: all, stats: stats, wipeLibrary: wipeLibrary, parseQuery: parseQuery, tagCounts: tagCounts, addTag: addTag, retag: retag, browse: browse, UNTAGGED: UNTAGGED,
     setNotices: setNotices, dueForCheck: dueForCheck, withPdfs: withPdfs,

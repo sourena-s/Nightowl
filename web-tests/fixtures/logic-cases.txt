@@ -92,3 +92,14 @@ concept	Tumour	Glioma
 concept	Tumor	Melanoma
 match	@Tumor	Glioma cells	0
 match	@Tumor	Melanoma cells	0
+
+# aliases: other names of a keyword, looked for with it; an alias in capitals only as a whole word with its capitals
+alias	Alzheimer's disease	AD|Alzheimer|Alzheimer disease
+match	Alzheimer's disease	ADAM10 in mouse brains	-
+match	Alzheimer's disease	Plaques in AD and controls	0
+match	Alzheimer's disease	A study of Alzheimer patients	0
+match	Alzheimer's disease	Ad hoc analysis of advertising	-
+match	Alzheimer's disease, tau	Tau in Alzheimer disease	0
+concept	Dementia	Alzheimer's disease|Lewy bodies
+match	@Dementia	Cortical tau in AD.	0
+search	Alzheimer's disease	("alzheimer's disease" OR "alzheimer disease" OR "ad" OR "alzheimer")
