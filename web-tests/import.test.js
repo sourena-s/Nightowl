@@ -141,7 +141,7 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   await toEnd(); await wait(600);
   ok(/No older papers/.test(await page.$eval('.view-feed .view-body', (e) => e.textContent)), 'says when there is nothing older');
 
-  // a paper brought by two (a journal and an author): their names pooled, "published this" once, its tags once
+  // a paper brought by two (a journal and an author): their names pooled, "wrote this in" once, its tags once
   await page.evaluate(() => {
     const db = window.Android.__db;
     const fs = TESS.store.follows();
@@ -154,7 +154,7 @@ const texts = (page, sel) => page.$$eval(sel, (n) => n.map((e) => e.textContent.
   const pooled = page.locator('.view-feed .pcard', { hasText: 'Tau and glia, pooled' });
   eq(await pooled.locator('.pcard-src').count(), 1, 'one line for everyone who published it');
   const srcLine = await pooled.locator('.pcard-src').textContent();
-  eq((srcLine.match(/published this/g) || []).length, 1, '"published this" once: ' + srcLine);
+  ok(/Athene Noctua\s*wrote this in\s*Nat Neurosci/.test(srcLine), 'the author wrote it, in the journal: ' + srcLine);
   ok(/Athene Noctua/.test(srcLine) && /Nat Neurosci/.test(srcLine), 'both names in it: ' + srcLine);
 
     // many authors: the middle ones give way to the authors you read and the senior author

@@ -110,6 +110,15 @@ async function phone() {
   await page.locator('.theme-seg button', { hasText: 'Day' }).click(); await page.waitForTimeout(300);
   ok(await page.evaluate(() => document.documentElement.getAttribute('data-theme')) === 'day', 'Day turns the day theme on');
   await page.locator('.theme-seg button', { hasText: 'Night' }).click(); await page.waitForTimeout(300);
+  // ---- Search logic: three subtabs, Keywords and Concepts drawn in place
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  for (let k = 0; k < 3; k++) { await page.evaluate(() => TESS.views.back()); await page.waitForTimeout(200); }
+  await page.click('.tab[data-root=library]'); await page.waitForTimeout(400);
+  const subs = await page.$$eval('.search-tabs button', (n) => n.map((x) => x.textContent));
+  ok(subs.join('|') === 'Keywords and Concepts|Authors|Journals', 'Search logic has three subtabs: ' + subs);
+  await page.click('.search-tabs [data-sub=concepts]'); await page.waitForTimeout(500);
+  ok(await page.isVisible('.view-library .org-inline .org-cloud') && await page.isVisible('.view-library .org-inline-apply button'), 'Keywords and Concepts open in the subtab, with Apply');
+  ok(!(await page.isVisible('.view-library .reading-lead')), 'without the reading lead');
   ok(!app.errors.length, 'no page errors: ' + app.errors.join('; '));
   await app.browser.close();
 }

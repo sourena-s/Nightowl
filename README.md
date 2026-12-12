@@ -329,15 +329,16 @@ Options to reconsider (not done):
 - [ ] **Paper actions in the open paper**: an open paper would show one row of actions under its abstract (*Note*,
       *Share*, *Cite*, *More*), with *Add note* there and the pen moved into *More*, instead of the swipe-right panel
       being the only way to share or annotate. Easier to find; the swipe would stay as the quick way.
-- [ ] **One share sheet**: the panel's *Send privately*, *Share publicly* and *Other apps*, the share-message text and
-      sharing a whole library could open the same sheet, with who sees it chosen at the top.
-- [ ] **Search logic in three subtabs** (Keywords and Concepts, Authors, Journals) instead of one long screen.
-- [ ] **Chip window on tablets and desktops**: keep a third of the screen, or cap it at about 180 px so more papers
-      show (the owner to choose).
-- [ ] **Design tokens**: one type scale (12, 13, 14, 15, 17 px) and one set of spacings in `app.css`; 36 rules still
-      use 9 to 11 px text, which is small on a phone.
-- [ ] **Split `views.js`** (about 9000 lines) by tab, and drop CSS rules no screen uses any more.
-- [ ] **Incremental backups**: only the papers changed since the last backup, for large libraries.
+- [ ] **Backups on the account, incremental too**: the file in Download/Tesseract and the copy on the account are now
+      made from each paper's kept JSON (only changed papers are read and written out again), but the account copy is
+      still uploaded whole (gzipped). Sending only the changed papers needs a new table and RPC on the server.
+- [ ] **Spacing tokens**: the type scale is done; paddings and gaps still use many near values.
+
+Done (12 December 2026, second round): one share sheet (who sees it, the paper as a citation or a file, who can
+open your whole library); Search logic in three subtabs (Keywords and Concepts, Authors, Journals); the chip window
+capped at 180 px on tablets and desktops; one type scale (`--fs-xs` 12 to `--fs-xxl` 24 px, nothing under 12 px);
+`views.js` kept in parts (`app/src/main/views`, joined by `tools/build_views.py`) and 152 CSS rules no screen used
+removed; incremental backups; authors "wrote this", journals "published this".
 
 ### Free email services
 
@@ -376,7 +377,8 @@ share / open-with intake, file pickers and handing PDFs to a viewer. The app has
 | `www/js/model.js` | The reference record: cleaning, names, merging, citation text |
 | `www/js/store.js` | All SQL: schema, search, duplicate detection, import, backup |
 | `www/js/lookup.js` | DOI and PubMed lookups |
-| `www/js/views.js`, `dom.js` | Screens |
+| `app/src/main/views/*.js` | Screens, in parts by area; `tools/build_views.py` joins them into `www/js/views.js` |
+| `www/js/dom.js` | Helpers, icons, the tesseract drawing |
 | `java/.../Bridge.java` | The methods the page can call (`window.Android`) |
 | `java/.../MainActivity.java` | WebView host, intents, pickers |
 | `java/.../PdfHints.java`, `PdfPages.java` | Finding the DOI in a PDF |

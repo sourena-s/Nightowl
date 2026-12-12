@@ -10,7 +10,7 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PATTERNS = ["app/src/main/assets/www/js/*.js", "web-tests/*.js"]
+PATTERNS = ["app/src/main/assets/www/js/*.js", "app/src/main/views/*.js", "web-tests/*.js"]
 
 
 def escape(text):

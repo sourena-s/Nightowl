@@ -3283,6 +3283,7 @@
     myName: function () { var m = member(); return (m && m.name) || ''; },
     // your Personal library shared: 'off' (the start), 'followers' or 'everyone'; set(value, done)
     libraryShare: function () { var m = member(); return (m && m.library_share) || 'off'; },
+    networkOn: function () { var m = member(); return !!m && !m.network_off; },
     setLibraryShare: function (value, done) { saveProfile({ library_share: value }, function () { if (done) done(); }); },
     // the people you follow whose Personal library is open to you: cb(err, [{ id, name }]) (none when not a member)
     openLibraries: function (cb) {

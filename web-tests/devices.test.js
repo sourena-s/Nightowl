@@ -70,9 +70,9 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   ok(await fieldSize(page) === '16px', 'text fields are 16px (Safari does not zoom in)');
   ok(JSON.stringify(await page.evaluate(() => {
     const host = document.createElement('div'); document.body.appendChild(host);
-    host.innerHTML = '<textarea class="input is-serif"></textarea><input class="input code-input"><input class="kw-input">';
+    host.innerHTML = '<textarea class="input is-serif"></textarea><input class="input code-input"><input class="input org-chip-edit">';
     const sizes = [...host.children].map((e) => getComputedStyle(e).fontSize); host.remove(); return sizes;
-  })) === JSON.stringify(['17px', '19px', '16px']), 'bigger fields keep their size (notes 17px, codes 19px); small ones become 16px');
+  })) === JSON.stringify(['17px', '20px', '16px']), 'bigger fields keep their size (notes 17px, codes 20px); small ones become 16px');
   ok(await sheetPadding(page) >= 34 + 14, 'a sheet keeps its last line above the home bar');
   ok(Math.round(top.top) >= 59, 'the top bar is below the notch');
   ok(Math.round(tabs.bottom - tabs.top) === 94, 'the tabs have room for the home bar');

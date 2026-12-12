@@ -1,3 +1,4 @@
+/* Made by tools/build_views.py from app/src/main/views/*.js: edit those files, not this one. */
 /* Tesseract - screens and flows. */
 (function (root) {
   'use strict';
@@ -935,19 +936,6 @@
       '- Android app: ' + GET_ANDROID, '',
       '- Web app (for iPhone and desktop): ' + GET_WEB].filter(function (x) { return x !== null; }).join('\n');
   }
-  function shareActions(refs, before) {
-    var other = refs.length === 1 ? { icon: 'share', label: 'Share with another app', hint: 'WhatsApp, email and others, with the paper\u2019s link',
-      action: guard(function () {
-        bridge.shareText(refs[0].title || 'A paper', shareMessage(refs[0]));
-        if (WEB && !root.navigator.share) D.toast('Copied: paste it into any app');
-      }) } : null;
-    if (!TESS.people) return other ? [other] : [];
-    return [other,
-      { icon: 'dish', label: 'Share publicly', hint: 'In your followers\u2019 Public library, with a short note if you like', action: guard(function () { if (needNetwork(true)) return; if (before) before(); sharePublicly(refs); }) },
-      { icon: 'envelope', label: 'Send privately', hint: 'To one person, in your messages with them, with a short note if you like', action: guard(function () { if (needNetwork(false)) return; if (before) before(); TESS.people.askSend(refs); }) }
-    ];
-  }
-
   // ---------------------------------------------------------------- shared publicly: kept a week
   // A paper you share publicly stays in your Personal library for a week after (your followers may ask about it): it
   // cannot be removed until then. Kept on this phone as { paper key: when shared }.
@@ -1057,13 +1045,16 @@
     // the reading logic: the authors and the journals you read, each with its keywords, on subtabs of their own
     var readHost = h('div', { role: 'list' });
     var readLead = h('p.note-line.reading-lead');
-    var readBody = h('div.view-body.reading-body', { hidden: true }, h('div.reading-view', readLead, readHost));
+    var orgHost = h('div.org-inline', { hidden: true });
+    var readView = h('div.reading-view', readLead, readHost);
+    var readBody = h('div.view-body.reading-body', { hidden: true }, readView, orgHost);
     var sub = 'search';
     var seg = h('div.segment.search-tabs', { role: 'tablist' });
     function drawSeg() {
       D.clear(seg);
-      // the search box above is for searching; the subtabs show what you read (tapped again: back to the search)
-      [['authors', 'Reading authors'], ['journals', 'Reading journals']].forEach(function (t) {
+      // the search box above is for searching; the subtabs are the Search logic: the keywords and Concepts it is written
+      // with, the authors and the journals you read (tapped again: back to the search)
+      [['concepts', 'Keywords and Concepts'], ['authors', 'Authors'], ['journals', 'Journals']].forEach(function (t) {
         seg.appendChild(h('button', { type: 'button', role: 'tab', 'data-sub': t[0], 'class': sub === t[0] ? 'is-on' : '', 'aria-selected': sub === t[0] ? 'true' : 'false',
           onclick: guard(function () { showSub(sub === t[0] ? 'search' : t[0]); }) }, t[1]));
       });
@@ -1084,10 +1075,7 @@
       if (reading) lib.view.refresh();
     }
     var el = h('section.view.view-library',
-      h('header.lib-head', bar,
-        // the keywords and Concepts the reading logic is written with: made, merged and renamed here (by hand or with AI)
-        h('button.btn.btn-outline.define-kw', { type: 'button', onclick: guard(function () { openOrganise(); }) }, icon('shelf', 16), 'Keywords and Concepts'),
-        seg),
+      h('header.lib-head', bar, seg),
       lib.body, readBody, fab);
     drawSeg();
     lib.view = {
@@ -1096,6 +1084,11 @@
       onEnter: function () { showSub('authors'); },
       refresh: function () {
         D.clear(readHost);
+        // Keywords and Concepts: made, merged and renamed here (by hand or with AI), drawn afresh on each visit
+        var concepts = sub === 'concepts';
+        readView.hidden = concepts; orgHost.hidden = !concepts;
+        if (concepts) { openOrganise(orgHost); return; }
+        D.clear(orgHost);
         readLead.textContent = sub === 'journals'
           ? 'The journals whose new papers come to your Public library, and the keywords they must have. Find more with the search above.'
           : 'The authors whose new papers come to your Public library (nobody is told), and the keywords they must have. Find more with the search above.';
@@ -1252,8 +1245,13 @@
     D.actionSheet(r.title, [
       { icon: 'file', label: 'Add and download the PDF', hint: 'Publisher\u2019s free copy first, then PubMed Central, then preprints', action: guard(function () { add(true); }) },
       { icon: 'plus', label: 'Add without PDF', action: guard(function () { add(false); }) },
-      url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null
-    ].concat(shareActions([r])));
+      url ? { icon: 'open', label: 'Open the article page', action: guard(function () { bridge.openUrl(url); }) } : null,
+      { icon: 'share', label: 'Share', hint: 'Privately, publicly, to another app, or as a citation', action: guard(function () {
+        // a note or a public share keeps the paper in your library first
+        var x = { ref: r };
+        openShareSheet(null, x, { add: function () { var res = S.importRefs([r]); x.have = res && res.ids ? res.ids[0] : null; refreshLibrary(false); } });
+      }) }
+    ]);
   }
 
   /** Keywords for a follow: only papers mentioning any of them come through. suggestions are offered as chips. */
@@ -2654,17 +2652,7 @@
     push(view);
   }
 
-  function openShare(r) {
-    var citation = M.formatCitation(r);
-    D.actionSheet('Share this reference', [
-    ].concat(shareActions([r])).concat([
-      { icon: 'copy', label: 'Copy citation', action: guard(function () { bridge.copyText(citation); D.toast('Citation copied'); }) },
-      { icon: 'share', label: 'Share citation text', action: guard(function () { bridge.shareText(r.title, citation); }) },
-      { icon: 'export', label: 'Share as BibTeX', action: guard(function () { bridge.shareText(r.title, X.toBibtex(r)); }) },
-      { icon: 'export', label: 'Share as RIS', action: guard(function () { bridge.shareText(r.title, X.toRis(r)); }) },
-      r.pdf ? { icon: 'file', label: 'Share the PDF', action: guard(function () { bridge.sharePdf(r.pdf, M.pdfDisplayName(r)); }) } : null
-    ]));
-  }
+  function openShare(r) { openShareSheet(null, r, {}); }
 
   function openMore(r) {
     var url = M.bestUrl(r);
@@ -3939,8 +3927,8 @@
 
   /** The keyword groups (words joined by commas, all must appear) that a folded title and abstract match. */
   /**
-   * Who brought a paper in, pooled: every author and journal that published it, then "published this" once and the
-   * keyword tags it matched once; searches likewise ("matched this"); each share or send on its own line.
+   * Who brought a paper in, pooled: the authors you read ("wrote this") and the journal ("published this", or "wrote this
+   * in" after the authors), then the keyword tags it matched once; searches likewise ("matched this"); each share or send on its own line.
    */
   /** Each keyword of a Concept (folded) to the Concept's name (the first Concept that has it). */
   function conceptOfWord() {
@@ -3966,8 +3954,16 @@
         });
       });
       words.sort(function (a, b) { return a.length - b.length; });
+      function tags(l) { return l.map(function (src) { return h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name); }); }
+      // authors write, journals publish: "A wrote this", "Journal published this", both: "A wrote this in Journal"
+      var who;
+      if (role === 'published') {
+        var au = list.filter(function (s) { return s.role === 'published'; }), jo = list.filter(function (s) { return s.role === 'journal'; });
+        who = au.length && jo.length ? [tags(au), h('span', 'wrote this in'), tags(jo)]
+          : au.length ? [tags(au), h('span', 'wrote this')] : [tags(jo), h('span', 'published this')];
+      } else who = [tags(list), h('span', ROLE[role])];
       lines.push(h('span.pcard-src',
-        h('span.src-who', list.map(function (src) { return h('span.ltag', { style: '--c:' + labelColour(src.name) }, src.name); }), h('span', ROLE[role])),
+        h('span.src-who', who),
         words.length ? h('span.src-matched', words.map(function (w) { return h('span.ltag', { style: '--c:' + labelColour(w) }, w); })) : null));
     }
     var srcs = x.sources || [];
@@ -4365,15 +4361,57 @@
     root.setTimeout(function () { if (btn.parentNode) root.document.addEventListener('pointerdown', away, true); }, 0);
   }
 
-  /** The same panel in a box of its own: a Public library paper's Share button (after it is saved by a swipe). */
-  function shareBox(card, x, ctx) {
+  /** The Share button of a paper box: the one share sheet. */
+  function shareBox(card, x, ctx) { return openShareSheet(card, x, ctx); }
+
+  /**
+   * The one share sheet, wherever a paper is shared from (a paper box, a paper's page, a search result): who sees it
+   * first (one person, your followers, any app) with your note, then the paper as a citation or a file, then who can
+   * open your whole Personal library. x: a Personal library record, or { ref } for any other paper (ctx.add keeps it).
+   */
+  function openShareSheet(card, x, ctx) {
     if (panelCard) closePanel(panelCard);
-    var entry = null;
-    var built = buildPanel(card, x, ctx, function () { if (entry) entry.close(); }, true);
+    var entry = null, r = x.ref || x;
+    var built = buildPanel(card || h('div.pcard'), x, ctx || {}, function () { if (entry) entry.close(); }, true);
     built.panel.classList.add('is-boxed');
+    var citation = M.formatCitation ? M.formatCitation(r) : (r.title || '');
+    function fmt(ic, label, fn) { return h('button.btn.btn-outline.btn-small.share-fmt', { type: 'button', onclick: guard(fn) }, icon(ic, 15), label); }
+    var formats = h('div.share-formats',
+      fmt('copy', 'Copy citation', function () { bridge.copyText(citation); D.toast('Citation copied'); }),
+      fmt('share', 'Citation', function () { bridge.shareText(r.title || 'A paper', citation); }),
+      fmt('export', 'BibTeX', function () { bridge.shareText(r.title || 'A paper', X.toBibtex(r)); }),
+      fmt('export', 'RIS', function () { bridge.shareText(r.title || 'A paper', X.toRis(r)); }),
+      r.pdf && !x.ref ? fmt('file', 'PDF', function () { bridge.sharePdf(r.pdf, M.pdfDisplayName(r)); }) : null);
+    var lib = libraryShareChoices();
     entry = D.sheet({ title: 'Share', onClose: function () { built.panel.flush(); } },
-      h('div.sheet-pad', h('p.sheet-note.flush.share-box-title', (x.ref || x).title || ''), built.panel));
+      h('div.sheet-pad.share-sheet',
+        h('p.sheet-note.flush.share-box-title', r.title || ''),
+        built.panel,
+        h('h2.form-section.share-sec', 'As a citation or a file'), formats,
+        lib ? [h('h2.form-section.share-sec', 'Your whole Personal library'), lib] : null));
     return entry;
+  }
+
+  /** Who can open your Personal library (read only, never notes or PDFs): private, your followers, or everyone. */
+  function libraryShareChoices() {
+    var P = TESS.people;
+    if (!P || !P.libraryShare || demo || !(P.canShare && P.canShare())) return null;
+    var box = h('div.actions.share-lib', { role: 'radiogroup', 'aria-label': 'Who can open your Personal library' });
+    var CH = [['off', 'Private', 'Only you'], ['followers', 'Your followers', 'They can add it to their Libraries'], ['everyone', 'Everyone on Tesseract', 'Any member can open it']];
+    function paint(now) {
+      D.clear(box);
+      CH.forEach(function (c) {
+        var on = now === c[0];
+        box.appendChild(h('button.action', { type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', onclick: guard(function () {
+          if (on) return;
+          if (c[0] !== 'off' && P.networkOn && !P.networkOn()) { D.toast('Switch your network on first'); return; }
+          paint(c[0]);
+          P.setLibraryShare(c[0], function () { paint(P.libraryShare()); });
+        }) }, h('span.action-icon', h('span.radio-dot')), h('span.action-text', h('span.action-label', c[1]), h('span.action-hint', c[2]))));
+      });
+    }
+    paint(P.libraryShare());
+    return box;
   }
 
   // ---------------------------------------------------------------- papers to be removed (Personal library, swiped left)
@@ -4648,6 +4686,10 @@
     root.setTimeout(function () { fillRecord(box, r); }, 0);
     return box;
   }
+
+  // =====================================================================
+  // The Public library tab
+  // =====================================================================
 
   function buildFeed() {
     var body = h('div.view-body.paper-list', { role: 'list' });
@@ -6944,9 +6986,15 @@
     S.follows().forEach(function (f) { if (f.keywords.some(function (g) { return re.test(g); })) S.setFollowKeywords(f.id, fix(f.keywords)); });
   }
 
-  function openOrganise() {
+  /** Keywords and Concepts: in host (the Search logic subtab), else as a screen of its own. */
+  function openOrganise(host) {
     var refs = S.all({});
-    if (!refs.length) { D.toast('Add some papers first.'); return; }
+    if (!refs.length) {
+      if (!host) { D.toast('Add some papers first.'); return; }
+      D.clear(host);
+      host.appendChild(h('div.empty', icon('shelf', 40), h('p.empty-text', 'Your keywords come from your papers. Add some papers first, then make Concepts from their keywords here.')));
+      return;
+    }
     var items = [];   // { p, on, input }
     var list = h('div.org-list');
     var aiRow = h('div.org-ai');
@@ -7554,7 +7602,7 @@
       });
       var changed = 0;
       S.all({}).forEach(function (ref) { if (before[ref.id] !== (ref.tags || []).join('\n')) changed++; });
-      pop();
+      if (host) openOrganise(host); else pop();
       refreshLibrary(false);
       if (roots.folders && roots.folders.render) roots.folders.render();
       D.toast(changed ? 'Keywords tidied: ' + plural(changed, 'paper') + ' changed' : 'Keywords updated');
@@ -7610,6 +7658,13 @@
       if (labelMap[a] !== undefined && labelMap[b] === undefined) { labelMap[b] = labelMap[a]; S.setMeta('label_colours', JSON.stringify(labelMap)); }
     }
     count();
+    if (host) {
+      D.clear(host);
+      host.appendChild(h('div.org-inline-tools', h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: guard(openTagSetup) }, icon('sparkle', 16), 'AI models')));
+      host.appendChild(form);
+      host.appendChild(h('div.org-inline-apply', apply));
+      return;
+    }
     var view = frame('Keywords and Concepts', D.iconButton('sparkle', 'AI models', guard(openTagSetup)), form, apply);
     push(view);
   }

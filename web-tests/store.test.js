@@ -241,6 +241,22 @@ initSqlJs().then(function (SQL) {
   eq(S.tagIndex({ q: 'no such words anywhere' }).list.length, 0, 'a search that finds nothing is empty');
   eq(S.tagIndex({ q: '-zebrafish' }).list.length, S.stats().count - 2100, 'an excluding word keeps the others');
 
+  // ---- incremental backups: the same text as a full one, made again only for the papers that changed
+  var b1 = JSON.parse(S.fullBackup());
+  eq(JSON.stringify(b1.refs), JSON.stringify(S.all({})), 'the backup holds every paper, as all() reads them');
+  S.fullBackup();
+  eq(S.backupStats().made, 0, 'nothing changed: no paper is made again');
+  var oneId = S.all({})[3].id, one = S.get(oneId);
+  one.notes = 'Changed for the backup'; S.update(oneId, one);
+  var b2 = JSON.parse(S.fullBackup());
+  eq(S.backupStats().made, 1, 'one paper changed: only it is made again');
+  eq(b2.refs.filter(function (r) { return r.id === oneId; })[0].notes, 'Changed for the backup', 'with its change');
+  S.retag(['Zebrafish'], 'Danio');
+  var b3 = JSON.parse(S.fullBackup());
+  ok(S.backupStats().made >= 2100 && !b3.refs.some(function (r) { return (r.tags || []).indexOf('Zebrafish') >= 0; }), 'a keyword renamed everywhere (no modified time): those papers made again');
+  S.remove(oneId);
+  eq(JSON.parse(S.fullBackup()).refs.length, S.stats().count, 'a deleted paper leaves the backup');
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 }).catch(function (e) { console.error(e); process.exit(1); });

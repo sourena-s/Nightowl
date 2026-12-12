@@ -37,10 +37,15 @@ them, deploy by hand (this computer is signed in and linked to the project):
 
 ## Code map
 
-- `app/src/main/assets/www/js`: all UI and logic (`views.js` screens, `people.js` network and profile, `dom.js`
+- `app/src/main/assets/www/js`: all UI and logic (`views.js` screens, built from `app/src/main/views`, `people.js` network and profile, `dom.js`
   helpers and the tesseract drawing, `store.js` SQL, `cloud.js` server calls). JavaScript must be pure ASCII: run
   `python3 tools/ascii_js.py` (special characters as `\uXXXX`).
+- The screens' code is kept in parts in `app/src/main/views/*.js` (navigation, shared, search, adding, reference,
+  tools and reading network, AI, paper boxes, Public library, dates and colours, Personal library, organise, theme
+  and events, keeping, browser), joined in name order into `www/js/views.js` by `python3 tools/build_views.py`. Edit
+  the parts, never `views.js` itself (the tests check it).
 - After changing app files, run `python3 tools/build_web.py` to rebuild `docs/app` (the tests check it).
+- Font sizes: only the scale in `app.css` (`var(--fs-xs)` 12px ... `var(--fs-xxl)` 24px; `--fs-input` 16px for fields).
 - `supabase/migrations`: one new migration per server change; a changed SQL function is redefined in full there.
 - `supabase/functions/tesseract` (and its alias `nightowl`), `_shared/core.mjs`: the server function.
 - `web-tests/mock-bridge.js`: stands in for the Java layer and the server in browser tests. Keep it in step with
