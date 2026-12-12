@@ -185,6 +185,16 @@
       row.appendChild(addC);
       conceptBox.appendChild(row);
     }
+    /** A chip tapped or held: the screen stays where it is (the chips drawn again do not move it to the tools). */
+    function stayPut(fn) {
+      var scrollers = [], el = form || conceptBox;
+      for (var x = el && el.parentNode; x && x.nodeType === 1; x = x.parentNode) if (x.scrollTop > 0) scrollers.push([x, x.scrollTop]);
+      var se = doc.scrollingElement, top = se ? se.scrollTop : 0;
+      fn();
+      function back() { scrollers.forEach(function (s) { if (s[0].scrollTop !== s[1]) s[0].scrollTop = s[1]; }); if (se && se.scrollTop !== top) se.scrollTop = top; }
+      back();
+      if (root.requestAnimationFrame) root.requestAnimationFrame(back);
+    }
     /** A chip that does one thing when held (a moment, or a right click) and another when tapped. */
     function holdOrTap(chip, onHold, onTap) {
       var timer = null, held = false;
@@ -193,15 +203,17 @@
         timer = root.setTimeout(guard(function () {
           timer = null; held = true;
           if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* none */ } }
-          onHold();
+          stayPut(onHold);
         }), HOLD_MS);
       });
       function stop() { if (timer) { root.clearTimeout(timer); timer = null; } }
       chip.addEventListener('pointerup', stop);
       chip.addEventListener('pointerleave', stop);
       chip.addEventListener('pointercancel', stop);
-      chip.addEventListener('contextmenu', guard(function (e) { e.preventDefault(); if (held) return; stop(); held = true; onHold(); held = false; }));
-      chip.addEventListener('click', guard(function () { if (held) { held = false; return; } onTap(); }));
+      chip.addEventListener('contextmenu', guard(function (e) { e.preventDefault(); if (held) return; stop(); held = true; stayPut(onHold); held = false; }));
+      // no focus left on a chip that is drawn again (the browser would scroll to where the focus goes)
+      chip.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      chip.addEventListener('click', guard(function () { if (held) { held = false; return; } stayPut(onTap); }));
     }
     /**
      * A Concept's keywords as a list in place, under the Concepts: its keywords first (ticked), then your others; plain
