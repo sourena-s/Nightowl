@@ -1206,12 +1206,47 @@
   }
 
   /** Everything worth keeping, as one JSON text: papers (with tags and notes), what you read with its keywords, settings. */
+  // ---- incremental backups: each paper's JSON is kept from the last backup and made again only when the paper changed.
+  // A paper's change key: modified, plus the columns some writes change without touching modified (keywords renamed
+  // everywhere, notices, the PDF, priority, a journal name cleaned). Reading these is light: no abstract or authors.
+  var backupCache = {}, backupStats = { made: 0, kept: 0 };
+  var BACKUP_KEY_COLS = 'id, modified, starred, pdf, pdf_name, pdf_size, tags, notices, checked, journal';
+  function backupKey(row) {
+    return [row.modified, row.starred, row.pdf, row.pdf_name, row.pdf_size, row.tags, row.notices, row.checked, row.journal].join('\u0001');
+  }
+  /** Every paper as a JSON array (the same as JSON.stringify(all({}))), re-made only for the papers that changed. */
+  function backupRefsJson() {
+    var rows = [], last = 0, chunk;
+    do {
+      chunk = query('SELECT ' + BACKUP_KEY_COLS + ' FROM refs WHERE id > ? ORDER BY id LIMIT 5000', [last]);
+      for (var i = 0; i < chunk.length; i++) { rows.push(chunk[i]); last = Number(chunk[i].id); }
+    } while (chunk.length === 5000);
+    var keys = {}, need = [], fresh = {};
+    rows.forEach(function (r) {
+      var id = Number(r.id), k = backupKey(r);
+      keys[id] = k;
+      var c = backupCache[id];
+      if (c && c.key === k) fresh[id] = c; else need.push(id);
+    });
+    for (var j = 0; j < need.length; j += 400) {
+      var ids = need.slice(j, j + 400);
+      query('SELECT ' + recordCols() + ' FROM refs WHERE id IN (' + ids.map(function () { return '?'; }).join(',') + ')', ids).forEach(function (row) {
+        var id = Number(row.id);
+        fresh[id] = { key: keys[id], json: JSON.stringify(rowToRef(row)) };
+      });
+    }
+    backupCache = fresh;   // papers deleted since are dropped with the old cache
+    backupStats = { made: need.length, kept: rows.length - need.length };
+    return '[' + rows.map(function (r) { var c = fresh[Number(r.id)]; return c ? c.json : 'null'; }).filter(function (x) { return x !== 'null'; }).join(',') + ']';
+  }
+
   function fullBackup() {
     var meta = {};
     BACKUP_META.forEach(function (k) { var v = getMeta(k, null); if (v !== null && v !== '') meta[k] = v; });
+    var REFS = '"\\u0000refs\\u0000"';   // the placeholder as JSON.stringify writes it
     return JSON.stringify({
       app: 'tesseract', format: 2, exported: Date.now(),
-      refs: all({}),
+      refs: '\u0000refs\u0000',
       follows: follows().map(function (f) {
         var o = { kind: f.kind, label: f.label, oa: f.oa, keywords: f.keywords };
         if (readsAll(f.id)) o.readAll = true;
@@ -1221,7 +1256,7 @@
         return o;
       }),
       meta: meta
-    });
+    }).replace(REFS, function () { return backupRefsJson(); });
   }
 
   /** Brings a full backup in: papers added or merged, what you read added, settings filled where empty here. */
@@ -1346,7 +1381,7 @@
     setNotices: setNotices, dueForCheck: dueForCheck, withPdfs: withPdfs,
     shelf: shelf, follows: follows, findFollow: findFollow, addFollow: addFollow, removeFollow: removeFollow, setFollowKeywords: setFollowKeywords, forgetIndex: forgetIndex, generation: generation, fullBackup: fullBackup, profileExport: profileExport, restoreFull: restoreFull, lastChange: lastChange, journalGroups: journalGroups, setJournalGroups: setJournalGroups, authorGroups: authorGroups, setAuthorGroups: setAuthorGroups, readsAll: readsAll, setReadsAll: setReadsAll, setFollow: setFollow,
     feedSig: feedSig, feedItems: feedItems, feedUnseen: feedUnseen, setFeedState: setFeedState,
-    checkDuplicates: checkDuplicates, importRefs: importRefs,
+    checkDuplicates: checkDuplicates, importRefs: importRefs, backupStats: function () { return backupStats; },
     getMeta: getMeta, setMeta: setMeta, buildBackup: buildBackup, restoreBackup: restoreBackup,
     unreferencedFiles: unreferencedFiles, SORT_LABELS: SORT_LABELS
   };

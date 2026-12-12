@@ -3,7 +3,7 @@
   "private": true,
   "description": "Test tooling for the Tesseract web layer (app/src/main/assets/www). Nothing here ships in the APK.",
   "scripts": {
-    "test": "python3 tools/ascii_js.py --check && node web-tests/syntax.test.js && node web-tests/parsers.test.js && node web-tests/store.test.js && node web-tests/tagger.test.js && node web-tests/organise.test.js && node web-tests/logic.test.js && node web-tests/records.test.js && node web-tests/reading.test.js && node web-tests/keywords.test.js && node web-tests/search.test.js && python3 tools/build_web.py --check",
+    "test": "python3 tools/ascii_js.py --check && node web-tests/syntax.test.js && node web-tests/parsers.test.js && node web-tests/store.test.js && node web-tests/tagger.test.js && node web-tests/organise.test.js && node web-tests/logic.test.js && node web-tests/records.test.js && node web-tests/reading.test.js && node web-tests/keywords.test.js && node web-tests/search.test.js && python3 tools/build_views.py --check && python3 tools/build_web.py --check",
     "test:feed": "node web-tests/feed-states.test.js",
     "test:ui": "node web-tests/ui.test.js",
     "test:web": "node web-tests/web.test.js"

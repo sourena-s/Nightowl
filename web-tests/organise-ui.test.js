@@ -42,7 +42,7 @@ async function seed(page) {
   await page.click('.tab[data-root=folders]'); await settle(page);
 
   // ---- Organise without AI
-  await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.click('.define-kw');
+  await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.click('.search-tabs [data-sub=concepts]'); await page.waitForTimeout(300);
   await settle(page);
   eq(await texts(page, '.org-head'), [
     'Merge \u201cMicroglia\u201d and \u201cmicroglia_\u201d',
@@ -94,7 +94,7 @@ async function seed(page) {
   });
   await page.evaluate(() => { window.Android.secretSet('gemini_key', 'K'); });
   if (await page.evaluate(() => TESS.tagger.configured())) {
-    await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.click('.define-kw');
+    await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.click('.search-tabs [data-sub=concepts]'); await page.waitForTimeout(300);
     await page.click('.org-tool.is-ai'); await settle(page);
     eq(await page.textContent('.dialog-title'), 'Organise keywords with AI?', 'the wand asks first');
     await page.click('.dialog .btn-primary');

@@ -23,10 +23,10 @@ body.is-wide .view-body > *, body.is-wide .lib-head > *, body.is-wide .footer-ba
 
 /* a line across the top that stays: the library cannot be saved, another tab has it, a new version is ready */
 .web-banner { position: fixed; z-index: 50; left: 0; right: 0; top: env(safe-area-inset-top); display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-  background: #3a2a05; color: #fde7b0; font-size: 14.5px; line-height: 1.35; border-bottom: 1px solid #6b4e0c; }
+  background: #3a2a05; color: #fde7b0; font-size: var(--fs-body); line-height: 1.35; border-bottom: 1px solid #6b4e0c; }
 .web-banner span { flex: 1 1 auto; }
 .web-banner button { flex: none; border: 1px solid #f3b63f; border-radius: 999px; padding: 6px 14px; background: #f3b63f; color: #1d1604; font: 600 14px var(--sans); cursor: pointer; }
-.web-banner button.web-banner-close { border: 0; background: transparent; color: inherit; font-size: 20px; padding: 2px 8px; }
+.web-banner button.web-banner-close { border: 0; background: transparent; color: inherit; font-size: var(--fs-xl); padding: 2px 8px; }
 .web-banner.is-update, .web-banner.is-tip { top: auto; bottom: calc(70px + env(safe-area-inset-bottom)); left: 50%; right: auto; transform: translateX(-50%); border-radius: 12px; border: 1px solid #6b4e0c; max-width: 92vw; }
 .web-banner.is-tip { left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); transform: none; max-width: none; }
 @media (min-width: 1000px) { .web-banner.is-tip { left: 50%; right: auto; width: 756px; transform: translateX(-50%); } }
@@ -52,10 +52,10 @@ body.is-drop #app { outline: 3px dashed var(--amber); outline-offset: -8px; }
 /* ---- an iPhone (set by webbridge.js; never an iPad, a tablet or a computer) */
 /* text fields at 16px: Safari zooms the whole page into a field with smaller text, and stays zoomed (only the fields
    under 16px in app.css; the bigger ones, such as the code and note fields, keep their size) */
-html.is-iphone .search-input, html.is-iphone .kw-input, html.is-iphone .sort select, html.is-iphone .org-new-input { font-size: 16px !important; }
+html.is-iphone .search-input, html.is-iphone .kw-input, html.is-iphone .sort select, html.is-iphone .org-new-input { font-size: var(--fs-input) !important; }
 /* the same for the other fields under 16px: a paper's note (in its panel and in the open paper), the Import box, a
    keyword being changed, the request for AI and its guide, the invite box */
-html.is-iphone .panel-note, html.is-iphone .pv-note-input, html.is-iphone .import-area, html.is-iphone .org-chip-edit, html.is-iphone .ai-prompt, html.is-iphone .ai-guide, html.is-iphone .dev-invite-box { font-size: 16px !important; }
+html.is-iphone .panel-note, html.is-iphone .pv-note-input, html.is-iphone .import-area, html.is-iphone .org-chip-edit, html.is-iphone .ai-prompt, html.is-iphone .ai-guide, html.is-iphone .dev-invite-box { font-size: var(--fs-input) !important; }
 /* the page itself does not bounce or pull away from the notch; lists inside still scroll */
 html.is-iphone, html.is-iphone body { overscroll-behavior: none; }
 /* sheets that rise from the bottom keep their last line above the home bar */
