@@ -3,7 +3,7 @@
  * two of them in both, and no Uncategorized; in both libraries. Run: node web-tests/chip-boxes.test.js
  */
 'use strict';
-const { openApp } = require('./harness');
+const { openApp, dragFold } = require('./harness');
 
 let passed = 0, failed = 0;
 function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' + label); } }
@@ -54,7 +54,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   ok(JSON.stringify(b) === '["Dementia","Eyes"]', 'Public, Concepts Dementia and Eyes: their two boxes, no Uncategorized (' + b + ')');
   // the separator is a topic slider: tapping Journals there shows the journals, chips and boxes
   ok(await page.evaluate(() => { const f = document.querySelector('.view-feed .fold-handle'); return f.classList.contains('is-open') || (getComputedStyle(f.querySelector('.lib-span')).display === 'none' && f.querySelectorAll('.fold-btn').length === 1); }), 'folded: no topic names, one arrow');
-  if (!(await page.$('.view-feed .fold-handle.is-open'))) { await page.click('.view-feed .fold-handle .fold-btn'); await wait(600); }
+  if (!(await page.$('.view-feed .fold-handle.is-open'))) { await dragFold(page, '.view-feed', 1); await wait(600); }
   const tk = await page.locator('.view-feed .fold-handle .lib-span-tick', { hasText: 'Journals' }).boundingBox();
   await page.mouse.click(tk.x + tk.width / 2, tk.y + tk.height / 2); await wait(900);
   ok(await page.textContent('.view-feed .fold-handle .lib-span-knob') === 'Journals' && (await names('.view-feed')).join() === 'Brain', 'the topic slider: Journals, and the boxes by journal');
@@ -74,7 +74,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   }
   for (const v of ['.view-folders', '.view-feed']) {
     await page.click(v === '.view-feed' ? '.tab[data-root=feed]' : '.tab[data-root=folders]'); await wait(900);
-    if (!(await page.$(v + ' .fold-handle.is-open'))) { await page.click(v + ' .fold-handle .fold-btn'); await wait(600); }
+    if (!(await page.$(v + ' .fold-handle.is-open'))) { await dragFold(page, v, 1); await wait(600); }
     ok(await page.$$eval(v + ' .fold-handle .fold-btn', (n) => n.length) === 1, v + ': one arrow, under the slider');
     await tapTopic(v, 'Concepts'); await wait(600);
     const before = await at(v);

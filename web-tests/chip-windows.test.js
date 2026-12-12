@@ -1,6 +1,6 @@
 /*
  * The chip windows at the top of the Personal library: up and down only (no sideways give), the cross held in place
- * while the chips scroll, chips side by side so close that two switched on just touch, the same size on and off, and
+ * while the chips scroll, chips 5px apart side by side and row to row, compact with no letter touching the border, the same size on and off, and
  * the label no bolder when on. Run: node web-tests/chip-windows.test.js
  */
 'use strict';
@@ -15,7 +15,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   await page.evaluate(() => {
     const S = TESS.store;
     for (let i = 0; i < 30; i++) S.insert({ type: 'article', title: 'Paper ' + i, doi: '10.1/' + i, journal: 'Brain', year: 2025, authors: ['Alba, Tyto'], tags: ['Sleep ' + (i % 13)] });
-    S.setConcepts(Array.from({ length: 24 }, (_, i) => ({ name: 'Concept number ' + i, words: ['Sleep ' + (i % 13)] })));
+    S.setConcepts(Array.from({ length: 24 }, (_, i) => ({ name: (i % 2 ? '\u00c9tude jygq ' : '\u00c5ngstr\u00f6m Qpy ') + i, words: ['Sleep ' + (i % 13)] })));
   });
   await page.click('.tab[data-root=library]'); await wait(); await page.click('.tab[data-root=folders]'); await wait(900);
   const sel = '.view-folders .kw-page1 .label-chip:not(.label-clear)';
@@ -23,7 +23,12 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   const off = await box();
   await page.locator(sel).nth(0).click(); await wait(); await page.locator(sel).nth(1).click(); await wait();
   const on = await box();
-  ok(Math.abs(on[0].r - on[1].l) < 0.6, 'two chips switched on just touch (' + on[0].r + ', ' + on[1].l + ')');
+  ok(Math.abs(on[1].l - on[0].r - 5) < 0.6, 'two chips switched on: 5px apart side by side (' + on[0].r + ', ' + on[1].l + ')');
+  const rows = await page.$$eval(sel, (n) => { const r = n.map((x) => x.getBoundingClientRect()); const next = r.find((b) => b.top > r[0].bottom); return [r[0].bottom, next ? next.top : null, r[0].height]; });
+  ok(rows[1] !== null && Math.abs(rows[1] - rows[0] - 5) < 0.6, 'rows 5px apart (' + rows + ')');
+  ok(rows[2] <= 22.5, 'compact chips (' + rows[2] + 'px high)');
+  const clear = await page.$$eval(sel, (n) => n.slice(0, 2).map((x) => { const b = x.getBoundingClientRect(), w = parseFloat(getComputedStyle(x).borderTopWidth), g = document.createRange(); g.selectNodeContents(x.firstChild); const t = g.getBoundingClientRect(); return Math.min(t.top - b.top - w, b.bottom - w - t.bottom); }));
+  ok(clear.every((c) => c >= 0.9), 'no letter touches the border when on (' + clear + ')');
   ok(JSON.stringify(off.map((x) => [x.l, x.r, x.t, x.b])) === JSON.stringify(on.map((x) => [x.l, x.r, x.t, x.b])), 'a chip keeps its size and place when switched on');
   ok(on[0].w === off[0].w, 'the label no bolder when on (' + off[0].w + ' -> ' + on[0].w + ')');
   const page1 = '.view-folders .kw-page1';

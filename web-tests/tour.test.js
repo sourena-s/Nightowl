@@ -9,7 +9,7 @@
 'use strict';
 const { chromium } = require('playwright');
 if (process.env.CHROME) { const launch = chromium.launch.bind(chromium); chromium.launch = (o) => launch(Object.assign({ executablePath: process.env.CHROME }, o || {})); }
-const { openApp } = require('./harness');
+const { openApp, dragFold } = require('./harness');
 
 let passed = 0, failed = 0;
 function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' + label); } }
@@ -98,7 +98,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
   await next();
   ok(await title() === 'Screen split', 'step 6: the fold');
   await page.click('.view-folders .fold-handle .fold-btn'); await wait(600);
-  ok(await tried() === true && !(await page.$('.view-folders .labels-top.is-open')), 'folded, and ticked');
+  ok(await page.$('.view-folders .labels-top.is-open'), 'a tap on the grip does not fold');
+  await dragFold(page, '.view-folders', -1); await wait(600);
+  ok(await tried() === true && !(await page.$('.view-folders .labels-top.is-open')), 'dragged up: folded, and ticked');
 
   // ---- step 7: a paper, tapped and swiped (the Third-person library step is gone)
   await next();

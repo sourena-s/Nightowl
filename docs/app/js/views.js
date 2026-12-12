@@ -298,13 +298,13 @@
       tryIt: 'Try it: tap Neurodegeneration, then swipe sideways here to see the keywords.',
       watch: function () { var p = roots.folders.peek(); return p.path + '/' + p.page; },
       prep: function () { tourLib({ clear: true, open: true, page: 0 }); } },
-    { tab: 'folders', sel: '.view-folders .lib-span', title: 'Timeline slider',
+    { tab: 'folders', sel: '.view-folders .time-span', title: 'Timeline slider',
       text: 'Filters papers by how recently they were published.',
       tryIt: 'Try it: slide to 1 mo, then back to All.',
       watch: function () { return String(roots.folders.peek().span); },
       prep: function () { tourLib({ clear: true, open: true }); } },
     { tab: 'folders', sel: '.view-folders .fold-handle', title: 'Screen split',
-      text: 'Slide or tap to change the topic. The arrow lets the papers fill the whole screen, and brings the topics back.',
+      text: 'Slide or tap to change the topic. Drag the grip up to let the papers fill the whole screen, and down to bring the topics back.',
       tryIt: 'Try it now.',
       watch: function () { return String(roots.folders.peek().open); },
       prep: function () { tourLib({ clear: true, open: true }); } },
@@ -1302,14 +1302,16 @@
       else list.forEach(function (w) { if (!has(w)) groups.push(w); });
       draw();
     }
-    var kwAllBtn = allKw.length ? h('button.chip.kw-all', { type: 'button', 'aria-label': 'All your keywords, any one of them', onclick: function () { toggleAll(allKw); } }, '(all)') : null;
-    var csAllBtn = allCs.length ? h('button.chip.kw-all', { type: 'button', 'aria-label': 'All your Concepts, any one of them', onclick: function () { toggleAll(allCs); } }, '(all)') : null;
+    // a plain yellow word: All (adds each as a group of its own), then None (takes them away)
+    var kwAllBtn = allKw.length ? h('button.kw-all', { type: 'button', onclick: function () { toggleAll(allKw); } }) : null;
+    var csAllBtn = allCs.length ? h('button.kw-all', { type: 'button', onclick: function () { toggleAll(allCs); } }) : null;
     function paintAll() {
       [[kwAllBtn, allKw], [csAllBtn, allCs]].forEach(function (x) {
         if (!x[0]) return;
         var on = allOn(x[1]);
         x[0].classList.toggle('is-on', on);
-        x[0].setAttribute('aria-pressed', on ? 'true' : 'false');
+        x[0].textContent = on ? 'None' : 'All';
+        x[0].setAttribute('aria-label', on ? 'None of them' : 'All of them, any one');
       });
     }
     function add(text) {
@@ -1464,10 +1466,12 @@
     (opts.suggest || []).slice(0, 10).forEach(function (t) {
       chips.appendChild(h('button.chip', { type: 'button', onclick: function () { ed.add(t); } }, '+ ' + t));
     });
-    var kwInner = h('div', h('p.sheet-note.flush.read-label', 'Only papers with these personal keywords'), ed.node, opts.suggest && opts.suggest.length ? chips : null, globalBox);
-    var kwBox = h('div.read-kw', allBox, kwInner);
+    var kwInner = h('div', h('p.sheet-note.flush.read-label', 'Only papers with these personal keywords'), ed.node, opts.suggest && opts.suggest.length ? chips : null);
+    var kwBox = h('div.read-kw', kwInner);
     var notifyBox = h('button.read-all.read-all-row.read-notify', { type: 'button', role: 'checkbox', onclick: function () { notify = !notify; sync(); } },
       h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Notify me of each new paper'));
+    // the ticks first (all papers, the global keywords, notifications), then the author position and the keywords
+    var boxes = h('div.read-boxes', allBox, globalBox, notifyBox);
     var sw = null;
     var save = h('button.btn.btn-primary', { type: 'button' }, opts.confirm || 'Read');
     function sync() {
@@ -1482,6 +1486,8 @@
       allBox.hidden = groupsNow > 0;
       if (groupsNow > 0) readAll = false;
       kwInner.hidden = readAll;
+      globalBox.hidden = readAll || st.papers === 'off';
+      if (allBox.hidden && globalBox.hidden && notifyBox.hidden) boxes.hidden = true; else boxes.hidden = false;
       allBox.classList[readAll ? 'add' : 'remove']('is-on');
       allBox.setAttribute('aria-checked', readAll ? 'true' : 'false');
       globalBox.classList[useGlobal ? 'add' : 'remove']('is-on');
@@ -1510,8 +1516,9 @@
     entry = D.sheet({ title: opts.title }, h('div.sheet-pad',
       sharesRow,
       opts.private ? h('p.sheet-note.flush', 'Reading is private: they are not told.') : null,
+      boxes,
       h('p.sheet-note.flush.read-label', 'Their new papers'),
-      radios, kwBox, notifyBox,
+      radios, kwBox,
       h('div.sheet-buttons',
         opts.reading && opts.onStop ? h('button.btn.btn-quiet.read-stop', { type: 'button', onclick: guard(function () { entry.close(); opts.onStop(); }) }, 'Stop reading') : null,
         h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
@@ -4635,7 +4642,8 @@
     // the filters slide open under the search, pushing the papers down, and slide shut again
     var feedSpan = spanSlider(SPAN_ALL, function (i) { if (SPANS[i][0] === within) return; within = SPANS[i][0]; draw(lastItems, lastWaiting); body.scrollTop = 0; });
     // the chips on top, then how recent, just above the papers
-    var labelsBox = h('div.labels-top.filter-panel', h('div.labels-inner', feedSpan.node, cloud, timeRow));
+    var labelsBox = h('div.labels-top.filter-panel', h('div.labels-inner', cloud, timeRow));
+    fold.below(feedSpan.node);
     var el = h('section.view.view-feed.view-folders-like', top.node, labelsBox, fold.node, pullStrip, body);
     var picked = [];       // chips switched on (every chip starts off, and nothing is filtered)
     var feedPage = -1;     // the filter page shown: 0 Concepts, 1 Keywords, 2 Journals, 3 Authors (-1: not chosen yet)
@@ -6070,27 +6078,56 @@
    */
   function foldHandle(onTap, names, onPick) {
     var label = h('span.fold-label');
-    var btn = h('button.fold-btn', { type: 'button', onclick: guard(onTap) }, names ? null : label, icon('down', 16));
-    // with topics: the slider, and under it one wide arrow (the whole width) that folds the topics away or opens them
+    // the grip: dragged down it opens the chips, dragged up it folds them away; a tap only nudges it (no accidental
+    // jumps). From the keyboard, Enter or Space still toggles it.
+    var grip = h('span.fold-grip', { 'aria-hidden': 'true' }, h('span.fold-grip-bar'), h('span.fold-grip-bar'));
+    var btn = h('button.fold-btn', { type: 'button' }, names ? null : label, grip, icon('down', 14));
+    var drag = null, isOpen = false;
+    btn.addEventListener('click', guard(function (e) {
+      if (e.detail === 0) { onTap(); return; }   // the keyboard
+      if (drag && drag.done) return;
+      btn.classList.remove('is-nudge'); void btn.offsetWidth; btn.classList.add('is-nudge');
+    }));
+    btn.addEventListener('pointerdown', function (e) {
+      if (e.button) return;
+      drag = { y: e.clientY, id: e.pointerId, done: false };
+      try { btn.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+    });
+    btn.addEventListener('pointermove', function (e) {
+      if (!drag || drag.done || e.pointerId !== drag.id) return;
+      var dy = e.clientY - drag.y;
+      // follows the finger a little, the way it may go
+      var pull = isOpen ? Math.max(-22, Math.min(0, dy)) : Math.min(22, Math.max(0, dy));
+      grip.style.transform = pull ? 'translateY(' + pull + 'px)' : '';
+      btn.classList.toggle('is-pulling', !!pull);
+      if ((isOpen && dy < -24) || (!isOpen && dy > 24)) { drag.done = true; grip.style.transform = ''; btn.classList.remove('is-pulling'); guard(onTap)(); }
+    });
+    function end() { grip.style.transform = ''; btn.classList.remove('is-pulling'); if (drag && !drag.done) drag = null; else root.setTimeout(function () { drag = null; }, 0); }
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+    // with topics: the slider, and under it one wide grip (the whole width) that folds the topics away or opens them
     var btns = [btn];
     var slider = names ? stepSlider(names.map(function (n) { return [n, n]; }), 0, function (i) { slider.paint(i); onPick(i); }, 'Topic') : null;
     var node = names ? h('div.fold-handle.has-topics', slider.node, btn) : h('div.fold-handle', h('span.fold-line'), btn, h('span.fold-line'));
     return { node: node, label: function (t) {
       if (slider) { var i = names.indexOf(t); if (i >= 0) slider.paint(i); return; }
       label.textContent = t || ''; label.hidden = !t;
-    }, paint: function (open, active) {
+    }, below: function (el) { node.insertBefore(el, btn); },   // the time slider, under the topic slider
+    paint: function (open, active) {
+      isOpen = !!open;
       node.classList.toggle('is-open', open);
       node.classList.toggle('has-filter', !!active && !open);
       btns.forEach(function (b) {
         b.setAttribute('aria-expanded', open ? 'true' : 'false');
-        b.setAttribute('aria-label', open ? 'Fold the filters away' : 'Show the filters');
+        b.setAttribute('aria-label', open ? 'Drag up to fold the filters away' : 'Drag down to show the filters');
       });
     } };
   }
 
   function spanSlider(at, onSet) {
-    return stepSlider(SPANS.map(function (x) { return [x[1], x[0] ? 'Published in the ' + x[2] : 'Published any time', x[2]]; }), at, onSet, 'Published within');
+    return timeMark(stepSlider(SPANS.map(function (x) { return [x[1], x[0] ? 'Published in the ' + x[2] : 'Published any time', x[2]]; }), at, onSet, 'Published within'));
   }
+  function timeMark(sl) { sl.node.classList.add('time-span'); return sl; }
   /**
    * A slider of steps: items [[word, its label, its value text]]. The ticks sit on a faint line (broken where their
    * words are); the knob, a pill, slides over them and takes in the word it is on. onSet(i) when slid or tapped.
@@ -6209,7 +6246,8 @@
     // how recent on top, then the page dots and the chips
     var slider = spanSlider(span, function (i) { setSpan(i); });
     var labelsBox = h('div.labels-top.filter-panel.lib-top',
-      h('div.labels-inner', slider.node, pager, h('div.feed-filters', h('div.filter-secs', kwPages))));
+      h('div.labels-inner', pager, h('div.feed-filters', h('div.filter-secs', kwPages))));
+    fold.below(slider.node);
     var body = h('div.view-body.paper-list', { role: 'list' });
     var el = h('section.view.view-folders', top.node, labelsBox, fold.node, body);
     // held papers are chosen to be deleted together (not dragged onto a label); leaving, papers swiped left are removed

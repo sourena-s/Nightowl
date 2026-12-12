@@ -72,3 +72,12 @@ async function pullToRefresh(page) {
   await cdp.detach();
 }
 module.exports.pullToRefresh = pullToRefresh;
+
+/** Drags the fold grip of view v (e.g. '.view-folders') up (dir -1, folds the chips) or down (dir 1, opens them). */
+async function dragFold(page, v, dir) {
+  const b = await page.$eval(v + ' .fold-handle .fold-btn', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await page.mouse.move(b.x, b.y); await page.mouse.down();
+  await page.mouse.move(b.x, b.y + dir * 15, { steps: 3 }); await page.mouse.move(b.x, b.y + dir * 40, { steps: 5 });
+  await page.mouse.up();
+}
+module.exports.dragFold = dragFold;
