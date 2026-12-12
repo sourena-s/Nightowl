@@ -2408,3 +2408,9 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .lib-head > .segment.search-tabs { margin-top: -2px; }
 .view-library .lib-head > .ribbon { margin-bottom: 0; }
 .lib-top .filter-body { padding-top: 0; }
+/* the Public library's notices: a withdrawal all in red */
+.pcard.is-withdrawn .pcard-title, .pcard.is-withdrawn .pcard-meta, .pcard.is-withdrawn .pcard-meta i, .shelf-cite.is-withdrawn, .shelf-cite.is-withdrawn i { color: var(--danger) !important; }
+.notice-part { margin-top: 10px; }
+/* the profile's ? after each switch: a plain sign in the link colour (tappable, as the + items) */
+.switch-what { width: auto; height: auto; min-width: 24px; min-height: 32px; border: 0 !important; border-radius: 0; background: none; color: var(--link);
+  font-size: var(--fs-body); font-weight: 700; line-height: 1; }

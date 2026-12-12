@@ -437,6 +437,7 @@
     var pdf = w.best_oa_location && w.best_oa_location.pdf_url;
     ref._pdf = pdf ? [pdf] : [];
     ref._free = !!(w.open_access && w.open_access.is_oa);
+    ref._oaType = w.type || '';   // OpenAlex's own type (erratum, retraction ...): notices go last in the Public library
     if (w.is_retracted) ref.retracted = true;
     return ref;
   }

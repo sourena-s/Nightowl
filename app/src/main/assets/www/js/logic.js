@@ -278,5 +278,17 @@
     return REVIEW_TITLE.test(String(title || ''));
   }
 
-  TESS.logic = { keyForms: keyForms, reviewPiece: reviewPiece, spellAs: spellAs, canon: canon, canonWords: canonWords, canonWord: canonWord, compile: compile, search: search, spellings: spellings, britWord: britWord, abstractText: abstractText, hasPhrase: hasPhrase };
+  // Notices, not papers: a withdrawal or retraction, a correction (author or publisher), an erratum or corrigendum, an
+  // addendum, an expression of concern, a publisher's note. type: OpenAlex's own (erratum, retraction), when known.
+  // 'withdrawal', 'notice' or ''.
+  var WITHDRAW_TITLE = /^\s*(notice of |editorial notice of )?(retraction|withdrawal)\b|^\s*retracted( article| paper)?\s*[:.\-]|^\s*withdrawn\b|^\s*retraction note\b/i;
+  var NOTICE_TITLE = /^\s*((author|authors'?|publisher'?s?|editorial)\s+)?(correction|erratum|errata|corrigendum|corrigenda|addendum)\b|^\s*correction to\b|^\s*(editorial\s+)?expression of concern\b|^\s*publisher'?s note\b|^\s*notice of (duplicate|concern)\b/i;
+  function noticeKind(title, type) {
+    var t = String(type || '');
+    if (t === 'retraction' || WITHDRAW_TITLE.test(String(title || ''))) return 'withdrawal';
+    if (t === 'erratum' || NOTICE_TITLE.test(String(title || ''))) return 'notice';
+    return '';
+  }
+
+  TESS.logic = { keyForms: keyForms, reviewPiece: reviewPiece, noticeKind: noticeKind, spellAs: spellAs, canon: canon, canonWords: canonWords, canonWord: canonWord, compile: compile, search: search, spellings: spellings, britWord: britWord, abstractText: abstractText, hasPhrase: hasPhrase };
 })(typeof window !== 'undefined' ? window : this);
