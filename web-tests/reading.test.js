@@ -80,5 +80,20 @@ eq(D.suggest[0].oaId, 'A3', 'to read: who writes most with the anchors');
 eq(D.suggest[0].inst, 'Charles University', 'with their institution');
 eq(D.suggest.some((p) => p.oaId === 'A4'), false, 'the namesake\u2019s co-author is not suggested');
 eq(D.graph.nodes.filter((n) => n.oaId === 'A1').length, 1, 'the scanned author in the graph');
+// several groups in one network: each group's authors on a circle of its own, the circles apart
+{
+  const part = tg.parts[0], groups = {};
+  part.nodes.forEach((d) => { (groups[d.cluster] = groups[d.cluster] || []).push(d); });
+  const gs = Object.keys(groups).map((k) => groups[k]).filter((l) => l.length >= 3);
+  eq(gs.length >= 2, true, 'two groups of authors who write together (' + Object.keys(groups).length + ')');
+  const rings = gs.map((l) => {
+    const cx = l.reduce((t, d) => t + d.x, 0) / l.length, cy = l.reduce((t, d) => t + d.y, 0) / l.length;
+    const ds = l.map((d) => Math.hypot(d.x - cx, d.y - cy)), m = ds.reduce((t, v) => t + v, 0) / ds.length;
+    return { cx, cy, r: m, spread: Math.max(...ds.map((v) => Math.abs(v - m))) / m };
+  });
+  eq(rings.every((g) => g.spread < 0.3), true, 'each group round a circle (most off by ' + rings.map((g) => g.spread.toFixed(2)) + ')');
+  eq(Math.hypot(rings[0].cx - rings[1].cx, rings[0].cy - rings[1].cy) > rings[0].r + rings[1].r, true, 'and the circles apart');
+}
+
 console.log('reading: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

@@ -210,6 +210,7 @@
       layout(list, own);
       var side = 60 * Math.sqrt(list.length);
       list.forEach(function (d) { d.x *= side; d.y *= side; });
+      ringClusters(list);
       spread(list);
       var box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
       list.forEach(function (d) {
@@ -218,6 +219,58 @@
       });
       ['x0', 'y0', 'x1', 'y1'].forEach(function (k) { box[k] = Math.round(box[k]); });
       return { nodes: list, links: own, alone: list === alone, box: box };
+    });
+  }
+
+  /**
+   * Several groups (clusters) in one network: each group's authors on a circle of its own, round where the group stood
+   * in the layout, in the order they stood round it (so the links between them cross little); the circles then moved
+   * apart until none overlaps another, each as a whole. One group, or a piece of authors linked to nobody: as laid out.
+   */
+  function ringClusters(nodes) {
+    var by = {}, groups = [];
+    nodes.forEach(function (d) {
+      if (!d.links) return;
+      if (!by[d.cluster]) { by[d.cluster] = { list: [] }; groups.push(by[d.cluster]); }
+      by[d.cluster].list.push(d);
+    });
+    if (groups.length < 2) return;
+    groups.forEach(function (g) {
+      var cx = 0, cy = 0;
+      g.list.forEach(function (d) { cx += d.x; cy += d.y; });
+      cx /= g.list.length; cy /= g.list.length;
+      // the circle's length: room for each author's dot and label side by side
+      var around = g.list.reduce(function (t, d) { return t + Math.max(2 * (d.r + (d.read ? RING : 0)), d.lw) + 2 * GAP; }, 0);
+      g.r = g.list.length < 2 ? 0 : Math.max(18, around / (2 * Math.PI));
+      g.x = cx; g.y = cy;
+      // in the order they stood round the group's middle (ties by name: always the same for the same graph)
+      g.list.sort(function (a, b) { return Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx) || (a.key < b.key ? -1 : 1); });
+      g.at = g.list.length ? Math.atan2(g.list[0].y - cy, g.list[0].x - cx) : 0;
+    });
+    // the circles apart (as wholes), the largest staying most in place
+    var pad = 2 * GAP + LABEL;
+    for (var round = 0; round < 300; round++) {
+      var moved = false;
+      for (var i = 0; i < groups.length; i++) {
+        for (var j = i + 1; j < groups.length; j++) {
+          var a = groups[i], b = groups[j], dx = b.x - a.x, dy = b.y - a.y, dist = Math.sqrt(dx * dx + dy * dy);
+          var need = a.r + b.r + pad + Math.max(a.r, b.r) * 0.15;
+          if (dist >= need) continue;
+          moved = true;
+          if (dist < 0.01) { dx = 1; dy = (i + j) % 2 ? 1 : -1; dist = Math.sqrt(2); }
+          var push = (need - dist) / 2, wa = b.list.length / (a.list.length + b.list.length), wb = 1 - wa;
+          a.x -= dx / dist * push * 2 * wa; a.y -= dy / dist * push * 2 * wa;
+          b.x += dx / dist * push * 2 * wb; b.y += dy / dist * push * 2 * wb;
+        }
+      }
+      if (!moved) break;
+    }
+    groups.forEach(function (g) {
+      var n = g.list.length;
+      g.list.forEach(function (d, k) {
+        var t = g.at + k * 2 * Math.PI / n;
+        d.x = g.x + g.r * Math.cos(t); d.y = g.y + g.r * Math.sin(t);
+      });
     });
   }
 
