@@ -334,8 +334,48 @@ async function conceptChanges() {
   await app.browser.close();
 }
 
+async function networkInPublic() {
+  const app = await openApp({ stayHome: true });
+  const page = app.page;
+  await page.evaluate(() => {
+    const S = TESS.store, M = TESS.model, A = window.Android;
+    S.importRefs([['Alba, Tyto', 'Strix, Bubo'], ['Strix, Bubo', 'Noctua, Athene'], ['Alba, Tyto', 'Noctua, Athene'], ['Alba, Tyto', 'Strix, Bubo', 'Noctua, Athene']]
+      .map((a, i) => M.normalizeRef({ type: 'article', title: 'Owls ' + i, doi: '10.2/o' + i, year: 2024, authors: a, tags: ['Owls'] })));
+    S.addFollow({ kind: 'author', label: 'Tyto Alba', oa: 'filter=author.id:A2', keywords: [] });
+    const fid = S.addFollow({ kind: 'journal', label: 'Nature', oa: 'filter=primary_location.source.id:S1' }); S.setReadsAll(fid, true);
+    const add = (n, title, who) => A.dbExec('INSERT INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, ?, 1)', JSON.stringify([fid, 'doi:10.3/p' + n, 'openalex',
+      JSON.stringify({ id: 'https://openalex.org/WP' + n, doi: 'https://doi.org/10.3/p' + n, display_name: title, type: 'article', publication_year: 2026, publication_date: '2026-12-10',
+        authorships: who.map((x, i) => ({ author: { id: 'AX' + n + i, display_name: x }, author_position: i ? 'last' : 'first' })), primary_location: { source: { display_name: 'Nature' } } }), '2026-12-10', Date.now() - n]));
+    add(1, 'Strix writes about owls', ['Bubo Strix', 'Someone Else']);
+    add(2, 'A paper by nobody here', ['Someone Else']);
+  });
+  // the reading network: this network for the Public library
+  await page.click('.view-folders .ribbon-menu'); await page.waitForTimeout(300);
+  await page.locator('.action', { hasText: 'Reading network' }).click(); await page.waitForTimeout(900);
+  await page.click('.rg-use'); await page.waitForTimeout(300);
+  ok(/Public library/.test(await page.textContent('.rg-use')) && await page.evaluate(() => !!TESS.store.getMeta('public_network', '')), 'Use this network in the Public library: chosen, kept on this device');
+  await page.evaluate(() => TESS.views.back()); await page.waitForTimeout(300);
+  await page.click('.tab[data-root=feed]'); await page.waitForTimeout(900);
+  ok(await page.isVisible('.view-feed .feed-net-btn'), 'the Public library: a network button beside the search');
+  await page.click('.view-feed .feed-net-btn'); await page.waitForTimeout(600);
+  ok(await page.isVisible('.view-feed .feed-net-graph') && !(await page.$$eval('.view-feed .labels-top .label-chip', (n) => n.filter((x) => x.offsetParent).length)), 'tapped: the network in place of the chips');
+  ok(await page.evaluate(() => { const f = document.querySelector('.view-feed .fold-handle'); const s = f && f.querySelectorAll('.lib-span'); return s && s.length === 2 && getComputedStyle(s[0]).display === 'none' && getComputedStyle(s[1]).display !== 'none'; }), 'the topic slider gone, the timeline kept');
+  const red = await page.$$eval('.view-feed .feed-net-node.has-papers text', (n) => n.map((x) => x.textContent));
+  ok(red.join() === 'Strix', 'the authors with papers here in red: ' + red);
+  await page.locator('.view-feed .feed-net-node.has-papers').first().click(); await page.waitForTimeout(500);
+  const titles = await page.$$eval('.view-feed .view-body > .pcard .pcard-title', (n) => n.map((x) => x.textContent));
+  ok(titles.join() === 'Strix writes about owls', 'a node tapped: only their papers below (' + titles + ')');
+  await page.locator('.view-feed .feed-net-node.has-papers').first().click(); await page.waitForTimeout(500);
+  ok((await page.$$eval('.view-feed .view-body > .pcard', (n) => n.length)) === 2, 'tapped again: all papers back');
+  await page.click('.view-feed .feed-net-btn'); await page.waitForTimeout(400);
+  ok(!(await page.isVisible('.view-feed .feed-net-graph')), 'the button again: the chips back');
+  ok(!app.errors.length, 'no page errors: ' + app.errors.join('; '));
+  await app.browser.close();
+}
+
 (async () => {
   await phone();
+  await networkInPublic();
   await notices();
   await conceptChanges();
   await web();

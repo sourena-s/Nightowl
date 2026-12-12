@@ -1195,7 +1195,7 @@
 
   // the library's own state besides papers and what you read (a library of another account starts without them)
   var LIBRARY_STATE = ['public_shares', 'public_hidden', 'public_low', 'feed_updates', 'shares_seen', 'people_seen', 'records', 'preprint_names',
-    'account_backup_at', 'account_backup_server_at', 'reading_net_state'];
+    'account_backup_at', 'account_backup_server_at', 'reading_net_state', 'public_network'];
   /** Empties the library: papers, what you read, its Public library and its settings (the device's own stay). */
   function wipeLibrary() {
     var keys = BACKUP_META.concat(FOLLOW_META, LIBRARY_STATE);

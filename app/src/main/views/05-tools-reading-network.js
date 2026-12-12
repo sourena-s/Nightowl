@@ -33,6 +33,22 @@
   // the reading network as you left it, kept on this phone or computer only (in the library's own settings, never in a
   // backup or the account copy): the deep scan's papers, which graph was shown and which of its networks
   var NET_STATE = 'reading_net_state';
+  // the network chosen for the Public library: its authors (name, place, size, colour, read) and links, as drawn here;
+  // kept on this device only (as the state above)
+  var PUBLIC_NET = 'public_network';
+  function netOf(part, g) {
+    return { at: Date.now(), most: g.most || 1,
+      nodes: part.nodes.map(function (d) { return { key: d.key, name: d.name, label: d.label, x: d.x, y: d.y, r: d.r, step: d.step, read: !!d.read }; }),
+      links: part.links.map(function (l) { return { a: l.a, b: l.b, n: l.n }; }), box: part.box };
+  }
+  function publicNet() { try { var o = JSON.parse(S.getMeta(PUBLIC_NET, '') || 'null'); return o && Array.isArray(o.nodes) && o.nodes.length ? o : null; } catch (e) { return null; } }
+  function isDefault(part) {
+    var n = publicNet();
+    if (!n || !part || n.nodes.length !== part.nodes.length) return false;
+    var keys = {};
+    n.nodes.forEach(function (d) { keys[d.key] = 1; });
+    return part.nodes.every(function (d) { return keys[d.key]; });
+  }
   // A deep scan keeps no papers: only the authors (name, institution) and who wrote with whom, as anonymous groups of
   // authors (one per paper, with an opaque tag so a later scan does not count the same group twice). Nothing of it goes
   // into a library. Kept on the device as { people: { OpenAlex id: name }, teams: [[ids], ...], tags: [...], ... }.
@@ -313,6 +329,23 @@
       wrap.appendChild(h('div.reading-graph-frame', box, fitBtn, h('span.rg-hint', 'Two fingers: zoom and move')));
       // one network: the Deep scan button above already scans it
       if (nets.length > 1) wrap.appendChild(rescan);
+      // this network as the Public library's (its graph button there shows it in place of the chips)
+      var useBtn = h('button.btn.btn-quiet.rg-use', { type: 'button', onclick: guard(function () {
+        var part = nets[partAt];
+        if (isDefault(part)) { S.setMeta(PUBLIC_NET, ''); paintUse(); D.toast('No network in the Public library'); return; }
+        S.setMeta(PUBLIC_NET, JSON.stringify(netOf(part, g)));
+        paintUse();
+        D.toast('This network is in the Public library: its graph button, beside the search');
+      }) });
+      function paintUse() {
+        if (!useBtn) return;
+        var on = isDefault(nets[partAt]);
+        D.clear(useBtn);
+        useBtn.appendChild(icon(on ? 'check' : 'network', 16));
+        useBtn.appendChild(doc.createTextNode(on ? 'The Public library\u2019s network (tap to remove)' : 'Use this network in the Public library'));
+        useBtn.classList.toggle('is-on', on);
+      }
+      wrap.appendChild(useBtn);
       var svg = null, vb = null, fit = null, lastGesture = 0, sel = null;
       function r1(v) { return Math.round(v * 10) / 10; }
       var nodeEls = [], linkEls = [];
@@ -332,6 +365,7 @@
         D.clear(box);
         sel = null; nodeEls = []; linkEls = [];
         rescan.textContent = 'Deep scan this network (' + plural(part.nodes.length, 'author') + ')';
+        if (typeof paintUse === 'function') paintUse();
         var pad = 10, bw = part.box.x1 - part.box.x0, bh = part.box.y1 - part.box.y0, side = Math.max(bw + 2 * pad, bh + 2 * pad, 340);   // at least a phone's width: labels stay small
         fit = { x: part.box.x0 + bw / 2 - side / 2, y: part.box.y0 + bh / 2 - side / 2, w: side };
         svg = svgEl('svg', { role: 'img', 'aria-label': 'Reading network graph', preserveAspectRatio: 'xMidYMid meet' });
