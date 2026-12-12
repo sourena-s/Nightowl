@@ -159,6 +159,7 @@
           title: 'Delete this reference?', danger: true, confirm: 'Delete',
           body: r.pdf ? 'The reference and its PDF are removed from Tesseract. This cannot be undone.' : 'The reference is removed from Tesseract. This cannot be undone.',
           onConfirm: guard(function () {
+            lowerInPublic([r]);
             var file = S.remove(r.id);
             if (file) bridge.deleteFile(file);
             pop();

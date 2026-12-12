@@ -1354,7 +1354,7 @@
   var BACKUP_META = ['label_colours', 'spare_tags', 'sort', 'unpaywall_email', 'journal_groups', 'author_groups', 'gemini_auto', 'ai_base_custom', 'msgs_deleted', 'threads_cleared', 'concepts', 'deleted_keys', 'keyword_changes', 'library_picks', 'keyword_aliases'];
 
   // the library's own state besides papers and what you read (a library of another account starts without them)
-  var LIBRARY_STATE = ['public_shares', 'public_hidden', 'public_low', 'feed_updates', 'shares_seen', 'people_seen', 'records', 'preprint_names',
+  var LIBRARY_STATE = ['public_shares', 'public_hidden', 'public_low', 'public_low_refs', 'feed_updates', 'shares_seen', 'people_seen', 'records', 'preprint_names',
     'account_backup_at', 'account_backup_server_at', 'reading_net_state', 'public_network'];
   /** Empties the library: papers, what you read, its Public library and its settings (the device's own stay). */
   function wipeLibrary() {

@@ -796,6 +796,38 @@
     o[k] = now;
     S.setMeta('public_shares', JSON.stringify(o));
   }
+  // ---- a paper removed from your Personal library goes to low priority in the Public library (when it comes there)
+  // Kept on this phone as { doi:..., pmid:..., t:title: when }.
+  function refKeys(r) {
+    var out = [];
+    if (r && r.doi) out.push('doi:' + String(U.cleanDoi(r.doi) || r.doi).toLowerCase());
+    if (r && r.pmid) out.push('pmid:' + r.pmid);
+    if (r && r.title && String(r.title).length >= 12) out.push('t:' + U.titleKey(r.title));
+    return out;
+  }
+  var removedMemo = null;
+  function removedLow() {
+    var raw = S.getMeta('public_low_refs', '{}');
+    if (removedMemo && removedMemo.raw === raw) return removedMemo.o;
+    var o;
+    try { o = JSON.parse(raw); if (!o || typeof o !== 'object') o = {}; } catch (e) { o = {}; }
+    removedMemo = { raw: raw, o: o };
+    return o;
+  }
+  /** Papers about to leave the Personal library: marked low priority for the Public library. */
+  function lowerInPublic(refs) {
+    var o = JSON.parse(JSON.stringify(removedLow())), now = Date.now();
+    refs.forEach(function (r) { refKeys(r).forEach(function (k) { o[k] = now; }); });
+    var keys = Object.keys(o);
+    if (keys.length > 6000) keys.sort(function (a, b) { return o[a] - o[b]; }).slice(0, keys.length - 6000).forEach(function (k) { delete o[k]; });
+    S.setMeta('public_low_refs', JSON.stringify(o));
+  }
+  function wasRemoved(r) { var o = removedLow(); return refKeys(r).some(function (k) { return !!o[k]; }); }
+  function forgetRemoved(r) {
+    var o = JSON.parse(JSON.stringify(removedLow())), ch = false;
+    refKeys(r).forEach(function (k) { if (o[k]) { delete o[k]; ch = true; } });
+    if (ch) S.setMeta('public_low_refs', JSON.stringify(o));
+  }
   /** Until when a paper is held (shared publicly in the last week): a Date, or null when it can be removed. */
   function heldUntil(r) {
     var at = publicShares()[shareKey(r)];
@@ -831,6 +863,7 @@
       title: 'Delete ' + plural(ids.length, 'reference') + '?', danger: true, confirm: 'Delete',
       body: 'Tesseract removes ' + what + (pdfs ? ' and ' + (pdfs === 1 ? 'its PDF' : plural(pdfs, 'PDF')) : '') + ' from this phone. This cannot be undone.',
       onConfirm: guard(function () {
+        lowerInPublic(ids.map(function (id) { return S.get(id); }).filter(Boolean));
         ids.forEach(function (id) {
           var file = S.remove(id);
           if (file) bridge.deleteFile(file);
