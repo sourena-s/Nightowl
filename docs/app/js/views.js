@@ -500,7 +500,7 @@
       { icon: 'more', label: 'Export and settings', hint: 'Back up, save folder, theme', action: guard(openTools) }, sep);
     items.push({ icon: 'network', label: 'Reading network', hint: 'Authors to read, keywords you miss', action: guard(openReadingNetwork) }, sep);
     if (P && P.menuItems) items = items.concat(P.menuItems(), [sep]);
-    items.push(tourItem() || { icon: 'help', label: 'Tour', hint: 'Take the tour', action: guard(startTour) });
+    items.push(tourItem() || { icon: 'help', label: 'Tour', hint: 'The four tabs, with an example library', action: guard(startTour) });
     if (P && P.termsItem) items.push(P.termsItem());
     D.actionSheet('Menu', items);
   }
@@ -1261,9 +1261,10 @@
     // a set of words that must all appear: {tau \u2229 glia}; a Concept (@name) stands for any one of its keywords
     var box = h('span.kw-group', h('span.kw-brace', '{'));
     words.forEach(function (w, i) {
-      if (i) box.appendChild(h('span.kw-and', '\u2229'));
+      if (i) box.appendChild(h('span.kw-and', 'and'));
       if (w.charAt(0) === '@') {
-        var c = S.concepts().filter(function (x) { return U.fold(x.name) === U.fold(w.slice(1)); })[0];
+        var ck = TESS.logic.canonWords(w.slice(1)).join(' ');   // as the reading logic finds it (Ageing and Aging alike)
+        var c = S.concepts().filter(function (x) { return TESS.logic.canonWords(x.name).join(' ') === ck; })[0];
         box.appendChild(h('span.kw-chip.kw-concept', { style: '--c:' + labelColour(w.slice(1)), title: c ? c.words.join(', ') : 'No such Concept' , 'class': c ? '' : 'is-missing' }, w.slice(1)));
       } else box.appendChild(h('span.kw-chip', { style: '--c:' + labelColour(w) }, w));
     });
@@ -1281,12 +1282,12 @@
     var groups = (initial || []).slice();
     var list = h('div.kw-groups');
     var input = h('input.input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done',
-      placeholder: 'e.g. Alzheimer\u2019s, DNA  or  a Concept, tau', 'aria-label': 'Keywords that must all appear' });
+      placeholder: 'e.g. Tau, Microglia', 'aria-label': 'Keywords that must all appear' });
     function draw() {
       D.clear(list);
       if (!groups.length) list.appendChild(h('p.note-line', emptyText || 'No keywords: every new paper comes through.'));
       groups.forEach(function (g, i) {
-        if (i) list.appendChild(h('p.kw-or', '\u222a'));
+        if (i) list.appendChild(h('p.kw-or', 'or'));
         list.appendChild(h('div.kw-group-row', groupNode(g),
           D.iconButton('close', 'Remove ' + g, guard(function () { groups.splice(i, 1); draw(); }), 'kw-remove')));
       });
@@ -1362,7 +1363,7 @@
       toggle = h('label.kw-toggle', h('input', { type: 'checkbox', checked: on ? 'checked' : null, onchange: function (e) { on = e.target.checked; } }), h('span', opts.toggle.label));
     }
     var entry = D.sheet({ title: opts.title }, h('div.sheet-pad',
-      h('p.sheet-note.flush', opts.note || 'Add a group of words with +; commas join words that must all appear. A paper comes through when it matches any one group: {a \u2229 b} \u222a {c}.'),
+      h('p.sheet-note.flush', opts.note || 'A paper comes through if it has every word of any one line. A Concept stands for any of its keywords.'),
       ed.node,
       toggle,
       h('div.sheet-buttons',
@@ -2934,8 +2935,8 @@
       var most = A.graph.nodes.reduce(function (m, d) { return Math.max(m, d.degree); }, 0);
       var together = A.graph.most;
       body.appendChild(h('div.reading-legend',
-        h('span.reading-legend-row', 'Co-authors', h('span.reading-ramp', [0, 1, 2, 3, 4].map(function (i) { return h('span.rg-swatch.rg-step' + i); })),
-          most ? 'up to ' + most : ''),
+        h('span.reading-legend-row', h('span', 'Co-authors'), h('span', '1'), h('span.reading-ramp', [0, 1, 2, 3, 4].map(function (i) { return h('span.rg-swatch.rg-step' + i); })),
+          most ? h('span', String(most)) : null),
         together ? h('span.reading-legend-row', h('span', 'Papers together'), h('span', '1'), h('span.reading-ramp', (together > 1 ? [0, 1, 2, 3, 4] : [2]).map(function (i) { return h('span.rg-eswatch.rg-e' + i); })),
           together > 1 ? String(together) : '') : null,
         h('span.reading-legend-row', h('span.reading-key'), 'You read', h('span.reading-key.is-new'), A.fallback ? 'Most papers' : 'To read'),
@@ -3112,7 +3113,8 @@
       var box = h('div.reading-graph');
       var fitBtn = h('button.rg-fit', { type: 'button', hidden: true }, 'Fit');
       wrap.appendChild(h('div.reading-graph-frame', box, fitBtn, h('span.rg-hint', 'Two fingers: zoom and move')));
-      wrap.appendChild(rescan);
+      // one network: the Deep scan button above already scans it
+      if (nets.length > 1) wrap.appendChild(rescan);
       var svg = null, vb = null, fit = null, lastGesture = 0, sel = null;
       function r1(v) { return Math.round(v * 10) / 10; }
       var nodeEls = [], linkEls = [];
@@ -3222,7 +3224,8 @@
     /** A tapped author: full name, affiliation (from OpenAlex, through one of their papers here) and a way to their page. */
     function authorCard(d, onClose) {
       var aff = h('p.rg-card-aff', 'Finding the affiliation\u2026');
-      var open = h('button.btn.btn-primary', { type: 'button' }, 'Open author');
+      aff.classList.add('is-unknown');
+      var open = h('button.btn.btn-primary', { type: 'button' }, 'Open their page');
       var entry = D.sheet({ title: displayName(d.name), onClose: onClose }, h('div.sheet-pad.rg-card',
         aff,
         h('p.rg-card-sub', [d.read ? 'You read them' : 'You do not read them yet', plural(d.papers, 'paper') + where, plural(d.degree, 'co-author')].join(' \u2013 ')),
@@ -3233,7 +3236,7 @@
         var a = res.author;
         if (a) aff.textContent = a.institution || 'No affiliation on record';
         else if (res.candidates && res.candidates.length) aff.textContent = 'Several people have this name: ' + res.candidates.slice(0, 2).map(function (c) { return c.institution || '?'; }).join('; ');
-        else aff.textContent = res.error ? 'Affiliation not found: ' + res.error : 'Affiliation not found';
+        else aff.textContent = res.error ? 'No affiliation found (' + res.error.replace(/\.$/, '') + ')' : 'No affiliation found';
         aff.classList.toggle('is-unknown', !a || !a.institution);
       }
       open.addEventListener('click', guard(function () {
@@ -3750,7 +3753,7 @@
     keep.addEventListener('change', guard(function () { setKeysKept(keep.checked); }));
     form.appendChild(h('label.ai-fulltext.keep-keys', keep, h('span', h('span.ai-fulltext-title', 'Keep keys on my account'),
       h('span.ai-fulltext-sub', 'Encrypted; a reinstall does not ask again'))));
-    var view = frame('AI', null, form,
+    var view = frame('AI services', null, form,
       h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
         persist();
         pop();
@@ -3914,8 +3917,13 @@
   var JOURNAL_SKIP = { of: 1, the: 1, and: 1, '&': 1, in: 1, for: 1, on: 1 };
 
   /** A journal's name for a tag: as it is when short, else abbreviated word by word (Acta Neuropathologica -> Acta Neuropathol). */
+  // journals whose short name is not made from their words
+  var JOURNAL_KNOWN = { 'proceedings of the national academy of sciences of the united states of america': 'Proc Natl Acad Sci USA',
+    'proceedings of the national academy of sciences': 'Proc Natl Acad Sci USA', 'pnas': 'PNAS' };
   function shortJournal(name) {
     name = String(name || '').replace(/\s*[:(].*$/, '').trim();
+    var known = JOURNAL_KNOWN[U.fold(name)];
+    if (known) return known;
     if (name.length <= 16) return name;
     var words = name.split(/\s+/);
     if (words.length === 1) return name;
@@ -4021,7 +4029,7 @@
   function markLow(card, on) {
     card.classList.toggle('is-low', on);
     var head = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-lowline');
-    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'Out of scope: this paper moves to the bottom. Swipe right to override.'));
+    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'Out of scope. Swipe right to keep.'));
     if (!on && line) line.parentNode.removeChild(line);
   }
 
@@ -4373,7 +4381,7 @@
   function markDoomed(card, on) {
     card.classList.toggle('is-doomed', on);
     var hd = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-doomline');
-    if (on && !line && hd) hd.appendChild(h('span.pcard-doomline', 'This paper will be deleted. Swipe again to override.'));
+    if (on && !line && hd) hd.appendChild(h('span.pcard-doomline', 'Deleted when you leave. Swipe right to keep.'));
     if (!on && line) line.parentNode.removeChild(line);
   }
   function removeDoomed() {
@@ -4478,7 +4486,7 @@
       if (orcid) line.appendChild(h('button.orcid-mark', { type: 'button', title: 'ORCID ' + orcid, 'aria-label': 'ORCID of ' + name,
         onclick: guard(function (e) { e.stopPropagation(); bridge.openUrl('https://orcid.org/' + orcid); }) }, 'iD'));
     });
-    if (hidden) line.appendChild(h('span.pv-more', ' (' + hidden + ' more)'));
+    if (hidden) line.appendChild(h('span.pv-more', ' and ' + plural(hidden, 'other')));
     return line;
   }
 
@@ -4741,7 +4749,7 @@
       if (have) { manageFollow(have); return; }
       var hasGlobal = S.journalGroups().groups.length > 0;
       groupSheet({ title: 'Read ' + j.name, groups: [], confirm: 'Read',
-        note: 'Add keyword groups with +; commas join keywords that must all appear. Papers matching any group come through: {a \u2229 b} \u222a {c}. A journal is never read in full.',
+        note: 'A paper comes through if it has every word of any one line. A Concept stands for any of its keywords. A journal is never read in full.',
         toggle: { label: 'Also the global keywords for all journals' + (hasGlobal ? '' : ' (none yet)'), on: true }, onSave: function (kw, useGlobal) {
         var fid = S.addFollow(O.journalFollow(j, kw));
         if (!useGlobal) S.setFollowOption(fid, 'global', false);
@@ -5098,7 +5106,7 @@
       var authors = groups.published.concat(groups.shared);
       var PAGE_NAMES = ['Concepts', 'Keywords', 'Journals', 'Authors'];
       var lists = [cons, tags, groups.journal, authors];
-      var empty = ['No Concepts on these papers. Make them in Search logic: Define keywords and Concepts.', 'No keywords on these papers.', 'No journal here.', 'You do not read or follow any author yet. Find them in Search.'];
+      var empty = ['No Concepts yet. Hold a keyword to make one.', 'No keywords on these papers.', 'No journal here.', 'You do not read or follow any author yet. Find them with the search in Search logic.'];
       var secs = lists.map(function (list, i) {
         return section(PAGE_NAMES[i], list.length ? chipsOf(list, i) : [h('p.kw-hint', empty[i])], list, i);
       });
@@ -5385,7 +5393,8 @@
         if (!waiting && !refreshing) {
           body.appendChild(h('div.empty.bookcase-empty',
             h('h2.empty-title', 'Nothing here yet'),
-            h('p.empty-text', 'Read authors from My network (privately) and their new papers arrive here. Follow authors on the Tesseract network and the papers they share arrive too.')));
+            h('p.empty-text', 'Read authors from My network (privately) and their new papers arrive here. Follow authors on the Tesseract network and the papers they share arrive too.'),
+            roots.network ? h('button.btn.btn-primary.empty-import', { type: 'button', onclick: guard(function () { showRoot('network'); }) }, 'Find authors to read') : null));
         }
         return;
       }
@@ -5448,7 +5457,7 @@
       var oaId = f.kind === 'author' ? f.oa.replace(/^filter=author\.id:/, '').replace(/;.*$/, '') : '';
       D.actionSheet(who, [
         oaId ? { icon: 'person', label: 'Open their page', hint: 'Their papers and profile', action: guard(function () { openPerson({ id: oaId, name: f.label, topics: [] }); }) } : null,
-        { icon: 'tag', label: 'Change keywords', hint: f.keywords.length ? f.keywords.map(function (g) { return '{' + g.split(',').map(function (w) { return w.trim(); }).join(' \u2229 ') + '}'; }).join(' \u222a ') : f.kind === 'journal' || f.kind === 'author' ? noneHint(f) : 'None: all new papers come through', action: guard(function () {
+        { icon: 'tag', label: 'Change keywords', hint: f.keywords.length ? f.keywords.map(function (g) { return g.split(',').map(function (w) { return w.trim(); }).join(' and '); }).join('; or ') : f.kind === 'journal' || f.kind === 'author' ? noneHint(f) : 'None: all new papers come through', action: guard(function () {
           function saved(kw) {
             S.setFollowKeywords(f.id, kw);
             refreshing = true; render();
@@ -5458,9 +5467,9 @@
           if (f.kind === 'journal' || f.kind === 'author') groupSheet({ title: 'Keywords for ' + who, groups: f.keywords, onSave: saved, emptyText: noneHint(f) });
           else keywordSheet('Keywords for ' + who, f.keywords, tagSuggestions(), 'Save', saved);
         }) },
-        { icon: 'close', label: 'Stop following', danger: true, action: guard(function () {
-            D.dialog({ title: 'Stop following?', body: who + ' will no longer bring new papers.',
-              confirm: 'Stop following', onConfirm: guard(function () {
+        { icon: 'close', label: 'Stop reading', danger: true, action: guard(function () {
+            D.dialog({ title: 'Stop reading?', body: who + ' will no longer bring new papers.',
+              confirm: 'Stop reading', onConfirm: guard(function () {
                 S.removeFollow(f.id);
                 if (!S.follows().length) scheduleFeed(false);
                 render(); syncTabs();
@@ -6536,7 +6545,7 @@
       function byCount(a, b) { return counts[b] - counts[a] || String(names[a]).localeCompare(String(names[b])); }
       // Concepts, in the order they were made
       ix.concepts.forEach(function (c) { cloudC.appendChild(chip(c.name, c.key, isOn(c.key, 0), 'concept')); });
-      if (!ix.concepts.length) cloudC.appendChild(h('p.kw-hint', 'No Concepts yet. Hold a keyword and choose New Concept, or make them in Search logic: Define keywords and Concepts.'));
+      if (!ix.concepts.length) cloudC.appendChild(h('p.kw-hint', 'No Concepts yet. Hold a keyword to make one.'));
       // Keywords: those these papers have, most papers first
       Object.keys(counts).filter(function (k) { return onPage(k, ''); }).sort(byCount)
         .forEach(function (k) { cloudK.appendChild(chip(names[k] || k, k, isOn(k, 1), null)); });
@@ -6547,11 +6556,17 @@
       if (!cloudJ.firstChild) cloudJ.appendChild(h('p.kw-hint', 'No journal on these papers.'));
       Object.keys(counts).filter(function (k) { return k.indexOf('a:') === 0; }).sort(byCount)
         .forEach(function (k) { cloudA.appendChild(chip(names[k] || k.slice(2), k, isOn(k, 3), 'plain')); });
-      if (!cloudA.firstChild) cloudA.appendChild(h('p.kw-hint', ix.authors.length ? 'None of the authors you read or follow wrote these papers.' : 'You do not read or follow any author yet. Find them in Search.'));
+      if (!cloudA.firstChild) cloudA.appendChild(h('p.kw-hint', ix.authors.length ? 'None of the authors you read or follow wrote these papers.' : 'You do not read or follow any author yet. Find them with the search in Search logic.'));
       // opened where it was left (Keywords the first time)
       if (!pagedOnce && S.stats().count) {
         pagedOnce = true;
-        root.setTimeout(function () { kwPages.scrollLeft = kwPages.children[libPage].offsetLeft - kwPages.children[0].offsetLeft; }, 0);
+        // no Concepts yet: Keywords first (Concepts would put every paper in Uncategorized)
+        var toKeywords = libPage === 0 && !path.length && !S.concepts().length;
+        if (toKeywords) { libPage = 1; fold.label(PAGES[1][1]); }
+        root.setTimeout(guard(function () {
+          kwPages.scrollLeft = kwPages.children[libPage].offsetLeft - kwPages.children[0].offsetLeft;
+          if (toKeywords) render(true);
+        }), 0);
       }
       paintPager();
       paintFilter();
@@ -6701,10 +6716,11 @@
         labelsBox.hidden = true;
         fold.node.hidden = true;
         body.appendChild(h('div.empty.bookcase-empty', h('h2.empty-title', 'Your library is empty'),
-          h('p.empty-text', 'Add papers from Search. Their keywords appear here; tap one to see only its papers.'),
+          h('p.empty-text', 'Add papers with Import (links, DOIs, PDFs or a file), or find them with the search in Search logic. Their keywords appear here; tap one to see only its papers.'),
+          h('button.btn.btn-primary.empty-import', { type: 'button', onclick: guard(openImportPapers) }, 'Import papers'),
           h('div.keeper',
             h('p.empty-text', 'Reinstalled Tesseract? Bring back your papers, keywords, notes and what you read.'),
-            hasDataFolder() ? h('button.btn.btn-primary', { type: 'button', onclick: guard(restoreFromFolder) }, 'From ' + folderName()) : null,
+            hasDataFolder() ? h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromFolder) }, 'From ' + folderName()) : null,
             h('button.btn.btn-outline', { type: 'button', onclick: guard(function () { bridge.pickRestore(); }) }, 'From a file'),
             h('button.btn.btn-outline', { type: 'button', onclick: guard(restoreFromAccount) }, 'From your Tesseract account'))));
         return;
@@ -7547,7 +7563,7 @@
       if (labelMap[a] !== undefined && labelMap[b] === undefined) { labelMap[b] = labelMap[a]; S.setMeta('label_colours', JSON.stringify(labelMap)); }
     }
     count();
-    var view = frame('Organise keywords', D.iconButton('sparkle', 'AI models', guard(openTagSetup)), form, apply);
+    var view = frame('Keywords and Concepts', D.iconButton('sparkle', 'AI models', guard(openTagSetup)), form, apply);
     push(view);
   }
 

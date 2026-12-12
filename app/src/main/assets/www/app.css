@@ -2280,3 +2280,36 @@ html[data-theme="day"] .rg-step3 { --rg: #1b64be; } html[data-theme="day"] .rg-s
 @media (prefers-reduced-motion: reduce) { .kw-page.is-entering .filter-body { animation: none; } }
 
 .read-warn { margin: 2px 0 10px; font-size: 13.5px; color: var(--danger); }
+
+/* ------------------------------------------------------------------ design review: contrast, red cards, tap areas */
+/* day theme: the yellows and greens made for black, darker on white (WCAG AA) */
+html[data-theme="day"] .logic-head > .logic-name.is-on, html[data-theme="day"] .logic-notify { color: #8A5A00; }
+html[data-theme="day"] .kw-all, html[data-theme="day"] .kw-all.is-on { color: #8A5A00 !important; }
+html[data-theme="day"] .org-tool.is-add { color: #2E7D46; }
+html[data-theme="day"] .new-banner-count { color: #8A5A00; }
+html[data-theme="day"] .shelf-name { color: color-mix(in srgb, var(--c) 70%, black); }
+html[data-theme="day"] .swipe-low-word { color: var(--danger); }
+/* new papers in a box: the text as usual, bold, with an amber dot (a box of bold yellow shouted, and could not be read by day) */
+.shelf-cite.is-fresh, .shelf-cite.is-fresh .shelf-cite-journal { color: var(--text); font-weight: 600; }
+.shelf-cite.is-fresh::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); margin: 0 6px 2px 0; vertical-align: middle; }
+/* out of scope: still readable, and clearly red */
+.pcard.is-low .pcard-title, .pcard.is-low .pcard-meta, .pcard.is-low .pcard-tags { opacity: .5; }
+.pcard-lowline { opacity: 1; color: var(--danger); }
+.low-part .pcard-lowline { display: none; }
+/* bigger places to tap, the look unchanged */
+.lib-top .label-chip, .feed-filters .label-chip { position: relative; }
+.lib-top .label-chip::after, .feed-filters .label-chip::after { content: ''; position: absolute; inset: -4px -1px; }
+.shelf-arrow { position: relative; }
+.shelf-arrow::before { content: ''; position: absolute; inset: -11px -8px; }
+.shelf-cite { padding-top: 3px; padding-bottom: 3px; }
+.logic-tick, .logic-switch, .search-tabs button, .net-tabs button, .define-kw { min-height: 44px; }
+/* chosen looks the same everywhere: amber */
+.sheet .chip { --on: var(--amber); }
+.rg-seg-btn[aria-selected="true"] { background: var(--amber); color: var(--amber-ink); }
+.net-toggle.is-on .switch-track, .logic-toggle.is-on .switch-track { background: var(--amber); border-color: var(--amber); }
+/* the graph's hint under it, not over the names */
+.rg-hint { position: static; display: block; padding: 4px 2px 0; }
+/* keyword groups read as words: "Tau and Glia", lines joined by "or" (no braces or set symbols) */
+.kw-brace { display: none; }
+.kw-and, .kw-or { color: var(--text-3); font-size: 12.5px; font-style: italic; }
+.empty-import { margin: 14px auto 4px; display: block; }

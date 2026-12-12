@@ -111,7 +111,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
 
   // ---- left: marked, faint, kept by swiping right; removed when leaving
   await swipe('Tau seeds', -160);
-  ok(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed')) && /This paper will be deleted\. Swipe again to override\./.test(await card('Tau seeds').textContent()), 'swiped left: faint, with the line');
+  ok(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed')) && /Deleted when you leave\. Swipe right to keep\./.test(await card('Tau seeds').textContent()), 'swiped left: faint, with the line');
   await swipe('Tau seeds', -160);
   ok(!(await card('Tau seeds').evaluate((c) => c.classList.contains('is-doomed'))) && await card('Tau seeds').locator('.pcard-panel').count() === 0, 'swiped left again: kept (neutral)');
   await swipe('Tau seeds', -160);
@@ -214,7 +214,7 @@ const ME = `window.__netFn = { status: function (b, net) { return [200, { email:
   ok(await card('Astrocytes clear', fv).evaluate((c) => c.classList.contains('is-copied') && !c.classList.contains('is-low')) && !/Also removed/.test(await card('Astrocytes clear', fv).textContent()), 'swiped right: kept, green again');
   await swipe('Astrocytes clear', -160, fv);
   const ac = () => card('Astrocytes clear', fv);
-  ok(await ac().evaluate((c) => c.classList.contains('is-low')) && /Swipe right to override\./.test(await ac().textContent()), 'red: swipe right to override');
+  ok(await ac().evaluate((c) => c.classList.contains('is-low')) && /Swipe right to keep\./.test(await ac().textContent()), 'red: swipe right to keep');
   await swipe('Astrocytes clear', -160, fv);
   ok(await ac().evaluate((c) => c.classList.contains('is-low')), 'red: a swipe to the left does nothing');
   await swipe('Astrocytes clear', 160, fv);
