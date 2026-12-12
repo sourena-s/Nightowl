@@ -21,6 +21,9 @@ const http = {
   'filter=author.id:A3,': works([
     w('W3', 2022, [au('A3', 'Bubo Strix', 'Max Planck Institute'), au('A7', 'Glaucidium Passerinum', 'Uppsala University')]),
     w('W1', 2024, [au('A2', 'Tyto Alba', 'Leiden University'), au('A7', 'Glaucidium Passerinum', 'Uppsala University'), au('A8', 'Surnia Ulula', 'ETH Zurich')])]),
+  // scanned further: the deep scan's own co-authors, with new people
+  'filter=author.id:A7,': works([w('W7', 2024, [au('A7', 'Glaucidium Passerinum', 'Uppsala University'), au('A9', 'Ninox Boobook', 'Monash University')])]),
+  'filter=author.id:A9,': works([w('W9', 2023, [au('A9', 'Ninox Boobook', 'Monash University'), au('A10', 'Pulsatrix Perspicillata', 'USP')])]),
   'filter=author.id:': works([]),
   'authors/A3': { status: 200, body: JSON.stringify({ id: 'https://openalex.org/A3', display_name: 'Bubo Strix', last_known_institutions: [{ display_name: 'Max Planck Institute' }] }) },
   'works/doi:10.1/a': { status: 200, body: JSON.stringify({ authorships: [au('A2', 'Tyto Alba'), au('A3', 'Bubo Strix'), au('A4', 'Athene Noctua')] }) }
@@ -70,6 +73,25 @@ const http = {
   await page.click('.rg-seg-btn:nth-child(1)'); await wait(500);
   const back = await page.$$eval('.rg-node text', (n) => n.map((x) => x.textContent));
   ok(back.indexOf('Ulula') < 0 && back.indexOf('Alba') >= 0, 'back to your library (' + back + ')');
+  // scanning further from the deep scan, as often as you like: each adds to it
+  await page.click('.rg-seg-btn:nth-child(2)'); await wait(500);
+  ok(/Scan further/.test(await page.textContent('.rg-deep')), 'on the deep scan: Scan further');
+  await page.click('.rg-deep'); await wait();
+  ok(/not scanned yet/.test(await page.textContent('.sheet')) && !/Last 5/.test(await page.textContent('.sheet')), 'its authors not scanned yet, over the same years');
+  await page.locator('.sheet .btn-primary', { hasText: 'Scan' }).click(); await wait(2500);
+  let names = await page.$$eval('.rg-node text', (n) => n.map((x) => x.textContent));
+  ok(names.indexOf('Boobook') >= 0 && names.indexOf('Passerinum') >= 0 && /4 papers/.test(await page.textContent('.reading-sum')), 'added: the new co-author, the old ones kept (' + await page.textContent('.reading-sum') + ')');
+  await page.click('.rg-deep'); await wait();
+  await page.locator('.sheet .btn-primary', { hasText: 'Scan' }).click(); await wait(2500);
+  names = await page.$$eval('.rg-node text', (n) => n.map((x) => x.textContent));
+  ok(names.indexOf('Perspicillata') >= 0 && /5 papers/.test(await page.textContent('.reading-sum')), 'and again: further still (' + await page.textContent('.reading-sum') + ')');
+  // kept on this device when you leave (not in a backup)
+  const kept = await page.evaluate(() => { const o = JSON.parse(TESS.store.getMeta('reading_net_state', 'null')); return o && o.scan ? [o.mode, o.scan.refs.length] : null; });
+  ok(kept && kept[0] === 'deep' && kept[1] === 5, 'the networks kept on this device: ' + JSON.stringify(kept));
+  ok(!/reading_net_state/.test(await page.evaluate(() => TESS.store.fullBackup())), 'and not in a backup (no syncing)');
+  // a larger dot for the author with most papers (up to 7)
+  const rs = await page.$$eval('.rg-dot', (n) => n.map((x) => Number(x.getAttribute('r'))));
+  ok(Math.max(...rs) <= 7 && Math.max(...rs) > 3.5, 'the largest dot twice the old ceiling (' + Math.max(...rs) + ')');
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();
   console.log('deep-scan: ' + passed + ' passed, ' + failed + ' failed');
