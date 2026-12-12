@@ -42,7 +42,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
     };
     window.Android.secretSet('gemini_key', 'K');
   });
-  await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.click('.search-tabs [data-sub=concepts]'); await page.waitForTimeout(300);
+  await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.evaluate(() => { const b = document.querySelector('.search-tabs [data-sub=concepts]'); if (!b.classList.contains('is-on')) b.click(); }); await page.waitForTimeout(300);
   await page.click('.org-tool.is-ai'); await page.waitForTimeout(300); await page.click('.sheet .btn-primary');
   await page.waitForFunction(() => !document.querySelector('.org-progress'), null, { timeout: 15000 });
   const asked = await page.evaluate(() => window.__asked);

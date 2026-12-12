@@ -88,7 +88,8 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   }
   // your own reading logic (Search logic): each author with the quill, each journal with the open book
   await page.evaluate(() => { TESS.store.addFollow({ kind: 'journal', label: 'Brain', oa: 'filter=primary_location.source.id:S1', keywords: [] }); });
-  await page.click('.tab[data-root=library]'); await wait(800);
+  await page.click('.tab[data-root=library]'); await wait(500);
+  await page.click('.search-tabs [data-sub=authors]'); await wait(600);   // tab 3 opens on Keywords
   ok(await page.$$eval('.view:not(.is-hidden) .logic-name', (n) => n.length > 0 && n.every((x) => x.querySelector('.logic-kind svg'))), 'Reading authors: the quill before each');
   await page.click('.search-tabs [data-sub=journals]'); await wait(600);
   ok(await page.$$eval('.view:not(.is-hidden) .logic-name', (n) => n.length > 0 && n.every((x) => x.querySelector('.logic-kind svg'))), 'Reading journals: the book before each');

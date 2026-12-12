@@ -330,7 +330,7 @@
       text: 'Tab 3: the search box finds papers, people on the network, authors and journals online (OpenAlex, which covers PubMed, Crossref, arXiv and more, with Europe PMC as a fallback). Below it, three subtabs set up your search logic: Keywords, Authors and Journals.',
       prep: function () { tourSub('search'); } },
     { tab: 'library', sel: '.view-library .search-tabs [data-sub=concepts]', title: 'Keywords',
-      text: 'Your keywords and Concepts. The tools at the top delete, merge, rename or respell (UK / US) the keywords you choose, and Organise asks AI for proposals. The + chips add a new keyword or a new Concept in place. A Concept (dashed, with its number of keywords) groups several keywords under one name. Changes wait below, grouped, until you Apply them.',
+      text: 'Your keywords and Concepts. Hold one to choose it (then tap others): Delete, Merge and Rename appear beside the search box. UK / US respells chosen keywords, and Organise asks AI for proposals. The + chips add a new keyword or a new Concept in place. A Concept (dashed, with its number of keywords) groups several keywords under one name: tap it to see and change them. Changes wait below, grouped, until you Apply them.',
       prep: function () { tourSub('concepts'); } },
     { tab: 'library', sel: '.view-library .search-tabs [data-sub=authors]', title: 'Authors',
       text: 'Add authors whose papers you want to keep track of. We call them "Reading" authors, to distinguish from "Following" authors (more on that below). You can either opt to receive all the new papers from an author who you "Read", or only those with certain keywords or concepts. These papers go to your Public library (tab 2). You can also turn on notifications for some authors (a bell after the name).\n\nNote: "Reading" authors are different to "Following" authors: You can "Read" any researcher with a scholarly publication. This action remains private and they will not be notified; in fact most reading authors do not even have a Tesseract account! In contrast, you can only "Follow" a scholar who has installed this app and activated their Tesseract network (deactivated by default). "Following" someone will notify them, and the goal is to connect, receive publicly shared papers in each other\u2019s feed, and to send/receive messages and papers privately.',
@@ -1087,6 +1087,7 @@
     var fab = h('button.fab', { type: 'button', 'aria-label': 'Add references', onclick: guard(openAddSheet) }, icon('plus', 28));
     function showSub(name) {
       if (name === 'reading') name = 'authors';
+      if (name !== 'concepts') Array.prototype.forEach.call(doc.querySelectorAll('.org-sel-tools'), function (x) { if (x.parentNode) x.parentNode.removeChild(x); });
       sub = name;
       drawSeg();
       var reading = sub !== 'search';
@@ -1102,7 +1103,7 @@
     lib.view = {
       el: el, body: lib.body,
       showSub: showSub,
-      onEnter: function () { showSub('authors'); },
+      onEnter: function () { showSub('concepts'); },   // every switch to this tab: its first subtab
       refresh: function () {
         D.clear(readHost);
         // Keywords and Concepts: made, merged and renamed here (by hand or with AI), drawn afresh on each visit
@@ -1110,6 +1111,7 @@
         readView.hidden = concepts; orgHost.hidden = !concepts;
         if (concepts) { openOrganise(orgHost); return; }
         D.clear(orgHost);
+        Array.prototype.forEach.call(doc.querySelectorAll('.org-sel-tools'), function (x) { if (x.parentNode) x.parentNode.removeChild(x); });
         readLead.textContent = sub === 'journals'
           ? 'The journals whose new papers come to your Public library, and the keywords they must have. Find more with the search above.'
           : 'The authors whose new papers come to your Public library (nobody is told), and the keywords they must have. Find more with the search above.';
@@ -7201,52 +7203,123 @@
     var conceptBox = h('div.org-concepts');
     function drawConcepts() {
       D.clear(conceptBox);
-      conceptDrop = null;   // drawn afresh: an open new-Concept box goes with the rest
+      conceptDrop = null;   // drawn afresh: an open Concept list goes with the rest
       var cs = S.concepts();
       var row = h('div.label-cloud.concept-cloud');
       cs.forEach(function (c) {
-        row.appendChild(h('button.label-chip.concept-chip', { type: 'button', style: '--c:' + labelColour(c.name), onclick: guard(function () { editConcept(c, drawConcepts); }) },
-          h('span.concept-count', String(c.words.length)), h('span.concept-name', c.name)));
+        var on = choosing && isSelC(c.name);
+        var chip = h('button.label-chip.concept-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(c.name) },
+          h('span.concept-count', String(c.words.length)), h('span.concept-name', c.name));
+        // tap: its keywords in a list below (or, while choosing, chosen or not); hold: start choosing with it
+        holdOrTap(chip, function () { if (!choosing) { choosing = true; selC = [c.name]; redrawChoice(); } }, function () {
+          if (choosing) { toggleSelC(c.name); redrawChoice(); return; }
+          if (conceptDrop && conceptDrop.forName && U.fold(conceptDrop.forName) === U.fold(c.name)) { closeConceptDrop(); return; }
+          openConceptDrop(c.name, c);
+        });
+        row.appendChild(chip);
       });
       // New Concept: as New keyword, its name typed in place; ticked, the keywords to give it open below in a list
       var addC = inlineAdd('New Concept', 'Concept name', function (v) {
         var n = U.capital(v.replace(/[,@]/g, ' ').replace(/\s+/g, ' ').trim());
         if (S.concepts().some(function (x) { return sameName(x.name, n); })) { D.toast('There is a Concept with that name'); return false; }
-        openConceptDrop(n);
+        openConceptDrop(n, null);
       }, 'org-new-concept');
       row.appendChild(addC);
       conceptBox.appendChild(row);
     }
-    // a new Concept named: your keywords to tick (as many as you like) in a list under the Concepts, then Make it
-    var conceptDrop = null;
-    function openConceptDrop(n) {
-      if (conceptDrop && conceptDrop.parentNode) conceptDrop.parentNode.removeChild(conceptDrop);
-      var picked = [];
-      var rows = h('div.concept-drop-list', { role: 'group', 'aria-label': 'Keywords for ' + n });
-      var save = h('button.btn.btn-primary.btn-small', { type: 'button' }, 'Make it');
-      S.tagCounts().forEach(function (t) {
-        var w = t.tag, box = h('input', { type: 'checkbox' });
-        box.addEventListener('change', function () {
-          if (box.checked) picked.push(w); else picked = picked.filter(function (x) { return U.fold(x) !== U.fold(w); });
-          save.textContent = picked.length ? 'Make it (' + picked.length + ')' : 'Make it';
-        });
-        rows.appendChild(h('label.concept-drop-row', box, h('span.ltag', { style: '--c:' + labelColour(w) }, w), h('span.concept-drop-n', String(t.count))));
+    /** A chip that does one thing when held (a moment, or a right click) and another when tapped. */
+    function holdOrTap(chip, onHold, onTap) {
+      var timer = null, held = false;
+      chip.addEventListener('pointerdown', function () {
+        held = false;
+        timer = root.setTimeout(guard(function () {
+          timer = null; held = true;
+          if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* none */ } }
+          onHold();
+        }), HOLD_MS);
       });
-      function close() { if (conceptDrop && conceptDrop.parentNode) conceptDrop.parentNode.removeChild(conceptDrop); conceptDrop = null; }
+      function stop() { if (timer) { root.clearTimeout(timer); timer = null; } }
+      chip.addEventListener('pointerup', stop);
+      chip.addEventListener('pointerleave', stop);
+      chip.addEventListener('pointercancel', stop);
+      chip.addEventListener('contextmenu', guard(function (e) { e.preventDefault(); if (held) return; stop(); held = true; onHold(); held = false; }));
+      chip.addEventListener('click', guard(function () { if (held) { held = false; return; } onTap(); }));
+    }
+    /**
+     * A Concept's keywords as a list in place, under the Concepts: its keywords first (ticked), then your others; plain
+     * rows, close together; at the bottom a box for a keyword not in the list yet (the green tick adds it, ticked).
+     * c: the Concept being changed (Save, Delete), or null for a new one named n (Make it).
+     */
+    var conceptDrop = null;
+    function closeConceptDrop() { if (conceptDrop && conceptDrop.parentNode) conceptDrop.parentNode.removeChild(conceptDrop); conceptDrop = null; }
+    function openConceptDrop(n, c) {
+      closeConceptDrop();
+      var picked = c ? c.words.slice() : [];
+      function has(w) { return picked.some(function (x) { return U.fold(x) === U.fold(w); }); }
+      var rows = h('div.concept-drop-list', { role: 'group', 'aria-label': 'Keywords for ' + n });
+      var save = h('button.btn.btn-primary.btn-small', { type: 'button' });
+      function label() { save.textContent = (c ? 'Save' : 'Make it') + (picked.length ? ' (' + picked.length + ')' : ''); }
+      var counts = {};
+      S.tagCounts().forEach(function (t) { counts[U.fold(t.tag)] = t.count; });
+      function row(w, on) {
+        var box = h('input', { type: 'checkbox' });
+        box.checked = on;
+        box.addEventListener('change', function () {
+          if (box.checked) { if (!has(w)) picked.push(w); } else picked = picked.filter(function (x) { return U.fold(x) !== U.fold(w); });
+          label();
+        });
+        return h('label.concept-drop-row', box, h('span.concept-drop-word', w), counts[U.fold(w)] ? h('span.concept-drop-n', String(counts[U.fold(w)])) : null);
+      }
+      // its keywords first, ticked; then the rest of yours
+      picked.forEach(function (w) { rows.appendChild(row(w, true)); });
+      S.tagCounts().forEach(function (t) { if (!has(t.tag)) rows.appendChild(row(t.tag, false)); });
+      // a keyword not in the list: typed at the bottom, in place
+      var input = h('input.input.org-chip-edit', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done',
+        placeholder: 'Another keyword', 'aria-label': 'Another keyword for ' + n });
+      var ok = h('button.org-kw-ok', { type: 'button', 'aria-label': 'Add this keyword', title: 'Add' }, icon('check', 12));
+      var no = h('button.org-kw-no', { type: 'button', 'aria-label': 'Clear', title: 'Clear' }, icon('close', 12));
+      [ok, no].forEach(function (b) { b.addEventListener('pointerdown', function (e) { e.preventDefault(); }); });
+      function addTyped() {
+        var v = input.value.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!v) { input.focus(); return; }
+        var known = Array.prototype.map.call(rows.querySelectorAll('.concept-drop-word'), function (x) { return x.textContent; });
+        var twin = known.filter(function (x) { return sameName(x, v); })[0];
+        if (twin) {   // in the list already: ticked
+          if (!has(twin)) picked.push(twin);
+          Array.prototype.forEach.call(rows.querySelectorAll('.concept-drop-row'), function (r) { if (r.querySelector('.concept-drop-word').textContent === twin) r.querySelector('input').checked = true; });
+        } else { picked.push(v); rows.appendChild(row(v, true)); }
+        input.value = ''; label(); input.focus();
+      }
+      ok.addEventListener('click', guard(addTyped));
+      no.addEventListener('click', function () { input.value = ''; input.blur(); });
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); guard(addTyped)(); } else if (e.key === 'Escape') { input.value = ''; input.blur(); } });
+      input.addEventListener('focus', function () { keepAboveKeyboard(input); });
       save.addEventListener('click', guard(function () {
         if (!picked.length) { D.toast('Tick at least one keyword'); return; }
-        var name = conceptName(n);   // the name is a keyword too (added when new)
-        if (!name) return;
         var list = S.concepts();
-        list.push({ name: name, words: picked });
+        if (c) list = list.map(function (x) { return U.fold(x.name) === U.fold(c.name) ? { name: x.name, words: picked.slice() } : x; });
+        else {
+          var name = conceptName(n);   // the name is a keyword too (added when new)
+          if (!name) return;
+          list.push({ name: name, words: picked.slice() });
+          n = name;
+        }
         S.setConcepts(list);
-        close();
+        closeConceptDrop();
         drawConcepts();
         drawCloud();
-        D.toast('Concept ' + name + ' made: use it in your reading logic');
+        D.toast(c ? 'Concept ' + n + ' saved' : 'Concept ' + n + ' made: use it in your reading logic');
       }));
+      label();
       conceptDrop = h('div.org-concept-drop', h('p.concept-panel-head', 'Keywords for ', h('b', n)), rows,
-        h('div.org-drop-buttons', h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: close }, 'Cancel'), save));
+        h('span.org-kw-new.concept-drop-add', input, ok, no),
+        h('div.org-drop-buttons',
+          c ? h('button.btn.btn-quiet.btn-small.org-drop-delete', { type: 'button', onclick: guard(function () {
+            closeConceptDrop();
+            manual({ kind: 'concept-delete', name: c.name });   // a change to apply, as the others
+          }) }, 'Delete') : null,
+          h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: closeConceptDrop }, 'Cancel'), save));
+      conceptDrop.forName = c ? c.name : null;
       conceptBox.appendChild(conceptDrop);
       keepAboveKeyboard(conceptDrop);
     }
@@ -7291,45 +7364,30 @@
       var seen = {};
       return names.filter(function (t) { var k = U.fold(t); if (!k || seen[k]) return false; seen[k] = 1; return true; });
     }
-    // hold a tag to start choosing tags; then Delete (one or more), Merge (two or more), Rename (one)
-    var choosing = false, sel = [];
+    // hold a keyword or a Concept to start choosing; then Delete (one or more), Merge (two or more of one kind), Rename
+    // (one), beside the search box while anything is chosen
+    var choosing = false, sel = [], selC = [];
     function isSel(t) { return sel.some(function (x) { return U.fold(x) === U.fold(t); }); }
+    function isSelC(n) { return selC.some(function (x) { return U.fold(x) === U.fold(n); }); }
+    function toggleSelC(n) { if (isSelC(n)) selC = selC.filter(function (x) { return U.fold(x) !== U.fold(n); }); else selC.push(n); }
+    function endChoice() { choosing = false; sel = []; selC = []; }
+    function redrawChoice() { drawConcepts(); drawCloud(); }
     function drawCloud() {
       D.clear(cloud);
       var now = preview();
       sel = sel.filter(function (t) { return now.some(function (x) { return U.fold(x) === U.fold(t); }); });
-      if (choosing && !sel.length) choosing = false;
+      selC = selC.filter(function (n) { return S.concepts().some(function (c) { return U.fold(c.name) === U.fold(n); }); });
+      if (choosing && !sel.length && !selC.length) { choosing = false; drawConcepts(); }
       cloud.classList.toggle('is-choosing', choosing);
       now.forEach(function (t) {
         var on = choosing && isSel(t);
         var chip = h('button.label-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(t) }, t);
-        var timer = null, held = false;
-        chip.addEventListener('pointerdown', function () {
-          held = false;
-          timer = root.setTimeout(guard(function () {
-            timer = null; held = true;
-            if (root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(18); } catch (err) { /* none */ } }
-            if (!choosing) { choosing = true; sel = [t]; drawCloud(); }
-          }), HOLD_MS);
-        });
-        function stop() { if (timer) { root.clearTimeout(timer); timer = null; } }
-        chip.addEventListener('pointerup', stop);
-        chip.addEventListener('pointerleave', stop);
-        chip.addEventListener('pointercancel', stop);
-        chip.addEventListener('contextmenu', guard(function (e) {
-          e.preventDefault();
-          if (held) return;
-          stop();
-          choosing = true;
-          if (!isSel(t)) sel.push(t);
-          drawCloud();
-        }));
-        chip.addEventListener('click', guard(function () {
-          if (held) { held = false; return; }
+        holdOrTap(chip, function () { if (!choosing) { choosing = true; sel = [t]; drawCloud(); } }, function () {
           choosing = true;
           if (isSel(t)) sel = sel.filter(function (x) { return U.fold(x) !== U.fold(t); }); else sel.push(t);
           drawCloud();
-        }));
+          if (!sel.length && selC.length) drawConcepts();
+        });
         cloud.appendChild(chip);
       });
       // a new keyword: typed in place, at the end of the keywords (the tick or Enter keeps it, the cross or Esc leaves it)
@@ -7340,6 +7398,60 @@
       }, 'org-new-kw');
       cloud.appendChild(addK);
       drawBar();
+      drawChoiceTools();
+    }
+    // Delete, Merge and Rename, in colour beside the search box, only while one or more keywords or Concepts are chosen
+    var choiceTools = h('span.org-sel-tools', { hidden: 'hidden' });
+    (function () {
+      Array.prototype.forEach.call(doc.querySelectorAll('.org-sel-tools'), function (old) { if (old !== choiceTools && old.parentNode) old.parentNode.removeChild(old); });
+      var v = host && host.closest('.view');
+      var menu = v && v.querySelector('.ribbon .ribbon-menu');
+      if (menu) menu.parentNode.insertBefore(choiceTools, menu);
+    })();
+    function drawChoiceTools() {
+      D.clear(choiceTools);
+      var any = choosing && (sel.length || selC.length);
+      choiceTools.hidden = !any || !choiceTools.isConnected;
+      if (!any) return;
+      var counts = {};
+      S.tagCounts().forEach(function (t) { counts[U.fold(t.tag)] = t.count; });
+      function tool(label, ic, enabled, fn, cls) {
+        return h('button.org-sel-tool', { type: 'button', 'class': cls + (enabled ? '' : ' is-frozen'), disabled: enabled ? null : 'disabled', 'aria-label': label, title: label, onclick: guard(fn) }, icon(ic, 20));
+      }
+      var kws = sel.slice(), cns = selC.slice();
+      choiceTools.appendChild(tool('Delete', 'trash', true, function () {
+        endChoice();
+        kws.forEach(function (t) { manual({ kind: 'delete', tag: t }); });
+        cns.forEach(function (n) { manual({ kind: 'concept-delete', name: n }); });
+        redrawChoice();
+      }, 'is-delete'));
+      choiceTools.appendChild(tool('Merge', 'merge', (kws.length >= 2 && !cns.length) || (cns.length >= 2 && !kws.length), function () {
+        if (kws.length) {
+          var group = kws.sort(function (a, b) { return (counts[U.fold(b)] || 0) - (counts[U.fold(a)] || 0); });
+          nameDialog('Merge keywords', 'Merging ' + quoteList(group) + ' into:', group[0], 'Merge', function (v) { endChoice(); manual({ kind: 'merge', from: group, into: v }); redrawChoice(); });
+        } else {
+          nameDialog('Merge Concepts', 'Merging ' + quoteList(cns) + ' into one Concept named:', cns[0], 'Merge', function (v) { endChoice(); manual({ kind: 'concept-merge', from: cns, into: v }); redrawChoice(); });
+        }
+      }, 'is-merge'));
+      choiceTools.appendChild(tool('Rename', 'edit', kws.length + cns.length === 1, function () {
+        if (kws.length) {
+          var from = kws[0];
+          nameDialog('Rename keyword', 'Renaming \u201c' + from + '\u201d to:', from, 'Rename', function (v) {
+            if (v === from) return;
+            var into = preview().filter(function (x) { return U.fold(x) === U.fold(v) && U.fold(x) !== U.fold(from); })[0];
+            endChoice();
+            if (into) manual({ kind: 'merge', from: [from], into: into }); else manual({ kind: 'rename', from: from, to: v });
+            redrawChoice();
+          });
+        } else {
+          var cf = cns[0];
+          nameDialog('Rename Concept', 'Renaming the Concept \u201c' + cf + '\u201d to:', cf, 'Rename', function (v) {
+            if (v === cf) return;
+            if (S.concepts().some(function (x) { return sameName(x.name, v) && U.fold(x.name) !== U.fold(cf); })) { D.toast('There is a Concept with that name'); return; }
+            endChoice(); manual({ kind: 'concept-rename', from: cf, to: v }); redrawChoice();
+          });
+        }
+      }, 'is-rename'));
     }
     // one small window for a new tag, a merge and a rename: a line saying what happens, a name, and the button
     function nameDialog(title, lead, start, confirmLabel, done) {
@@ -7363,31 +7475,11 @@
         return h('button.org-tool', { type: 'button', 'class': (cls || '') + (enabled ? '' : ' is-frozen'), disabled: enabled ? null : 'disabled', 'aria-label': label, onclick: guard(fn) },
           icon(ic, 21), h('span.org-tool-label', label));
       }
-      bar.appendChild(tool('Delete', 'trash', choosing && sel.length >= 1, function () {
-        var list = sel.slice(); choosing = false; sel = [];
-        list.forEach(function (t) { manual({ kind: 'delete', tag: t }); });
-      }, 'is-danger'));
-      bar.appendChild(tool('Merge', 'merge', choosing && sel.length >= 2, function () {
-        var group = sel.slice().sort(function (a, b) { return (counts[U.fold(b)] || 0) - (counts[U.fold(a)] || 0); });
-        nameDialog('Merge keywords', 'Merging ' + quoteList(group) + ' into:', group[0], 'Merge', function (v) {
-          choosing = false; sel = [];
-          manual({ kind: 'merge', from: group, into: v });
-        });
-      }));
-      bar.appendChild(tool('Rename', 'edit', choosing && sel.length === 1, function () {
-        var from = sel[0];
-        nameDialog('Rename keyword', 'Renaming \u201c' + from + '\u201d to:', from, 'Rename', function (v) {
-          if (v === from) return;
-          var into = preview().filter(function (x) { return U.fold(x) === U.fold(v) && U.fold(x) !== U.fold(from); })[0];
-          choosing = false; sel = [];
-          if (into) manual({ kind: 'merge', from: [from], into: into }); else manual({ kind: 'rename', from: from, to: v });
-        });
-      }));
       // British or American spelling for the chosen keywords: each becomes a rename (or a merge, if the other spelling exists)
       bar.appendChild(tool('UK / US', 'globe', choosing && sel.length >= 1, function () {
         var list = sel.slice();
         function to(way) {
-          choosing = false; sel = [];
+          endChoice();
           var n = 0;
           list.forEach(function (from) {
             var v = TESS.logic.spellAs(from, way);

@@ -37,7 +37,7 @@ const texts = (page, sel) => page.evaluate((s) => Array.from(document.querySelec
   ok(await page.evaluate(() => TESS.tagger.configured()), 'AI is configured');
   await goSearch(page, 'library'); await page.waitForTimeout(200);
   await page.click('.tab[data-root=folders]'); await page.waitForTimeout(200);
-  await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.click('.search-tabs [data-sub=concepts]'); await page.waitForTimeout(300);
+  await page.click('.tab[data-root=library]'); await page.waitForTimeout(300); await page.evaluate(() => { const b = document.querySelector('.search-tabs [data-sub=concepts]'); if (!b.classList.contains('is-on')) b.click(); }); await page.waitForTimeout(300);
   await page.click('.org-tool.is-ai'); await page.waitForTimeout(250); await page.click('.sheet .btn-primary');
   await page.waitForSelector('.org-log li', { timeout: 5000 });
   await page.waitForFunction(() => !document.querySelector('.org-progress'), null, { timeout: 8000 });
