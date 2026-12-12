@@ -137,5 +137,25 @@ eq(cAct.map(function (x) { return x.kind; }).join(','), 'concept-merge,concept-d
 eq(cAct[0].words, ['ageing', 'dementia', 'atrophy'], 'a merged Concept keeps all the keywords');
 var mv2 = strip(O.parse('{"actions": [{"op": "move_keyword", "keyword": "atrophy", "from_concept": "C2", "to_concept": "C1"}]}', cp));
 eq(mv2.map(function (x) { return [x.kind, x.word, x.from, x.to]; }), [['concept-move', 'atrophy', 'Ageing brain', 'Brain ageing']], 'a keyword moved between Concepts');
+// ---- the keywords file: + keywords (aliases in parentheses), @ Concepts {main keywords}, # notes ignored
+var txt = O.vocabText(['Alzheimer\u2019s disease', 'Tau', 'Sleep, rest'], [{ name: 'Alzheimer\u2019s disease', aliases: ['AD', 'Alzheimer'] }], [{ name: 'Dementia', words: ['Alzheimer\u2019s disease', 'Lewy bodies'] }]);
+var tl = txt.split('\n');
+eq(tl[0].charAt(0) === '#' && /If you are an AI updating this file/.test(tl[0]), true, 'one note line first, with how to read it and what an update must keep');
+eq(tl.slice(2, 5), ['+Alzheimer\u2019s disease (AD, Alzheimer)', '+Tau', '+Sleep rest'], 'keywords, aliases in parentheses (no commas in names)');
+eq(tl[6], '@Dementia {Alzheimer\u2019s disease, Lewy bodies}', 'a Concept and its keywords in curly brackets');
+eq(O.isVocab(txt), true, 'read as a keywords file');
+eq(O.isVocab('+Tau\n@Dementia {Tau}'), true, 'without the note line too (notes are only notes)');
+eq(O.isVocab('@article{smith2020,\n  title = {Tau},\n}'), false, 'BibTeX is not one');
+eq(O.isVocab('@article{smith2020, title={Tau}}'), false, 'nor BibTeX on one line');
+var back = O.parseVocab('# a note\n+ Alzheimer\u2019s disease ( AD ,Alzheimer )\n#another\n+Tau\n+Glia (\n@ Dementia {Alzheimer\u2019s disease,Tau\nnonsense line\n+Tau (T)');
+eq(back.keywords, [{ name: 'Alzheimer\u2019s disease', aliases: ['AD', 'Alzheimer'] }, { name: 'Tau', aliases: [] }, { name: 'Glia', aliases: [] }], 'read back, forgiving of spaces and a missing bracket; a keyword twice: the first');
+eq(back.concepts, [{ name: 'Dementia', words: ['Alzheimer\u2019s disease', 'Tau'] }], 'a Concept read back');
+eq(back.skipped, ['nonsense line'], 'a line not understood is set aside');
+var withP = O.vocabText(['Tau'], [], [], [{ id: 7, doi: '10.1/a', title: 'Tau \u00f7 spread', abstract: 'Line one\nline {two}', tags: ['Tau'] }, { id: 8, pmid: '123', title: 'No DOI', abstract: '', tags: [] }]);
+eq(withP.split('\n').filter(function (l) { return l.charAt(0) === '!'; }), ['!10.1/a \u00f7 Tau spread \u00f7 Line one line two \u00f7 {Tau}', '!pmid:123 \u00f7 No DOI \u00f7  \u00f7 {}'], 'papers as ! lines: identifier, title, abstract, keywords');
+eq(/A line starting with ! is a paper/.test(withP.split('\n')[0]), true, 'the note line says how to read them and what to give back');
+var pb = O.parseVocab('+Tau\n!10.1/a \u00f7 Tau spread \u00f7 text \u00f7 {Tau, @Dementia}\n!pmid:123 \u00f7 {Glia}\n!10.1/b \u00f7 no keywords given');
+eq(pb.papers, [{ id: '10.1/a', words: ['Tau', '@Dementia'] }, { id: 'pmid:123', words: ['Glia'] }, { id: '10.1/b', words: null }], 'papers read back: identifier and keywords (Concepts with @); none given: left alone');
+eq(O.isVocab('!10.1/a \u00f7 {Tau}'), false, 'paper lines alone are not enough');
 console.log('organise: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
