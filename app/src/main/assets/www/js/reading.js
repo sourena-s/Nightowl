@@ -16,7 +16,8 @@
   var GRAPH_SUGGEST = 16;   // and this many you do not read yet
   var LINKS_EACH = 4;       // each author keeps their strongest links only
   // drawing units: a label is LABEL high, a letter about CHAR wide; dots RMIN..RMIN+RADD across; GAP between boxes
-  var LABEL = 11, CHAR = 6.2, RMIN = 5, RADD = 9, GAP = 4, RING = 3.5;
+  // dots: 2 to 3.5 units across the library's range (a quarter of the old 14 at most, so large networks stay legible)
+  var LABEL = 11, CHAR = 6.2, RMIN = 2, RADD = 1.5, GAP = 4, RING = 2.2;
 
   var STOP = ('a an and are as at be between by can do does for from has have how in into is it its of on or our than ' +
     'that the their these this those to using use via vs was we were what when which while who why with without ' +
