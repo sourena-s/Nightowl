@@ -72,6 +72,9 @@
     "CREATE TABLE IF NOT EXISTS feed (follow_id INTEGER NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '', " +
       "raw TEXT NOT NULL DEFAULT '', pubdate TEXT NOT NULL DEFAULT '', found INTEGER NOT NULL DEFAULT 0, state INTEGER NOT NULL DEFAULT 0, " +
       "PRIMARY KEY (follow_id, key))",
+    // the Public library reads and marks papers by key and state (the key is second in the primary key, so unindexed)
+    'CREATE INDEX IF NOT EXISTS feed_key ON feed(key, state)',
+    'CREATE INDEX IF NOT EXISTS feed_state ON feed(state)',
     // papers you removed from the Public library: they stay removed whoever brings them, also after reading an author
     // again (kept identical in Feed.java and webbridge.js, which create it too)
     "CREATE TABLE IF NOT EXISTS dismissed (key TEXT PRIMARY KEY, at INTEGER NOT NULL DEFAULT 0)"
@@ -230,7 +233,7 @@
   }
 
   function get(id) {
-    var rows = query('SELECT * FROM refs WHERE id = ?', [Number(id)]);
+    var rows = query('SELECT ' + recordCols() + ' FROM refs WHERE id = ?', [Number(id)]);
     return rows.length ? rowToRef(rows[0]) : null;
   }
 
@@ -450,10 +453,9 @@
     var want = (opts.tags || []).map(U.fold).filter(Boolean);
     var allow = null, inAbstract = false;
     if (opts.q && U.fold(opts.q)) {
-      var hit = find(opts.q, 100000);
+      // every match, as ids (find() stops at list()'s 2000)
       allow = {};
-      hit.rows.forEach(function (r) { allow[r.id] = 1; });
-      inAbstract = hit.inAbstract;
+      findIds(opts.q).forEach(function (id) { allow[id] = 1; });
     }
     var ids = [];
     var years = {}, anyYear = false;
@@ -584,7 +586,7 @@
 
   /** Only the records with a PDF (the backup lists their files): not the whole library. */
   function withPdfs() {
-    return query("SELECT * FROM refs WHERE pdf <> '' ORDER BY id").map(rowToRef);
+    return query('SELECT ' + recordCols() + " FROM refs WHERE pdf <> '' ORDER BY id").map(rowToRef);
   }
 
   /** Every record matching opts (for export), read in chunks. */

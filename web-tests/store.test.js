@@ -225,6 +225,22 @@ initSqlJs().then(function (SQL) {
   ok(S.tagCounts().length === n0 + 1, 'a keyword without papers is counted at once');
   ok(S.withPdfs().every(function (r) { return !!r.pdf; }) && S.withPdfs().length === S.all({}).filter(function (r) { return r.pdf; }).length, 'the papers with a PDF, without reading them all');
 
+  // ---- a search that matches more than 2000 papers finds them all (the Personal library's chips and papers), and
+  // reads only their ids
+  var many = [];
+  for (var mi = 0; mi < 2100; mi++) many.push(M.normalizeRef({ type: 'article', title: 'Zebrafish cohort study number ' + mi, doi: '10.7070/z' + mi, year: 2024, tags: ['Zebrafish'] }));
+  S.importRefs(many);
+  var asked = [], dbQuery0 = bridge2.dbQuery;
+  bridge2.dbQuery = function (sql, args) { asked.push(sql); return dbQuery0.call(bridge2, sql, args); };
+  var wide = S.tagIndex({ q: 'zebrafish cohort' });
+  bridge2.dbQuery = dbQuery0;
+  eq(wide.list.length, 2100, 'a search matching 2100 papers shows all 2100');
+  ok(asked.some(function (q) { return /^SELECT id FROM refs WHERE/.test(q); }) && !asked.some(function (q) { return /abstract|title, authors/.test(q) && /LIKE/.test(q); }),
+    'and asks the database for ids only');
+  eq(S.labelled({ q: 'zebrafish cohort', limit: 5 }).total, 2100, 'labelled counts them all too');
+  eq(S.tagIndex({ q: 'no such words anywhere' }).list.length, 0, 'a search that finds nothing is empty');
+  eq(S.tagIndex({ q: '-zebrafish' }).list.length, S.stats().count - 2100, 'an excluding word keeps the others');
+
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 }).catch(function (e) { console.error(e); process.exit(1); });

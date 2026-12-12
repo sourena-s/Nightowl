@@ -57,7 +57,7 @@ function oa(id, title, date, extra) {
     const l = await page.$$eval('.sheet .action-label', (n) => n.map((x) => x.textContent)); await page.keyboard.press('Escape'); await wait(300); return l.join('|'); };
   const mFolders = await menuOf('folders'), mFeed = await menuOf('feed'), mSearch = await menuOf('library'), mNet = await menuOf('network');
   ok(mFolders === mFeed && mFeed === mSearch && mSearch === mNet, 'the same menu on all four tabs: ' + mFolders);
-  ok(/^Import\|My library\|AI services\|Export and settings\|.*Account\|.*Terms and privacy$/.test(mFolders), 'library, then AI and settings, then the network, then help');
+  ok(/^Add papers\|Libraries\|AI services\|Export and settings\|.*Account\|.*Terms and privacy$/.test(mFolders), 'library, then AI and settings, then the network, then help: ' + mFolders);
   await page.click('.view-network .ribbon-menu'); await wait(300);
   ok(await page.$$eval('.sheet hr.action-sep', (n) => n.length) >= 3, 'lines between the groups');
   await page.keyboard.press('Escape'); await wait(300);

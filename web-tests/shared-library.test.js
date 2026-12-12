@@ -165,7 +165,7 @@ function oa(id, title, date) {
   ok(!(await page.$('.view-folders .lib-pick')), 'no My library button on the line');
   async function openLibs(scope) {
     await page.click(scope + ' .ribbon-menu'); await wait(300);
-    await page.locator('.sheet .action', { has: page.locator('.action-label', { hasText: /^My library$/ }) }).click(); await wait(500);
+    await page.locator('.sheet .action', { has: page.locator('.action-label', { hasText: /^Libraries$/ }) }).click(); await wait(500);
   }
   await openLibs('.view-folders:not(.is-hidden)');
   ok(await page.$('.dropdown'), 'My library in the menu: the libraries drop down');
