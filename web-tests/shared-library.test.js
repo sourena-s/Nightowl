@@ -154,12 +154,12 @@ function oa(id, title, date) {
   await page.click('.tab[data-root=network]'); await wait(1000);
   await page.click('.view-network [role=tab][data-section=profile]'); await wait(1000);
   const libT = page.locator('.view-network .library-toggle');
-  ok(await libT.count() === 1 && /Personal library private/.test(await libT.textContent()) && await page.evaluate(() => { const l = document.querySelector('.view-network .logic-toggle:not(.library-toggle)'); return !!l && l.closest('.switch-row').nextElementSibling.contains(document.querySelector('.view-network .library-toggle')); }), 'Personal library private, right under the reading logic switch');
+  ok(await libT.count() === 1 && /Personal library is private/.test(await libT.textContent()) && await page.evaluate(() => { const l = document.querySelector('.view-network .logic-toggle:not(.library-toggle)'); return !!l && l.closest('.switch-row').nextElementSibling.contains(document.querySelector('.view-network .library-toggle')); }), 'Personal library private, right under the reading logic switch');
   await libT.click(); await wait(300);
   ok(/Never your notes or PDFs/.test(await page.textContent('.sheet')), 'switched on: to whom; never notes or PDFs');
   ok(!/notes\b.*(on|off)/i.test(await page.$$eval('.sheet [role=radio]', (n) => n.map((x) => x.textContent).join(' '))), 'no choice about notes');
   await page.locator('.sheet [role=radio]', { hasText: 'Your followers' }).click(); await wait(800);
-  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'followers' && /open to followers/.test(await page.locator('.view-network .library-toggle').textContent()), 'shared with followers');
+  ok(await page.evaluate(() => TESS.people.libraryShare()) === 'followers' && /is open to your followers/.test(await page.locator('.view-network .library-toggle').textContent()), 'shared with followers');
 
   // ---- My library: in the three-stripe menu (no button on the line); your own first, then only the libraries you added with +
   await page.click('.tab[data-root=folders]'); await wait(500);
@@ -263,13 +263,13 @@ function oa(id, title, date) {
   await lt.click(); await wait(400);
   ok(/Your followers/.test(await page.textContent('.sheet')) && /Everyone on Tesseract/.test(await page.textContent('.sheet')), 'switched on: followers or everyone');
   await page.locator('.sheet .action', { hasText: 'Your followers' }).click(); await wait(900);
-  ok(await page.evaluate(() => { const net = window.Android.__net; return net.members[net.session.user].logic_share; }) === 'followers' && /open to followers/.test(await page.locator('.logic-toggle:not(.library-toggle)').last().textContent()), 'followers only: saved, and it says so');
+  ok(await page.evaluate(() => { const net = window.Android.__net; return net.members[net.session.user].logic_share; }) === 'followers' && /is open to your followers/.test(await page.locator('.logic-toggle:not(.library-toggle)').last().textContent()), 'followers only: saved, and it says so');
   await page.locator('.logic-toggle:not(.library-toggle)').last().click(); await wait(700);
   await page.locator('.logic-toggle:not(.library-toggle)').last().click(); await wait(400);
   await page.locator('.sheet .action', { hasText: 'Everyone on Tesseract' }).click(); await wait(900);
   const meNet = await page.evaluate(() => { const net = window.Android.__net; return net.members[net.session.user]; });
   ok(meNet.logic_open === true && meNet.logic && meNet.logic.journals.some((j) => j.kind === 'library'), 'switched on: open, with my keywords sent along');
-  ok(/open to all/.test(await page.locator('.logic-toggle:not(.library-toggle)').last().textContent()), 'and it says so');
+  ok(/is open to everyone/.test(await page.locator('.logic-toggle:not(.library-toggle)').last().textContent()), 'and it says so');
   await page.evaluate((id) => { const m = window.Android.__net.members[id]; m.logic_open = true; m.logic = { people: [{ kind: 'author', label: 'Wren Writer', oa: 'filter=author.id:A99', keywords: ['Sleep'] }], journals: [{ kind: 'journal', label: 'Owl Letters', oa: 'filter=primary_location.source.id:S99', keywords: [] }] }; }, OWEN);
   await page.evaluate((id) => TESS.people.openMember({ id: id, name: 'Owen Owner' }), OWEN); await wait(1200);
   ok(/1 author, 1 journal/.test(await page.textContent('.profile-logic').catch(() => '')), 'his profile shows his open reading logic');

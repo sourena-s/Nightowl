@@ -309,8 +309,8 @@
       watch: function () { return String(roots.folders.peek().open); },
       prep: function () { tourLib({ clear: true, open: true }); } },
     { tab: 'folders', sel: '.view-folders .view-body .pcard', title: 'A paper box', far: true,
-      text: 'Tap to read a paper\u2019s abstract, and find/read the PDF if it could be found. Swipe right for its Share button: the share box has your note, Send privately, Share publicly and Other apps, and who can open your whole Personal library. The pen edits the paper. Swipe left to remove it from your library (swipe right again to keep it). Hold to choose several papers and remove them together.',
-      tryIt: 'Try it on this paper: tap it to open it, and again to close it. Swipe it right and tap Share, then close the share box. Swipe it left, then right to keep it.',
+      text: 'Tap to read a paper\u2019s abstract, and find/read the PDF if it could be found. Swipe right for its Share button: the share box has your note, Send privately, Share publicly and Other apps, and who can open your whole Personal library. The pen edits the paper. Swipe left to remove it from your library: it turns red, and a tap keeps it. Hold to choose several papers and remove them together.',
+      tryIt: 'Try it on this paper: tap it to open it, and again to close it. Swipe it right and tap Share, then close the share box. Swipe it left, then tap it to keep it.',
       watch: function () { return tourCount('.view-folders .pcard.is-open') + tourCount('.view-folders .pcard .pcard-share-chip') + tourCount('.sheet .pcard-panel') + tourCount('.view-folders .pcard.is-doomed'); },
       prep: function () { tourLib({ clear: true, open: false, boxes: false }); } },
     { tab: 'folders', sel: '.view-folders .lib-fab', title: 'Add papers',
@@ -323,7 +323,7 @@
       text: 'Tab 2: new papers appear here based on the keywords, authors and journals you read in your own search logic, checked twice a day. If you have joined the Tesseract network (off by default), papers shared by people you follow come here too. Each paper says what brought it: an author wrote it, a journal published it, and the keywords or Concepts it matched. At the bottom: papers you moved to your Personal library, then corrections and notices (a withdrawal in red), then papers out of scope.',
       prep: function () { if (roots.feed.reload) roots.feed.reload(); } },
     { tab: 'feed', sel: '.view-feed .view-body .pcard', n: 2, title: 'A new paper', far: true,
-      text: 'Swipe right to save the paper to your personal library (it turns green), then tap Share to share it. Swipe left to remove a paper that is out of scope (it turns red).',
+      text: 'Swipe right to save the paper to your personal library (it turns green), then tap Share to share it. Swipe left to remove a paper that is out of scope (it turns red; a tap keeps it).',
       tryIt: 'Try it: swipe the first paper right, and the second one left.',
       watch: function () { return tourCount('.view-feed .pcard.is-copied') + tourCount('.view-feed .pcard.is-low') + tourCount('.view-feed .pcard.has-panel'); } },
     { tab: 'library', sel: '.tab[data-root=library]', title: 'Search',
@@ -4159,7 +4159,7 @@
   function markLow(card, on) {
     card.classList.toggle('is-low', on);
     var head = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-lowline');
-    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'Out of scope. Swipe right to keep.'));
+    if (on && !line && head) head.appendChild(h('span.pcard-lowline', 'This paper is out of scope. Tap to override.'));
     if (!on && line) line.parentNode.removeChild(line);
   }
 
@@ -4267,9 +4267,24 @@
       if (s0.dx > 0 && ctx.panel && s0.level > 0) { if (ctx.saveBySwipe) togglePanel(card, x, ctx); else toggleShareButton(card, x, ctx); return; }
       if (s0.dx > 0 && !ctx.panel && s0.level > 0) ctx.add(x, card);
     }
+    // a red paper (out of scope, or to be removed) does not swipe: a tap keeps it (before anything else hears the tap)
+    function isRed() { return card.classList.contains('is-low') || card.classList.contains('is-doomed'); }
+    var redDown = null;   // where the finger last went down on the paper (a tap moves less than 10px)
+    card.addEventListener('pointerdown', function (e) { redDown = { x: e.clientX, y: e.clientY }; }, true);
+    card.addEventListener('click', guard(function (e) {
+      if (!isRed() || e.target.closest('.pcard-panel, .swipe-under')) return;
+      // the click that ends a swipe (the one that just made it red, or a drag on it now) is not a tap
+      var dragged = redDown && (Math.abs(e.clientX - redDown.x) > 10 || Math.abs(e.clientY - redDown.y) > 10);
+      if (dragged) { e.stopPropagation(); e.preventDefault(); return; }
+      e.stopPropagation(); e.preventDefault();
+      var doomed = ctx.isDoomed ? ctx.isDoomed(x) : false;
+      if (doomed && ctx.undoom) { ctx.undoom(x, card); return; }
+      if (ctx.setLow) ctx.setLow(x, false, card);
+    }), true);
     // a swipe starts on the paper's head or, when it is open, anywhere on it (not on its buttons, links or fields)
     card.addEventListener('pointerdown', function (e) {
       if (e.button !== 0 || e.target.closest('.swipe-under')) return;
+      if (isRed()) return;   // red: no swiping
       if (!e.target.closest('.pcard-head') && !e.target.closest('.pcard-panel') && !(card.classList.contains('is-open') && e.target.closest('.pcard-fold'))) return;
       if (e.target.closest('button, a, input, textarea, select') || ctx.off && ctx.off()) return;
       if (panelCard) return;   // a panel open: no swiping (its tick, or a tap elsewhere, closes it)
@@ -4315,6 +4330,8 @@
     if (pen) pen.parentNode.removeChild(pen);
     card.classList.remove('has-panel', 'has-pub-panel');
     if (panelCard === card) panelCard = null;
+    // a saved Public library paper keeps its own pen on its green line
+    if (card.classList.contains('is-copied') && card.querySelector('.pcard-copied')) markCopied(card, true);
   }
   // another paper tapped: closed when the tap ends (closing it as the finger comes down would move the papers under it,
   // and a hold there would not start); another paper swiped: closed as the swipe starts (swipeable)
@@ -4351,7 +4368,11 @@
     // (a Public library paper: after "Copied to your Personal library")
     var chips = head.querySelectorAll('.pcard-tags > .ltag:not(.ltag-add)'), last = chips.length ? chips[chips.length - 1] : null;
     var copied = head.querySelector('.pcard-copied');
-    if (pub && copied) copied.appendChild(pen);
+    if (pub && copied) {
+      // the panel's pen (it opens the panel again after the form) in place of the green line's own
+      var own = copied.querySelector('.panel-edit');
+      if (own) copied.replaceChild(pen, own); else copied.appendChild(pen);
+    }
     else if (last) last.parentNode.insertBefore(pen, last.nextSibling);
     else (head.querySelector('.pcard-meta') || head.querySelector('.pcard-title')).appendChild(pen);
     card.classList.add('has-panel');
@@ -4543,7 +4564,7 @@
   function markDoomed(card, on) {
     card.classList.toggle('is-doomed', on);
     var hd = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-doomline');
-    if (on && !line && hd) hd.appendChild(h('span.pcard-doomline', 'Deleted when you leave. Swipe right to keep.'));
+    if (on && !line && hd) hd.appendChild(h('span.pcard-doomline', 'This paper will be deleted. Tap to override.'));
     if (!on && line) line.parentNode.removeChild(line);
   }
   function removeDoomed() {
@@ -4570,6 +4591,14 @@
     var head = card.querySelector('.pcard-head'), old = card.querySelector('.pcard-copied');
     var pen = old ? old.querySelector('.panel-edit') : null;   // the panel open: its pen stays on the line
     if (old) old.parentNode.removeChild(old);
+    // saved: the pen edits its copy in your Personal library (keywords, note and the rest), as there
+    if (!pen && card.swipeOf) pen = h('button.panel-edit', { type: 'button', 'aria-label': 'Edit this paper', title: 'Edit', onclick: guard(function (e) {
+      if (e) e.stopPropagation();   // the paper itself does not open
+      var x = card.swipeOf.x, id = x.have;
+      if (id === undefined || id === null) id = S.checkDuplicates([x.ref])[0];
+      if (id === null || id === undefined) return;
+      openEdit(id, null, function () { refreshLibrary(false); });
+    }) }, icon('pencil', 15));
     var shareBtn = shareHint && card.swipeOf ? h('button.copied-share', { type: 'button', 'aria-label': 'Share this paper', onclick: guard(function (e) {
       if (e) e.stopPropagation();   // the paper itself does not open
       shareBox(card, card.swipeOf.x, card.swipeOf.ctx);
@@ -5392,6 +5421,10 @@
     }
     function drawBoxes(list) {
       var page = feedPage < 0 ? 0 : feedPage, groups = {}, order = [], none = [];
+      // the new papers of this update (the number on the tab): together in a yellow box first, until the next visit,
+      // when they are sorted into the other boxes as any paper
+      var news = list.filter(function (x) { return x.fresh; });
+      if (news.length) list = list.filter(function (x) { return !x.fresh; });
       // chips chosen on this page: only their boxes (a paper by two chosen authors stands in both)
       var only = picked.length && activeAt === page ? picked : null;
       list.forEach(function (x) {
@@ -5415,10 +5448,11 @@
       var gs = order.map(function (k) { return groups[k]; });
       if (page === 0) { var at = {}; S.concepts().forEach(function (c, i) { at['c:' + U.fold(c.name)] = i; }); gs.sort(function (a, b) { return at[a.key] - at[b.key]; }); }
       else gs.sort(function (a, b) { return b.items.length - a.items.length || a.name.localeCompare(b.name); });
-      if (!gs.length && !none.length) return;
+      if (!gs.length && !none.length && !news.length) return;
       var host = h('div.boxes-host');
       body.appendChild(host);
       var makers = gs.map(function (g) { return function () { return feedBox(g.name, page + '|' + g.key, g.items, false); }; });
+      if (news.length) makers.unshift(function () { return feedBox('New', '\u0000new', news, false, '#F3B63F'); });
       if (none.length) makers.push(function () { return feedBox('Uncategorized', page + '|\u0000none', none, true); });
       paced('feed', host, makers);
     }
@@ -5473,8 +5507,10 @@
       S.setMeta('public_low', JSON.stringify(low));
       // taken back in the low-priority part: it goes up among the others at once
       if (!on && card && card.closest('.low-part')) { draw(lastItems, lastWaiting, true); return; }
-      if (card) markLow(card, on);
-      else draw(lastItems, lastWaiting, true);
+      if (card) {
+        markLow(card, on);
+        // overridden: neutral in the Public library (a saved copy stays in your Personal library, not removed)
+      } else draw(lastItems, lastWaiting, true);
       // out of scope, but already kept in the Personal library: ask whether to take it out of there too
       if (on) {
         var have = S.checkDuplicates([x.ref])[0];
@@ -5493,7 +5529,7 @@
         var cp = card.querySelector('.pcard-copied');
         if (cp) cp.parentNode.removeChild(cp);
         var hd = card.querySelector('.pcard-head'), line = card.querySelector('.pcard-doomline');
-        if (hd && !line) hd.appendChild(h('span.pcard-doomline', 'Also removed from your Personal library. Swipe right to keep it.'));
+        if (hd && !line) hd.appendChild(h('span.pcard-doomline', 'It also leaves your Personal library.'));
       }
     }
     function keepSaved(x, card) {
