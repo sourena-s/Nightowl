@@ -33,7 +33,7 @@ Needs Android 7.0 or newer.
   `"exact phrase"`, `-exclude`, `year:2019-2023`, `title:word`, `keyword:name` (`tag:` still works).
 - **Duplicates** are recognised by DOI, PubMed ID, or title with year and first author. Importing a paper you
   already have fills in what was missing and never creates a second copy.
-- **New papers**: follow an author or an online search, optionally only for papers mentioning any of a set of keywords. Tesseract checks OpenAlex twice a day, notifies you, and lists new papers under *New*.
+- **New papers**: follow an author or an online search, optionally only for papers mentioning any of a set of keywords. Tesseract checks OpenAlex twice a day, notifies you, and lists new papers in the *Public library*.
 - **Warnings**: retractions, corrections and expressions of concern from Crossref (which includes the Retraction Watch database) and OpenAlex; a retracted paper's title is bright red with a note. The journal version of a preprint, with one tap to switch to it.
 - **Full records**: opening a paper gathers its record from OpenAlex, Crossref, PubMed and Semantic Scholar, merged by DOI: the abstract (also for papers shared or sent to you, which travel without one), the authors' ORCIDs, notices, and the other version of a preprint; a preprint and its journal version show as one box with both PDFs and the publisher's page.
 - **Citations**: *References* and *Cited by* on each reference (OpenAlex; Europe PMC as fallback), with boxes to tick papers to add. A free OpenAlex key can be set in AI services.
@@ -43,19 +43,20 @@ Needs Android 7.0 or newer.
   with a progress bar. It runs on an example library of its own (papers of Einstein, Newton, Galileo and others, with
   keywords, Concepts, a reading logic and new papers), kept in memory and gone when the tour ends: your library is not
   touched. Where something is typed, tapped or swiped, the card asks you to try it there. End it at any step, and take
-  it again with ? at the top right (once *I have finished the tour* is ticked: from the three-stripe menus).
+  it again from the three-stripe menu (*Tour*).
 - **Personal library** (the home tab): your Concepts, keywords, journals and authors as chips, the most used first, one topic at a time; tap one to show its papers; several chips on one page show the papers of any of them, each in its own box; chips on another page start afresh. Back and forward step through what you chose. Papers stand in coloured shelf boxes: with no chip on, the keywords that together cover the most papers (a paper can be in several), then *Uncategorized*. A slider limits them by publication date (3 months to all), under the topic slider. The grip under both brings the chips back with a tap or a drag down, and folds them away only with a drag up.
 - **Public library**: the papers shared by authors you follow on the network and the new papers of the authors, journals and searches you read, new ones on top with what brought them. Swipe right to add a paper to the Personal library (green; again: its note, send and share, in yellow), left to put it out of scope (red; it moves below an orange line on the next visit). A red paper swiped right goes straight to green, a green one swiped left straight to red.
 - **Shared Personal libraries** (network): the *Personal library private* switch on your profile, under *Reading logic
   private* (private when you sign up; switched on, open to your followers or to everyone) lets others open your Personal library, without your notes or PDFs. Deactivating
-  your network switches sharing off. *My library* in the Personal library's three-stripe menu switches to a library
+  your network switches sharing off. *Libraries* in the three-stripe menu switches to a library
   you added with its **+** (*View libraries of people you follow*); their papers are sorted under your own keywords and Concepts, and
   swiping right adds one to yours.
 - **Notes on Public library papers**: after a right swipe, *Write a note*; a paper with a note keeps a yellow quill.
 - **Profile**: a short bio, keyword chips and an institute taken from one of your papers.
 - **Open reading logic**: a switch on your profile shares your reading logic (the authors and journals you read with their keyword groups, your keywords and Concepts) openly: others see it on your profile and save what they want of it. It is brought up to date when you open your profile. In a conversation, the menu sends it to that person.
-- **Reading logic**: keyword groups per author or journal and global ones for all authors and all journals; within a group every element must match, between groups any one. Matching is by whole words, in every British and American spelling. A *Concept* (Search logic: *Define keywords and Concepts*) is a named set of keywords used as `@name`. Notifications per author or journal. *Send my reading logic and keywords to a follower* (Search menu) sends it as a message, with a *Keywords and concepts* tick at the bottom for your keywords and Concepts.
-- Tabs, in order: Personal library, Public library, Paper search, Author search.
+- **Reading logic**: keyword groups per author or journal and global ones for all authors and all journals; within a group every element must match, between groups any one. Matching is by whole words, in every British and American spelling. A *Concept* (Search logic: *Keywords and Concepts*) is a named set of keywords used as `@name`. Notifications per author or journal. *Send my reading logic and keywords to a follower* (Search menu) sends it as a message, with a *Keywords and concepts* tick at the bottom for your keywords and Concepts.
+- Tabs, in order: Personal library, Public library, Search (papers, authors, journals and the Search logic), My network.
+- **Adding papers**: *Add papers* in the menu, or the **+** on the Personal library: a file (BibTeX, RIS, EndNote, .nbib, PDF), a citation pasted, a DOI or link, a folder of PDFs, or a backup. The OpenAlex key and the theme are in *Export and settings*.
 - **Author search**: search published authors (OpenAlex), optionally only those with papers on given topics. An author's page shows their profile first, with **Read** and **Follow**, then their papers. **Read** is private: their new papers (all, or only as senior or corresponding author) come to the Public library, and nobody is told. On the optional network, verified researchers can also **Follow** each other: the followed author is told and can follow back, and followers get the papers that author shares (one tap, no text). Any two authors who have both switched messages on can exchange private messages of up to 500 characters (off when joining; following not needed). Profiles show the verified email domain, ORCID, Google Scholar and a cropped photo (or a tesseract with a quill).
 - **Reading network** (three-stripe menu): from the papers in your library, a graph of the authors you read (ringed) and the co-authors you do not read yet, pruned to each one's strongest links, each coloured by degree centrality (how many people they wrote with: five steps of one blue), each link coloured by the papers the two wrote together (five steps of one orange) and with groups who write together (modularity) placed close; the graph's networks (linked authors; those linked to nobody are left out) are chosen above it, largest first, and *Deep scan this network* scans only that network's authors; two fingers zoom and move it, dots and labels keeping their size; each author is labelled with their surname, no dot or label overlapping another, and a tap shows their full name and affiliation (OpenAlex) with a way to their page; *Deep scan* (10 to 50 authors, the last 5, 10 or 20 years) takes the authors you read and the most connected authors in your library, fetches all their papers of those years from OpenAlex with every co-author (people told apart by their OpenAlex id, affiliations included) and draws the graph and the authors to read from those papers instead, with a switch back to your library; a list of authors to read, ranked by the papers they wrote with the authors you read (shared fairly in large teams; consortia of more than 30 make no links), each opening their page with **Read**; keywords your papers carry (or title phrases) that are not among yours; and papers that mention one of your keywords without having it, added in one tap with Undo. Worked out on the phone; affiliations are not in the records, so institutes are not shown.
 - **Keywords, notes** and sorting. *Define keywords and Concepts* (in Search logic, above the subtabs): rename, merge, delete, British or American spelling, Concepts, and AI proposals as coloured chips (on by default; hold or double-click one to change it).
@@ -86,8 +87,8 @@ screen like an app and works offline. The page says how, once, for each kind of 
 - Only one tab saves the library; a second tab says so and saves nothing. If the browser's storage cannot be read,
   Tesseract says so and does not save over it.
 - On a computer: drop a citation file on the page or paste citation text to import it; `/` searches, `1`-`4` switch
-  tabs, `n` adds a paper, Esc and the browser's Back close what is open; `#private`, `#public`, `#search`, `#network`
-  open a tab directly.
+  tabs, `n` adds a paper, Esc and the browser's Back close what is open; a link ending in `?open=public` (or `private`, `search`,
+  `network`) opens on that tab, as a tap on a new-papers notification does.
 - PDFs are not kept: *PDF online* opens the free copy (or the article page) in a new tab.
 - New papers from the authors and journals you follow are checked when the page opens.
 - AI runs only through the online services (Claude, Gemini, Groq and others), not on the phone.
@@ -320,6 +321,23 @@ Found in the review and not fixed yet (small, or a choice for the owner):
 - [ ] **Leftovers ESLint finds**: unused variables (`found` in the journal list and `lowOpen` in `views.js`;
       `pollTimer` in `people.js`, whose interval is never cleared) and unused names in `exporters.js` (`U`),
       `online.js` (`P`, `has`) and `web/js/webbridge.js` (`fold`, `meta`).
+
+### Later: from the review of 12 December 2026
+
+Options to reconsider (not done):
+
+- [ ] **Paper actions in the open paper**: an open paper would show one row of actions under its abstract (*Note*,
+      *Share*, *Cite*, *More*), with *Add note* there and the pen moved into *More*, instead of the swipe-right panel
+      being the only way to share or annotate. Easier to find; the swipe would stay as the quick way.
+- [ ] **One share sheet**: the panel's *Send privately*, *Share publicly* and *Other apps*, the share-message text and
+      sharing a whole library could open the same sheet, with who sees it chosen at the top.
+- [ ] **Search logic in three subtabs** (Keywords and Concepts, Authors, Journals) instead of one long screen.
+- [ ] **Chip window on tablets and desktops**: keep a third of the screen, or cap it at about 180 px so more papers
+      show (the owner to choose).
+- [ ] **Design tokens**: one type scale (12, 13, 14, 15, 17 px) and one set of spacings in `app.css`; 36 rules still
+      use 9 to 11 px text, which is small on a phone.
+- [ ] **Split `views.js`** (about 9000 lines) by tab, and drop CSS rules no screen uses any more.
+- [ ] **Incremental backups**: only the papers changed since the last backup, for large libraries.
 
 ### Free email services
 

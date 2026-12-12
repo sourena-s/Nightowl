@@ -64,6 +64,9 @@ final class Feed {
     private static void ensure(SQLiteDatabase db) {
         db.execSQL(SCHEMA_FOLLOWS);
         db.execSQL(SCHEMA_FEED);
+        // as store.js: papers are read and marked by key and state
+        db.execSQL("CREATE INDEX IF NOT EXISTS feed_key ON feed(key, state)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS feed_state ON feed(state)");
         db.execSQL(SCHEMA_DISMISSED);
         Cursor c = db.rawQuery("PRAGMA table_info(follows)", null);
         boolean oa = false, kw = false;

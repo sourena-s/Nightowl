@@ -373,7 +373,7 @@
           h('button.logic-switch', { type: 'button', role: 'switch', 'aria-checked': senior ? 'true' : 'false', 'class': senior ? 'is-on' : '',
             title: 'Only papers where they are first, last (senior) or corresponding author', 'aria-label': 'Only first or senior author for ' + nameOf(f),
             onclick: ui.guard(function (e) { e.stopPropagation(); change('senior', senior); }) },
-            h('span.switch-track', h('span.switch-knob')), h('span.switch-text', senior ? 'Only as first, last or corresponding author' : 'In any author position'))));
+            h('span.switch-track', h('span.switch-knob')), h('span.switch-text', 'Only as first, last or corresponding author'))));
         row.appendChild(h('div.logic-ticks.is-one', tick('Read all papers (no keyword required)', all, 'all', false, 'Every new paper, whatever its keywords')));
       }
       // then the keywords: the global ones (a union with this one's own, when it has some), and its own below

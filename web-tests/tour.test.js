@@ -37,7 +37,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
   ok(await page.isVisible('.view-folders'), 'the app opens on the Personal library');
   ok(/Personal library/.test(await page.textContent('.tab[data-root=folders]')), 'the first tab is the Personal library');
   ok(!(await page.$('.view-folders .lib-pick')), 'no My library button on the line');
-  ok(await page.$('.view-folders .ribbon-help') && await page.$('.view-folders .ribbon-help + .ribbon-menu'), 'a ? before the three stripes');
+  ok(!(await page.$('.view-folders .ribbon-help')), 'no ? in the top bar (the tour is in the menu)');
   await page.waitForSelector('.overlay-dialog', { timeout: 15000 });
   ok(/Welcome to Tesseract/.test(await page.textContent('.overlay-dialog')) && await page.$('.overlay-dialog input[type=checkbox]'), 'offered on the first start, with a box');
   await page.click('.overlay-dialog .btn-primary');
@@ -162,27 +162,32 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
   const back = await page.$$eval('.view-folders .pcard .pcard-title, .view-folders .shelf-cite', (t) => t.map((x) => x.textContent));
   ok(back.length === 1 && !back.some((t) => /electrodynamics/.test(t)), 'and it is what the Personal library shows: ' + back);
 
-  // ---- again with ?: the examples are made anew; ended at once
-  await page.click('.view-folders .ribbon-help'); await page.waitForSelector('.tour-card'); await wait(700);
-  ok(await page.isVisible('.tour-card'), '? starts it again');
+  // ---- again from the menu: the examples are made anew; ended at once
+  async function tourFromMenu() {
+    await page.click('.view-folders .ribbon-menu'); await wait(400);
+    await page.locator('.sheet .action', { has: page.locator('.action-label', { hasText: /^Tour$/ }) }).click();
+    await page.waitForSelector('.tour-card'); await wait(700);
+  }
+  await tourFromMenu();
+  ok(await page.isVisible('.tour-card'), 'Tour in the menu starts it again');
   ok(!(await page.$('.tour-done-ask')), 'the finished box only on the last step');
   await page.click('.tour-end'); await wait(400);
   ok(!(await page.$('.tour')) && await mine() === before, 'End tour ends it at any step, your library back');
-  await page.click('.view-folders .ribbon-help'); await page.waitForSelector('.tour-card'); await wait(700);
+  await tourFromMenu();
   await page.keyboard.press('Escape'); await wait(400);
   ok(!(await page.$('.tour')), 'Esc ends it too');
 
   // ---- finished: the ? moves into the three-stripe menus
-  await page.click('.view-folders .ribbon-help'); await page.waitForSelector('.tour-card'); await wait(700);
+  await tourFromMenu();
   for (let k = 0; k < 30 && !(await page.$('.tour-done-ask')); k++) await next();
   await page.click('.tour-done-ask input'); await wait(300);
   ok(await page.evaluate(() => TESS.store.getMeta('tour_done', '')) === '1', 'ticked: kept in your own settings');
   await next();
-  ok(!(await page.isVisible('.view-folders .ribbon-help')), 'the ? leaves the top bar');
+  ok(!(await page.$('.view-folders .ribbon-help')), 'still no ? in the top bar');
   await page.click('.view-folders .ribbon-menu'); await wait(500);
   const menu = await page.textContent('#overlays');
   ok(/Take the tour again/.test(menu), 'the tour is in the three-stripe menu');
-  ok(/My library/.test(menu), 'and so is My library');
+  ok(/Libraries/.test(menu), 'and so are the Libraries');
 
   ok(app.errors.length === 0, 'no page errors: ' + app.errors.join(' | '));
   await app.browser.close();

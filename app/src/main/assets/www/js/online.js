@@ -193,7 +193,7 @@
       L.get(OA + 'authors?per-page=10&select=' + OA_AUTHOR + '&search=' + encodeURIComponent(q) + oaKey(), 'application/json', function (ev) {
         var list = [];
         try { list = JSON.parse(ev.body).results.map(oaAuthorInfo); } catch (e) { list = null; }
-        if (list === null) { cb({ error: ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today. A free OpenAlex key (AI services) gives far more.' : 'OpenAlex could not be reached.' }); return; }
+        if (list === null) { cb({ error: ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today. A free OpenAlex key (Export and settings) gives far more.' : 'OpenAlex could not be reached.' }); return; }
         list = list.filter(function (a) { return sameAuthor(key, M.normalizeName(a.name, true)); });
         if (list.length === 1) cb({ author: list[0] }); else cb({ candidates: list });
       });
@@ -234,7 +234,7 @@
     L.get(OA + 'authors?per-page=25&select=' + OA_AUTHOR + '&search=' + encodeURIComponent(name) + oaKey(), 'application/json', function (ev) {
       var list = null;
       try { list = JSON.parse(ev.body).results.map(oaAuthorInfo); } catch (e) { list = null; }
-      if (list === null) { cb({ authors: [], failed: 1, note: ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today. A free OpenAlex key (AI services) gives far more.' : 'OpenAlex could not be reached.' }); return; }
+      if (list === null) { cb({ authors: [], failed: 1, note: ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today. A free OpenAlex key (Export and settings) gives far more.' : 'OpenAlex could not be reached.' }); return; }
       if (!keywords || !keywords.length || !list.length) { cb({ authors: list, failed: 0 }); return; }
       var ids = list.map(function (a) { return a.id; });
       var q = encodeURIComponent(keywordQuery(keywords));
@@ -517,7 +517,7 @@
     L.get(OA + 'works/' + encodeURIComponent(id).replace(/%3A/i, ':').replace(/%2F/gi, '/') + '?select=id,referenced_works,cited_by_count' + oaKey(), 'application/json', function (ev) {
       var work = null;
       try { work = ev.status === 200 ? JSON.parse(ev.body) : null; } catch (e) { work = null; }
-      if (!work) { fallback(ev.status === 429 || ev.status === 401 || ev.status === 403 ? 'OpenAlex refused the request; its free allowance without a key is small. Add a free OpenAlex key in AI services.' : 'OpenAlex does not know this paper.'); return; }
+      if (!work) { fallback(ev.status === 429 || ev.status === 401 || ev.status === 403 ? 'OpenAlex refused the request; its free allowance without a key is small. Add a free OpenAlex key in Export and settings.' : 'OpenAlex does not know this paper.'); return; }
       var wid = String(work.id || '').replace(/^.*\//, '');
       if (which === 'citations') {
         oaList('cites:' + wid, 'publication_date:desc', function (list, status) {

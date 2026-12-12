@@ -672,6 +672,7 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .pick-delete { display: inline-flex; align-items: center; color: var(--danger); }
 .pick-delete .icon { margin-right: 6px; }
 .view.is-picking .fab { display: none; }
+body.is-visiting .lib-fab, body.is-demo .lib-fab { display: none; }
 .row.is-picked { background: var(--raised); box-shadow: inset 3px 0 0 var(--amber); }
 .book.is-picked { outline: 2px solid var(--amber); outline-offset: 1px; }
 .book.is-picked::before { content: '\2713'; position: absolute; right: 5px; top: 5px; width: 18px; height: 18px; border-radius: 50%; background: var(--amber); color: var(--amber-ink); font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
@@ -792,6 +793,8 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 /* a paper box opens downwards to a preview, and closes again */
 .pcard { transition: border-color .2s; }
 .pcard.is-open { border-color: #3a3a40; }
+/* a closed box shows three lines of a long title; open, all of it */
+.pcard:not(.is-open) .pcard-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .pcard.is-open .pcard-title { -webkit-line-clamp: unset; }
 .pcard-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .24s ease; }
 .pcard.is-open .pcard-fold { grid-template-rows: 1fr; }
@@ -799,7 +802,7 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 .pcard-preview { padding-top: 10px; margin-top: 8px; border-top: 1px solid #2c2c31; cursor: auto; user-select: text; -webkit-user-select: text; }
 .pv-authors { margin: 0 0 4px; font-size: 13px; line-height: 18px; color: var(--text-2); }
 .pv-source { margin: 0 0 8px; font-size: 12.5px; color: var(--text-3); overflow-wrap: anywhere; }
-.pv-abstract p { margin: 0 0 8px; font-size: 13.5px; line-height: 19.5px; color: #d4d4da; }
+.pv-abstract p { margin: 0 0 10px; font-size: 15px; line-height: 1.55; color: #d4d4da; }  /* reading size */
 .pv-none { margin: 0 0 8px; font-size: 13px; color: var(--text-3); }
 .pv-keywords { margin: 0 0 8px; font-size: 12.5px; color: var(--text-2); }
 .pv-actions { display: flex; gap: 8px; margin: 10px 0 2px; }
@@ -1049,6 +1052,8 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 html[data-theme="day"] .pcard { background: #ffffff; border-color: #dcdee8; }
 html[data-theme="day"] .pcard.is-open .pcard-head { background: #eef0f7; }
 html[data-theme="day"] .pcard-title { color: #15151a; }
+/* the abstract of an open paper: dark on the white box (its night colour is nearly white) */
+html[data-theme="day"] .pv-abstract p { color: #2a2a33; }
 html[data-theme="day"] .label-chip { color: color-mix(in srgb, var(--c) 70%, black); background: color-mix(in srgb, var(--c) 12%, white); }
 html[data-theme="day"] .label-chip.is-on { color: #ffffff; background: var(--c); }
 html[data-theme="day"] .ltag, html[data-theme="day"] .kw-chip { color: color-mix(in srgb, var(--c) 65%, black); background: color-mix(in srgb, var(--c) 16%, white); }
@@ -1803,7 +1808,7 @@ button.profile-bio, button.profile-inst { cursor: pointer; }
 .setting-what { display: inline-block; margin-top: 2px; font-size: 13px; padding: 0; }
 /* Public library: pulled down at the top, a strip opens above the papers; a tesseract turns in it, bright yellow,
    while new papers are searched online */
-.pull-refresh { --pull: #ffd60a; display: flex; align-items: flex-end; justify-content: center; gap: 10px; height: 0; overflow: hidden;
+.pull-refresh { --pull: var(--amber); display: flex; align-items: flex-end; justify-content: center; gap: 10px; height: 0; overflow: hidden;
   flex: none; color: var(--pull); font-size: 14px; font-weight: 600; padding-bottom: 0; }
 /* the tesseract sits low in the space, near the first papers (the list's own 10 px keep them apart) */
 .view-feed .pull-refresh .pull-label { line-height: 44px; }
@@ -1815,7 +1820,7 @@ html[data-theme="day"] .pull-refresh { --pull: #d9a400; }
 .join-stress { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- bright yellow, December 2026: notes, whose library, your photo and the members in your lists ---- */
-:root { --bright: #ffd60a; }
+:root { --bright: var(--amber); }  /* one accent: chosen states are amber, like the rest */
 html[data-theme="day"] { --bright: #d29a00; }
 /* a paper's note: a bright yellow quill alone, in the lower right corner of its title box (open or not) */
 .pcard-quill { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; padding: 0; border: 0; background: none; color: var(--bright); cursor: pointer; }

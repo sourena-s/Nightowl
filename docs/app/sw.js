@@ -3,7 +3,7 @@
  * a new version replaces the old copies. Everything else (lookups, the network, AI services) goes to the internet.
  */
 'use strict';
-var VERSION = "49395e56efc5";
+var VERSION = "0b6b63b3b4d0";
 var FILES = [
   "./",
   "app.css",
@@ -78,7 +78,7 @@ self.addEventListener('fetch', function (e) {
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
-    for (var i = 0; i < list.length; i++) if ('focus' in list[i]) return list[i].focus();
-    return self.clients.openWindow('./#public');
+    for (var i = 0; i < list.length; i++) if ('focus' in list[i]) { list[i].postMessage({ tesseract: 'open', what: 'feed' }); return list[i].focus(); }
+    return self.clients.openWindow('./?open=public');
   }));
 });
