@@ -33,6 +33,23 @@
   // the reading network as you left it, kept on this phone or computer only (in the library's own settings, never in a
   // backup or the account copy): the deep scan's papers, which graph was shown and which of its networks
   var NET_STATE = 'reading_net_state';
+  // A deep scan keeps no papers: only the authors (name, institution) and who wrote with whom, as anonymous groups of
+  // authors (one per paper, with an opaque tag so a later scan does not count the same group twice). Nothing of it goes
+  // into a library. Kept on the device as { people: { OpenAlex id: name }, teams: [[ids], ...], tags: [...], ... }.
+  function packScan(sc) {
+    var people = {};
+    var teams = sc.refs.map(function (r) { r.authorIds.forEach(function (id, i) { if (id && !people[id]) people[id] = r.authors[i]; }); return r.authorIds; });
+    return { people: people, teams: teams, tags: sc.refs.map(function (r) { return r.id; }), anchors: sc.anchors, readIds: sc.readIds, inst: sc.inst,
+      from: sc.from, at: sc.at, scanned: sc.scanned, missed: sc.missed, rounds: sc.rounds };
+  }
+  function unpackScan(p) {
+    if (!p || !Array.isArray(p.teams)) return null;
+    var people = p.people || {};
+    return { refs: p.teams.map(function (ids, i) { return { id: (p.tags && p.tags[i]) || 't' + i, authorIds: ids, authors: ids.map(function (id) { return people[id] || ''; }) }; }),
+      anchors: p.anchors || [], readIds: p.readIds || [], inst: p.inst || {}, from: p.from, at: p.at, scanned: p.scanned, missed: p.missed, rounds: p.rounds };
+  }
+  /** An opaque tag for a paper (not its id): enough to tell two groups apart, nothing to find the paper by. */
+  function teamTag(id) { var x = 5381; id = String(id); for (var i = 0; i < id.length; i++) x = ((x << 5) + x + id.charCodeAt(i)) | 0; return (x >>> 0).toString(36); }
   function loadNetState() {
     try { var o = JSON.parse(S.getMeta(NET_STATE, '') || 'null'); return o && typeof o === 'object' ? o : null; } catch (e) { return null; }
   }
@@ -40,10 +57,10 @@
   function openReadingNetwork() {
     var R = TESS.reading;
     var kept = loadNetState();
-    if (!deepScan && kept && kept.scan && Array.isArray(kept.scan.refs)) deepScan = kept.scan;
+    if (!deepScan && kept && kept.scan) deepScan = unpackScan(kept.scan);
     var mode = deepScan && kept && kept.mode === 'deep' ? 'deep' : deepScan && !kept ? 'deep' : 'library';
     function saveNetState() {
-      try { S.setMeta(NET_STATE, JSON.stringify({ scan: deepScan, mode: mode, part: partAt })); } catch (e) { /* too large to keep: the next visit starts afresh */ }
+      try { S.setMeta(NET_STATE, JSON.stringify({ scan: deepScan ? packScan(deepScan) : null, mode: mode, part: partAt })); } catch (e) { /* too large to keep: the next visit starts afresh */ }
     }
     var body = h('div.reading');
     var view = frame('Reading network', null, body);
@@ -239,7 +256,7 @@
         entry.close();
         var refs = Object.keys(works).map(function (k) {
           var w = works[k];
-          return { id: w.id, authors: w.authors.map(function (a) { return R.libraryName(a.name); }), authorIds: w.authors.map(function (a) { return a.id; }) };
+          return { id: teamTag(w.id), authors: w.authors.map(function (a) { return R.libraryName(a.name); }), authorIds: w.authors.map(function (a) { return a.id; }) };
         });
         if (!refs.length) {
           D.dialog({ title: 'Deep scan found nothing', body: missed ? 'OpenAlex could not be reached, or did not know these authors.' : 'Nothing was scanned.', cancel: 'Close' });

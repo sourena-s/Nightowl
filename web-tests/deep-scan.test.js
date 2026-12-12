@@ -86,8 +86,10 @@ const http = {
   names = await page.$$eval('.rg-node text', (n) => n.map((x) => x.textContent));
   ok(names.indexOf('Perspicillata') >= 0 && /5 papers/.test(await page.textContent('.reading-sum')), 'and again: further still (' + await page.textContent('.reading-sum') + ')');
   // kept on this device when you leave (not in a backup)
-  const kept = await page.evaluate(() => { const o = JSON.parse(TESS.store.getMeta('reading_net_state', 'null')); return o && o.scan ? [o.mode, o.scan.refs.length] : null; });
-  ok(kept && kept[0] === 'deep' && kept[1] === 5, 'the networks kept on this device: ' + JSON.stringify(kept));
+  const kept = await page.evaluate(() => { const o = JSON.parse(TESS.store.getMeta('reading_net_state', 'null')); return o && o.scan ? [o.mode, o.scan.teams.length, Object.keys(o.scan.people).length, JSON.stringify(o)] : null; });
+  ok(kept && kept[0] === 'deep' && kept[1] === 5 && kept[2] >= 6, 'the networks kept on this device: authors and who wrote with whom (' + (kept && kept.slice(0, 3)) + ')');
+  ok(kept && !/openalex\.org\/W|"refs"|"title"|"doi"|"W[0-9]+"/.test(kept[3]), 'no papers kept: no paper ids, titles or links');
+  ok(await page.evaluate(() => TESS.store.all({}).length) === 2, 'and nothing added to the library');
   ok(!/reading_net_state/.test(await page.evaluate(() => TESS.store.fullBackup())), 'and not in a backup (no syncing)');
   // a larger dot for the author with most papers (up to 7)
   const rs = await page.$$eval('.rg-dot', (n) => n.map((x) => Number(x.getAttribute('r'))));
