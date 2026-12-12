@@ -247,9 +247,9 @@
     function drawPick() {
       D.clear(pickBox);
       var ready = T.chain();
-      if (!ready.length) { pickBox.appendChild(h('p.local-note', 'Add a key for at least one service above; then choose here which ones are asked.')); return; }
+      if (!ready.length) { pickBox.appendChild(h('p.help-note.local-note', 'Add a key for at least one service above; then choose here which ones are asked.')); return; }
       var on = T.picked().map(function (p) { return p.id; }), rev = T.reviser();
-      pickBox.appendChild(h('p.local-note', 'Every service ticked here gets the same request at the same time. With more than one, the reviser then compares their answers and writes the final one.'));
+      pickBox.appendChild(h('p.help-note.local-note', 'Every service ticked here gets the same request at the same time. With more than one, the reviser then compares their answers and writes the final one.'));
       var chips = h('div.label-cloud.ai-pick-chips');
       ready.forEach(function (p) {
         var isOn = on.indexOf(p.id) >= 0;

@@ -425,6 +425,8 @@
         else if (k === 'value') el.value = v;
         else if (k === 'checked') el.checked = !!v;
         else if (k === 'disabled') el.disabled = !!v;
+        // no tooltips for now (README, Hidden messages): a title is kept only as the name a screen reader says
+        else if (k === 'title' && !TOOLTIPS) { if (!props['aria-label']) el.setAttribute('aria-label', String(v)); }
         else el.setAttribute(k, v === true ? '' : String(v));
       }
     }
@@ -722,7 +724,12 @@
   }
 
   /** Short message at the bottom; optional single action button. */
+  // Messages hidden for now (README, Hidden messages): a toast shows only when it says why something did not work, or
+  // offers a button (Undo, Review). Tests that read every message set window.TESS_ALL_MESSAGES first.
+  var TOOLTIPS = false;
+  var NEEDED = /could ?n.t|cannot|can.t|not right|not the same|went wrong|failed|no longer exists|does not take|not found|is empty|look right|first\b|^enter |^type |^choose |^tick |^keep at least|needs? |at least|off during the tour|not during the tour|update the app|nothing to|no (free )?pdf|no doi|already (in|one of|follow|spelled|working)|there is a (keyword|concept)|no network|^no |no text/i;
   function toast(text, actionLabel, action) {
+    if (!actionLabel && !root.TESS_ALL_MESSAGES && !NEEDED.test(String(text || ''))) return;
     var host = doc.getElementById('toasts');
     clear(host);
     if (toastTimer) root.clearTimeout(toastTimer);

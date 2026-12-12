@@ -462,6 +462,47 @@
     });
   }
 
+  /**
+   * Which of the library's keywords and Concepts fit one paper, from those names alone (a Concept by its name, not its
+   * keywords). Every ready service is asked at once, and one combines their answers. Nothing new is made up: only
+   * names on the lists come back. cb(err, { keywords: [name], concepts: [name] }); onProgress as for generate.
+   */
+  function matchLabels(ref, keywords, concepts, onProgress, cb) {
+    var pdfText = '';
+    if ((!ref.abstract || ref.abstract.length < 200) && ref.pdf && bridge.pdfText) {
+      try { pdfText = JSON.parse(bridge.pdfText(ref.pdf)).text || ''; } catch (e) { pdfText = ''; }
+    }
+    var lines = [
+      'Below are a scientific paper, a list of keywords and a list of Concepts (broader topics, each named once). ' +
+      'Choose every keyword and every Concept from the lists that clearly fits this paper. Use only names from the lists, written exactly as listed; ' +
+      'add nothing new. Answer with JSON only, in this form: {"keywords": ["..."], "concepts": ["..."]}. Use empty lists when nothing fits.',
+      '',
+      'Keywords: ' + (keywords.length ? keywords.join('; ') : '(none)'),
+      'Concepts: ' + (concepts.length ? concepts.join('; ') : '(none)'),
+      '',
+      'Paper:',
+      'Title: ' + clip(ref.title || '', 500)
+    ];
+    if (ref.journal || ref.year) lines.push('Published in: ' + [ref.journal, ref.year || ''].filter(function (x) { return x; }).join(', '));
+    if (ref.keywords && ref.keywords.length) lines.push('Keywords from the source: ' + clip(ref.keywords.join('; '), 1200));
+    if (ref.abstract) lines.push('Abstract: ' + clip(ref.abstract, 7000));
+    else if (pdfText) lines.push('First pages of the PDF: ' + clip(pdfText, 9000));
+    generate({ prompt: lines.join('\n'), everyone: true, json: true, onProgress: onProgress }, function (err, text) {
+      if (err) { cb(err); return; }
+      var raw = String(text || '').trim().replace(/^```[a-zA-Z]*\s*/, '').replace(/\s*```$/, ''), data = null;
+      try { data = JSON.parse(raw); } catch (e) { var m = /\{[\s\S]*\}/.exec(raw); try { data = m ? JSON.parse(m[0]) : null; } catch (e2) { data = null; } }
+      if (!data || typeof data !== 'object') { cb({ message: 'The AI answered, but not with keywords.' }); return; }
+      function pick(list, from) {
+        var canon = {};
+        from.forEach(function (t) { canon[U.fold(t)] = t; });
+        var out = [];
+        (Array.isArray(list) ? list : []).forEach(function (x) { var c = canon[U.fold(String(x || '').replace(/^@/, '').trim())]; if (c && out.indexOf(c) < 0) out.push(c); });
+        return out;
+      }
+      cb(null, { keywords: pick(data.keywords, keywords), concepts: pick(data.concepts, concepts) });
+    });
+  }
+
   // ---------------------------------------------------------------- summaries
 
   var SUMMARY_PROMPT = 'Summarise this scientific paper for a researcher in the field, in about 150 words of plain text ' +
@@ -490,7 +531,7 @@
   }
 
   TESS.tagger = { ask: function (p, prompt, done) { runOne(p, { prompt: prompt }, done); }, CLAUDE_MODELS: CLAUDE_MODELS, claudeText: claudeText, summarize: summarize, generate: generate, PROVIDERS: PROVIDERS, provider: provider, chain: chain, listModels: listModels, choose: choose,
-    init: init, onHttpEvent: onHttpEvent, settings: settings, configured: configured, save: save, suggest: suggest,
+    init: init, onHttpEvent: onHttpEvent, settings: settings, configured: configured, save: save, suggest: suggest, matchLabels: matchLabels,
     buildPrompt: buildPrompt, parseTags: parseTags, extractText: extractText, explain: explain, DEFAULT_MODEL: DEFAULT_MODEL,
     picked: picked, setPicked: setPicked, reviser: reviser, setReviser: setReviser, revisePrompt: revisePrompt,
     keywordPrompt: keywordPrompt, setKeywordPrompt: setKeywordPrompt, KEYWORD_PROMPT: KEYWORD_PROMPT, PER_PAPER: PER_PAPER

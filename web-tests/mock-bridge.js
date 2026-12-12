@@ -1,3 +1,5 @@
+// tests read every message, also those the app keeps hidden for now (a test can set it false first)
+if (typeof window !== 'undefined' && window.TESS_ALL_MESSAGES === undefined) window.TESS_ALL_MESSAGES = true;
 /*
  * Test double for the native bridge (window.Android). Same method names and JSON contracts as
  * app/src/main/java/.../Bridge.java, backed by sql.js (real SQLite compiled to JS) so the app's SQL is exercised for real.

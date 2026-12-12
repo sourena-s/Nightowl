@@ -124,7 +124,20 @@
       if (drag && drag.done) return;
       if (!isOpen) { onTap(); return; }   // folded, a tap opens the chips; open, only a drag folds them
       btn.classList.remove('is-nudge'); void btn.offsetWidth; btn.classList.add('is-nudge');
+      // tapped twice: a short line above the grip says how it works
+      var now = Date.now();
+      if (lastNudge && now - lastNudge < 4000) showHint();
+      lastNudge = now;
     }));
+    var lastNudge = 0, hintTimer = null;
+    function showHint() {
+      var old = node.querySelector('.fold-hint');
+      if (old) old.parentNode.removeChild(old);
+      var hint = h('span.fold-hint', { role: 'status' }, 'Drag up to fold the filters away');
+      node.insertBefore(hint, btn);
+      if (hintTimer) root.clearTimeout(hintTimer);
+      hintTimer = root.setTimeout(function () { if (hint.parentNode) hint.parentNode.removeChild(hint); lastNudge = 0; }, 3000);
+    }
     btn.addEventListener('pointerdown', function (e) {
       if (e.button) return;
       drag = { y: e.clientY, id: e.pointerId, done: false };
