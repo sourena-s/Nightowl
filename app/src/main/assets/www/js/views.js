@@ -1490,7 +1490,7 @@
       toggle = h('label.kw-toggle', h('input', { type: 'checkbox', checked: on ? 'checked' : null, onchange: function (e) { on = e.target.checked; } }), h('span', opts.toggle.label));
     }
     var entry = D.sheet({ title: opts.title }, h('div.sheet-pad',
-      h('p.sheet-note.flush', opts.note || 'A paper comes through if it has every word of any one line. A Concept stands for any of its keywords.'),
+      h('p.help-note.sheet-note.flush', opts.note || 'A paper comes through if it has every word of any one line. A Concept stands for any of its keywords.'),
       ed.node,
       toggle,
       h('div.sheet-buttons',
@@ -1546,7 +1546,7 @@
       } }, '+ ' + t));
     });
     entry = D.sheet({ title: title }, h('div.sheet-pad',
-      h('p.sheet-note.flush', note || 'Only papers whose title or abstract mentions at least one of these words will come through. Leave empty to get everything.'),
+      h('p.help-note.sheet-note.flush', note || 'Only papers whose title or abstract mentions at least one of these words will come through. Leave empty to get everything.'),
       input,
       suggestions && suggestions.length ? h('div', h('p.sheet-note.flush.chips-label', 'Your keywords:'), chips) : null,
       h('div.sheet-buttons',
@@ -2274,7 +2274,7 @@
       h('h2.form-section', 'Finding free copies'),
       h('p.form-lead', 'Tesseract tries the publisher\u2019s own free PDF first, then PubMed Central, then preprint servers. Unpaywall is the best guide to publishers\u2019 free copies; it asks for an email address with each lookup.'),
       h('label.field', h('span.field-label', 'Your email, for Unpaywall (optional)'), email,
-        h('span.field-hint', 'Sent only to Unpaywall, with the DOI being looked up.')),
+        h('span.help-note.field-hint', 'Sent only to Unpaywall, with the DOI being looked up.')),
       h('p.form-lead', 'The OpenAlex key (for citation lists and new papers) is under AI models and services.')),
       h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
         var v = email.value.trim();
@@ -2836,6 +2836,9 @@
     // paper one or take it off) and New keyword at the end. The ones the paper has come first (in the order of when the
     // form opened, so a chip tapped stays where it is). The paper gets only keywords: a Concept is for finding.
     var tagCloud = h('div.label-cloud.org-cloud.edit-tag-cloud');
+    var aiBox = h('div.edit-ai', { hidden: true, 'aria-live': 'polite' });
+    var aiPicked = {};          // folded names the AI chose: their chips are marked
+    var aiConceptWords = {};    // a Concept the AI chose, with no keyword of its name: its name as a keyword (joins it on save)
     var conceptCloud = h('div.label-cloud.concept-cloud.edit-concepts');
     var conceptList = S.concepts().filter(function (c) { return c && c.name && (c.words || []).length; });
     var openConcept = null;   // the Concept whose list is open, by name
@@ -2862,7 +2865,7 @@
       var count = tagCounts();
       firstConcepts.forEach(function (c) {
         var on = c.words.filter(hasTag).length, open = openConcept !== null && same(openConcept, c.name);
-        var chip = noFocus(h('button.label-chip.concept-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', 'aria-expanded': open ? 'true' : 'false',
+        var chip = noFocus(h('button.label-chip.concept-chip', { type: 'button', 'class': (on ? 'is-on' : '') + (aiPicked['@' + U.fold(c.name)] ? ' is-ai' : ''), 'aria-pressed': on ? 'true' : 'false', 'aria-expanded': open ? 'true' : 'false',
           style: '--c:' + labelColour(c.name), onclick: function () { stayPut(function () { openConcept = open ? null : c.name; drawConcepts(); }); } },
           h('span.concept-count', String(on || c.words.length)), h('span.concept-name', c.name)));
         conceptCloud.appendChild(chip);
@@ -2912,7 +2915,7 @@
       all = all.filter(first).concat(all.filter(function (t) { return !first(t); }));
       all.forEach(function (t) {
         var on = hasTag(t);
-        tagCloud.appendChild(noFocus(h('button.label-chip', { type: 'button', 'class': on ? 'is-on' : '', 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(t),
+        tagCloud.appendChild(noFocus(h('button.label-chip', { type: 'button', 'class': (on ? 'is-on' : '') + (aiPicked[U.fold(t)] ? ' is-ai' : ''), 'aria-pressed': on ? 'true' : 'false', style: '--c:' + labelColour(t),
           onclick: function () { stayPut(function () { toggleTag(t); }); } }, t)));
       });
       // a new keyword: typed in place, at the end of the keywords (the tick or Enter gives it to the paper)
@@ -2941,7 +2944,7 @@
 
     var form = h('div.form',
       text('title', 'Title', { rows: 3, serif: true }),
-      h('div.field', h('span.field-label', 'Keywords'), tagCloud),
+      h('div.field', h('span.field-label', 'Keywords'), aiBox, tagCloud),
       conceptList.length ? h('div.field', h('span.field-label', 'Concepts'), conceptCloud) : null,
       h('label.field', h('span.field-label', 'Kind'), typeSelect),
       text('authors', 'Authors', { rows: 3, caps: 'words', hint: 'One per line, family name first: Curie, Marie' }),
@@ -2995,6 +2998,15 @@
         return;
       }
       var savedId = id;
+      // a Concept the AI chose by name: its name, kept on the paper, joins the Concept's keywords
+      var joinWords = Object.keys(aiConceptWords).filter(function (k) { return (ref.tags || []).some(function (t) { return U.fold(t) === k; }); });
+      if (joinWords.length) {
+        S.setConcepts(S.concepts().map(function (c) {
+          var w = aiConceptWords[U.fold(c.name)];
+          if (!w || joinWords.indexOf(U.fold(c.name)) < 0 || (c.words || []).some(function (x) { return U.fold(x) === U.fold(w); })) return c;
+          return { name: c.name, words: (c.words || []).concat([w]) };
+        }));
+      }
       if (existing) S.update(id, ref);
       else savedId = S.insert(ref, {});
       dirty = false;
@@ -3014,6 +3026,54 @@
       return true;
     };
     push(view);
+    askAi();
+
+    // every AI service set up is asked at once which of your keywords and Concepts (by name) fit this paper; the
+    // ones they choose are switched on as they come back, and marked
+    function askAi() {
+      if (!existing || demo || !T.configured() || !T.matchLabels || !r.title) return;
+      var kw = S.tagCounts().map(function (t) { return t.tag; }).slice(0, 400);
+      var cn = conceptList.map(function (c) { return c.name; });
+      if (!kw.length && !cn.length) return;
+      var ready = T.chain(), state = {};
+      var bar = h('span.edit-ai-fill'), line = h('span.edit-ai-line');
+      aiBox.appendChild(h('div.edit-ai-bar', { role: 'progressbar', 'aria-label': 'AI choosing keywords' }, bar));
+      aiBox.appendChild(line);
+      aiBox.hidden = false;
+      function show() {
+        var done = ready.filter(function (p) { return /answered|failed/.test(state[p.id] || ''); }).length;
+        var combining = Object.keys(state).some(function (k) { return state[k] === 'combining'; });
+        var part = ready.length ? (done / ready.length) * (ready.length > 1 ? 0.85 : 1) : 0;
+        if (combining) part = 0.92;
+        bar.style.width = Math.max(6, Math.round(part * 100)) + '%';
+        line.textContent = combining ? 'Combining the answers\u2026' : 'Asking ' + ready.map(function (p) { return p.name; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' (' + done + ' of ' + ready.length + ')';
+      }
+      show();
+      T.matchLabels(r, kw, cn, guard(function (ev) { state[ev.id] = ev.combining && ev.state === 'failed' ? 'answered' : ev.state; if (form.isConnected) show(); }), guard(function (err, got) {
+        if (!form.isConnected) return;
+        if (err) { line.textContent = 'No AI answer: ' + err.message; bar.style.width = '0'; aiBox.classList.add('is-failed'); return; }
+        var add = [];
+        got.keywords.forEach(function (k) { aiPicked[U.fold(k)] = true; if (!hasTag(k)) add.push(k); });
+        got.concepts.forEach(function (name) {
+          var c = conceptList.filter(function (x) { return same(x.name, name); })[0];
+          if (!c) return;
+          aiPicked['@' + U.fold(c.name)] = true;
+          if (c.words.some(hasTag) || add.some(function (a) { return c.words.some(function (w) { return same(w, a); }); })) return;   // already in it
+          var own = c.words.filter(function (w) { return same(w, c.name); })[0];
+          if (own) { add.push(own); return; }
+          // no keyword of its name: the name itself, which joins the Concept when saved
+          aiConceptWords[U.fold(c.name)] = c.name;
+          add.push(c.name);
+        });
+        add.forEach(function (k) { aiPicked[U.fold(k)] = true; });
+        bar.style.width = '100%';
+        var n = got.keywords.length + got.concepts.length;
+        line.textContent = n ? 'AI chose ' + n + ' (marked)' : 'AI found nothing more to add';
+        aiBox.classList.add('is-done');
+        if (add.length) stayPut(function () { setTags(tagList.concat(add.filter(function (k, i) { return add.indexOf(k) === i && !hasTag(k); }))); });
+        else drawTagCloud();
+      }));
+    }
   }
 
   // =====================================================================
@@ -3141,7 +3201,7 @@
           together > 1 ? String(together) : '') : null,
         h('span.reading-legend-row', h('span.reading-key'), 'You read', h('span.reading-key.is-new'), A.fallback ? 'Most papers' : 'To read'),
         A.graph.clusters > 1 && A.graph.clusters < A.graph.nodes.length ? h('span.reading-legend-note', plural(A.graph.clusters, 'group') + ' who write together, each round a circle of its own (modularity)') : null,
-        h('span.reading-legend-note', 'Tap an author for their full name and affiliation')));
+        h('span.help-note.reading-legend-note', 'Tap an author for their full name and affiliation')));
 
       body.appendChild(h('h2.section-title', A.fallback ? 'Authors with the most papers here' : 'Authors to read'));
       if (A.fallback) body.appendChild(h('p.sheet-note', reading.length ? 'None of the authors you read is in this library yet.' : 'Read an author to see who writes with them.'));
@@ -3164,8 +3224,8 @@
       });
 
       body.appendChild(h('h2.section-title', 'Papers missing your keywords'));
-      if (!K.gaps.length) body.appendChild(h('p.sheet-note', 'Every paper that mentions one of your keywords has it.'));
-      else body.appendChild(h('p.sheet-note', 'They mention the keyword in the title, abstract or keywords, but do not have it.'));
+      if (!K.gaps.length) body.appendChild(h('p.help-note.sheet-note', 'Every paper that mentions one of your keywords has it.'));
+      else body.appendChild(h('p.help-note.sheet-note', 'They mention the keyword in the title, abstract or keywords, but do not have it.'));
       K.gaps.forEach(function (g) {
         body.appendChild(row('tag', g.name, plural(g.ids.length, 'paper') + ' without it', function () { offerKeyword(g.name, g.ids, false); }));
       });
@@ -3219,7 +3279,7 @@
         // adding to a deep scan: its years
         further ? h('p.sheet-note.flush', 'Added to the deep scan (papers since ' + deepScan.from + ').') : h('p.read-label.sheet-note.flush', 'Years'),
         further ? null : choices('years', [5, 10, 20], function (v) { return 'Last ' + v; }),
-        h('p.sheet-note.flush', 'With many authors this takes a few minutes. A free OpenAlex key (Export and settings) raises the daily allowance.'),
+        h('p.help-note.sheet-note.flush', 'With many authors this takes a few minutes. A free OpenAlex key (Export and settings) raises the daily allowance.'),
         h('div.sheet-buttons',
           h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
           h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { entry.close(); runDeepScan(lib, reads, st.n, st.years, subset, further ? deepScan : null, pool); }) }, 'Scan'))));
@@ -3344,7 +3404,7 @@
       var rescan = h('button.btn.btn-quiet.rg-rescan', { type: 'button', onclick: guard(function () { askDeepScan(lastLib, nets[partAt].nodes); }) });
       var box = h('div.reading-graph');
       var fitBtn = h('button.rg-fit', { type: 'button', hidden: true }, 'Fit');
-      wrap.appendChild(h('div.reading-graph-frame', box, fitBtn, h('span.rg-hint', 'Two fingers: zoom and move')));
+      wrap.appendChild(h('div.reading-graph-frame', box, fitBtn, h('span.help-note.rg-hint', 'Two fingers: zoom and move')));
       // one network: the Deep scan button above already scans it
       if (nets.length > 1) wrap.appendChild(rescan);
       // this network as the Public library's (its graph button there shows it in place of the chips)
@@ -3907,9 +3967,9 @@
     function drawPick() {
       D.clear(pickBox);
       var ready = T.chain();
-      if (!ready.length) { pickBox.appendChild(h('p.local-note', 'Add a key for at least one service above; then choose here which ones are asked.')); return; }
+      if (!ready.length) { pickBox.appendChild(h('p.help-note.local-note', 'Add a key for at least one service above; then choose here which ones are asked.')); return; }
       var on = T.picked().map(function (p) { return p.id; }), rev = T.reviser();
-      pickBox.appendChild(h('p.local-note', 'Every service ticked here gets the same request at the same time. With more than one, the reviser then compares their answers and writes the final one.'));
+      pickBox.appendChild(h('p.help-note.local-note', 'Every service ticked here gets the same request at the same time. With more than one, the reviser then compares their answers and writes the final one.'));
       var chips = h('div.label-cloud.ai-pick-chips');
       ready.forEach(function (p) {
         var isOn = on.indexOf(p.id) >= 0;
@@ -5158,7 +5218,7 @@
       var fieldSel = h('select.input.jl-select', { 'aria-label': 'Field' }, h('option', { value: '' }, 'Loading fields\u2026'));
       var subSel = h('select.input.jl-select', { 'aria-label': 'Subfield', disabled: 'disabled' }, h('option', { value: '' }, 'All of the field'));
       var list = h('div.jl-list', { role: 'list' });
-      var note = h('p.note-line.jl-note', 'Choose a field. Its journals come by impact (two-year mean citations per paper, from OpenAlex).');
+      var note = h('p.help-note.note-line.jl-note', 'Choose a field. Its journals come by impact (two-year mean citations per paper, from OpenAlex).');
       var addBtn = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: 'disabled', onclick: guard(addTicked) }, 'Tick journals to read');
       var picked = {}, found = [], seq = 0;
       var have = {};
@@ -6628,7 +6688,20 @@
       if (drag && drag.done) return;
       if (!isOpen) { onTap(); return; }   // folded, a tap opens the chips; open, only a drag folds them
       btn.classList.remove('is-nudge'); void btn.offsetWidth; btn.classList.add('is-nudge');
+      // tapped twice: a short line above the grip says how it works
+      var now = Date.now();
+      if (lastNudge && now - lastNudge < 4000) showHint();
+      lastNudge = now;
     }));
+    var lastNudge = 0, hintTimer = null;
+    function showHint() {
+      var old = node.querySelector('.fold-hint');
+      if (old) old.parentNode.removeChild(old);
+      var hint = h('span.fold-hint', { role: 'status' }, 'Drag up to fold the filters away');
+      node.insertBefore(hint, btn);
+      if (hintTimer) root.clearTimeout(hintTimer);
+      hintTimer = root.setTimeout(function () { if (hint.parentNode) hint.parentNode.removeChild(hint); lastNudge = 0; }, 3000);
+    }
     btn.addEventListener('pointerdown', function (e) {
       if (e.button) return;
       drag = { y: e.clientY, id: e.pointerId, done: false };
@@ -7387,7 +7460,7 @@
     draw();
     var entry = D.sheet({ title: c ? 'Concept' : 'New Concept', noFocus: !!c }, h('div.sheet-pad',
       h('label.field', h('span.field-label', 'Name'), name),
-      h('p.sheet-note.flush', 'Its keywords: tap to take one in or out. A paper with any one of them matches the Concept.'),
+      h('p.help-note.sheet-note.flush', 'Its keywords: tap to take one in or out. A paper with any one of them matches the Concept.'),
       chips,
       h('div.sheet-buttons',
         c ? h('button.btn.btn-quiet.read-stop', { type: 'button', onclick: guard(function () {
@@ -7942,7 +8015,7 @@
       var extra = h('div.ai-guide-box',
         h('div.ai-guide-head', h('span.field-label', 'Instructions for the AI'), reset),
         guide,
-        h('p.note-line.flush', 'Tesseract adds your keywords, Concepts and papers after this, and the answer format it reads back.'),
+        h('p.help-note.note-line.flush', 'Tesseract adds your keywords, Concepts and papers after this, and the answer format it reads back.'),
         h('label.ai-fulltext', full, h('span', h('span.ai-fulltext-title', 'Read every full text: 10 new keywords per paper'),
           h('span.ai-fulltext-sub', pdfs ? 'One more request for ' + (pdfs === 1 ? 'the paper' : 'each of the ' + pdfs + ' papers') + ' with a PDF (slower; the whole PDF with Gemini, its first pages with the other services).' : 'None of your papers has a PDF yet.'))));
       chooseAi('Organise keywords with AI?', 'Organise',

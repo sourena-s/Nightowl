@@ -469,7 +469,7 @@
       toggle = h('label.kw-toggle', h('input', { type: 'checkbox', checked: on ? 'checked' : null, onchange: function (e) { on = e.target.checked; } }), h('span', opts.toggle.label));
     }
     var entry = D.sheet({ title: opts.title }, h('div.sheet-pad',
-      h('p.sheet-note.flush', opts.note || 'A paper comes through if it has every word of any one line. A Concept stands for any of its keywords.'),
+      h('p.help-note.sheet-note.flush', opts.note || 'A paper comes through if it has every word of any one line. A Concept stands for any of its keywords.'),
       ed.node,
       toggle,
       h('div.sheet-buttons',
@@ -525,7 +525,7 @@
       } }, '+ ' + t));
     });
     entry = D.sheet({ title: title }, h('div.sheet-pad',
-      h('p.sheet-note.flush', note || 'Only papers whose title or abstract mentions at least one of these words will come through. Leave empty to get everything.'),
+      h('p.help-note.sheet-note.flush', note || 'Only papers whose title or abstract mentions at least one of these words will come through. Leave empty to get everything.'),
       input,
       suggestions && suggestions.length ? h('div', h('p.sheet-note.flush.chips-label', 'Your keywords:'), chips) : null,
       h('div.sheet-buttons',

@@ -123,7 +123,7 @@
           together > 1 ? String(together) : '') : null,
         h('span.reading-legend-row', h('span.reading-key'), 'You read', h('span.reading-key.is-new'), A.fallback ? 'Most papers' : 'To read'),
         A.graph.clusters > 1 && A.graph.clusters < A.graph.nodes.length ? h('span.reading-legend-note', plural(A.graph.clusters, 'group') + ' who write together, each round a circle of its own (modularity)') : null,
-        h('span.reading-legend-note', 'Tap an author for their full name and affiliation')));
+        h('span.help-note.reading-legend-note', 'Tap an author for their full name and affiliation')));
 
       body.appendChild(h('h2.section-title', A.fallback ? 'Authors with the most papers here' : 'Authors to read'));
       if (A.fallback) body.appendChild(h('p.sheet-note', reading.length ? 'None of the authors you read is in this library yet.' : 'Read an author to see who writes with them.'));
@@ -146,8 +146,8 @@
       });
 
       body.appendChild(h('h2.section-title', 'Papers missing your keywords'));
-      if (!K.gaps.length) body.appendChild(h('p.sheet-note', 'Every paper that mentions one of your keywords has it.'));
-      else body.appendChild(h('p.sheet-note', 'They mention the keyword in the title, abstract or keywords, but do not have it.'));
+      if (!K.gaps.length) body.appendChild(h('p.help-note.sheet-note', 'Every paper that mentions one of your keywords has it.'));
+      else body.appendChild(h('p.help-note.sheet-note', 'They mention the keyword in the title, abstract or keywords, but do not have it.'));
       K.gaps.forEach(function (g) {
         body.appendChild(row('tag', g.name, plural(g.ids.length, 'paper') + ' without it', function () { offerKeyword(g.name, g.ids, false); }));
       });
@@ -201,7 +201,7 @@
         // adding to a deep scan: its years
         further ? h('p.sheet-note.flush', 'Added to the deep scan (papers since ' + deepScan.from + ').') : h('p.read-label.sheet-note.flush', 'Years'),
         further ? null : choices('years', [5, 10, 20], function (v) { return 'Last ' + v; }),
-        h('p.sheet-note.flush', 'With many authors this takes a few minutes. A free OpenAlex key (Export and settings) raises the daily allowance.'),
+        h('p.help-note.sheet-note.flush', 'With many authors this takes a few minutes. A free OpenAlex key (Export and settings) raises the daily allowance.'),
         h('div.sheet-buttons',
           h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),
           h('button.btn.btn-primary', { type: 'button', onclick: guard(function () { entry.close(); runDeepScan(lib, reads, st.n, st.years, subset, further ? deepScan : null, pool); }) }, 'Scan'))));
@@ -326,7 +326,7 @@
       var rescan = h('button.btn.btn-quiet.rg-rescan', { type: 'button', onclick: guard(function () { askDeepScan(lastLib, nets[partAt].nodes); }) });
       var box = h('div.reading-graph');
       var fitBtn = h('button.rg-fit', { type: 'button', hidden: true }, 'Fit');
-      wrap.appendChild(h('div.reading-graph-frame', box, fitBtn, h('span.rg-hint', 'Two fingers: zoom and move')));
+      wrap.appendChild(h('div.reading-graph-frame', box, fitBtn, h('span.help-note.rg-hint', 'Two fingers: zoom and move')));
       // one network: the Deep scan button above already scans it
       if (nets.length > 1) wrap.appendChild(rescan);
       // this network as the Public library's (its graph button there shows it in place of the chips)

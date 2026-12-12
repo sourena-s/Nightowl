@@ -84,7 +84,7 @@
     draw();
     var entry = D.sheet({ title: c ? 'Concept' : 'New Concept', noFocus: !!c }, h('div.sheet-pad',
       h('label.field', h('span.field-label', 'Name'), name),
-      h('p.sheet-note.flush', 'Its keywords: tap to take one in or out. A paper with any one of them matches the Concept.'),
+      h('p.help-note.sheet-note.flush', 'Its keywords: tap to take one in or out. A paper with any one of them matches the Concept.'),
       chips,
       h('div.sheet-buttons',
         c ? h('button.btn.btn-quiet.read-stop', { type: 'button', onclick: guard(function () {
@@ -639,7 +639,7 @@
       var extra = h('div.ai-guide-box',
         h('div.ai-guide-head', h('span.field-label', 'Instructions for the AI'), reset),
         guide,
-        h('p.note-line.flush', 'Tesseract adds your keywords, Concepts and papers after this, and the answer format it reads back.'),
+        h('p.help-note.note-line.flush', 'Tesseract adds your keywords, Concepts and papers after this, and the answer format it reads back.'),
         h('label.ai-fulltext', full, h('span', h('span.ai-fulltext-title', 'Read every full text: 10 new keywords per paper'),
           h('span.ai-fulltext-sub', pdfs ? 'One more request for ' + (pdfs === 1 ? 'the paper' : 'each of the ' + pdfs + ' papers') + ' with a PDF (slower; the whole PDF with Gemini, its first pages with the other services).' : 'None of your papers has a PDF yet.'))));
       chooseAi('Organise keywords with AI?', 'Organise',

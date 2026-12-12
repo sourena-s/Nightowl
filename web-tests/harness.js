@@ -23,8 +23,9 @@ async function openApp(options) {
   await page.addInitScript({ path: path.join(__dirname, 'mock-bridge.js') });
   await page.addInitScript(opts => {
     window.__noTourOffer = !opts.tour;   // the first-start tour offer only where a test asks for it
+    window.TESS_ALL_MESSAGES = opts.allMessages;   // tests read the messages the app keeps hidden for now
     window.__tessBridgePromise = initSqlJs().then(SQL => { window.Android = createMockBridge(SQL, opts); });
-  }, { night: options.night !== false, http: options.http || {}, cloud: options.cloud || null, tour: !!options.tour });
+  }, { night: options.night !== false, http: options.http || {}, cloud: options.cloud || null, tour: !!options.tour, allMessages: options.allMessages !== false });
   if (options.cloudScript) await page.addInitScript({ content: options.cloudScript });
   await page.goto(INDEX);
   await page.waitForSelector('.view-folders', { timeout: 15000 });   // the app opens on the Personal library

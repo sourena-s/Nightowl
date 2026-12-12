@@ -683,7 +683,7 @@
   function joinIntro() {
     return [
       h('h2.join-title', 'Join the Tesseract network'),
-      h('p.join-note.join-optional', 'Joining is optional. Without an account, Tesseract still organises your papers and keeps you up to date on new publications on the authors, journals and topics you follow.'),
+      h('p.help-note.join-note.join-optional', 'Joining is optional. Without an account, Tesseract still organises your papers and keeps you up to date on new publications on the authors, journals and topics you follow.'),
       h('p.join-text', 'If you join, you can follow other researchers on the network, see the papers they share, and send papers privately to your network or share them publicly. ',
         h('strong.join-stress', 'There is no public posting.'))];
   }
@@ -1189,7 +1189,7 @@
         sync();
       }));
       others.appendChild(h('div.picker-new', name, add));
-      others.appendChild(h('p.note-line.invite-foot', 'Addresses end in your own institution\u2019s domain, so invites reach institutional accounts only.'));
+      others.appendChild(h('p.help-note.note-line.invite-foot', 'Addresses end in your own institution\u2019s domain, so invites reach institutional accounts only.'));
     }
     var choose = null;
     C.fn('my_papers', null, ui.guard(function (err, r) {
@@ -2368,7 +2368,7 @@
       var canMessage = myMessagesOn() && p.messages_on;
       var msgBtn = h('button.btn.btn-outline', { type: 'button', disabled: !canMessage, onclick: ui.guard(function () { openThread(p); }) }, 'Message');
       head.appendChild(h('div.profile-actions', followBtn, readBtn, msgBtn));
-      head.appendChild(h('p.note-line.flush.profile-explain', 'Follow: they see it, and you get the papers they share. Read: private; their new papers come to your Public library.'));
+      head.appendChild(h('p.help-note.note-line.flush.profile-explain', 'Follow: they see it, and you get the papers they share. Read: private; their new papers come to your Public library.'));
       if (!myMessagesOn()) head.appendChild(h('p.note-line.flush', 'Your messages are off. ', h('button.inline-link', { type: 'button', onclick: ui.guard(function () {
         saveProfile({ messages_on: true }, function () { var m = member(); if (m) { m.messages_on = true; setMember(m); } D.toast('Messages are on'); paint(); });
       }) }, 'Switch them on.')));
@@ -2402,7 +2402,7 @@
           if (on) { set('off'); return; }
           if (p.network_off) { D.toast('Switch your network on first'); return; }
           var entry = D.sheet({ title: 'Share your reading logic' }, h('div.sheet-pad',
-            h('p.sheet-note.flush', 'The authors and journals you read with their keywords, and your keywords and Concepts.'),
+            h('p.help-note.sheet-note.flush', 'The authors and journals you read with their keywords, and your keywords and Concepts.'),
             h('div.actions', { role: 'radiogroup' }, [['followers', 'Your followers', 'On your profile, for people who follow you'], ['everyone', 'Everyone on Tesseract', 'On your profile, for any member']].map(function (c) {
               return h('button.action', { type: 'button', role: 'radio', 'aria-checked': 'false', onclick: ui.guard(function () { entry.close(); set(c[0]); }) },
                 h('span.action-icon', h('span.radio-dot')), h('span.action-text', h('span.action-label', c[1]), h('span.action-hint', c[2])));
@@ -2428,7 +2428,7 @@
           if (on) { set('off'); return; }
           if (p.network_off) { D.toast('Switch your network on first'); return; }
           var entry = D.sheet({ title: 'Open your Personal library' }, h('div.sheet-pad',
-            h('p.sheet-note.flush', 'Your papers, read only. Never your notes or PDFs.'),
+            h('p.help-note.sheet-note.flush', 'Your papers, read only. Never your notes or PDFs.'),
             h('div.actions', { role: 'radiogroup' }, [['followers', 'Your followers', 'They can add it to their Libraries'], ['everyone', 'Everyone on Tesseract', 'Any member can open it']].map(function (c) {
               return h('button.action', { type: 'button', role: 'radio', 'aria-checked': 'false', onclick: ui.guard(function () { entry.close(); set(c[0]); }) },
                 h('span.action-icon', h('span.radio-dot')), h('span.action-text', h('span.action-label', c[1]), h('span.action-hint', c[2])));
@@ -2554,7 +2554,7 @@
       var f = passwordFields();
       var save = h('button.btn.btn-primary.btn-inline', { type: 'button' }, 'Save');
       save.addEventListener('click', ui.guard(function () { var pw = f.value(); if (pw) savePassword(pw, save, endEdit); }));
-      startEdit('password', h('div.inline-edit', h('p.note-line.flush', 'You then sign in with your email address and this password.'), f.nodes,
+      startEdit('password', h('div.inline-edit', h('p.help-note.note-line.flush', 'You then sign in with your email address and this password.'), f.nodes,
         h('div.inline-edit-buttons', h('button.btn.btn-quiet.btn-inline', { type: 'button', onclick: ui.guard(endEdit) }, 'Cancel'), save)));
     }
 
@@ -2708,7 +2708,7 @@
         list.appendChild(h('button.action', { type: 'button', role: 'listitem', onclick: ui.guard(function () { take(x.paper); }) },
           h('span.action-text', h('span.action-label', x.title), x.sub ? h('span.action-hint', x.sub) : null)));
       });
-      var items = [h('p.sheet-note.flush', 'Choose one of your papers: your institute is taken from your affiliation on it in PubMed.'), input,
+      var items = [h('p.help-note.sheet-note.flush', 'Choose one of your papers: your institute is taken from your affiliation on it in PubMed.'), input,
         h('button.btn.btn-primary.btn-block', { type: 'button', onclick: ui.guard(function () { take(input.value.trim()); }) }, 'Use this paper'), list];
       if (p.affiliation) items.push(h('button.btn.btn-quiet.btn-block', { type: 'button', onclick: ui.guard(function () {
         entry.close();
@@ -2757,7 +2757,7 @@
     var zoom = h('input.crop-zoom', { type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': 'Zoom' });
     var save = h('button.btn.btn-primary.btn-block', { type: 'button', disabled: true }, 'Use this photo');
     var v = ui.frame('Crop photo', null, h('div.crop', stage, h('div.crop-zoom-row', icon('image', 16), zoom, icon('image', 22)),
-      h('p.note-line.crop-hint', 'Drag to move, pinch or slide to zoom.')), save);
+      h('p.help-note.note-line.crop-hint', 'Drag to move, pinch or slide to zoom.')), save);
     var st = { base: 1, z: 1, x: 0, y: 0, w: 0, hgt: 0 };
 
     function clamp() {
@@ -3016,7 +3016,7 @@
       shown = key;
       var atEnd = v.body.scrollHeight - v.body.scrollTop - v.body.clientHeight < 80;
       D.clear(list);
-      if (!msgs.length && !threadRequests.length) list.appendChild(h('p.note-line.msgs-empty', 'Say hello. Messages are private and up to ' + C.MAX_MESSAGE + ' characters.'));
+      if (!msgs.length && !threadRequests.length) list.appendChild(h('p.help-note.note-line.msgs-empty', 'Say hello. Messages are private and up to ' + C.MAX_MESSAGE + ' characters.'));
       var lastDay = '';
       // follow requests between you two, in among the messages by time
       msgs = msgs.concat(threadRequests.map(function (q) { return { at: q.at, request: q }; }),

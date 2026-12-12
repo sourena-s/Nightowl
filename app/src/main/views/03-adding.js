@@ -445,7 +445,7 @@
       h('h2.form-section', 'Finding free copies'),
       h('p.form-lead', 'Tesseract tries the publisher\u2019s own free PDF first, then PubMed Central, then preprint servers. Unpaywall is the best guide to publishers\u2019 free copies; it asks for an email address with each lookup.'),
       h('label.field', h('span.field-label', 'Your email, for Unpaywall (optional)'), email,
-        h('span.field-hint', 'Sent only to Unpaywall, with the DOI being looked up.')),
+        h('span.help-note.field-hint', 'Sent only to Unpaywall, with the DOI being looked up.')),
       h('p.form-lead', 'The OpenAlex key (for citation lists and new papers) is under AI models and services.')),
       h('button.btn.btn-primary.btn-block', { type: 'button', onclick: guard(function () {
         var v = email.value.trim();

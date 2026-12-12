@@ -2471,3 +2471,17 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 /* the Public library's boxes: every coloured line in one place (New, Corrections, Moved and Out of scope included),
    a chip chosen or not */
 .view-feed .shelf-box.feed-box { margin-left: 0; }
+/* the paper form: every AI asked which keywords and Concepts fit, a bar while they answer */
+.edit-ai { margin: 2px 0 8px; }
+.edit-ai-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.edit-ai-fill { display: block; height: 100%; width: 6%; background: var(--link); transition: width .4s ease; }
+.edit-ai.is-done .edit-ai-fill { background: #3fa45b; }
+.edit-ai-line { display: block; margin-top: 4px; font-size: var(--fs-xs); color: var(--text-3); }
+.edit-ai.is-failed .edit-ai-line { color: var(--danger); }
+.label-chip.is-ai { box-shadow: 0 0 0 2px #3fa45b; }
+/* the grip tapped twice: how it works, in one line just above it */
+.fold-handle { position: relative; }
+.fold-hint { position: absolute; left: 50%; bottom: calc(100% - 2px); transform: translateX(-50%); white-space: nowrap; z-index: 5;
+  padding: 3px 10px; border-radius: 10px; background: var(--raised); color: var(--text); font-size: var(--fs-xs); box-shadow: var(--lift); pointer-events: none; }
+/* help lines hidden for now (README, Hidden messages) */
+.help-note { display: none !important; }
