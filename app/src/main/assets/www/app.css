@@ -2446,3 +2446,8 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 /* the Share button on a saved paper: no box round it */
 .copied-share { border: 0 !important; padding: 4px 6px; }
 .profile-switches .net-label { width: 21em; }   /* room for the longest: Personal library is open to your followers */
+/* the profile's switches and ? away from the screen's edge: the labels take what the phone allows (a long one wraps
+   to a second line), the switches still in one line, with room after the ? */
+.profile-switches .net-label { width: min(21em, calc(100vw - 150px)); white-space: normal; overflow: visible; line-height: 1.3; }
+.profile-switches { padding-right: 12px; }
+.switch-row { gap: 6px; }
