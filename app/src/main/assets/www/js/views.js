@@ -925,11 +925,14 @@
     var name = TESS.people && TESS.people.myName ? TESS.people.myName() : '';
     var first = String(name || '').trim().split(/\s+/)[0] || '';
     var url = M.bestUrl(r), cite = M.formatCitation ? M.formatCitation(r) : (r.title || 'Untitled');
-    return [(first || 'Someone') + ' shared this publication with you from their Tesseract library:', '',
-      cite + (url && cite.indexOf(url) < 0 ? '\n' + url : ''), '',
-      'Tesseract is an open-source organiser for scholars to find papers, keep track of recent literature and sharing publications with their team.', '',
-      'Join on Android: ' + GET_ANDROID, '',
-      'Or Web and iPhone: ' + GET_WEB].join('\n');
+    return [(first || 'Someone') + ' shared this publication with you from their personal Tesseract library:', '',
+      url || null, url ? '' : null,
+      cite, '',
+      '---', '',
+      'Tesseract is an open-source scientific literature organiser designed to help you collect, organise, and keep track of research publications.', '',
+      'Configure it to automatically scan the literature regularly and find publications highly relevant to your research. You can also share publications with your team more easily.', '',
+      '- Android app: ' + GET_ANDROID, '',
+      '- Web app (for iPhone and desktop): ' + GET_WEB].filter(function (x) { return x !== null; }).join('\n');
   }
   function shareActions(refs, before) {
     var other = refs.length === 1 ? { icon: 'share', label: 'Share with another app', hint: 'WhatsApp, email and others, with the paper\u2019s link',
