@@ -190,7 +190,7 @@
     function byName() {
       var p = M.nameParts(name);
       var q = p.literal ? name : (p.given + ' ' + p.family).trim();
-      L.get(OA + 'authors?per-page=10&search=' + encodeURIComponent(q) + oaKey(), 'application/json', function (ev) {
+      L.get(OA + 'authors?per-page=10&select=' + OA_AUTHOR + '&search=' + encodeURIComponent(q) + oaKey(), 'application/json', function (ev) {
         var list = [];
         try { list = JSON.parse(ev.body).results.map(oaAuthorInfo); } catch (e) { list = null; }
         if (list === null) { cb({ error: ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today. A free OpenAlex key (AI services) gives far more.' : 'OpenAlex could not be reached.' }); return; }
@@ -210,7 +210,7 @@
         });
       } catch (e) { hit = null; }
       if (!hit || !hit.id) { byName(); return; }
-      L.get(OA + 'authors/' + String(hit.id).replace(/^.*\//, '') + (oaKey() ? '?' + oaKey().slice(1) : ''), 'application/json', function (ev2) {
+      L.get(OA + 'authors/' + String(hit.id).replace(/^.*\//, '') + '?select=' + OA_AUTHOR + oaKey(), 'application/json', function (ev2) {
         var info = null;
         try { info = oaAuthorInfo(JSON.parse(ev2.body)); } catch (e) { info = { id: String(hit.id).replace(/^.*\//, ''), name: hit.display_name, orcid: '', institution: '', works: 0, topics: [] }; }
         cb({ author: info });
@@ -231,7 +231,7 @@
    * cb({ authors: [info + matching], failed, note })
    */
   function findAuthors(name, keywords, cb) {
-    L.get(OA + 'authors?per-page=25&search=' + encodeURIComponent(name) + oaKey(), 'application/json', function (ev) {
+    L.get(OA + 'authors?per-page=25&select=' + OA_AUTHOR + '&search=' + encodeURIComponent(name) + oaKey(), 'application/json', function (ev) {
       var list = null;
       try { list = JSON.parse(ev.body).results.map(oaAuthorInfo); } catch (e) { list = null; }
       if (list === null) { cb({ authors: [], failed: 1, note: ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today. A free OpenAlex key (AI services) gives far more.' : 'OpenAlex could not be reached.' }); return; }
@@ -271,12 +271,12 @@
     var out = [], page = 1;
     var extra = keywords && keywords.length ? '&search=' + encodeURIComponent(keywordQuery(keywords)) : '';
     (function next() {
-      L.get(OA + 'works?per-page=100&page=' + page + '&sort=publication_date:desc&select=' + OA_FIELDS + '&filter=author.id:' + authorId + extra + oaKey(), 'application/json', function (ev) {
+      L.get(OA + 'works?per-page=200&page=' + page + '&sort=publication_date:desc&select=' + OA_FIELDS + '&filter=author.id:' + authorId + extra + oaKey(), 'application/json', function (ev) {
         var list = null, count = 0;
         try { var d = JSON.parse(ev.body); list = d.results.map(oaToRef); count = d.meta.count; } catch (e) { list = null; }
         if (list === null) { cb({ results: marked(out), failed: out.length ? 0 : 1, note: out.length ? '' : (ev.status === 429 ? 'OpenAlex\u2019s free allowance is used up for today.' : 'OpenAlex could not be reached.') }); return; }
         out = out.concat(list.filter(function (r) { return r.title; }));
-        if (out.length < count && page < 3) { page++; next(); return; }
+        if (out.length < count && page < 2) { page++; next(); return; }
         cb({ results: marked(out), failed: 0, note: count > out.length ? 'The ' + out.length + ' newest of ' + count + '.' : '' });
       });
     })();
@@ -406,11 +406,14 @@
   // ---------------------------------------------------------------- citations (OpenAlex, Europe PMC as fallback)
 
   var OA = 'https://api.openalex.org/';
+  // what an author's record is read for (oaAuthorInfo): asked for alone, a tenth of the whole record
+  var OA_AUTHOR = 'id,display_name,orcid,last_known_institutions,affiliations,works_count,topics';
   var OA_FIELDS = 'id,doi,display_name,publication_year,publication_date,type,authorships,primary_location,biblio,ids,abstract_inverted_index,best_oa_location,open_access,is_retracted';
 
   function oaKey() {
-    var k = S.getMeta('openalex_key', '');
-    return k ? '&api_key=' + encodeURIComponent(k) : '';
+    // the key, if any, and your email (as set for Unpaywall): OpenAlex's polite pool answers faster and more reliably
+    var k = S.getMeta('openalex_key', ''), m = S.getMeta('unpaywall_email', '');
+    return (k ? '&api_key=' + encodeURIComponent(k) : '') + (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m) ? '&mailto=' + encodeURIComponent(m) : '');
   }
 
   function invertedAbstract(inv) {

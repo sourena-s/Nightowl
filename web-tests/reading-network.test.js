@@ -79,7 +79,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   // a tap: full name and affiliation
   await page.locator('.rg-node', { hasText: 'Apteryx' }).click(); await wait(800);
   const card = await page.textContent('.sheet');
-  ok(/Kiwi Apteryx/.test(card) && /You read them/.test(card) && /Open author/.test(card), 'tapped: full name and more (' + card.slice(0, 120) + ')');
+  ok(/Kiwi Apteryx/.test(card) && /You read them/.test(card) && /Open their page/.test(card), 'tapped: full name and more (' + card.slice(0, 120) + ')');
   await page.screenshot({ path: '/tmp/reading-card.png', fullPage: false });
   await page.keyboard.press('Escape'); await wait(300);
   await page.click('.rg-part:nth-child(1)'); await wait(300);

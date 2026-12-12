@@ -169,7 +169,10 @@ final class Feed {
         ensure(db);
         long now = System.currentTimeMillis();
         int added = 0;
-        quota = false;
+        // OpenAlex said "too many" not long ago: not asked again until the hour is over (each start would ask again)
+        long waitUntil = 0;
+        try { waitUntil = Long.parseLong(meta(db, "openalex_wait_until")); } catch (NumberFormatException e) { waitUntil = 0; }
+        quota = now < waitUntil;
         String oaKey = meta(db, "openalex_key");
         Settings set = new Settings(db);
         synchronized (notes) { notes.clear(); }
@@ -188,7 +191,11 @@ final class Feed {
                 try {
                     if (!c.getString(4).isEmpty() && !plan.skip && !quota) added += openalex(db, id, c.getString(4), plan, first, checked, now, agent, oaKey, "");
                 } catch (Exception e) {
-                    if (String.valueOf(e.getMessage()).contains("429")) quota = true;
+                    if (String.valueOf(e.getMessage()).contains("429")) {
+                        quota = true;
+                        try { db.execSQL("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)", new Object[] { "openalex_wait_until", String.valueOf(now + 3600L * 1000) }); }
+                        catch (Exception ignored) { /* kept for this run only */ }
+                    }
                     ok = false;
                 }
                 try {
@@ -225,7 +232,10 @@ final class Feed {
         ensure(db);
         long now = System.currentTimeMillis();
         int added = 0;
-        quota = false;
+        // OpenAlex said "too many" not long ago: not asked again until the hour is over (each start would ask again)
+        long waitUntil = 0;
+        try { waitUntil = Long.parseLong(meta(db, "openalex_wait_until")); } catch (NumberFormatException e) { waitUntil = 0; }
+        quota = now < waitUntil;
         String oaKey = meta(db, "openalex_key");
         Settings set = new Settings(db);
         Cursor c = db.rawQuery("SELECT f.id, f.q_openalex, f.keywords, (SELECT MIN(pubdate) FROM feed WHERE follow_id = f.id AND pubdate <> '') "
@@ -419,6 +429,9 @@ final class Feed {
                 + (filter.isEmpty() ? "" : "&filter=" + filter) + rest
                 + (search.isEmpty() ? "" : "&search=" + URLEncoder.encode(search, "UTF-8"))
                 + (key.isEmpty() ? "" : "&api_key=" + URLEncoder.encode(key, "UTF-8"));
+        // your email (as set for Unpaywall): OpenAlex's polite pool, faster and more reliable
+        String mail = meta(db, "unpaywall_email");
+        if (mail.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) url += "&mailto=" + URLEncoder.encode(mail, "UTF-8");
         JSONArray list = new JSONObject(get(url, "application/json", agent)).getJSONArray("results");
         int added = 0;
         // all 100 in one transaction: one write to storage instead of one per paper

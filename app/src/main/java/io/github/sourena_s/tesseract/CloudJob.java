@@ -7,7 +7,7 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 
-/** About every 15 minutes (Android may batch it), while signed in: notifies about new followers and messages. */
+/** About every hour (Android may batch it), while signed in and the battery is not low: notifies about new followers and messages. */
 public class CloudJob extends JobService {
 
     private static final int JOB_ID = 4712;
@@ -19,9 +19,13 @@ public class CloudJob extends JobService {
             js.cancel(JOB_ID);
             return;
         }
+        // the same job already waiting: left as it is (scheduling again would start its wait afresh at every launch)
+        JobInfo had = js.getPendingJob(JOB_ID);
+        if (had != null && had.isPeriodic() && had.getIntervalMillis() == 60L * 60 * 1000) return;
         JobInfo info = new JobInfo.Builder(JOB_ID, new ComponentName(context, CloudJob.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPeriodic(15L * 60 * 1000)
+                .setRequiresBatteryNotLow(true)
+                .setPeriodic(60L * 60 * 1000, 15L * 60 * 1000)
                 .setPersisted(true)
                 .build();
         js.schedule(info);

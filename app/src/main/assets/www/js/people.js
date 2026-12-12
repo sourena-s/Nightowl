@@ -285,7 +285,7 @@
     var global = (journal ? S.journalGroups() : S.authorGroups()).groups;
     function groupsNode(groups) {
       var box = h('span.kw-groups-inline');
-      groups.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', '\u222a')); box.appendChild(ui.groupNode(g)); });
+      groups.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', 'or')); box.appendChild(ui.groupNode(g)); });
       return box;
     }
     host.appendChild(h('button.person-row.all-row.logic-global', { type: 'button', role: 'listitem', onclick: ui.guard(journal ? ui.editJournalGroups : ui.editAuthorGroups) },
@@ -621,7 +621,7 @@
     D.clear(view.main);
     if (!st.configured) {
       view.main.appendChild(h('div.empty.empty-compact', D.placeholder(72), h('h2.empty-title', 'The network is not set up'),
-        h('p.empty-text', 'This version of Tesseract is not connected to the authors\u2019 network yet. Your library works as before. The authors and journals you read are under Search, Reading.')));
+        h('p.empty-text', 'This version of Tesseract is not connected to the authors\u2019 network yet. Your library works as before. The authors and journals you read are under Search logic, Reading authors and Reading journals.')));
       return;
     }
     if (!st.signedIn) { if (member()) setMember(null); renderJoin(); return; }
@@ -1889,7 +1889,7 @@
     function groupsLine(kw, none) {
       if (!kw || !kw.length) return h('span.person-sub', none || 'Every new paper');
       var box = h('span.person-sub.kw-line');
-      kw.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', '\u222a')); box.appendChild(ui.groupNode(g)); });
+      kw.forEach(function (g, i) { if (i) box.appendChild(h('span.kw-or', 'or')); box.appendChild(ui.groupNode(g)); });
       return box;
     }
     function section(title, items, badge) {
