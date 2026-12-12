@@ -4416,10 +4416,25 @@
   /** The open paper: authors, where it appeared, the abstract, who sent it and their note, Add to library, and a menu. */
   var followedNames = [];   // people you follow on the network, as last loaded by the Public library
 
+  /**
+   * The authors and journals you read: asked for once per author or per paper while one screen is drawn, so read once
+   * and kept until either library changes (they are added and removed only here, which counts as a change).
+   * { authors: [author keys, with the people you follow on the network], journals: { 'r:' + folded label: label } }
+   */
+  var readMemo = null;
+  function readNames() {
+    var at = S.generation() + '|' + OWN.generation();
+    if (readMemo && readMemo.at === at && readMemo.store === S && readMemo.net === followedNames) return readMemo;
+    var fs = S.follows(), journals = {};
+    fs.forEach(function (f) { if (f.kind === 'journal') journals['r:' + U.fold(f.label)] = f.label; });
+    var authors = fs.filter(function (f) { return f.kind === 'author'; }).map(function (f) { return f.label; }).concat(followedNames)
+      .map(function (n) { return O.authorKey(n); });
+    return (readMemo = { at: at, store: S, net: followedNames, authors: authors, journals: journals });
+  }
+
   /** True for an author you read (privately) or follow on the network. */
   function knownAuthor(name) {
-    var keys = S.follows().filter(function (f) { return f.kind === 'author'; }).map(function (f) { return f.label; }).concat(followedNames)
-      .map(function (n) { return O.authorKey(n); });
+    var keys = readNames().authors;
     var p = String(name).split(','), flipped = p.length > 1 ? p[1].trim() + ' ' + p[0].trim() : name;   // "Noctua, Athene" as "Athene Noctua"
     return keys.some(function (k) { return O.sameAuthor(k, name) || O.sameAuthor(k, flipped); });
   }
@@ -4692,10 +4707,10 @@
     var shown = PAGE;          // papers drawn; scrolling to the end draws the next 100
     var loadingMore = false;   // older papers being fetched
     var noMore = false;        // the sources had nothing older last time
-    // near the end of the list: draw the next 100 already here; older papers are fetched only with Load more
+    // near the end of the list: the next papers already here are added below; older papers are fetched only with Load more
     body.addEventListener('scroll', function () {
       if (body.scrollTop + body.clientHeight < body.scrollHeight - 600) return;
-      if (lastShownAll === false) { shown += PAGE; draw(lastItems, lastWaiting, true); }
+      if (lastShownAll === false) showMore();
     });
     function loadOlder() {
       if (loadingMore || noMore || feedQuery || !bridge.feedMore || demo) return;
@@ -5159,8 +5174,8 @@
         var under = filedUnder(x, page);
         if (only) {
           if (page === 2) {   // a journal chosen may be the one you read that brought the paper
-            var names = {};
-            S.follows().forEach(function (f) { if (f.kind === 'journal') names[journalKey(f.label)] = shortJournal(M.cleanJournal(f.label)); });
+            var names = {}, read = readNames().journals;
+            Object.keys(read).forEach(function (k) { names[journalKey(read[k])] = shortJournal(M.cleanJournal(read[k])); });
             under.forEach(function (u) { names[u.key] = u.name; });
             under = journalKeys(x).map(function (k) { return { key: k, name: names[k] || k.slice(2) }; });
           }
@@ -5305,8 +5320,7 @@
     // a paper's journals: where it appeared, and the journal you read that brought it (one key for a journal either way)
     function journalKey(name) { var j = M.cleanJournal(name || ''); return j ? 'j:' + U.fold(j) : ''; }
     function journalKeys(x) {
-      var out = [], own = journalKey(x.ref && x.ref.journal), readBy = {};
-      S.follows().forEach(function (f) { if (f.kind === 'journal') readBy['r:' + U.fold(f.label)] = f.label; });
+      var out = [], own = journalKey(x.ref && x.ref.journal), readBy = readNames().journals;
       if (own) out.push(own);
       (x.sources || []).forEach(function (src) { if (src.role === 'journal' && readBy[src.key]) { var k = journalKey(readBy[src.key]); if (k && out.indexOf(k) < 0) out.push(k); } });
       return out;
@@ -5330,12 +5344,13 @@
       var scroll = body.scrollTop;
       if (!keepScroll) shown = Math.max(PAGE, shown);
       D.clear(body);
+      flat = null;
       if (!bodyOnly || !feedPagesNow || !feedPagesNow.isConnected) drawLabels(items);
       if (!items.length) {
         if (!waiting && !refreshing) {
           body.appendChild(h('div.empty.bookcase-empty',
             h('h2.empty-title', 'Nothing here yet'),
-            h('p.empty-text', 'Read authors from My network (privately) and their new papers arrive here. Follow authors on the Tesseract network and the papers they share arrive too.')));
+            h('p.empty-text', 'Read authors and journals in Search logic (privately) and their new papers arrive here. Follow people on the Tesseract network and the papers they share arrive too.')));
         }
         return;
       }
@@ -5366,28 +5381,47 @@
         lastShownAll = true;
         drawBoxes(list);
       } else {
+        flat = { list: list, fresh: fresh, done: done, lowPart: lowPart };
         lastShownAll = list.length <= shown;
-        list.slice(0, shown).forEach(function (x, i) {
-          if (fresh && i === fresh && !feedQuery) body.appendChild(h('div.fresh-end', { 'aria-hidden': 'true' }));
-          body.appendChild(feedCard(x));
-        });
+        addCards(0, shown);
       }
-      if (lastShownAll) {
-        if (loadingMore) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding older papers\u2026')));
-        else if (noMore && !feedQuery) body.appendChild(h('p.case-status.search-note.caught-up', icon('check', 14), 'You\u2019re all caught up'));
-        else if (!feedQuery && bridge.feedMore && !demo) body.appendChild(h('button.btn.btn-quiet.btn-block.feed-load-more', { type: 'button', onclick: guard(loadOlder) }, 'Load more'));
-      }
-      if (done.length && lastShownAll) {
+      if (lastShownAll) drawTail(done, lowPart);
+      body.scrollTop = scroll;
+    }
+    // the papers drawn one by one by the last draw, in order, and what comes after the last of them: kept, so that
+    // scrolling on adds the next papers below without drawing the ones above again (null: boxes, or nothing drawn)
+    var flat = null;
+    function addCards(from, to) {
+      flat.list.slice(from, to).forEach(function (x, k) {
+        if (flat.fresh && from + k === flat.fresh && !feedQuery) body.appendChild(h('div.fresh-end', { 'aria-hidden': 'true' }));
+        body.appendChild(feedCard(x));
+      });
+    }
+    /** Under the last paper: older ones being fetched (or Load more, or caught up), then the papers moved to the Personal library and those out of scope. */
+    function drawTail(done, lowPart) {
+      if (loadingMore) body.appendChild(h('div.online-status.case-status', h('div.spinner', { 'aria-hidden': 'true' }), h('span', 'Finding older papers\u2026')));
+      else if (noMore && !feedQuery) body.appendChild(h('p.case-status.search-note.caught-up', icon('check', 14), 'You\u2019re all caught up'));
+      else if (!feedQuery && bridge.feedMore && !demo) body.appendChild(h('button.btn.btn-quiet.btn-block.feed-load-more', { type: 'button', onclick: guard(loadOlder) }, 'Load more'));
+      if (done.length) {
         // copied to the Personal library before this visit: after a green line, a green box, folded to author et al. rows
         body.appendChild(h('div.moved-part', feedBox('Moved to Personal library', '\u0000moved', done.slice(0, 300), false, '#3fae6a')));
       }
-      var part = null;
-      if (lowPart.length && lastShownAll) {
+      if (lowPart.length) {
         // out of scope: after the orange line, a grey box, folded to first author et al. (year) rows, opened to the papers
-        part = h('div.low-part', feedBox('Out of scope', '\u0000low', lowPart.slice(0, 300), true));
+        body.appendChild(h('div.low-part', feedBox('Out of scope', '\u0000low', lowPart.slice(0, 300), true)));
       }
-      if (part) body.appendChild(part);
-      body.scrollTop = scroll;
+    }
+    /**
+     * Scrolled near the end: the next papers are added under the ones already drawn. Those stay as they are (an open
+     * paper stays open, its panel and a note being typed stay), and each paper is drawn once.
+     */
+    function showMore() {
+      if (!flat) { shown += PAGE; draw(lastItems, lastWaiting, true); return; }
+      var from = shown;
+      shown += PAGE;
+      addCards(from, shown);
+      lastShownAll = flat.list.length <= shown;
+      if (lastShownAll) drawTail(flat.done, flat.lowPart);
     }
 
 
@@ -5510,6 +5544,15 @@
     }
     return LABEL_COLOURS[labelMap[k] % LABEL_COLOURS.length];
   }
+
+  // a paper box with the keyboard's focus (reached with Tab): Enter or Space opens or closes it, as a tap does
+  doc.addEventListener('keydown', function (e) {
+    if ((e.key !== 'Enter' && e.key !== ' ') || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target;
+    if (!t || !t.classList || !t.classList.contains('pcard')) return;
+    e.preventDefault();
+    (t.querySelector('.pcard-head') || t).click();
+  });
 
   /** Buttons inside a paper box: their taps and holds are theirs, not the box's (no opening, no choosing). */
   function quiet(node) {
@@ -8048,7 +8091,14 @@
       // handled without closing anything (choosing ended, or back to the Personal library): keep a step to come back to
       if (handled && stack.length + D.overlayCount() === before) historyStep();
     }));
-    // the app always opens on the Personal library (the address names the tab, but does not choose it at start)
+    // the app opens on the Personal library (the #tab the address keeps is not followed at start), unless the link asks
+    // for a tab with ?open= (private, public, search, network), as a tap on a new-papers notification does
+    var want = /[?&]open=(private|public|search|network)\b/.exec(root.location.search || '');
+    if (want) {
+      var tabOf = { private: 'folders', public: 'feed', search: 'library', network: 'network' }[want[1]];
+      try { root.history.replaceState(root.history.state, '', root.location.pathname + (root.location.hash || '')); } catch (e) { /* not allowed */ }
+      if (roots[tabOf]) root.setTimeout(guard(function () { if (!tourOn) showRoot(tabOf); }), 0);
+    }
 
     // keys: / searches, 1 to 4 switch tabs, n adds a paper, Esc goes back (sheets close themselves on Esc)
     doc.addEventListener('keydown', guard(function (e) {

@@ -424,12 +424,14 @@
     }
     // first: older papers come in as already seen (shown, not counted as new); countShown: count every paper shown
     function store(follow, key, kindName, raw, date, first, now, want, countShown, note) {
-      var state = (!want || inLibrary(key)) ? 2 : (first && isOld(date, now) ? 1 : 0);
+      // 5: it does not match what you read; judged again when that changes (starting a follow afresh keeps only 2 and
+      // 4). 2: in your library already. Neither is shown, so only its key is kept, not its record (as Feed.java)
+      var state = !want ? 5 : inLibrary(key) ? 2 : (first && isOld(date, now) ? 1 : 0);
       var had = rows('SELECT 1 FROM feed WHERE follow_id = ? AND key = ?', [follow, key]).length > 0;
       if (had) return 0;
-      db.run('INSERT OR IGNORE INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, ?, ?)', [follow, key, kindName, raw, date || '', now, state]);
+      db.run('INSERT OR IGNORE INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, ?, ?)', [follow, key, kindName, state >= 2 ? '' : raw, date || '', now, state]);
       if (state === 0 && note && !first && !countShown) notes.push(note);
-      return countShown ? (state !== 2 ? 1 : 0) : (state === 0 ? 1 : 0);
+      return countShown ? (state <= 1 ? 1 : 0) : (state === 0 ? 1 : 0);
     }
     var quota = false;   // OpenAlex refused: the day's allowance is used up
     function getJson(url) { return fetch(url, { headers: { Accept: 'application/json' } }).then(function (r) { if (r.status === 429 && /openalex/.test(url)) quota = true; if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }

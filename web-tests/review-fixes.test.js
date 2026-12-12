@@ -1,0 +1,157 @@
+/*
+ * Fixes from the December review: scrolling the Public library keeps an open paper open; a paper box opens from the
+ * keyboard; the authors and journals you read are read once per drawing, not once per author or paper; a link with
+ * ?open=public opens the Public library; text fields on an iPhone are 16px (Safari does not zoom into them).
+ * Run: node web-tests/review-fixes.test.js   (needs Playwright)
+ */
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { chromium, devices } = require('playwright');
+const { openApp } = require('./harness');
+
+let passed = 0, failed = 0;
+function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' + label); } }
+
+async function phone() {
+  const app = await openApp({ stayHome: true });
+  const page = app.page;
+  await page.evaluate(() => {
+    const S = TESS.store, M = TESS.model, A = window.Android;
+    const authors = ['Noctua, Athene', 'Alba, Tyto'];
+    for (let a = 0; a < 120; a++) authors.push('Consortium' + a + ', Member');
+    S.importRefs([M.normalizeRef({ type: 'article', title: 'A paper with a large consortium', doi: '10.5555/big', year: 2025, date: '2025-05-01', journal: 'Brain', authors: authors, tags: ['Tau'] }),
+      M.normalizeRef({ type: 'article', title: 'A small paper', doi: '10.5555/small', year: 2024, journal: 'Neuron', authors: ['Alba, Tyto'], tags: ['Tau'] })]);
+    const fids = [];
+    for (let i = 0; i < 6; i++) fids.push(S.addFollow({ kind: i % 3 ? 'author' : 'journal', label: (i % 3 ? 'Reader ' : 'Journal ') + i, oa: i % 3 ? 'filter=author.id:A' + i : 'filter=primary_location.source.id:S' + i, keywords: [] }));
+    fids.forEach((id) => S.setReadsAll(id, true));
+    for (let i = 0; i < 120; i++) {
+      const d = new Date(Date.UTC(2026, 11, 9) - i * 3 * 3600 * 1000).toISOString().slice(0, 10);
+      const raw = JSON.stringify({ id: 'https://openalex.org/W' + i, doi: 'https://doi.org/10.6666/f' + i, display_name: 'Feed paper ' + i, publication_year: 2026, publication_date: d, type: 'article',
+        authorships: [{ author: { id: 'A1', display_name: 'Reader 1' }, author_position: 'first' }], primary_location: { source: { display_name: ['Nature', 'Brain', 'Neuron'][i % 3] } }, abstract: 'Sleep. '.repeat(40) });
+      A.dbExec('INSERT INTO feed (follow_id, key, kind, raw, pubdate, found, state) VALUES (?, ?, ?, ?, ?, ?, 1)', JSON.stringify([fids[i % 6], 'doi:10.6666/f' + i, 'openalex', raw, d, Date.now() - i]));
+    }
+    window.__follows = 0;
+    const q = A.dbQuery;
+    A.dbQuery = function (sql) { if (/FROM follows f ORDER BY f\.label/.test(sql)) window.__follows++; return q.apply(A, arguments); };
+  });
+
+  // ---- the Public library: scrolling on adds papers below and leaves an open paper as it is
+  await page.click('.tab[data-root=feed]');
+  await page.waitForSelector('.view-feed .pcard');
+  const scroll = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const body = document.querySelector('.view-feed .view-body');
+    const first = body.querySelectorAll('.pcard'), n0 = first.length, card = first[4];
+    card.querySelector('.pcard-title').click();
+    await wait(400);
+    body.scrollTop = body.scrollHeight;
+    await wait(500);
+    return { n0, n1: body.querySelectorAll('.pcard').length, sameNode: document.body.contains(card), open: card.classList.contains('is-open') };
+  });
+  ok(scroll.n1 > scroll.n0, 'scrolling to the end adds the next papers (' + scroll.n0 + ' -> ' + scroll.n1 + ')');
+  ok(scroll.sameNode && scroll.open, 'the paper opened before stays in the page and open');
+
+  // ---- a Journals chip: the journals you read are read once, not once per paper
+  const chip = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const fold = document.querySelector('.view-feed .fold-btn');
+    if (fold.getAttribute('aria-expanded') !== 'true') fold.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }));
+    await wait(300);
+    const c = document.querySelector('.view-feed .kw-page3 .label-chip');
+    if (!c) return null;
+    window.__follows = 0;
+    c.click();
+    await wait(300);
+    return window.__follows;
+  });
+  ok(chip !== null && chip <= 4, 'a Journals chip reads what you read a few times at most (' + chip + ' times, 120 papers)');
+
+  // ---- the Personal library: a paper with 122 authors opens without one query per author; Enter opens a box
+  await page.click('.tab[data-root=folders]');
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { const b = document.querySelector('.view-folders .feed-boxes'); if (b.getAttribute('aria-pressed') === 'true') b.click(); });
+  await page.waitForSelector('.view-folders .pcard');
+  const big = await page.evaluate(async () => {
+    const c = Array.from(document.querySelectorAll('.view-folders .pcard')).filter((x) => /large consortium/.test(x.textContent))[0];
+    window.__follows = 0;
+    c.querySelector('.pcard-title').click();
+    await new Promise((r) => setTimeout(r, 400));
+    return { open: c.classList.contains('is-open'), follows: window.__follows };
+  });
+  ok(big.open && big.follows <= 2, 'opening a paper with 122 authors reads what you read at most twice (' + big.follows + ')');
+  const key = await page.evaluate(async () => {
+    const c = Array.from(document.querySelectorAll('.view-folders .pcard')).filter((x) => /A small paper/.test(x.textContent))[0];
+    c.focus();
+    return document.activeElement === c;
+  });
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  ok(key && await page.evaluate(() => Array.from(document.querySelectorAll('.view-folders .pcard')).filter((x) => /A small paper/.test(x.textContent))[0].classList.contains('is-open')), 'Enter on a focused paper box opens it');
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(300);
+  ok(!(await page.evaluate(() => Array.from(document.querySelectorAll('.view-folders .pcard')).filter((x) => /A small paper/.test(x.textContent))[0].classList.contains('is-open'))), 'Space closes it again');
+  ok(!app.errors.length, 'no page errors: ' + app.errors.join('; '));
+  await app.browser.close();
+}
+
+const APP = path.join(__dirname, '..', 'docs', 'app');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2' };
+
+async function web() {
+  const server = http.createServer((req, res) => {
+    let p = decodeURIComponent(req.url.split('?')[0]).replace(/^\/app\/?/, '/');
+    if (p === '/' || p === '') p = '/index.html';
+    const file = path.join(APP, p);
+    if (!file.startsWith(APP) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  }).listen(0);
+  const base = 'http://127.0.0.1:' + server.address().port + '/app/';
+  const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+
+  const desk = await browser.newContext({ viewport: { width: 900, height: 800 } });
+  await desk.addInitScript(() => { window.__noTourOffer = true; });
+  await desk.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 503, body: 'offline in the test' }));
+  const page = await desk.newPage();
+  await page.goto(base + '?open=public');
+  await page.waitForSelector('.view-folders', { state: 'attached', timeout: 20000 });
+  await page.waitForTimeout(500);
+  ok(await page.evaluate(() => (document.querySelector('.tab.is-on') || {}).getAttribute('data-root')) === 'feed', '?open=public opens on the Public library');
+  ok(!/open=/.test(page.url()), 'and the address no longer asks for it (a reload opens the Personal library)');
+  await page.goto(base + '#public');
+  await page.waitForSelector('.view-folders', { state: 'attached', timeout: 20000 });
+  await page.waitForTimeout(500);
+  ok(await page.evaluate(() => (document.querySelector('.tab.is-on') || {}).getAttribute('data-root')) === 'folders', 'an address with only #public still opens on the Personal library');
+
+  const iphone = await browser.newContext(devices['iPhone 13']);
+  await iphone.addInitScript(() => { window.__noTourOffer = true; });
+  await iphone.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.fulfill({ status: 503, body: 'offline in the test' }));
+  const ip = await iphone.newPage();
+  await ip.goto(base);
+  await ip.waitForSelector('.view-folders', { timeout: 20000 });
+  const small = await ip.evaluate(() => {
+    const specs = ['input.input', 'input.search-input', 'textarea.input', 'textarea.input.panel-note', 'textarea.input.is-serif.pv-note-input', 'textarea.input.import-area',
+      'input.input.org-chip-edit', 'textarea.input.ai-prompt', 'textarea.input.ai-guide', 'textarea.input.dev-invite-box', 'textarea.msg-input', 'select.input'];
+    return specs.filter((spec) => {
+      const p = spec.split('.'), el = document.createElement(p[0]);
+      p.slice(1).forEach((c) => el.classList.add(c));
+      document.body.appendChild(el);
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      el.remove();
+      return size < 16;
+    });
+  });
+  ok(!small.length, 'on an iPhone every text field is at least 16px (under: ' + small.join(', ') + ')');
+  await browser.close();
+  server.close();
+}
+
+(async () => {
+  await phone();
+  await web();
+  console.log('review-fixes: ' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -82,6 +82,11 @@
     ['preprint', "preprint TEXT NOT NULL DEFAULT ''"]
   ];
 
+  // A whole record as rowToRef reads it: the record's own columns, without the keys worked out from them for searching
+  // and sorting (search alone repeats the title, authors, abstract and note, so SELECT * carried each record twice
+  // across the bridge)
+  var FULL = ['id'].concat(COLS.map(function (c) { return c[1]; }), ['starred', 'pdf', 'pdf_name', 'pdf_size', 'added', 'modified', 'notices', 'checked']).join(', ');
+
   function init(b) {
     metaMemo = null;
     bridge = b;
@@ -225,7 +230,7 @@
   }
 
   function get(id) {
-    var rows = query('SELECT * FROM refs WHERE id = ?', [Number(id)]);
+    var rows = query('SELECT ' + FULL + ' FROM refs WHERE id = ?', [Number(id)]);
     return rows.length ? rowToRef(rows[0]) : null;
   }
 
@@ -426,6 +431,24 @@
   }
 
   /**
+   * The ids of every paper a search finds, as find() finds them (the record fields first; when nothing matches, the
+   * abstracts): { ids: { id: 1 }, inAbstract }. Only the ids are read, and all of them, so a search that matches
+   * thousands of papers neither carries their records along nor stops at list()'s limit of 2000.
+   */
+  function matchIds(q) {
+    var ids = {}, n = 0;
+    function take(r) { ids[Number(r.id)] = 1; n++; }
+    var w = buildWhere({ q: q });
+    query('SELECT id FROM refs' + w.sql, w.args).forEach(take);
+    if (n || !U.fold(q)) return { ids: ids, inAbstract: false };
+    var terms = parseQuery(q).filter(function (t) { return !t.neg && t.text; });
+    if (!terms.length) return { ids: ids, inAbstract: false };
+    query('SELECT id FROM refs WHERE ' + terms.map(function () { return 'abstract' + LIKE; }).join(' AND '),
+      terms.map(function (t) { return likeArg(t.text); })).forEach(take);
+    return { ids: ids, inAbstract: true };
+  }
+
+  /**
    * The Personal library's papers, newest first, narrowed by labels and the search box.
    * opts: { tags: [..], any: bool (else all of them), untagged: bool, years: [..] (any of them), q, limit, offset }
    * -> { rows, total, inAbstract }
@@ -435,9 +458,8 @@
     var want = (opts.tags || []).map(U.fold).filter(Boolean);
     var allow = null, inAbstract = false;
     if (opts.q && U.fold(opts.q)) {
-      var hit = find(opts.q, 100000);
-      allow = {};
-      hit.rows.forEach(function (r) { allow[r.id] = 1; });
+      var hit = matchIds(opts.q);
+      allow = hit.ids;
       inAbstract = hit.inAbstract;
     }
     var ids = [];
@@ -490,9 +512,8 @@
   function tagIndexNow(opts) {
     var allow = null, inAbstract = false;
     if (opts.q && U.fold(opts.q)) {
-      var hit = find(opts.q, 100000);
-      allow = {};
-      hit.rows.forEach(function (r) { allow[r.id] = 1; });
+      var hit = matchIds(opts.q);
+      allow = hit.ids;
       inAbstract = hit.inAbstract;
     }
     var out = [];
@@ -555,7 +576,7 @@
 
   /** Only the records with a PDF (the backup lists their files): not the whole library. */
   function withPdfs() {
-    return query("SELECT * FROM refs WHERE pdf <> '' ORDER BY id").map(rowToRef);
+    return query('SELECT ' + FULL + " FROM refs WHERE pdf <> '' ORDER BY id").map(rowToRef);
   }
 
   /** Every record matching opts (for export), read in chunks. */
@@ -563,7 +584,7 @@
     var w = buildWhere(opts || {});
     var out = [], offset = 0, chunk;
     do {
-      chunk = query('SELECT * FROM refs' + w.sql + ' ORDER BY id LIMIT 400 OFFSET ' + offset, w.args);
+      chunk = query('SELECT ' + FULL + ' FROM refs' + w.sql + ' ORDER BY id LIMIT 400 OFFSET ' + offset, w.args);
       for (var i = 0; i < chunk.length; i++) out.push(rowToRef(chunk[i]));
       offset += chunk.length;
     } while (chunk.length === 400);
@@ -632,7 +653,7 @@
     var gone = {};
     from.forEach(function (t) { gone[U.fold(t)] = 1; });
     to = U.capital(String(to || '').replace(/\s+/g, ' ').trim());
-    var n = 0, stmts = [];
+    var n = 0, stmts = [], next = {};
     query("SELECT id, tags FROM refs WHERE tags <> ''").forEach(function (row) {
       var old = String(row.tags).split('\n').filter(Boolean);
       if (!old.some(function (t) { return has(gone, U.fold(t)); })) return;
@@ -643,12 +664,18 @@
         seen[k] = 1;
         out.push(x);
       });
-      var ref = get(Number(row.id));
-      if (!ref) return;
-      ref.tags = out;
-      stmts.push(updateStatement(Number(row.id), ref));
-      n++;
+      next[Number(row.id)] = out;
     });
+    // the papers that change, read 400 at a time (not one call per paper)
+    var ids = Object.keys(next);
+    for (var ri = 0; ri < ids.length; ri += 400) {
+      query('SELECT ' + FULL + ' FROM refs WHERE id IN (' + ids.slice(ri, ri + 400).map(Number).join(',') + ')').forEach(function (row) {
+        var ref = rowToRef(row);
+        ref.tags = next[ref.id];
+        stmts.push(updateStatement(ref.id, ref));
+        n++;
+      });
+    }
     // in transactions of 500: much quicker than one write per paper
     for (var bi = 0; bi < stmts.length; bi += 500) batch(stmts.slice(bi, bi + 500));
     var spare = spareTags().filter(function (t) { return !has(gone, U.fold(t)); });
@@ -882,10 +909,13 @@
     batch([{ sql: 'DELETE FROM feed WHERE follow_id = ?', args: [Number(id)] }, { sql: 'DELETE FROM follows WHERE id = ?', args: [Number(id)] }]);
   }
 
-  /** Feed entries to show (new and seen), newest first, one per paper. */
+  /**
+   * Feed entries to show (new and seen), newest first, one per paper. A row kept by its key alone (a paper a follow did
+   * not want, or one in the library already) has no record to show, even after it was marked with the others of its key.
+   */
   function feedItems(limit) {
     var rows = query('SELECT feed.key, feed.kind, feed.raw, feed.pubdate, feed.state, follows.label, follows.kind AS fkind FROM feed ' +
-      'JOIN follows ON follows.id = feed.follow_id WHERE feed.state IN (0, 1, 4) ORDER BY feed.pubdate DESC, feed.found DESC LIMIT ' + (limit || 300));
+      "JOIN follows ON follows.id = feed.follow_id WHERE feed.state IN (0, 1, 4) AND feed.raw <> '' ORDER BY feed.pubdate DESC, feed.found DESC LIMIT " + (limit || 300));
     var seen = {}, out = [];
     rows.forEach(function (r) {
       if (has(seen, r.key)) { seen[r.key].via.push(r.label); if (Number(r.state) === 0) seen[r.key].fresh = true; if (Number(r.state) === 4) seen[r.key].copied = true; return; }

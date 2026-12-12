@@ -86,8 +86,8 @@ screen like an app and works offline. The page says how, once, for each kind of 
 - Only one tab saves the library; a second tab says so and saves nothing. If the browser's storage cannot be read,
   Tesseract says so and does not save over it.
 - On a computer: drop a citation file on the page or paste citation text to import it; `/` searches, `1`-`4` switch
-  tabs, `n` adds a paper, Esc and the browser's Back close what is open; `#private`, `#public`, `#search`, `#network`
-  open a tab directly.
+  tabs, `n` adds a paper, Esc and the browser's Back close what is open; a link ending in `?open=public` (or `private`, `search`,
+  `network`) opens on that tab, as a tap on a new-papers notification does.
 - PDFs are not kept: *PDF online* opens the free copy (or the article page) in a new tab.
 - New papers from the authors and journals you follow are checked when the page opens.
 - AI runs only through the online services (Claude, Gemini, Groq and others), not on the phone.

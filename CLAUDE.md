@@ -52,7 +52,10 @@ them, deploy by hand (this computer is signed in and linked to the project):
 npm test                                          # check its exit code, not only its output
 node supabase/tests/functions.test.mjs
 sh supabase/tests/run.sh                          # needs a local Postgres (PGHOST, PGPORT, PGUSER)
-node web-tests/shared-library.test.js             # Playwright; also follow-requests, people-tab, chip-boxes, journal-filter, organise-parallel, organise-actions, ai-test, logic-all, swipe-panel, profile-feed, speed-safety, web-safety, developer-invite, devices, account-sync, account-switch, account-emails, export-profile, tour
+node web-tests/shared-library.test.js             # Playwright; also follow-requests, people-tab, chip-boxes, journal-filter, organise-parallel, organise-actions, ai-test, logic-all, swipe-panel, profile-feed, speed-safety, web-safety, developer-invite, devices, account-sync, account-switch, account-emails, export-profile, tour, feed-relogic, review-fixes
 ```
+
+On 12 December 2026 `profile-feed` (3 checks) and `account-sync` (4 checks) also fail on main: they expect no square on a topic
+page with no chip on, which the cross shown on every topic changed.
 
 The older browser tests (`ui`, `people`, `ribbon`, `tags` and others) already fail on main; see the README's *Later*.

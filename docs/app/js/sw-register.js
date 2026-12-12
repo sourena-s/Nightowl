@@ -4,6 +4,11 @@
   var sw = root.navigator.serviceWorker;
   if (!sw || root.location.protocol !== 'https:') return;
   var hadController = !!sw.controller;
+  // a tap on a new-papers notification while Tesseract is open: the Public library
+  sw.addEventListener('message', function (e) {
+    var d = e.data || {};
+    if (d.tesseract === 'open' && root.TESS && root.TESS.views) { try { root.TESS.views.handleEvents([{ type: 'open', what: d.what }]); } catch (x) { /* not ready */ } }
+  });
   root.addEventListener('load', function () {
     sw.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
       // look for a new version when the page comes back into view, not only when it is opened

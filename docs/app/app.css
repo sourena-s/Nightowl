@@ -1049,6 +1049,8 @@ html[data-theme="day"] .toast-action { color: var(--amber); }
 html[data-theme="day"] .pcard { background: #ffffff; border-color: #dcdee8; }
 html[data-theme="day"] .pcard.is-open .pcard-head { background: #eef0f7; }
 html[data-theme="day"] .pcard-title { color: #15151a; }
+/* the abstract of an open paper: dark on the white box (its night colour is nearly white) */
+html[data-theme="day"] .pv-abstract p { color: #2a2a33; }
 html[data-theme="day"] .label-chip { color: color-mix(in srgb, var(--c) 70%, black); background: color-mix(in srgb, var(--c) 12%, white); }
 html[data-theme="day"] .label-chip.is-on { color: #ffffff; background: var(--c); }
 html[data-theme="day"] .ltag, html[data-theme="day"] .kw-chip { color: color-mix(in srgb, var(--c) 65%, black); background: color-mix(in srgb, var(--c) 16%, white); }
