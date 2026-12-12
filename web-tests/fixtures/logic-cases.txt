@@ -38,3 +38,57 @@ match	organise	Organizing principles	0
 search	tau, glia	("tau" AND "glia")
 search	brain ageing || epilepsy	("brain ageing" OR "brain aging") OR "epilepsy"
 search	@DNA, tumour	(("dna sequencing" OR "rna sequencing" OR "genome sequencing") AND ("tumour" OR "tumor"))
+# five-letter keywords ending in e match themselves and their forms
+match	mouse	A mouse model	0
+match	spine	Dendritic spines	0
+match	phase	A phase 2 trial	0
+# Greek letters by name, not dropped
+match	Aβ	Aβ oligomers	0
+match	Aβ	A study as reported	-
+match	alpha-synuclein	α-synuclein aggregation	0
+match	TNF-α	TNF signalling	-
+canon	Amyloid-β and α-synuclein	amyloid beta and alpha synuclein
+# British -our, -tre, -ise with any ending
+match	behaviour	Behavioural deficits	0
+match	behavioral	Behavioural deficits	0
+match	tumour	Tumourigenesis	0
+match	neighborhood	Neighbourhood effects	0
+match	metre	Distances in meters	0
+match	micrometre	A 5 micrometer bead	0
+match	fibre	White matter fiber tracts	0
+match	manoeuvre	The maneuver	0
+match	generalizability	Generalisability of results	0
+match	organizational	Organisational change	0
+# plurals
+match	antibody	Monoclonal antibodies	0
+match	therapy	Cell therapies	0
+match	metastasis	Brain metastases	0
+match	hypothesis	Two hypotheses	0
+match	analysis	A meta-analyses review	0
+match	neurons	A single neuron	0
+match	alzheimer's disease	Alzheimers disease progression	0
+match	process	Cellular processes	0
+match	use	Many uses	0
+match	AIDS	First aid kit	-
+match	mass	Mass spectrometry	0
+# text with spaces at its ends is still read as text
+match	tau	 Tau in AD 	0
+# ae and oe only in their stems
+match	DES	How does it work	-
+match	ape	APOE genotype	-
+match	oedema	Cerebral edema	0
+match	haemorrhage	Brain hemorrhage	0
+match	anaemia	Anemia in children	0
+match	paediatric	Pediatric cohort	0
+match	diarrhoea	Acute diarrhea	0
+# a Concept inside a Concept, one level
+concept	Outer	@Inner|glia
+concept	Inner	tau|amyloid
+match	@Outer	Tau study	0
+match	@Outer	Group B cells	-
+match	@Outer	Glial cells	0
+# two Concepts with the same name in canonical words: their keywords together
+concept	Tumour	Glioma
+concept	Tumor	Melanoma
+match	@Tumor	Glioma cells	0
+match	@Tumor	Melanoma cells	0

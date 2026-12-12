@@ -14,25 +14,39 @@
   'use strict';
   var TESS = root.TESS = root.TESS || {};
 
-  /** One word in its American spelling (the same rules in Logic.java). */
+  // British ae / oe, only in the stems that have them (not "does", "ape" or "aerobic")
+  var AE_OE = [['aem', 'em'], ['aesth', 'esth'], ['paed', 'ped'], ['aetiol', 'etiol'], ['gynaec', 'gynec'], ['faec', 'fec'], ['caes', 'ces'],
+    ['palaeo', 'paleo'], ['archaeo', 'archeo'], ['oedem', 'edem'], ['oestr', 'estr'], ['oesoph', 'esoph'], ['foet', 'fet'], ['coeli', 'celi'],
+    ['rrhoe', 'rrhe'], ['amoeb', 'ameb'], ['pnoe', 'pne'], ['manoeuv', 'maneuv'], ['homoeo', 'homeo']];
+
+  /** One word in its American spelling, plurals in -ies and -ses as their singular (the same rules in Logic.java). */
   function canonWord(w) {
     w = w.replace(/^ageing/, 'aging').replace(/^grey/, 'gray').replace(/^programme/, 'program').replace(/^aluminium/, 'aluminum')
       .replace(/^mould/, 'mold').replace(/^sulph/, 'sulf');
-    w = w.replace(/ae/g, 'e').replace(/oe/g, 'e');
-    w = w.replace(/^([a-z]{2,})our(s|ed|ing|ite|ites|able|less|ful)?$/, '$1or$2');
+    for (var i = 0; i < AE_OE.length; i++) if (w.indexOf(AE_OE[i][0]) >= 0) w = w.split(AE_OE[i][0]).join(AE_OE[i][1]);
+    w = w.replace(/^([a-z]{2,})our([a-z]*)$/, '$1or$2');
+    w = w.replace(/^([a-z]{3,}[aeiouy])ses$/, '$1sis');
+    w = w.replace(/^([a-z]{3,}[^aeiou])ies$/, '$1y');
     w = w.replace(/ys(e|es|ed|ing|er|ers)$/, 'yz$1');
-    w = w.replace(/^([a-z]{2,})is(e|es|ed|ing|ation|ations|er|ers)$/, '$1iz$2');
+    w = w.replace(/^([a-z]{2,})is(e|es|ed|ing|ings|ation|ations|ational|ationally|able|ability|er|ers)$/, '$1iz$2');
     w = w.replace(/([aeiou])ll(ed|ing|er|ers)$/, '$1l$2');
-    w = w.replace(/([^aeiou])tre(s|d)?$/, '$1ter$2');
+    w = w.replace(/([a-z])(t|b)re(s|d)?$/, '$1$2er$3').replace(/vre(s|d)?$/, 'ver$1');
     w = w.replace(/ogue(s)?$/, 'og$1');
     w = w.replace(/^(de|of)fence(s)?$/, '$1fense$2').replace(/^licence(s|d)?$/, 'license$1');
     return w;
   }
 
+  // Greek letters by name, so "A\u03b2" is "abeta" and "\u03b1-synuclein" is "alpha synuclein" (not dropped)
+  var GREEK = { '\u03b1': 'alpha', '\u03b2': 'beta', '\u03b3': 'gamma', '\u03b4': 'delta', '\u03b5': 'epsilon', '\u03b6': 'zeta', '\u03b7': 'eta',
+    '\u03b8': 'theta', '\u03b9': 'iota', '\u03ba': 'kappa', '\u03bb': 'lambda', '\u03bc': 'mu', '\u03bd': 'nu', '\u03be': 'xi', '\u03bf': 'omicron',
+    '\u03c0': 'pi', '\u03c1': 'rho', '\u03c2': 'sigma', '\u03c3': 'sigma', '\u03c4': 'tau', '\u03c5': 'upsilon', '\u03c6': 'phi', '\u03c7': 'chi',
+    '\u03c8': 'psi', '\u03c9': 'omega', '\u03d0': 'beta', '\u03d1': 'theta', '\u03d5': 'phi', '\u03f5': 'epsilon' };
+
   /** Lower case, no accents, no possessive 's, words separated by single spaces, each in its American spelling. */
   function canonWords(s) {
     var t = String(s || '').normalize ? String(s || '').normalize('NFKD') : String(s || '');
     t = t.replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'").replace(/'s\b/g, '').replace(/'/g, '');
+    t = t.replace(/[\u03b1-\u03c9\u03d0\u03d1\u03d5\u03f5]/g, function (c) { return GREEK[c] || ' '; });
     t = t.replace(/[^a-z0-9]+/g, ' ').trim();
     return t ? t.split(' ').map(canonWord) : [];
   }
@@ -56,9 +70,9 @@
    *  there or carrying on (a keyword of five letters or more), or with a short ending (glia: glial, tau: taus). */
   function hasPhrase(text, kw) {
     if (!kw) return false;
-    var lastWord = kw.slice(kw.lastIndexOf(' ') + 1);
-    // a longer keyword ending in e also stands for its other forms: organize, organizing, organization
-    if (lastWord.length >= 5 && lastWord.charAt(lastWord.length - 1) === 'e') { kw = kw.slice(0, -1); lastWord = lastWord.slice(0, -1); }
+    var lastWord = kw.slice(kw.lastIndexOf(' ') + 1), long = lastWord.length >= 5;
+    // a longer keyword ending in e also stands for its other forms: organize, organizing, organization (mouse: mouse, mice no)
+    if (long && lastWord.charAt(lastWord.length - 1) === 'e') { kw = kw.slice(0, -1); lastWord = lastWord.slice(0, -1); }
     var from = 0, needle = ' ' + kw;
     for (;;) {
       var i = text.indexOf(needle, from);
@@ -67,7 +81,7 @@
       if (text.charAt(end) === ' ') return true;
       var stop = text.indexOf(' ', end);
       var rest = text.slice(end, stop < 0 ? text.length : stop);
-      if (lastWord.length >= 5 || SHORT_ENDINGS.indexOf(rest) >= 0) return true;
+      if (long || SHORT_ENDINGS.indexOf(rest) >= 0) return true;
       from = i + 1;
     }
   }
@@ -76,9 +90,40 @@
   function conceptMap(concepts) {
     var map = {};
     (concepts || []).forEach(function (c) {
-      if (c && c.name) map[canonWords(c.name).join(' ')] = (c.words || []).filter(function (w) { return String(w).trim(); });
+      if (!c || !c.name) return;
+      var k = canonWords(c.name).join(' '), list = map[k] || (map[k] = []);
+      (c.words || []).forEach(function (w) { if (String(w).trim() && list.indexOf(w) < 0) list.push(w); });
     });
     return map;
+  }
+
+  /** A part's keywords: the keyword itself, or a Concept's keywords (a Concept inside a Concept counts once, one level). */
+  function wordsOf(p, map) {
+    if (p.charAt(0) !== '@') return [p];
+    var out = [];
+    (map[canonWords(p.slice(1)).join(' ')] || []).forEach(function (w) {
+      w = String(w).trim();
+      if (w.charAt(0) === '@') (map[canonWords(w.slice(1)).join(' ')] || []).forEach(function (x) { x = String(x).trim(); if (x && x.charAt(0) !== '@' && out.indexOf(x) < 0) out.push(x); });
+      else if (w && out.indexOf(w) < 0) out.push(w);
+    });
+    return out;
+  }
+
+  /**
+   * A keyword's forms to look for, in canonical words: a plural keyword also finds the singular (neurons: neuron), and in
+   * a phrase each word but the last may also carry an s (alzheimer disease: alzheimers disease).
+   */
+  function keyForms(w) {
+    var words = canonWords(w);
+    if (!words.length) return [];
+    var last = words[words.length - 1];
+    if (last.length >= 5 && /s$/.test(last) && !/(ss|us|is|os|ys)$/.test(last)) words[words.length - 1] = last.slice(0, -1);
+    var out = [words.join(' ')];
+    for (var i = 0; i < words.length - 1 && i < 3; i++) {
+      if (words[i].length < 4 || /s$/.test(words[i])) continue;
+      out.slice().forEach(function (f) { var ws = f.split(' '); ws[i] = ws[i] + 's'; out.push(ws.join(' ')); });
+    }
+    return out;
   }
 
   /** "a, @C" -> [[alternatives of a], [alternatives of C]], each alternative a keyword in canonical words. */
@@ -87,9 +132,8 @@
     String(line || '').split(',').forEach(function (p) {
       p = p.trim();
       if (!p) return;
-      var words = p.charAt(0) === '@' ? (map[canonWords(p.slice(1)).join(' ')] || []) : [p];
       var alts = [];
-      words.forEach(function (w) { var c = canonWords(w).join(' '); if (c && alts.indexOf(c) < 0) alts.push(c); });
+      wordsOf(p, map).forEach(function (w) { keyForms(w).forEach(function (c) { if (c && alts.indexOf(c) < 0) alts.push(c); }); });
       out.push(alts);
     });
     return out;
@@ -104,7 +148,7 @@
     var lines = (groups || []).map(function (g) { return String(g).trim(); }).filter(Boolean);
     var compiled = lines.map(function (g) { return partsOf(g, map); });
     function matched(text) {
-      var t = typeof text === 'string' && text.charAt(0) === ' ' && text.charAt(text.length - 1) === ' ' ? text : canon(text);
+      var t = canon(text);   // canon of a canonical text is the same text (worked out once, then remembered)
       var out = [];
       compiled.forEach(function (parts, gi) {
         if (!parts.length) return;
@@ -120,13 +164,12 @@
       matches: function (text) { return matched(text).length > 0; },
       /** The keywords (as typed, or a Concept's own) that made the paper come through. */
       words: function (text) {
-        var t = typeof text === 'string' && text.charAt(0) === ' ' && text.charAt(text.length - 1) === ' ' ? text : canon(text), out = [];
+        var t = canon(text), out = [];
         matched(t).forEach(function (gi) {
           String(lines[gi]).split(',').forEach(function (p) {
             p = p.trim();
             if (!p) return;
-            var list = p.charAt(0) === '@' ? (map[canonWords(p.slice(1)).join(' ')] || []) : [p];
-            list.forEach(function (w) { if (hasPhrase(t, canonWords(w).join(' ')) && out.indexOf(w) < 0) out.push(w); });
+            wordsOf(p, map).forEach(function (w) { if (keyForms(w).some(function (f) { return hasPhrase(t, f); }) && out.indexOf(w) < 0) out.push(w); });
           });
         });
         return out;
@@ -149,8 +192,9 @@
     var m = /^(.*?)(s|ed|ing)?$/.exec(w), stem = m[1], end = m[2] || '';
     if (BRIT_WORDS[w]) return BRIT_WORDS[w];
     if (BRIT_WORDS[stem]) return BRIT_WORDS[stem] + end;
+    if (/^(hemi|hemp|hemlock|hemming|fetch|fetish|feta|fetter|fetid)/.test(w)) return w;
     for (var i = 0; i < BRIT_START.length; i++) if (w.indexOf(BRIT_START[i][0]) === 0) return BRIT_START[i][1] + w.slice(BRIT_START[i][0].length);
-    var r = w.replace(/^([a-z]{2,})iz(e|es|ed|ing|ation|ations|er|ers)$/, '$1is$2').replace(/yz(e|es|ed|ing|er|ers)$/, 'ys$1')
+    var r = w.replace(/^([a-z]{2,})iz(e|es|ed|ing|ings|ation|ations|ational|ationally|able|ability|er|ers)$/, '$1is$2').replace(/yz(e|es|ed|ing|er|ers)$/, 'ys$1')
       .replace(/([aeiou])l(ed|ing|er|ers)$/, function (all, v, e) { return /(model|label|signal|travel|cancel|fuel|counsel|channel|tunnel|level)$/.test(w.slice(0, w.length - e.length)) ? v + 'll' + e : all; });
     return r;
   }
@@ -173,7 +217,7 @@
       String(g).split(',').forEach(function (p) {
         p = p.trim();
         if (!p) return;
-        var words = p.charAt(0) === '@' ? (map[canonWords(p.slice(1)).join(' ')] || []) : [p];
+        var words = wordsOf(p, map);
         var alts = [];
         words.forEach(function (w) { spellings(w).forEach(function (v) { if (alts.indexOf(v) < 0) alts.push(v); }); });
         if (alts.length) parts.push(alts.length === 1 ? quoted(alts[0]) : '(' + alts.map(quoted).join(' OR ') + ')');
@@ -233,5 +277,5 @@
     return REVIEW_TITLE.test(String(title || ''));
   }
 
-  TESS.logic = { reviewPiece: reviewPiece, spellAs: spellAs, canon: canon, canonWords: canonWords, canonWord: canonWord, compile: compile, search: search, spellings: spellings, britWord: britWord, abstractText: abstractText, hasPhrase: hasPhrase };
+  TESS.logic = { keyForms: keyForms, reviewPiece: reviewPiece, spellAs: spellAs, canon: canon, canonWords: canonWords, canonWord: canonWord, compile: compile, search: search, spellings: spellings, britWord: britWord, abstractText: abstractText, hasPhrase: hasPhrase };
 })(typeof window !== 'undefined' ? window : this);
