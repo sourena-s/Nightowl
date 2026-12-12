@@ -196,16 +196,13 @@
     return given + ' ' + p.family + (suffix ? ' ' + suffix[1] : '');
   }
 
-  /**
-   * A chip window (a topic page): its chips scroll up and down only, never sideways, and the cross that switches them
-   * off stays where it is while they scroll.
-   */
+  /** A chip window (a topic page): its chips scroll up and down only, never sideways; the cross stays put. */
   function holdHead(page) {
-    page.addEventListener('scroll', function () {
-      if (page.scrollLeft) page.scrollLeft = 0;
-      var head = page.querySelector('.kw-head');
-      if (head) head.style.transform = page.scrollTop ? 'translateY(' + page.scrollTop + 'px)' : '';
-    }, { passive: true });
+    // only the chips scroll, inside the window (app.css), so the cross stays where it is; never sideways
+    root.setTimeout(function () {
+      var inner = page.querySelector('.filter-body') || page;
+      inner.addEventListener('scroll', function () { if (inner.scrollLeft) inner.scrollLeft = 0; }, { passive: true });
+    }, 0);
     return page;
   }
 
