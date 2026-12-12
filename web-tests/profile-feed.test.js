@@ -45,8 +45,7 @@ function oa(id, title, date, extra) {
   ok(await page.$eval('.view-network .net-toggle', (b) => b.firstElementChild.classList.contains('net-label') && b.lastElementChild.classList.contains('switch-track')), 'the switch comes after its label');
   ok(await page.$eval('.view-network .net-toggle', (b) => b.querySelector('.net-label').getBoundingClientRect().right <= b.querySelector('.switch-track').getBoundingClientRect().left), 'and is drawn after it');
   ok(!/publication record/.test(await page.textContent('.view-network .profile')), 'no description on the page');
-  ok(await page.$eval('.view-network .net-toggle + .net-what', (b) => b.textContent) === '(What\u2019s this?)', "(What's this?) under the switch");
-  ok(await page.$eval('.view-network .profile-top', (t) => { const a = t.querySelector('.profile-photo').getBoundingClientRect(), b = t.querySelector('.net-side').getBoundingClientRect(); return b.left >= a.right; }), 'the switch is on the right of the tesseract');
+  ok(await page.$eval('.view-network .net-toggle + .switch-what', (b) => b.textContent) === '?', 'a ? after the switch');
   ok(!(await page.$('.view-network .profile-security')), 'Account security is not on the profile (it is in the menu)');
   await page.click('.view-network .ribbon-menu'); await wait(300);
   const netMenu = await page.$$eval('.sheet .action-label', (n) => n.map((x) => x.textContent));
@@ -66,7 +65,7 @@ function oa(id, title, date, extra) {
   ok(!/Library tools/.test(await page.textContent('.sheet')), 'the Search menu: no Library tools');
   await page.keyboard.press('Escape'); await wait(300);
   await page.click('.tab[data-root=network]'); await wait(400);
-  await page.click('.view-network .net-what'); await wait(300);
+  await page.click('.view-network .net-toggle + .switch-what'); await wait(300);
   ok(/publication record/.test(await page.textContent('.overlay-dialog')), 'it opens a window explaining the network');
   await page.keyboard.press('Escape'); await wait(300);
 

@@ -93,6 +93,11 @@ select public.t_eq(jsonb_array_length(public.me() -> 'logic' -> 'people')::text,
 select public.t_err($$select public.set_profile('{"logic": {"people": "everyone"}}')$$, 'Not a reading logic', 'a logic is two lists');
 select public.t_err($$select public.set_profile(jsonb_build_object('logic', jsonb_build_object('people', (select jsonb_agg(i) from generate_series(1, 301) i))))$$, 'too long to share', 'at most 300 people');
 select public.t_eq(public.set_profile('{"logic_open": false}') ->> 'logic_open', 'false', 'and private again');
+select public.t_eq(public.set_profile('{"logic_share": "followers"}') ->> 'logic_share', 'followers', 'reading logic shared with followers');
+select public.t_eq(public.me() ->> 'logic_open', 'true', 'logic_open follows it, for older apps');
+select public.t_err($$select public.set_profile('{"logic_share": "world"}')$$, 'no one, your followers or everyone', 'reading logic: only off, followers or everyone');
+select public.t_eq(public.set_profile('{"logic_open": true}') ->> 'logic_share', 'everyone', 'an older app switching it on: everyone');
+select public.t_eq(public.set_profile('{"logic_share": "off"}') ->> 'logic_open', 'false', 'off: logic_open off too');
 select public.t_eq(public.set_profile('{"network_off": true}') ->> 'library_share', 'off', 'deactivating the network stops sharing the library');
 select public.t_err($$select public.set_profile('{"library_share": "followers"}')$$, 'Switch your network on first', 'no sharing while the network is off');
 select public.t_eq(public.set_profile('{"network_off": false}') ->> 'library_share', 'off', 'switched on again: the library stays private until shared again');

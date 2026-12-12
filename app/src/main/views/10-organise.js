@@ -151,7 +151,7 @@
       conceptDrop = h('div.org-concept-drop', name, chips,
         h('div.org-drop-buttons', h('button.btn.btn-quiet.btn-small', { type: 'button', onclick: close }, 'Cancel'), save));
       conceptBox.appendChild(conceptDrop);
-      root.setTimeout(function () { name.focus(); }, 60);
+      root.setTimeout(function () { name.focus(); keepAboveKeyboard(conceptDrop || name); }, 60);
     }
     drawConcepts();
     var bar = h('div.org-bar-tools');
@@ -238,8 +238,14 @@
         var box = h('input.input.org-chip-edit', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'done',
           placeholder: 'New keyword', 'aria-label': 'New keyword' });
         box.style.width = '14ch';
-        cloud.replaceChild(box, addK);
+        // a green tick beside it saves it (as Enter does)
+        var ok = h('button.org-kw-ok', { type: 'button', 'aria-label': 'Save this keyword', title: 'Save' }, icon('check', 16));
+        var line = h('span.org-kw-new', box, ok);
+        ok.addEventListener('pointerdown', function (e) { e.preventDefault(); });   // the box keeps the focus until saved
+        ok.addEventListener('click', guard(function () { finish(true); }));
+        cloud.replaceChild(line, addK);
         box.focus();
+        keepAboveKeyboard(box);
         var done = false;
         function finish(keep) {
           if (done) return; done = true;
@@ -249,11 +255,11 @@
             if (twin) D.toast(U.fold(twin) === U.fold(v) ? 'There is a keyword with that name' : 'There is a keyword with that name: ' + twin);
             else { manual({ kind: 'new', tag: v }); return; }
           }
-          if (box.parentNode) box.parentNode.replaceChild(addK, box);
+          if (line.parentNode) line.parentNode.replaceChild(addK, line);
         }
         box.addEventListener('input', function () { box.style.width = Math.max(14, box.value.length + 2) + 'ch'; });
         box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') finish(false); });
-        box.addEventListener('blur', function () { finish(true); });
+        box.addEventListener('blur', function () { root.setTimeout(function () { finish(true); }, 120); });
       }) }, icon('plus', 14), 'New keyword');
       cloud.appendChild(addK);
       drawBar();
@@ -372,6 +378,7 @@
         box.style.width = Math.max(8, box.value.length + 2) + 'ch';
         chip.parentNode.replaceChild(box, chip);
         box.focus(); box.select();
+        keepAboveKeyboard(box);
         var done = false;
         function finish(keep) {
           if (done) return; done = true;

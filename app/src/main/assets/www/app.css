@@ -1469,7 +1469,7 @@ html[data-theme="day"] .segment.net-tabs button.is-on, html[data-theme="day"] .s
 .segment.net-tabs button + button { margin-left: -1px; }
 .segment.net-tabs .net-count { margin-left: 2px; font-size: var(--fs-xs); }
 /* Search: the box on top, the reading subtabs under it */
-.lib-head > .segment.search-tabs { margin-top: 4px; }
+.lib-head > .segment.search-tabs { margin-top: -2px; }
 
 /* Personal library filters: how recent on top, then the keywords */
 .lib-top .lib-span { margin: 4px 0 0; }
@@ -2379,3 +2379,32 @@ html[data-theme="day"] .swipe-low-word { color: var(--danger); }
 .org-drop-chips { max-height: 160px; overflow-y: auto; }
 .org-drop-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .org-drop-buttons .btn { min-height: 34px; }
+/* a Concept opened in a logic line: its keywords below the line, then your other keywords with ticks */
+.kw-chip.kw-concept[role="button"] { cursor: pointer; }
+.kw-chip.kw-concept.is-expanded { outline: 2px solid var(--c); outline-offset: 1px; }
+.concept-panel { margin: 0 12px 8px 20px; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 8px; background: var(--surface); }
+.concept-panel-head { margin: 0 0 4px; font-size: var(--fs-s); color: var(--text-2); }
+.concept-words .label-chip.is-out { opacity: .45; text-decoration: line-through; }
+.concept-drop { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 4px; }
+.concept-drop-list { max-height: 220px; overflow-y: auto; }
+.concept-drop-row { display: flex; align-items: center; gap: 8px; min-height: 34px; font-size: var(--fs-s); }
+.concept-drop-row input { width: 18px; height: 18px; accent-color: var(--amber); }
+.concept-drop-n { margin-left: auto; color: var(--text-3); font-size: var(--fs-xs); }
+/* a new keyword typed in place, with its green tick */
+.org-kw-new { display: inline-flex; align-items: center; gap: 4px; }
+.org-kw-ok { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px; border-radius: 6px; border: 0; background: #34c759; color: #04210c; }
+/* the profile's three switches: one column, labels wide enough for their longest wording, switches lined up, a ? after each */
+.profile-switches { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 10px 0 4px; }
+.switch-row { display: flex; align-items: center; gap: 10px; }
+.profile-switches .net-toggle, .profile-switches .logic-toggle { display: inline-flex !important; margin: 0; padding: 6px 0; }
+.profile-switches .net-label { display: inline-block; width: 17.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-s); text-align: left; }
+.switch-what { flex: none; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid var(--text-3); background: none; color: var(--text-2);
+  font-size: var(--fs-s); font-weight: 600; line-height: 22px; text-align: center; }
+.logic-bell-on { margin-right: 4px; font-size: var(--fs-s); }   /* notified: the bell before the name */
+/* the subtabs of Search logic and My network as high as they go, just clear of the search box; the network's empty
+   search results take no room; the chips of both libraries at the same height */
+.author-results.local-results:empty { padding: 0; }
+.view-network .segment.net-tabs { margin-top: -2px; }
+.lib-head > .segment.search-tabs { margin-top: -2px; }
+.view-library .lib-head > .ribbon { margin-bottom: 0; }
+.lib-top .filter-body { padding-top: 0; }

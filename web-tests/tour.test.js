@@ -143,7 +143,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
   await next();
   ok(await title() === 'A Reading author' && await tried() === false, 'step 13: one of them, to try');
   await page.click('.view-library .reading-row .logic-name'); await wait(600);
-  ok(await tried() === true && await page.$('.view-library .reading-row .logic-notify'), 'his name tapped: notifications on, ticked');
+  ok(await tried() === true && await page.$('.view-library .reading-row .logic-bell-on'), 'his name tapped: notifications on, ticked');
   await next();
   ok(await title() === 'Journals', 'step 14: journals');
   await next();

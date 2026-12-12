@@ -158,7 +158,7 @@
   // light one after another: round the view at rest (top, back, right, bottom, front, left), then the outer cube, the
   // inner cube last
   var T_CELLS = [[4, 0], [2, 0], [8, 1], [4, 1], [2, 1], [8, 0], [1, 1], [1, 0]];
-  var CELL_INNER = 7;
+  var CELL_INNER = 7, CELL_OUTER = 6;
   function inCell(v, c) { return !!(v & T_CELLS[c][0]) === !!T_CELLS[c][1]; }
   /**
    * A tesseract (a 4D cube: 16 corners, 32 edges) turning in 4D, drawn in perspective in bright yellow on a canvas: the
@@ -323,7 +323,21 @@
         var n = Math.floor((t - t0) / (ms || 250));
         lit = n < total ? n % T_CELLS.length : CELL_INNER;
         draw(0);
-        if (n < total) cellFrame = root.requestAnimationFrame(step); else { cellFrame = null; if (done) done(); }
+        if (n < total) cellFrame = root.requestAnimationFrame(step); else { cellFrame = null; coda(ms || 250, done); }
+      }
+      cellFrame = root.requestAnimationFrame(step);
+    }
+    // the end of every lighting: landed on the inner (small) cube, then at the same pace the outer (largest) cube, then
+    // back to the inner cube, which stays lit
+    function coda(ms, done) {
+      var t0 = 0;
+      lit = CELL_INNER; draw(0);
+      function step(t) {
+        if (!t0) t0 = t;
+        var n = Math.floor((t - t0) / ms);   // 0: inner, 1: outer, 2: inner again (and stays)
+        var want = n === 1 ? CELL_OUTER : CELL_INNER;
+        if (want !== lit) { lit = want; draw(0); }
+        if (n < 2) cellFrame = root.requestAnimationFrame(step); else { cellFrame = null; if (done) done(); }
       }
       cellFrame = root.requestAnimationFrame(step);
     }
@@ -368,7 +382,7 @@
           lit = atEnd[(Math.floor(el / cellMs) + off) % N];
           draw(e * total);
           cellFrame = root.requestAnimationFrame(step);
-        } else { cellFrame = null; mix = m1; lit = CELL_INNER; draw(0); if (done) done(); }
+        } else { cellFrame = null; mix = m1; draw(0); coda(cellMs, done); }
       }
       cellFrame = root.requestAnimationFrame(step);
     }
