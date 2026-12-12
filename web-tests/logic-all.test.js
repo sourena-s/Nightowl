@@ -20,7 +20,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   await page.evaluate(() => TESS.views.editJournalGroups());
   await page.waitForSelector('.sheet .kw-editor', { timeout: 5000 });
   const allBtns = page.locator('.sheet .kw-all');
-  ok(await allBtns.count() === 2, 'an (all) for keywords and one for Concepts');
+  ok(await allBtns.count() === 2 && await allBtns.nth(0).textContent() === 'All', 'an All for keywords and one for Concepts');
   const groups = () => page.$$eval('.sheet .kw-group-row', (n) => n.map((x) => x.textContent.replace(/[{}]/g, '').trim()));
   await allBtns.nth(0).click(); await page.waitForTimeout(150);
   let g = await groups();
@@ -29,7 +29,7 @@ function ok(c, label) { if (c) passed++; else { failed++; console.log('FAIL  ' +
   await allBtns.nth(1).click(); await page.waitForTimeout(150);
   g = await groups();
   ok(g.length === 4 && g.some((x) => /Glia/.test(x)) && g.some((x) => /Rest/.test(x)), 'Concepts (all) added too: ' + g);
-  ok(await allBtns.nth(1).getAttribute('aria-pressed') === 'true', 'shown as on');
+  ok(await allBtns.nth(1).textContent() === 'None', 'on: the word becomes None');
   await allBtns.nth(0).click(); await page.waitForTimeout(150);
   g = await groups();
   ok(g.length === 2 && !g.some((x) => /^Sleep$/.test(x)), 'keywords (all) again: those groups go, the Concepts stay: ' + g);

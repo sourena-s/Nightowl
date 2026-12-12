@@ -1302,14 +1302,16 @@
       else list.forEach(function (w) { if (!has(w)) groups.push(w); });
       draw();
     }
-    var kwAllBtn = allKw.length ? h('button.chip.kw-all', { type: 'button', 'aria-label': 'All your keywords, any one of them', onclick: function () { toggleAll(allKw); } }, '(all)') : null;
-    var csAllBtn = allCs.length ? h('button.chip.kw-all', { type: 'button', 'aria-label': 'All your Concepts, any one of them', onclick: function () { toggleAll(allCs); } }, '(all)') : null;
+    // a plain yellow word: All (adds each as a group of its own), then None (takes them away)
+    var kwAllBtn = allKw.length ? h('button.kw-all', { type: 'button', onclick: function () { toggleAll(allKw); } }) : null;
+    var csAllBtn = allCs.length ? h('button.kw-all', { type: 'button', onclick: function () { toggleAll(allCs); } }) : null;
     function paintAll() {
       [[kwAllBtn, allKw], [csAllBtn, allCs]].forEach(function (x) {
         if (!x[0]) return;
         var on = allOn(x[1]);
         x[0].classList.toggle('is-on', on);
-        x[0].setAttribute('aria-pressed', on ? 'true' : 'false');
+        x[0].textContent = on ? 'None' : 'All';
+        x[0].setAttribute('aria-label', on ? 'None of them' : 'All of them, any one');
       });
     }
     function add(text) {
@@ -1464,10 +1466,12 @@
     (opts.suggest || []).slice(0, 10).forEach(function (t) {
       chips.appendChild(h('button.chip', { type: 'button', onclick: function () { ed.add(t); } }, '+ ' + t));
     });
-    var kwInner = h('div', h('p.sheet-note.flush.read-label', 'Only papers with these personal keywords'), ed.node, opts.suggest && opts.suggest.length ? chips : null, globalBox);
-    var kwBox = h('div.read-kw', allBox, kwInner);
+    var kwInner = h('div', h('p.sheet-note.flush.read-label', 'Only papers with these personal keywords'), ed.node, opts.suggest && opts.suggest.length ? chips : null);
+    var kwBox = h('div.read-kw', kwInner);
     var notifyBox = h('button.read-all.read-all-row.read-notify', { type: 'button', role: 'checkbox', onclick: function () { notify = !notify; sync(); } },
       h('span.pick-box', h('span.check', icon('check', 14))), h('span', 'Notify me of each new paper'));
+    // the ticks first (all papers, the global keywords, notifications), then the author position and the keywords
+    var boxes = h('div.read-boxes', allBox, globalBox, notifyBox);
     var sw = null;
     var save = h('button.btn.btn-primary', { type: 'button' }, opts.confirm || 'Read');
     function sync() {
@@ -1482,6 +1486,8 @@
       allBox.hidden = groupsNow > 0;
       if (groupsNow > 0) readAll = false;
       kwInner.hidden = readAll;
+      globalBox.hidden = readAll || st.papers === 'off';
+      if (allBox.hidden && globalBox.hidden && notifyBox.hidden) boxes.hidden = true; else boxes.hidden = false;
       allBox.classList[readAll ? 'add' : 'remove']('is-on');
       allBox.setAttribute('aria-checked', readAll ? 'true' : 'false');
       globalBox.classList[useGlobal ? 'add' : 'remove']('is-on');
@@ -1510,8 +1516,9 @@
     entry = D.sheet({ title: opts.title }, h('div.sheet-pad',
       sharesRow,
       opts.private ? h('p.sheet-note.flush', 'Reading is private: they are not told.') : null,
+      boxes,
       h('p.sheet-note.flush.read-label', 'Their new papers'),
-      radios, kwBox, notifyBox,
+      radios, kwBox,
       h('div.sheet-buttons',
         opts.reading && opts.onStop ? h('button.btn.btn-quiet.read-stop', { type: 'button', onclick: guard(function () { entry.close(); opts.onStop(); }) }, 'Stop reading') : null,
         h('button.btn.btn-quiet', { type: 'button', onclick: function () { entry.close(); } }, 'Cancel'),

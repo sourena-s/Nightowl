@@ -2255,3 +2255,10 @@ html[data-theme="day"] .rg-step3 { --rg: #1b64be; } html[data-theme="day"] .rg-s
 .fold-btn.is-nudge .fold-grip { animation: grip-nudge .45s ease; }
 @keyframes grip-nudge { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(4px); } 60% { transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .fold-btn.is-nudge .fold-grip { animation: none; } }
+
+/* All / None for every keyword or Concept: a plain yellow word, no border, no button look */
+.kw-all, .kw-all.is-on { display: inline; min-height: 0; height: auto; padding: 2px 4px; margin: 0; border: none !important; outline: none !important; background: none !important;
+  color: var(--amber) !important; font: inherit; font-size: 13.5px; font-weight: 600; }
+.kw-all:active { opacity: .6; }
+.read-boxes { margin-bottom: 6px; }
+.read-all-row[hidden] { display: none !important; }

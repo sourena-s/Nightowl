@@ -63,6 +63,16 @@ const http = {
   await page.waitForFunction(() => /Deep scan of/.test(document.querySelector('.reading-sum').textContent) && !document.querySelector('.sheet'), null, { timeout: 15000 }); await wait(500);
   const asked = await page.evaluate((b) => window.Android.__calls.slice(b).filter((c) => c[0] === 'httpGet' && /works\?per-page=200/.test(c[2])).map((c) => /author\.id:(A\d+)/.exec(c[2])[1]).sort(), before);
   ok(JSON.stringify(asked) === JSON.stringify(['A2', 'A3', 'A7', 'A8']), 'their papers asked for by their OpenAlex ids, nobody else\u2019s (' + asked + ')');
+  // an author to read, opened: Read shows the ticks first, then the author position and the keywords
+  await page.locator('.reading .tool', { hasText: 'Glaucidium Passerinum' }).click(); await wait(800);
+  await page.locator('.view:not(.is-hidden) .person-head .follow-btn').first().click(); await wait(500);
+  ok(await page.locator('.sheet .read-boxes .read-all-row', { hasText: 'global keywords' }).isHidden(), 'reading all papers: no global keywords tick');
+  await page.locator('.sheet .read-all-row', { hasText: 'Read all papers' }).click(); await wait(200);
+  const order = await page.$$eval('.sheet .sheet-pad > *', (n) => n.filter((x) => !x.hidden && x.offsetHeight).map((x) => x.className.split(' ')[0] + (x.className.indexOf('read-label') >= 0 ? ':label' : '')));
+  ok(order.indexOf('read-boxes') >= 0 && order.indexOf('read-boxes') < order.indexOf('choices') && order.indexOf('choices') < order.indexOf('read-kw'), 'ticks first, then position and keywords (' + order + ')');
+  await page.screenshot({ path: '/tmp/readsheet.png' });
+  await page.keyboard.press('Escape'); await wait(300);
+  await page.click('.view:not(.is-hidden) .bar .icon-btn'); await wait(500);
   await page.click('.rg-seg-btn:nth-child(1)'); await wait(500);
   const back = await page.$$eval('.rg-node text', (n) => n.map((x) => x.textContent));
   ok(back.indexOf('Ulula') < 0 && back.indexOf('Alba') >= 0, 'back to your library (' + back + ')');
